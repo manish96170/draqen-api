@@ -1,0 +1,16 @@
+/bin/
+/dist/
+*.zip
+bootstrap
+coverage.out
+.env
+deploy/compose/.env
+node_modules/
+cdk.out/
+.DS_Store
+.idea/
+.vscode/
+tmp/
+.env*
+*.log
+.opencode/

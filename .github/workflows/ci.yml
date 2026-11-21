@@ -1,0 +1,151 @@
+name: ci
+on:
+  pull_request:
+  merge_group:
+  push: {branches: [main]}
+  schedule: [{cron: "0 2 * * *"}]   # nightly extras (ci-cd.md section 3)
+
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+permissions: {contents: read}
+
+jobs:
+  changes:   # path filters (ci-cd.md "CI caching and speed rules")
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      contract: ${{ steps.f.outputs.contract }}
+      deploy: ${{ steps.f.outputs.deploy }}
+      go: ${{ steps.f.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            contract: ['contract/**']
+            deploy: ['deploy/**']
+            go: ['**/*.go', 'go.*', 'db/**']
+
+  lint:   # stage 1
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - run: make lint-lines
+      - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v8
+      - name: openapi lint
+        run: npx --yes @stoplight/spectral-cli lint contract/*.yaml
+      - name: pr title (conventional commits)
+        if: github.event_name == 'pull_request'
+        uses: amannn/action-semantic-pull-request@v5
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
+
+  unit:   # stage 2
+    needs: lint
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - run: go test -race -shuffle=on -short -coverprofile=coverage.out ./...
+      - uses: actions/upload-artifact@v4
+        with: {name: coverage, path: coverage.out}
+
+  contract:   # stage 3
+    needs: lint
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - run: go run ./cmd/dq gen --check   # placeholder until dq gen exists
+      - run: git diff --exit-code
+      - name: oasdiff breaking
+        if: github.event_name == 'pull_request'
+        run: echo "TODO oasdiff breaking against base (F28); allow-list contract/breaking-allow.yaml"
+
+  integration-postgres:   # stage 4
+    needs: unit
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - run: go test -race -tags=integration ./...   # testcontainers Postgres 16 + pgvector
+
+  build-arm64:   # stage 5
+    needs: unit
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod, cache: true}
+      - run: make build-arm64
+      - name: "size budgets (api 25MB, worker-events 20MB, worker-jobs 25MB, scheduler 10MB)"
+        run: ls -l bin/*.zip   # TODO enforce budgets via a tool in tools/
+      - uses: actions/upload-artifact@v4
+        with: {name: lambda-zips, path: bin/*.zip}
+
+  integration-floci:   # stage 7: merge queue + nightly
+    if: github.event_name == 'merge_group' || github.event_name == 'schedule'
+    needs: build-arm64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - run: make up FLOCI=1
+      - run: echo "TODO dq up + CDK deploy to dev-local + Lambda tests (F27)"
+
+  e2e:   # stage 8 (needs draqen-ui built image; placeholder)
+    if: github.event_name == 'merge_group'
+    needs: build-arm64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: echo "TODO run draqen-ui Playwright against dq up (ci-cd.md stage 8)"
+
+  security:   # stage 9
+    needs: lint
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: gitleaks/gitleaks-action@v2
+        env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GITLEAKS_LICENSE: "${{ secrets.GITLEAKS_LICENSE }}"}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
+      - uses: aquasecurity/trivy-action@0.28.0
+        with: {scan-type: fs, severity: "HIGH,CRITICAL", exit-code: "1"}
+
+  cdk-synth:   # stage 13 (deploy/** only)
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04-arm
+    defaults: {run: {working-directory: deploy/cdk}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "TODO npm ci && npx cdk synth && cdk-nag (needs deploy/cdk/package.json from F27)"
+
+  sbom-license:   # stages 10-11 (queue/release)
+    if: github.event_name == 'merge_group'
+    needs: build-arm64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: go.mod}
+      - run: echo "TODO syft SBOM + go-licenses check (allow MIT BSD Apache-2.0 ISC MPL-2.0)"
+
+  deploy-dev:   # on main: OIDC role, no long-lived keys
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [integration-postgres, build-arm64, security]
+    runs-on: ubuntu-24.04-arm
+    environment: dev
+    permissions: {id-token: write, contents: read}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_CI_DEPLOY_ROLE_ARN }}   # placeholder: draqen-ci-deploy-dev
+          aws-region: ${{ vars.AWS_REGION }}
+      - run: echo "TODO migrate (expand) -> cdk deploy (canary) -> smoke (ci-cd.md sections 7-8)"

@@ -1,0 +1,5 @@
+# Placeholder. Owner feature: F01. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
+# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+openapi: 3.1.0
+info: {title: draqen auth (placeholder), version: 0.0.0}
+paths: {}

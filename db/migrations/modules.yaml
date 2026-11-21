@@ -1,0 +1,177 @@
+# Topological module order for the migration runner (F00 8.6). Each module lists `depends`.
+# Cycles fail `dq migrate`. Fill in as modules land; platform always runs first.
+modules:
+  - name: platform
+    owner: F00
+    depends: []
+  - name: auth
+    owner: F01
+    depends: [platform]
+  - name: identity
+    owner: F02
+    depends: [platform]
+  - name: config
+    owner: F03
+    depends: [platform]
+  - name: issues
+    owner: F04
+    depends: [platform]
+  - name: issuedetail
+    owner: F05
+    depends: [platform]
+  - name: comments
+    owner: F05
+    depends: [platform]
+  - name: timelog
+    owner: F05
+    depends: [platform]
+  - name: attachments
+    owner: F05
+    depends: [platform]
+  - name: richtext
+    owner: F05
+    depends: [platform]
+  - name: workflow
+    owner: F06
+    depends: [platform]
+  - name: fields
+    owner: F06
+    depends: [platform]
+  - name: gates
+    owner: F06
+    depends: [platform]
+  - name: filter
+    owner: F07
+    depends: [platform]
+  - name: views
+    owner: F07
+    depends: [platform]
+  - name: search
+    owner: F07
+    depends: [platform]
+  - name: issueviews
+    owner: F08
+    depends: [platform]
+  - name: sortkey
+    owner: F08
+    depends: [platform]
+  - name: triage
+    owner: F09
+    depends: [platform]
+  - name: navigation
+    owner: F09
+    depends: [platform]
+  - name: myissues
+    owner: F09
+    depends: [platform]
+  - name: home
+    owner: F09
+    depends: [platform]
+  - name: planning
+    owner: F10
+    depends: [platform]
+  - name: cycles
+    owner: F11
+    depends: [platform]
+  - name: releases
+    owner: F11
+    depends: [platform]
+  - name: docs
+    owner: F12
+    depends: [platform]
+  - name: collab
+    owner: F12
+    depends: [platform]
+  - name: kb
+    owner: F13
+    depends: [platform]
+  - name: customers
+    owner: F14
+    depends: [platform]
+  - name: sla
+    owner: F15
+    depends: [platform]
+  - name: desk
+    owner: F16
+    depends: [platform]
+  - name: email
+    owner: F16
+    depends: [platform]
+  - name: notify
+    owner: F17
+    depends: [platform]
+  - name: realtime
+    owner: F17
+    depends: [platform]
+  - name: syncapi
+    owner: F17
+    depends: [platform]
+  - name: rules
+    owner: F18
+    depends: [platform]
+  - name: webhooks
+    owner: F19
+    depends: [platform]
+  - name: oauth
+    owner: F19
+    depends: [platform]
+  - name: apikeys
+    owner: F19
+    depends: [platform]
+  - name: incomingwh
+    owner: F19
+    depends: [platform]
+  - name: integrations
+    owner: F20
+    depends: [platform]
+  - name: importer
+    owner: F21
+    depends: [platform]
+  - name: syncer
+    owner: F21
+    depends: [platform]
+  - name: exporter
+    owner: F21
+    depends: [platform]
+  - name: audit
+    owner: F22
+    depends: [platform]
+  - name: security
+    owner: F22
+    depends: [platform]
+  - name: retention
+    owner: F22
+    depends: [platform]
+  - name: reporting
+    owner: F23
+    depends: [platform]
+  - name: dashboards
+    owner: F23
+    depends: [platform]
+  - name: analytics
+    owner: F23
+    depends: [platform]
+  - name: translation
+    owner: F24
+    depends: [platform]
+  - name: billing
+    owner: F25
+    depends: [platform]
+  - name: instance
+    owner: F25
+    depends: [platform]
+  - name: usage
+    owner: F25
+    depends: [platform]
+  - name: licensing
+    owner: F25
+    depends: [platform]
+  - name: shell
+    owner: F26
+    depends: [platform]
+  - name: devplatform
+    owner: F28
+    depends: [platform]
+  - name: mcp
+    owner: F28
+    depends: [platform]

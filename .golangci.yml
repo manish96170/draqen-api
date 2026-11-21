@@ -1,0 +1,27 @@
+version: "2"
+run:
+  timeout: 5m
+  build-tags: []
+linters:
+  default: none
+  enable: [errcheck, govet, staticcheck, ineffassign, unused, gosec, forbidigo, misspell]
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: '^time\.Now$'
+          msg: use platform/clock (ci-cd stage 9)
+        - pattern: '^http\.DefaultClient$'
+          msg: outbound HTTP only through the egress package (SSRF guard)
+    gosec:
+      excludes: []
+  exclusions:
+    paths: [internal/gen, testdata]
+    rules:
+      - path: _test\.go
+        linters: [gosec, forbidigo]
+      - path: internal/platform/clock
+        linters: [forbidigo]
+formatters:
+  enable: [gofmt]
+  exclusions:
+    paths: [internal/gen]

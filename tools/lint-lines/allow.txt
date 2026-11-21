@@ -1,0 +1,2 @@
+# Allow-list for tools/lint-lines. Row format (CODEOWNERS approval required; the list must shrink):
+#   path | reason: <why> | owner: <feature id or team>
