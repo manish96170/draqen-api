@@ -30,7 +30,7 @@ func (t *Tx) Query(context.Context, string, ...any) (pgx.Rows, error) { return n
 
 func (t *Tx) QueryRow(context.Context, string, ...any) pgx.Row { return errRow{} }
 
-func (t *Tx) SendBatch(context.Context, *pgx.Batch) pgx.BatchResults { return nil }
+func (t *Tx) SendBatch(context.Context, *pgx.Batch) pgx.BatchResults { return noBatch{} }
 
 func (t *Tx) CopyFrom(context.Context, pgx.Identifier, []string, pgx.CopyFromSource) (int64, error) {
 	return 0, errNoSQL
@@ -40,6 +40,15 @@ func (t *Tx) OnCommit(f func(context.Context)) { t.hooks = append(t.hooks, f) }
 
 func (t *Tx) Raw() pgx.Tx { return nil }
 
+// noBatch reports errNoSQL from every operation instead of panicking on a nil value.
+type noBatch struct{}
+
+func (noBatch) Exec() (pgconn.CommandTag, error) { return pgconn.CommandTag{}, errNoSQL }
+func (noBatch) Query() (pgx.Rows, error)         { return nil, errNoSQL }
+func (noBatch) QueryRow() pgx.Row                { return errRow{} }
+func (noBatch) Close() error                     { return errNoSQL }
+func (noBatch) Tx() pgx.Tx                       { return nil }
+
 type errRow struct{}
 
 func (errRow) Scan(...any) error { return errNoSQL }
@@ -48,8 +57,14 @@ func (errRow) Scan(...any) error { return errNoSQL }
 type DB struct{}
 
 func (d *DB) WithTx(ctx context.Context, _ db.TxOptions, fn func(context.Context, db.Tx) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	tx := &Tx{}
 	if err := fn(ctx, tx); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	for _, h := range tx.hooks {
@@ -59,6 +74,9 @@ func (d *DB) WithTx(ctx context.Context, _ db.TxOptions, fn func(context.Context
 }
 
 func (d *DB) Read(ctx context.Context, fn func(context.Context, db.Querier) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	return fn(ctx, &Tx{})
 }
 

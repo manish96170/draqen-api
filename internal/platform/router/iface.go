@@ -40,12 +40,13 @@ type Route struct {
 // Routes is filled by the generated file (U04); empty until then.
 var Routes []Route
 
-// Pagination: first default 50, max 250.
+// Pagination is forward only at launch (12-api-conventions section 4): first default 50, max 250, with after. Request.Page rejects last and
+// before with validation_failed; a list that needs backward paging adds its own fragment and parser.
 type Pagination struct {
-	First, Last   *int
-	After, Before string
-	OrderBy       string
-	Count         bool
+	First   *int
+	After   string
+	OrderBy string
+	Count   bool
 }
 
 type Request struct {

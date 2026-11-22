@@ -32,6 +32,9 @@ const (
 	CodeRegistrationDisabled Code = "registration_disabled" // 404 (F28, D-16)
 )
 
+// EntitlementStatusDefault is the status of entitlement_required: 403 until conventions X5 (402 per F19, 402 or 403 per F00) is resolved.
+const EntitlementStatusDefault = 403
+
 type FieldError struct{ Path, Message, Code, MessageKey string }
 
 type Missing struct{ Field, Reason string }

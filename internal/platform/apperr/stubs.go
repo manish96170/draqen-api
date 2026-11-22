@@ -24,7 +24,8 @@ func Conflict(current any) *Error { panic(stub) }
 // Gate is a 422 gate_failed with extensions.gate = {rule_id, message, missing[]}.
 func Gate(g GateInfo) *Error { panic(stub) }
 
-// EntitlementRequired is 402 if the billing prompt applies, else 403 (instance config api.entitlement_status, default 403).
+// EntitlementRequired returns code entitlement_required with Status EntitlementStatusDefault (403) and extensions.feature; Problem is the only
+// place that may rewrite the status, from the injected instance config api.entitlement_status (402 or 403); no global mutable setting (X5).
 func EntitlementRequired(feature string) *Error { panic(stub) }
 
 // Wrap maps pgx/sqlstate/context errors to codes (23505 conflict, 23503 validation_failed, 57014 503, 42501 internal + alarm).

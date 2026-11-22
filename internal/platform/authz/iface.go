@@ -62,29 +62,32 @@ type Authorizer interface {
 	Can(ctx context.Context, actor reqctx.Actor, atom string, res Scope) (Decision, error)
 	// Require = Can + deny converted to *apperr.Error (404 when hide, else 403 with extensions.why if actor holds authz.explain.self).
 	Require(ctx context.Context, actor reqctx.Actor, atom string, res Scope, hide bool) error
-	Plan(ctx context.Context, actor reqctx.Actor, atom string) (Plan, error) // memoised per (ws,user,authz_version,atom)
+	Plan(ctx context.Context, actor reqctx.Actor, atom string) (Plan, error) // memoised per (ws,user,roles_epoch,authz_epoch,atom)
 	Explain(ctx context.Context, target reqctx.Actor, atom string, res Scope) (Explanation, error)
-	Invalidate(ws uuid.UUID) // called on authz_version bump events
+	Invalidate(ws uuid.UUID)            // drops every entry of ws; called on roles_epoch bump events
+	InvalidateActor(ws, user uuid.UUID) // drops the entries of one member; called on authz_epoch bump events
 }
 
-// WorkspaceSnapshot: roles, cells, teams, closure, closed-field sets; key (ws, authz_version).
+// WorkspaceSnapshot: roles, cells, teams, closure, closed-field sets; cache key (WorkspaceID, RolesEpoch).
 type WorkspaceSnapshot struct {
-	WorkspaceID  uuid.UUID
-	AuthzVersion int64
+	WorkspaceID uuid.UUID
+	RolesEpoch  int64
 }
 
-// ActorSnapshot: assignments, groups, team memberships, role ids, status, expires_at.
+// ActorSnapshot: assignments, groups, team memberships, role ids, status, expires_at; cache key (WorkspaceID, UserID, RolesEpoch, SubjectEpoch).
 type ActorSnapshot struct {
 	WorkspaceID, UserID uuid.UUID
+	Epochs              reqctx.Epochs
 	Status              string
 	ExpiresAt           *time.Time
 }
 
-// SnapshotLoader is implemented by module identity (01).
+// SnapshotLoader is implemented by module identity (01). In a request the epoch pair comes from actor.Epochs (app.set_context, same round trip);
+// Epochs is the fallback for contexts without it (system actors, jobs) and reads the workspace row and the member row in one query.
 type SnapshotLoader interface {
 	Workspace(ctx context.Context, q db.Querier, ws uuid.UUID) (*WorkspaceSnapshot, error)
 	Actor(ctx context.Context, q db.Querier, ws, user uuid.UUID) (*ActorSnapshot, error)
-	Version(ctx context.Context, q db.Querier, ws uuid.UUID) (int64, error) // workspaces.authz_version, one indexed row
+	Epochs(ctx context.Context, q db.Querier, ws, user uuid.UUID) (reqctx.Epochs, error)
 }
 
 // Registry is the generated permission catalogue (internal/gen/permcat).

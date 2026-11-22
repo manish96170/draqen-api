@@ -1,6 +1,8 @@
 package reqctx
 
 import (
+	"sync"
+
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
@@ -18,6 +20,11 @@ type Credential struct {
 	TeamRestriction []uuid.UUID
 }
 
+// Epochs is the authorization cache key pair returned by app.set_context in the same round trip (DEC-2, 01 3.1.2):
+// Roles = workspaces.roles_epoch (shared role, group and policy state), Subject = workspace_members.authz_epoch (this member only).
+// Zero means "not loaded"; a cache never serves an entry whose pair differs from the transaction's pair.
+type Epochs struct{ Roles, Subject int64 }
+
 type Actor struct {
 	WorkspaceID     uuid.UUID // uuid.Nil only for instance-level and pre-tenant requests
 	UserID          uuid.UUID
@@ -32,6 +39,7 @@ type Actor struct {
 	OrganizationID  uuid.UUID
 	IsInstanceAdmin bool
 	Language        string // BCP-47
+	Epochs          Epochs // filled by the tenancy step from app.set_context; zero for system and pre-tenant actors
 }
 
 // Origin types: ui,api,mcp,cli,rule,loop,import,sync,git,chat,email,portal,scheduler,system,undo,macro,publish.
@@ -42,7 +50,13 @@ type Origin struct {
 }
 
 // Cost is the request cost accumulator; ratelimit.Cost is an alias (avoids the import cycle reqctx -> ratelimit -> router -> reqctx).
-type Cost struct{ units float64 }
+// Owner: U02 (methods in cost.go); U19 reads Total and Count after the handler for Limiter.Settle and the X-Complexity header.
+// Safe for concurrent use; the zero value is ready.
+type Cost struct {
+	mu    sync.Mutex
+	units float64
+	items int
+}
 
 // Meta suppress values: "notifications","rules","webhooks","sla","sync","analytics".
 type Meta struct {

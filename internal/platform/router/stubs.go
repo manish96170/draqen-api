@@ -5,7 +5,7 @@ const stub = "router: not implemented (F00-U08)"
 // Bind decodes the JSON body strictly (DisallowUnknownFields), size-capped; errors are *apperr.Error validation_failed.
 func (r *Request) Bind(v any) error { panic(stub) }
 
-// Page reads first/after/last/before/order_by/count.
+// Page reads first/after/order_by/count; last and before are rejected (forward only).
 func (r *Request) Page() (Pagination, error) { panic(stub) }
 
 // ExpectedVersion reads the body field expected_version.

@@ -3,6 +3,7 @@ package testkit
 import (
 	"context"
 	"encoding/json"
+	"sort"
 
 	"github.com/google/uuid"
 
@@ -44,6 +45,7 @@ func (r *SettingsRegistry) All() []*settings.Def {
 	for _, d := range r.Defs {
 		out = append(out, d)
 	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
 }
 
@@ -76,11 +78,15 @@ func (s *Settings) ListScope(context.Context, db.Querier, uuid.UUID, settings.So
 	return nil, nil
 }
 
-// Composer returns a trivially true predicate.
-type Composer struct{ Deny bool }
+// Composer fails closed: unless Where is set it returns DenyAll with a FALSE predicate. A test that wants rows supplies the full predicate,
+// including the workspace and deletion terms (for example Fragment("t.workspace_id = $1 AND t.deleted_at IS NULL")).
+type Composer struct{ Where sqlb.Fragment }
 
 func (c *Composer) Compose(context.Context, db.Querier, visibility.Request) (visibility.Composed, error) {
-	return visibility.Composed{Where: Fragment(""), DenyAll: c.Deny}, nil
+	if c.Where == nil {
+		return visibility.Composed{Where: Fragment("FALSE"), DenyAll: true}, nil
+	}
+	return visibility.Composed{Where: c.Where}, nil
 }
 
 type Layer struct {

@@ -33,9 +33,9 @@ type Delivery struct {
 	ID         string
 	Attempt    int
 	ReceivedAt time.Time
-	Ack        func()
-	Nack       func(delay time.Duration)
-	Extend     func(d time.Duration)
+	Ack        func() error // an adapter failure (expired receipt, network) is returned, never swallowed
+	Nack       func(delay time.Duration) error
+	Extend     func(d time.Duration) error
 }
 
 // Handler: nil = ack; error = nack with backoff; Permanent(err) = ack + DLQ record.
@@ -47,9 +47,31 @@ type SubOpts struct{ Concurrency int }
 // PGOpts configures the Postgres adapter (additive): 200 ms idle back-off, reaper, group serialisation by advisory lock.
 type PGOpts struct{ IdleBackoff time.Duration }
 
-// SQSAPI is the subset of the SQS client the adapter needs (placeholder shape, additive).
+// BatchEntry is one message of a provider-neutral batch send (no AWS types). ID is unique within the batch.
+// GroupID is the FIFO ordering key (Message.GroupKey), DedupeID the deduplication id, Delay <= 15 min.
+type BatchEntry struct {
+	ID       string
+	Body     string
+	GroupID  string
+	DedupeID string
+	Delay    time.Duration
+}
+
+// BatchFailure reports one rejected entry; Retryable is false for permanent rejections (oversize, invalid id).
+type BatchFailure struct {
+	ID        string
+	Code      string
+	Message   string
+	Retryable bool
+}
+
+// BatchResult lists the entries that failed; the others were accepted. A non-nil error from SendBatch means no entry result is known.
+type BatchResult struct{ Failed []BatchFailure }
+
+// SQSAPI is the batch-send port NewSQS needs (<= 10 entries per call). Core code never imports the AWS SDK: an adapter under
+// internal/platform/adapters maps this port to the SDK client and its per-entry results.
 type SQSAPI interface {
-	SendMessageBatch(ctx context.Context, queueURL string, bodies []string) error
+	SendBatch(ctx context.Context, queueURL string, entries []BatchEntry) (BatchResult, error)
 }
 
 type Queue interface {

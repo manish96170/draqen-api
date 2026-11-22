@@ -26,9 +26,3 @@ func MetaFrom(ctx context.Context) *Meta { panic(stub) }
 
 // ForJob builds the worker actor (member_type internal) and the child meta (chain inherited, depth+1).
 func ForJob(ws uuid.UUID, runAs uuid.UUID, origin Origin, parent *Meta) (Actor, *Meta) { panic(stub) }
-
-// Add adds request cost units (handlers add the real cost).
-func (c *Cost) Add(units float64) { panic(stub) }
-
-// Items adds n objects.
-func (c *Cost) Items(n int) { panic(stub) }
