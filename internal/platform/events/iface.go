@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,15 +65,35 @@ type Event struct {
 	Change         *ChangeSpec
 }
 
-// UnitOpts: Bulk allocates one sync_id per chunk; Workspace defaults to the actor's.
+// UnitOpts: Workspace defaults to the actor's. A Unit lives in one transaction, so a bulk path (one chunk per tx) gets one sync_id per chunk
+// by beginning one Unit per chunk. Construct with keyed fields only.
 type UnitOpts struct {
 	Workspace     uuid.UUID
-	Bulk          bool
 	ChangeGroupID uuid.UUID
 }
 
+// ErrSealed is returned by Emit and AuditOnly after Seal: the sync_id is the last allocation of the transaction (02 3.1, DEC-2).
+var ErrSealed = errors.New("events: unit already sealed, no further emit or audit write in this transaction")
+
 // Unit is the emission unit of one transaction (opaque).
 type Unit struct{ _ struct{} }
+
+// Emitter is the staged emission protocol of a Unit (lock-order steps 6 and 8 of 02 3.1):
+//
+//	Emit / AuditOnly   stage: validate; write audit.write immediately (step 6); buffer history, outbox and change_log rows; NO sync_id yet.
+//	Seal               step 8: allocate the one sync_id (syncid.NextSyncID) as the last locking statement, then insert the buffered
+//	                   history, outbox and change_log rows (only inserts may follow). Idempotent: later calls return the same id.
+//	Flush              called by the db.WithTx wrapper: Seal when anything was staged and not yet sealed, else a no-op.
+type Emitter interface {
+	Emit(ctx context.Context, ev Event) error
+	AuditOnly(ctx context.Context, a AuditRow) error
+	Seal(ctx context.Context) (syncID int64, err error)
+	SyncID() (syncID int64, sealed bool)
+	ChangeGroupID() uuid.UUID
+	Flush(ctx context.Context) error
+}
+
+var _ Emitter = (*Unit)(nil)
 
 // Envelope is the event envelope of events.md section 2.
 type Envelope struct {

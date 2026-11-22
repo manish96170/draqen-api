@@ -11,23 +11,27 @@ import (
 
 const stub = "events: not implemented (F00-U12, U13)"
 
-// Begin starts the emission unit; the sync_id is allocated lazily on the first Emit (one per tx) unless opts.Bulk.
+// Begin starts the emission unit of tx. Nothing is allocated here or in Emit; the sync_id is allocated by Seal (see Emitter).
 func Begin(ctx context.Context, tx db.Tx, opts UnitOpts) *Unit { panic(stub) }
 
 // From returns the Unit stored on tx (created lazily; compat path of the outbox aliases).
 func From(tx db.Tx) *Unit { panic(stub) }
 
-// Emit writes outbox, optional history rows and change_log (coalesced per entity); seq increments.
+// Emit stages ev: when ev.Audit is set audit.write runs now (before any allocation); the other rows are written by Seal.
 func (u *Unit) Emit(ctx context.Context, ev Event) error { panic(stub) }
 
-func (u *Unit) SyncID() (int64, error) { panic(stub) }
+// Seal allocates the sync_id once (lock-order step 8) and writes the staged history, outbox and change_log rows (coalesced per entity; seq increments).
+func (u *Unit) Seal(ctx context.Context) (int64, error) { panic(stub) }
+
+// SyncID returns the allocated id; sealed is false before Seal.
+func (u *Unit) SyncID() (int64, bool) { panic(stub) }
 
 func (u *Unit) ChangeGroupID() uuid.UUID { panic(stub) }
 
-// Flush writes the coalesced change_log rows; the db.WithTx wrapper calls it if a Unit was begun.
+// Flush seals a unit that staged events and was not sealed; the db.WithTx wrapper calls it if a Unit was begun.
 func (u *Unit) Flush(ctx context.Context) error { panic(stub) }
 
-// AuditOnly writes an audit row without a sync_id (denied checks, reads).
+// AuditOnly writes an audit row without a sync_id (denied checks, reads); ErrSealed after Seal.
 func (u *Unit) AuditOnly(ctx context.Context, a AuditRow) error { panic(stub) }
 
 // Idempotency-key constructors of events.md section 1.5.
