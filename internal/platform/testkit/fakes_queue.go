@@ -1,7 +1,9 @@
 package testkit
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -10,84 +12,130 @@ import (
 
 var _ queue.Queue = (*Queue)(nil)
 
-// Queue stores published messages and delivers them to Subscribe once; safe for concurrent use.
+const maxAttempts = 3
+
+type permanentErr struct{ error }
+
+// Permanent marks a handler error as non-retryable: the delivery is acked and recorded in DeadLettered (queue.Permanent is a stub).
+func Permanent(err error) error { return permanentErr{err} }
+
+type pending struct {
+	m       queue.Message
+	attempt int
+}
+
+// Queue is an in-memory queue with per-queue pending lists. Subscribe delivers existing and later publications of its queue until ctx is
+// done; a nack redelivers up to three attempts, then dead-letters; Permanent errors dead-letter at once. Safe for concurrent use;
+// messages are copied on the way in and out.
 type Queue struct {
 	mu        sync.Mutex
 	published []queue.Message
-	delivered int
-	Acks      int
-	Nacks     int
+	pend      map[string][]pending
+	wake      chan struct{}
+	acks      int
+	nacks     int
+	dead      []queue.Message
 }
 
-func (q *Queue) Publish(ctx context.Context, m ...queue.Message) error {
+func clone(m queue.Message) queue.Message { m.Payload = bytes.Clone(m.Payload); return m }
+
+func (q *Queue) Publish(ctx context.Context, msgs ...queue.Message) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.published = append(q.published, m...)
+	if q.pend == nil {
+		q.pend = map[string][]pending{}
+	}
+	for _, m := range msgs {
+		q.published = append(q.published, clone(m))
+		q.pend[m.Queue] = append(q.pend[m.Queue], pending{clone(m), 1})
+	}
+	q.wakeAll()
 	return nil
 }
 
-// Published returns a snapshot of every published message.
+func (q *Queue) wakeAll() {
+	if q.wake != nil {
+		close(q.wake)
+		q.wake = nil
+	}
+}
+
+// Published returns a copy of every published message.
 func (q *Queue) Published() []queue.Message {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return append([]queue.Message(nil), q.published...)
+	out := make([]queue.Message, len(q.published))
+	for i, m := range q.published {
+		out[i] = clone(m)
+	}
+	return out
 }
 
-// Subscribe hands the pending messages of the named queue to h (nil = ack, error = nack), then blocks until ctx is done and returns its error.
-func (q *Queue) Subscribe(ctx context.Context, name string, h queue.Handler, _ queue.SubOpts) error {
+func (q *Queue) Acks() int  { q.mu.Lock(); defer q.mu.Unlock(); return q.acks }
+func (q *Queue) Nacks() int { q.mu.Lock(); defer q.mu.Unlock(); return q.nacks }
+
+// DeadLettered returns a copy of the messages that were dead-lettered.
+func (q *Queue) DeadLettered() []queue.Message {
 	q.mu.Lock()
-	pending := append([]queue.Message(nil), q.published[q.delivered:]...)
-	q.delivered = len(q.published)
-	q.mu.Unlock()
-	for _, m := range pending {
-		if m.Queue != name {
+	defer q.mu.Unlock()
+	out := make([]queue.Message, len(q.dead))
+	for i, m := range q.dead {
+		out[i] = clone(m)
+	}
+	return out
+}
+
+// next pops the next pending message of name, or returns a channel that closes on the next publication.
+func (q *Queue) next(name string) (pending, <-chan struct{}, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if l := q.pend[name]; len(l) > 0 {
+		q.pend[name] = l[1:]
+		return l[0], nil, true
+	}
+	if q.wake == nil {
+		q.wake = make(chan struct{})
+	}
+	return pending{}, q.wake, false
+}
+
+func (q *Queue) settle(p pending, err error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var perm permanentErr
+	switch {
+	case err == nil:
+		q.acks++
+	case errors.As(err, &perm) || p.attempt >= maxAttempts:
+		q.acks++
+		q.dead = append(q.dead, p.m)
+	default:
+		q.nacks++
+		q.pend[p.m.Queue] = append(q.pend[p.m.Queue], pending{p.m, p.attempt + 1})
+		q.wakeAll()
+	}
+}
+
+// Subscribe blocks until ctx is done and returns its error; ctx is checked before every delivery.
+func (q *Queue) Subscribe(ctx context.Context, name string, h queue.Handler, _ queue.SubOpts) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		p, wake, ok := q.next(name)
+		if !ok {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-wake:
+			}
 			continue
 		}
-		ack := func() error { q.count(&q.Acks); return nil }
-		nack := func(time.Duration) error { q.count(&q.Nacks); return nil }
-		d := queue.Delivery{Message: m, Attempt: 1, Ack: ack, Nack: nack, Extend: func(time.Duration) error { return nil }}
-		if err := h(ctx, d); err != nil {
-			_ = d.Nack(0)
-		} else {
-			_ = d.Ack()
-		}
+		d := queue.Delivery{Message: clone(p.m), Attempt: p.attempt, Extend: func(time.Duration) error { return nil },
+			Ack: func() error { return nil }, Nack: func(time.Duration) error { return nil }}
+		q.settle(p, h(ctx, d))
 	}
-	<-ctx.Done()
-	return ctx.Err()
-}
-
-func (q *Queue) count(p *int) { q.mu.Lock(); *p++; q.mu.Unlock() }
-
-// SQS is the batch-send port fake: it records every entry and rejects the ids in Reject with a permanent failure.
-type SQS struct {
-	mu     sync.Mutex
-	Reject map[string]bool
-	sent   []queue.BatchEntry
-}
-
-func (s *SQS) SendBatch(ctx context.Context, _ string, entries []queue.BatchEntry) (queue.BatchResult, error) {
-	if err := ctx.Err(); err != nil {
-		return queue.BatchResult{}, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var res queue.BatchResult
-	for _, e := range entries {
-		if s.Reject[e.ID] {
-			res.Failed = append(res.Failed, queue.BatchFailure{ID: e.ID, Code: "rejected"})
-			continue
-		}
-		s.sent = append(s.sent, e)
-	}
-	return res, nil
-}
-
-// Sent returns the accepted entries in order.
-func (s *SQS) Sent() []queue.BatchEntry {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]queue.BatchEntry(nil), s.sent...)
 }

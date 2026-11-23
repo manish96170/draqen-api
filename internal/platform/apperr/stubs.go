@@ -24,12 +24,22 @@ func Conflict(current any) *Error { panic(stub) }
 // Gate is a 422 gate_failed with extensions.gate = {rule_id, message, missing[]}.
 func Gate(g GateInfo) *Error { panic(stub) }
 
-// EntitlementRequired returns code entitlement_required with Status EntitlementStatusDefault (403) and extensions.feature; Problem is the only
-// place that may rewrite the status, from the injected instance config api.entitlement_status (402 or 403); no global mutable setting (X5).
+// EntitlementRequired returns code entitlement_required with Status EntitlementStatusDefault (403) and extensions.feature. It never reads
+// configuration; the wire status is chosen by Policy at render time (X5).
 func EntitlementRequired(feature string) *Error { panic(stub) }
 
 // Wrap maps pgx/sqlstate/context errors to codes (23505 conflict, 23503 validation_failed, 57014 503, 42501 internal + alarm).
 func Wrap(err error) *Error { panic(stub) }
 
-// Problem renders application/problem+json.
+// Policy carries the injected per-instance rendering choices; the zero value is the default (entitlement_required stays 403). It holds no
+// global state, so two instances with different settings render side by side. The router builds one from instance config
+// api.entitlement_status (402 or 403) and passes it in router.Deps.
+type Policy struct{ EntitlementStatus int }
+
+// Render renders application/problem+json; only Render may rewrite the status of entitlement_required, from Policy.
+func (p Policy) Render(e *Error, requestID string, lang string) (status int, body []byte) {
+	panic(stub)
+}
+
+// Problem renders with the zero Policy (403 for entitlement_required).
 func Problem(e *Error, requestID string, lang string) (status int, body []byte) { panic(stub) }

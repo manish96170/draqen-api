@@ -10,13 +10,15 @@ func (c *Cost) Add(units float64) {
 	c.mu.Unlock()
 }
 
-// Items adds n objects; non-positive n is ignored.
+// Items adds n objects: the count grows by n and the cost by n units (12-api-conventions section 8: one unit per object), in one step.
+// Add is for the extra scalar and include cost on top; never call Add for objects already passed to Items. Non-positive n is ignored.
 func (c *Cost) Items(n int) {
 	if n <= 0 {
 		return
 	}
 	c.mu.Lock()
 	c.items += n
+	c.units += float64(n)
 	c.mu.Unlock()
 }
 

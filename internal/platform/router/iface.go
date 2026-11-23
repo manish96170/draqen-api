@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -76,8 +77,9 @@ type Mux interface {
 	Handle(pattern string, h http.Handler)
 }
 
-// Deps wires the middleware chain (fields are added by U08, U09, U17, U19; additive only).
-type Deps struct{}
+// Deps wires the middleware chain (fields are added by U08, U09, U17, U19; additive only; construct with keyed fields).
+// Problem is the policy the problem writer (mw 14) renders with, built from instance config.
+type Deps struct{ Problem apperr.Policy }
 
 // Registry: Handle with a duplicate or unknown operation id panics at boot; Mount fails listing routes without exactly one Handler.
 type Registry interface {

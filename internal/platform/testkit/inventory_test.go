@@ -6,57 +6,126 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 )
 
-// notFaked lists interfaces that need no fake: db.Querier is satisfied by *Tx, and the rest are consumed, not provided, by other units.
+// notFaked lists interfaces that need no fake, each with the reason.
 var notFaked = map[string]string{
-	"db.Prober":         "satisfied by *DB",
-	"sqlb.Fragment":     "satisfied by Fragment",
-	"events.Unit":       "concrete type",
-	"idempotency.Store": "",
+	"db.Prober":        "satisfied by *DB",
+	"sqlb.Fragment":    "satisfied by Fragment",
+	"events.Unit":      "concrete type",
+	"visibility.Layer": "string type",
 }
 
-// TestEveryPlatformInterfaceHasAFake fails when an interface declared in internal/platform/*/iface.go has no `_ pkg.Name = ...` assertion in testkit.
-func TestEveryPlatformInterfaceHasAFake(t *testing.T) {
-	var src strings.Builder
-	files, _ := filepath.Glob("*.go")
-	for _, f := range files {
-		if !strings.HasSuffix(f, "_test.go") {
-			b, _ := os.ReadFile(f)
-			src.Write(b)
+func parseDir(t *testing.T, dir string, skip func(string) bool) []*ast.File {
+	t.Helper()
+	var out []*ast.File
+	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+	for _, n := range names {
+		if skip(n) {
+			continue
 		}
-	}
-	ifaces, _ := filepath.Glob("../*/iface.go")
-	for _, f := range ifaces {
-		pkg := filepath.Base(filepath.Dir(f))
-		file, err := parser.ParseFile(token.NewFileSet(), f, nil, 0)
+		f, err := parser.ParseFile(token.NewFileSet(), n, nil, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, d := range file.Decls {
+		out = append(out, f)
+	}
+	return out
+}
+
+// interfaces returns "pkg.Name" for every exported interface type declared in the files of a package.
+func interfaces(pkg string, files []*ast.File) []string {
+	var out []string
+	for _, f := range files {
+		for _, d := range f.Decls {
 			g, ok := d.(*ast.GenDecl)
 			if !ok {
 				continue
 			}
 			for _, sp := range g.Specs {
-				ts, ok := sp.(*ast.TypeSpec)
-				if !ok {
-					continue
-				}
-				if _, isI := ts.Type.(*ast.InterfaceType); !isI || !ts.Name.IsExported() {
-					continue
-				}
-				name := pkg + "." + ts.Name.Name
-				if _, skip := notFaked[name]; skip {
-					continue
-				}
-				if !regexp.MustCompile(`_\s+` + regexp.QuoteMeta(name) + `\s+=`).MatchString(src.String()) {
-					t.Errorf("no compile-time fake assertion for %s", name)
+				if ts, ok := sp.(*ast.TypeSpec); ok && ts.Name.IsExported() {
+					if _, isI := ts.Type.(*ast.InterfaceType); isI {
+						out = append(out, pkg+"."+ts.Name.Name)
+					}
 				}
 			}
 		}
+	}
+	return out
+}
+
+// assertions returns "pkg.Name" for every typed `var _ pkg.Name = ...` declaration (comments and strings never count).
+func assertions(files []*ast.File) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			g, ok := d.(*ast.GenDecl)
+			if !ok || g.Tok != token.VAR {
+				continue
+			}
+			for _, sp := range g.Specs {
+				vs := sp.(*ast.ValueSpec)
+				sel, ok := vs.Type.(*ast.SelectorExpr)
+				if ok && len(vs.Names) == 1 && vs.Names[0].Name == "_" {
+					if id, ok := sel.X.(*ast.Ident); ok {
+						out[id.Name+"."+sel.Sel.Name] = true
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func missing(all []string, have map[string]bool, exempt map[string]string) []string {
+	var out []string
+	for _, n := range all {
+		if _, ok := exempt[n]; !ok && !have[n] {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func notTest(n string) bool { return strings.HasSuffix(n, "_test.go") }
+
+func TestEveryPlatformInterfaceHasAFake(t *testing.T) {
+	for n, why := range notFaked {
+		if why == "" {
+			t.Errorf("exemption %s needs a reason", n)
+		}
+	}
+	var all []string
+	dirs, _ := filepath.Glob("../*")
+	for _, d := range dirs {
+		if fi, err := os.Stat(d); err != nil || !fi.IsDir() || filepath.Base(d) == "testkit" {
+			continue
+		}
+		all = append(all, interfaces(filepath.Base(d), parseDir(t, d, notTest))...)
+	}
+	if len(all) < 20 {
+		t.Fatalf("scan found only %d interfaces", len(all))
+	}
+	for _, n := range missing(all, assertions(parseDir(t, ".", notTest)), notFaked) {
+		t.Errorf("no compile-time fake assertion for %s", n)
+	}
+}
+
+func TestInventoryScannerIgnoresCommentsAndStringsAndFlagsMissing(t *testing.T) {
+	src := `package x
+// var _ idempotency.Store = (*Fake)(nil)
+var s = "var _ events.Emitter = nil"
+var _ clock.Clock = (*C)(nil)
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := assertions([]*ast.File{f})
+	got := missing([]string{"clock.Clock", "idempotency.Store", "events.Emitter"}, have, nil)
+	if len(got) != 2 || got[0] != "idempotency.Store" || got[1] != "events.Emitter" {
+		t.Fatalf("missing=%v", got)
 	}
 }
