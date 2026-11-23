@@ -92,12 +92,17 @@ func TestMillionRandomInserts(t *testing.T) {
 }
 
 func TestSameNeighbourGrowth(t *testing.T) {
-	lo, hi := "V", "W"
+	lo, hi, rebalances := "V", "W", 0
 	for i := 0; i < 1000; i++ {
-		hi = Between(lo, hi)
+		k, err := TryBetween(lo, hi)
+		if err != nil {
+			t.Fatalf("insert %d: %v", i, err)
+		}
+		if len(k) > 40 { // RULE-7: the caller rebalances the window
+			hi, rebalances = "W", rebalances+1
+			continue
+		}
+		hi = k
 	}
-	if len(hi) > 1000 || hi <= lo {
-		t.Fatalf("len %d", len(hi))
-	}
-	t.Logf("1000 inserts above same neighbour: length %d", len(hi))
+	t.Logf("1000 inserts above same neighbour: %d rebalances", rebalances)
 }

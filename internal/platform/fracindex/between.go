@@ -11,11 +11,17 @@ const Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 // ErrOrder is returned when lo is not strictly below a bounded hi.
 var ErrOrder = errors.New("fracindex: lo must be < hi")
 
-// ErrAlphabet is returned when a bound has a byte outside Alphabet or ends in '0'.
+// MaxLen is the longest key ever returned or accepted (F08 section 8.2). Callers rebalance above 40 (RULE-7).
+const MaxLen = 64
+
+// ErrTooLong is returned when the key between the bounds would exceed MaxLen; the caller must rebalance and retry.
+var ErrTooLong = errors.New("fracindex: key exceeds max length, rebalance")
+
+// ErrAlphabet is returned when a bound has a byte outside Alphabet, ends in '0' or is longer than MaxLen.
 var ErrAlphabet = errors.New("fracindex: invalid key")
 
-// Between returns a key k with a < k < b ("" is unbounded on either side). It panics on invalid input;
-// use TryBetween when the bounds come from untrusted data.
+// Between returns a key k with a < k < b ("" is unbounded on either side). It panics on invalid input or when
+// the key would exceed MaxLen; use TryBetween when the bounds come from untrusted data or near exhaustion.
 func Between(a, b string) string {
 	k, err := TryBetween(a, b)
 	if err != nil {
@@ -32,14 +38,18 @@ func TryBetween(a, b string) (string, error) {
 	if b != "" && a >= b {
 		return "", ErrOrder
 	}
-	return mid(a, b), nil
+	k := mid(a, b)
+	if len(k) > MaxLen {
+		return "", ErrTooLong
+	}
+	return k, nil
 }
 
 func valid(k string) bool {
 	if k == "" {
 		return true
 	}
-	if k[len(k)-1] == '0' {
+	if len(k) > MaxLen || k[len(k)-1] == '0' {
 		return false
 	}
 	for i := 0; i < len(k); i++ {
@@ -87,15 +97,32 @@ func trim(s string, n int) string {
 	return s[n:]
 }
 
-// BetweenN returns n ascending keys strictly between lo and hi. It panics on invalid input like Between.
+// BetweenN returns n ascending keys strictly between lo and hi. It panics like Between; see TryBetweenN.
 func BetweenN(lo, hi string, n int) []string {
+	keys, err := TryBetweenN(lo, hi, n)
+	if err != nil {
+		panic(err)
+	}
+	return keys
+}
+
+// TryBetweenN is BetweenN returning an error (ErrOrder, ErrAlphabet, ErrTooLong) instead of panicking.
+func TryBetweenN(lo, hi string, n int) ([]string, error) {
 	if n <= 0 {
-		return nil
+		return nil, nil
 	}
-	if n == 1 {
-		return []string{Between(lo, hi)}
+	m, err := TryBetween(lo, hi)
+	if err != nil || n == 1 {
+		return []string{m}, err
 	}
-	m := Between(lo, hi)
 	k := (n - 1) / 2
-	return append(append(BetweenN(lo, m, k), m), BetweenN(m, hi, n-1-k)...)
+	left, err := TryBetweenN(lo, m, k)
+	if err != nil {
+		return nil, err
+	}
+	right, err := TryBetweenN(m, hi, n-1-k)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(left, m), right...), nil
 }
