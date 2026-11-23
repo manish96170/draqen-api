@@ -1,6 +1,7 @@
 package tenantcache
 
 import (
+	"crypto/rand"
 	"strconv"
 	"strings"
 	"testing"
@@ -106,4 +107,18 @@ func FuzzKeyInjective(f *testing.F) {
 			t.Fatalf("injectivity broken: %q %q vs %q %q", p1, p2, q1, q2)
 		}
 	})
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func TestErrorKeyKeepsWorkspaceWhenEntropyRepeats(t *testing.T) {
+	old := rand.Reader
+	rand.Reader = zeroReader{}
+	defer func() { rand.Reader = old }()
+	a, b := Key(wsA, ""), Key(wsB, "")
+	if a == b || !strings.Contains(a, wsA.String()) || !IsErrorKey(a) {
+		t.Fatalf("error keys collide or lose workspace: %q %q", a, b)
+	}
 }
