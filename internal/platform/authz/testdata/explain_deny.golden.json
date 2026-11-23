@@ -1,0 +1,19 @@
+{
+  "Atom": "issue.delete",
+  "Decision": {
+    "Allow": false,
+    "Reason": "no_grant",
+    "Matched": [],
+    "Feature": "",
+    "Setting": ""
+  },
+  "Steps": [
+    "1.gate",
+    "2.entitlement",
+    "3.ceiling",
+    "5.credential",
+    "6.collect",
+    "7.scope_match",
+    "11.no_grant"
+  ]
+}
