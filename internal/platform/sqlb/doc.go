@@ -1,4 +1,5 @@
-// Package sqlb provides safe SQL builder.
+// Package sqlb collects positional SQL arguments so independent visibility layers never collide on $n (F00 2.2 platform/visibility).
 //
-// Owner feature: F00 (docs/features/F00-platform-kit.md section 2.2). Files <= 150 lines.
+// Owner feature: F00. Implemented by U01. A Fragment returns SQL text using Builder.Arg; the empty string means TRUE (layer omitted).
+// Frozen by U00: signatures only.
 package sqlb
