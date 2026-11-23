@@ -1,0 +1,4 @@
+version: 1
+entities:
+  - {entity: issue, atom: issue.read, tables: [issues, issue_links]}
+  - {entity: comment, atom: comment.read, tables: [comments]}

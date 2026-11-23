@@ -1,0 +1,3 @@
+version: 1
+entities:
+  - {entity: issue, atom: issue.read, tables: [issues], provider: x}

@@ -1,0 +1,4 @@
+# Allow-list of the CI lints under tools/lint (all except smallfiles, which has smallfiles.allow).
+# Row: <lint> | <path relative to the repo root> | reason: <why> | owner: <feature or team>
+# Rows need CODEOWNERS approval. The list must shrink; every row is a finding that is still open.
+clocklint | internal/platform/testkit/tenancyfakes_fleet.go | reason: Fleet fake defaults NewID to uuid.New (RULE-25 allows only clock and ids); to be switched to ids.New by the owner of U42 | owner: F00
