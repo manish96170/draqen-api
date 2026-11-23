@@ -24,10 +24,10 @@ func DefaultRegistry() *Registry {
 			authz.ColStatusCat: {Local: "status_category"}, authz.ColVisibility: {Local: "visibility"},
 			authz.ColSecurityLevel: {Local: "security_level_id"},
 			authz.ColAssignee:      link("issue_assignees", "user_id"), authz.ColLabel: link("issue_labels", "label_id")}},
-		{Entity: "comment", Atom: "comment.read", Table: "comments", Security: true, L2: L2Comment, IssueFK: "issue_id",
-			InternalCol: "is_internal", InternalAtom: "comment.read.internal", Cols: map[authz.LogicalCol]ColSpec{
+		{Entity: "comment", Atom: "comment.read.external", Table: "comments", Security: true, L2: L2Comment, IssueFK: "issue_id",
+			VisCol: "visibility", InternalAtom: "comment.read.internal", Cols: map[authz.LogicalCol]ColSpec{
 				authz.ColTeam: issueRel("team_id"), authz.ColProject: issueRel("project_id"), authz.ColCustomer: issueRel("customer_id"),
-				authz.ColCreatedBy: {Local: "created_by_id"}, authz.ColIssueType: issueRel("issue_type_id"),
+				authz.ColCreatedBy: {Local: "author_id"}, authz.ColIssueType: issueRel("issue_type_id"),
 				authz.ColStatusCat: issueRel("status_category"), authz.ColAssignee: issueLink("issue_assignees", "user_id"),
 				authz.ColLabel: issueLink("issue_labels", "label_id")}},
 		{Entity: "project", Atom: "project.read", Table: "projects", Cols: map[authz.LogicalCol]ColSpec{

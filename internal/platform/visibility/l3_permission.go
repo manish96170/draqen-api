@@ -27,7 +27,7 @@ func colSQL(c ColSpec, alias string, ws uuid.UUID, b *sqlb.Builder, cond func(co
 		alias + "." + r.Key + " AND " + cond("r."+r.Col) + ")"
 }
 
-func termFrag(t authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets) func(b *sqlb.Builder) string {
+func termFrag(t authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets, deny bool) func(b *sqlb.Builder) string {
 	c := spec.Cols[t.Col]
 	var cond func(col string, b *sqlb.Builder) string
 	switch {
@@ -43,11 +43,17 @@ func termFrag(t authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets) fun
 		v := t.IDs[0].String()
 		cond = func(col string, b *sqlb.Builder) string { return col + " = " + b.Arg(v) + "::uuid" }
 	}
-	// A scope (kind In) on a NULL column simply does not match, so it is COALESCEd to FALSE; a condition (kind Is: same_customer, own_only)
-	// on a NULL column stays unknown, which a deny counts as matched and an allow does not (the reading of authz.Can).
-	wrap := t.Kind == authz.TermIn && c.Rel == nil
+	// A scope (kind In) on a NULL column simply does not match, so it is COALESCEd to FALSE; a condition (kind Is: same_customer, own_only;
+	// status_category_in) on a NULL column stays unknown, which a deny counts as matched and an allow does not (the reading of authz.Can).
+	wrap := t.Kind == authz.TermIn && c.Rel == nil && !strsCol(t.Col)
+	ownerHalf := deny && t.Kind == authz.TermIs && t.Col == authz.ColAssignee
 	return func(b *sqlb.Builder) string {
 		out := colSQL(c, alias, ws, b, func(col string) string { return cond(col, b) })
+		if ownerHalf {
+			// own_only is unknown, not false, while the issue has no assignee (authz.Can): a deny must then count as matched.
+			any := colSQL(c, alias, ws, b, func(string) string { return "TRUE" })
+			return "CASE WHEN " + out + " THEN TRUE WHEN NOT " + any + " THEN NULL ELSE FALSE END"
+		}
 		if wrap {
 			return "COALESCE(" + out + ", FALSE)"
 		}
@@ -55,10 +61,10 @@ func termFrag(t authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets) fun
 	}
 }
 
-func groupFrag(g []authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets) func(b *sqlb.Builder) string {
+func groupFrag(g []authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets, deny bool) func(b *sqlb.Builder) string {
 	fs := make([]func(*sqlb.Builder) string, len(g))
 	for i, t := range g {
-		fs[i] = termFrag(t, spec, alias, ws, st)
+		fs[i] = termFrag(t, spec, alias, ws, st, deny)
 	}
 	return func(b *sqlb.Builder) string {
 		parts := make([]string, len(fs))
@@ -69,10 +75,10 @@ func groupFrag(g []authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets) 
 	}
 }
 
-func orFrag(gs [][]authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets) func(b *sqlb.Builder) string {
+func orFrag(gs [][]authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets, deny bool) func(b *sqlb.Builder) string {
 	fs := make([]func(*sqlb.Builder) string, len(gs))
 	for i, g := range gs {
-		fs[i] = groupFrag(g, spec, alias, ws, st)
+		fs[i] = groupFrag(g, spec, alias, ws, st, deny)
 	}
 	return func(b *sqlb.Builder) string {
 		parts := make([]string, len(fs))
@@ -93,10 +99,10 @@ func predFrag(p pred, spec Spec, alias string, ws uuid.UUID, st *sets) sqlb.Frag
 	if p.allowAll() {
 		return nil
 	}
-	allow := orFrag(p.allow, spec, alias, ws, st)
+	allow := orFrag(p.allow, spec, alias, ws, st, false)
 	var deny func(*sqlb.Builder) string
 	if len(p.deny) > 0 {
-		deny = orFrag(p.deny, spec, alias, ws, st)
+		deny = orFrag(p.deny, spec, alias, ws, st, true)
 	}
 	return frag(func(b *sqlb.Builder) string {
 		var parts []string

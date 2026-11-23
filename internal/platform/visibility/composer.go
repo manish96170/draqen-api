@@ -16,6 +16,7 @@ var (
 	ErrSystemActor    = errors.New("visibility: system actors do not compose visibility")
 	ErrLayerMissing   = errors.New("visibility: required layer has no provider")
 	ErrLayerBroken    = errors.New("visibility: layer returned no fragment and did not declare itself trivial")
+	ErrNoTemp         = errors.New("visibility: large predicate needs a db.Tx for its temp-table join")
 	ErrNoShared       = errors.New("visibility: canonical provider called outside Compose")
 	ErrNoSnapshots    = errors.New("visibility: no snapshot loader")
 	ErrBadDeps        = errors.New("visibility: nil or unknown dependency")

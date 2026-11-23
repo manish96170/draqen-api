@@ -49,12 +49,12 @@ type Spec struct {
 	Security     bool   // L1b is required (issue-bearing)
 	L2           L2Kind
 	IssueFK      string // L2Comment: the comment column holding the issue id
-	InternalCol  string // boolean column marking internal rows (comments), "" when none
+	VisCol       string // text column holding "external" or "internal" (comments), "" when none
 	InternalAtom string // the atom that may read internal rows
 }
 
 func (s Spec) check() error {
-	ids := []string{s.Table, s.OrgCol, s.IssueFK, s.InternalCol}
+	ids := []string{s.Table, s.OrgCol, s.IssueFK, s.VisCol}
 	for _, c := range s.Cols {
 		ids = append(ids, c.Local)
 		if c.Rel != nil {

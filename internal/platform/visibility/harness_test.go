@@ -43,14 +43,14 @@ var (
 	lblX, orgA, cust1, uAdmin                                       = nid(61), nid(81), nid(51), nid(99)
 )
 
-var atoms = []string{"issue.read", "comment.read", "comment.read.internal", "project.read", "customer.read"}
+var atoms = []string{"issue.read", "comment.read.external", "comment.read.internal", "project.read", "customer.read"}
 
 func catalog() authz.MapRegistry {
 	all3, in := []string{"internal", "customer", "guest"}, []string{"internal"}
 	r := authz.MapRegistry{}
 	for _, a := range atoms {
 		mt := in
-		if a == "issue.read" || a == "comment.read" || a == "customer.read" {
+		if a == "issue.read" || a == "comment.read.external" || a == "customer.read" {
 			mt = all3
 		}
 		r[a] = authz.AtomInfo{ID: a, MemberTypes: mt, APIScope: "read", Audit: "none"}

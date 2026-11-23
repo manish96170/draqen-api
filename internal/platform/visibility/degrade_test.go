@@ -2,6 +2,7 @@ package visibility
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -68,15 +69,17 @@ func TestDegradeAboveTwentyFourClauses(t *testing.T) {
 		}
 		a := arche("developer")
 		got, err := c.Compose(txCtx(q, usr(a.n), epA), qq, Request{Actor: a.actor(), Atom: "issue.read", Entity: "issue", Alias: "i", Mode: List})
+		if !tx {
+			if !errors.Is(err, ErrNoTemp) || got.Where != nil {
+				t.Fatalf("outside a transaction a large predicate must fail, not widen: %v", err)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, _ := toSQL(t, got)
-		if strings.Contains(s, "_vis_") != tx || (tx && q.copied != 27) {
-			t.Fatalf("tx=%v copied=%d\n%s", tx, q.copied, s)
-		}
-		if !tx && !strings.Contains(s, "ANY") {
-			t.Fatal("outside a transaction the inline form is the correct fallback")
+		if s, _ := toSQL(t, got); !strings.Contains(s, "_vis_") || q.copied != 27 {
+			t.Fatalf("copied=%d\n%s", q.copied, s)
 		}
 	}
 }

@@ -23,6 +23,7 @@ CREATE TABLE issues (id uuid PRIMARY KEY, workspace_id uuid NOT NULL, team_id uu
   updated_at timestamptz DEFAULT now());
 CREATE TABLE issue_assignees (workspace_id uuid NOT NULL, issue_id uuid NOT NULL, user_id uuid NOT NULL);
 CREATE TABLE issue_labels (workspace_id uuid NOT NULL, issue_id uuid NOT NULL, label_id uuid NOT NULL);
+CREATE TABLE comments (id uuid PRIMARY KEY, workspace_id uuid NOT NULL, issue_id uuid NOT NULL, author_type text NOT NULL DEFAULT 'user', author_id uuid, visibility text NOT NULL, deleted_at timestamptz);
 CREATE TABLE issue_shares (workspace_id uuid NOT NULL, issue_id uuid NOT NULL, user_id uuid, customer_id uuid, revoked_at timestamptz, expires_at timestamptz);
 CREATE INDEX ix_issues_ws_team ON issues (workspace_id, team_id, updated_at DESC, id DESC) WHERE deleted_at IS NULL;
 CREATE INDEX ix_ia ON issue_assignees (workspace_id, issue_id, user_id);

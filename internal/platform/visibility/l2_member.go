@@ -67,16 +67,16 @@ func (l l2) Fragment(ctx context.Context, q db.Querier, req Request, snap *authz
 func (l l2) arm(ctx context.Context, q db.Querier, sh *shared, snap *authz.ActorSnapshot, al string) (sqlb.Fragment, error) {
 	is, ok := l.reg.Get("issue")
 	guest := snap.MemberType == "guest"
-	if !ok || (!guest && (isNil(l.filter) || isNil(l.src))) {
+	if !ok || isNil(l.src) || (!guest && isNil(l.filter)) {
 		return nil, ErrLayerMissing
 	}
-	var set CustomerSettings
+	// The hide label always wins over a share (01 4.4), so a guest needs the workspace settings too: without them the read fails.
+	set, err := l.src(ctx, q, snap.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
 	var filter sqlb.Fragment
 	if !guest {
-		var err error
-		if set, err = l.src(ctx, q, snap.WorkspaceID); err != nil {
-			return nil, err
-		}
 		if filter, err = l.filter.Fragment(ctx, q, snap.CustomerID, "x"); err != nil {
 			return nil, err
 		}
@@ -84,7 +84,7 @@ func (l l2) arm(ctx context.Context, q db.Querier, sh *shared, snap *authz.Actor
 	ids := issueIDs(snap, set, filter, is.Table, guest, sh.clk.Now())
 	if sh.spec.L2 == L2Comment {
 		return frag(func(b *sqlb.Builder) string {
-			return al + "." + sh.spec.InternalCol + " = false AND " + al + "." + sh.spec.IssueFK + " IN (" + ids(b) + ")"
+			return al + "." + sh.spec.VisCol + " = 'external' AND " + al + "." + sh.spec.IssueFK + " IN (" + ids(b) + ")"
 		}), nil
 	}
 	return frag(func(b *sqlb.Builder) string { return al + ".id IN (" + ids(b) + ")" }), nil

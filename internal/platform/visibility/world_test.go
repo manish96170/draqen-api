@@ -26,15 +26,15 @@ func roles() []authz.Role {
 	all := allowAtoms("workspace", uuid.Nil, nil, atoms...)
 	return []authz.Role{
 		{ID: rAll, MemberType: "internal", Cells: all},
-		{ID: rRead, MemberType: "internal", Cells: allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read", "project.read", "customer.read")},
+		{ID: rRead, MemberType: "internal", Cells: allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read.external", "project.read", "customer.read")},
 		{ID: rNone, MemberType: "internal"},
-		{ID: rTeam, MemberType: "internal", Cells: allowAtoms("team", tm1, nil, "issue.read", "comment.read", "project.read")},
-		{ID: rDenyLbl, MemberType: "internal", Cells: append(allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read"),
+		{ID: rTeam, MemberType: "internal", Cells: allowAtoms("team", tm1, nil, "issue.read", "comment.read.external", "project.read")},
+		{ID: rDenyLbl, MemberType: "internal", Cells: append(allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read.external"),
 			authz.Cell{Atom: "issue.read", Effect: "deny", ScopeType: "label", ScopeID: lblX})},
-		{ID: rOwn, MemberType: "internal", Cells: allowAtoms("workspace", uuid.Nil, own, "issue.read", "comment.read")},
+		{ID: rOwn, MemberType: "internal", Cells: allowAtoms("workspace", uuid.Nil, own, "issue.read", "comment.read.external")},
 		{ID: rStat, MemberType: "internal", Cells: allowAtoms("workspace", uuid.Nil, stat, "issue.read")},
-		{ID: rCust, MemberType: "customer", Cells: allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read", "customer.read")},
-		{ID: rGuest, MemberType: "guest", Cells: allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read")},
+		{ID: rCust, MemberType: "customer", Cells: allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read.external", "customer.read")},
+		{ID: rGuest, MemberType: "guest", Cells: allowAtoms("workspace", uuid.Nil, nil, "issue.read", "comment.read.external")},
 	}
 }
 

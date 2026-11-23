@@ -22,6 +22,8 @@ type ActorContext struct {
 	Visible []uuid.UUID
 	All     []uuid.UUID
 	RoleIDs []uuid.UUID
+	// Admin is the acting admin of a view-as request (never memoised): its restrictions apply to every target, whatever its member type.
+	Admin *ActorContext
 }
 
 type memoKey struct {

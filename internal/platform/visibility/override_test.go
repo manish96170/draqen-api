@@ -3,7 +3,6 @@ package visibility
 import (
 	"context"
 	"errors"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,53 +18,20 @@ type sink struct {
 	err error
 }
 
-func (s *sink) audit(context.Context, reqctx.Actor, uuid.UUID) error {
+func (s *sink) audit(context.Context, reqctx.Actor, uuid.UUID, uuid.UUID) error {
 	s.n.Add(1)
 	time.Sleep(time.Millisecond)
 	return s.err
 }
 
-func TestOverrideAuditOncePerWindow(t *testing.T) {
-	clk, s := clock.Fake(t0), &sink{}
-	o := NewOverrideAuditor(clk, s.audit)
-	a, lvl := reqctx.Actor{WorkspaceID: wsID, UserID: usr(1)}, nid(400)
-	var wg sync.WaitGroup
-	for i := 0; i < 20; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); _ = o.Record(context.Background(), a, lvl, false) }()
-	}
-	wg.Wait()
-	if s.n.Load() != 1 {
-		t.Fatalf("one row for concurrent reads: %d", s.n.Load())
-	}
-	clk.Advance(OverrideWindow - time.Second)
-	_ = o.Record(context.Background(), a, lvl, false)
-	_ = o.Record(context.Background(), a, nid(401), false)
-	if s.n.Load() != 2 {
-		t.Fatalf("another level is another row: %d", s.n.Load())
-	}
-	clk.Advance(2 * time.Second)
-	_ = o.Record(context.Background(), a, lvl, false)
-	_ = o.Record(context.Background(), a, lvl, true)
-	_ = o.Record(context.Background(), a, lvl, true)
-	if s.n.Load() != 5 {
-		t.Fatalf("new window and two writes: %d", s.n.Load())
-	}
-}
-
-func TestOverrideFailureIsReportedAndNotRemembered(t *testing.T) {
+func TestOverrideFailureIsReported(t *testing.T) {
 	s := &sink{err: errBoom}
-	o := NewOverrideAuditor(clock.Fake(t0), s.audit)
+	o := NewOverrideAuditor(s.audit)
 	a, lvl := reqctx.Actor{WorkspaceID: wsID, UserID: usr(1)}, nid(400)
-	for i := 0; i < 2; i++ {
-		if err := o.Record(context.Background(), a, lvl, false); !errors.Is(err, errBoom) {
-			t.Fatal(err)
-		}
+	if err := o.Record(context.Background(), a, lvl, nid(500)); !errors.Is(err, errBoom) {
+		t.Fatal(err)
 	}
-	if s.n.Load() != 2 {
-		t.Fatal("a failed row must be retried")
-	}
-	if err := (*OverrideAuditor)(nil).Record(context.Background(), a, lvl, false); !errors.Is(err, ErrBadDeps) {
+	if err := (*OverrideAuditor)(nil).Record(context.Background(), a, lvl, nid(500)); !errors.Is(err, ErrBadDeps) {
 		t.Fatal(err)
 	}
 }

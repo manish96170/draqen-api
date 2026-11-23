@@ -27,7 +27,7 @@ const (
 
 type Request struct {
 	Actor        reqctx.Actor
-	Atom         string // governing read atom: issue.read, comment.read, project.read ...
+	Atom         string // governing read atom: issue.read, comment.read.external, project.read ...
 	Entity       Entity
 	Alias        string // SQL alias of the entity table
 	Mode         Mode

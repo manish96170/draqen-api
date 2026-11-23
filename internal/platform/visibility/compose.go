@@ -43,7 +43,33 @@ func (c *composer) Compose(ctx context.Context, q db.Querier, req Request) (Comp
 	if err := c.plan(ctx, q, req, plan.Clauses(), ac, sh); err != nil {
 		return Composed{}, err
 	}
-	return c.layers(context.WithValue(ctx, sharedKey{}, sh), q, req, ac, sh)
+	out, err := c.layers(context.WithValue(ctx, sharedKey{}, sh), q, req, ac, sh)
+	if err != nil || spec.IssueFK == "" {
+		return out, err
+	}
+	return c.withParent(ctx, q, req, spec, out)
+}
+
+// withParent ANDs the fully composed predicate of the parent issue onto a child entity (comments): a child is never visible when its
+// issue is not, whatever the child's own permission says (one-visibility rule, ADR-008).
+func (c *composer) withParent(ctx context.Context, q db.Querier, req Request, spec Spec, out Composed) (Composed, error) {
+	is, ok := c.reg.Get("issue")
+	if !ok || is.IssueFK != "" {
+		return Composed{}, ErrLayerMissing
+	}
+	par, err := c.Compose(ctx, q, Request{Actor: req.Actor, Atom: is.Atom, Entity: "issue", Alias: "pi", Mode: req.Mode,
+		AdminConsole: req.AdminConsole, PinTeam: req.PinTeam})
+	if err != nil {
+		return Composed{}, err
+	}
+	if par.DenyAll {
+		return Composed{Where: lit("FALSE"), DenyAll: true}, nil
+	}
+	where, fk, tbl := par.Where, req.Alias+"."+spec.IssueFK, is.Table
+	out.Where = sqlb.And(out.Where, frag(func(b *sqlb.Builder) string {
+		return fk + " IN (SELECT pi.id FROM " + tbl + " pi WHERE " + where.Write(b) + ")"
+	}))
+	return out, nil
 }
 
 func (c *composer) layers(ctx context.Context, q db.Querier, req Request, ac *ActorContext, sh *shared) (Composed, error) {
@@ -55,18 +81,20 @@ func (c *composer) layers(ctx context.Context, q db.Querier, req Request, ac *Ac
 			return Composed{}, ErrLayerMissing
 		}
 		for _, p := range ps {
-			f, m, err := p.Fragment(ctx, q, req, cloneSnap(ac.Snap))
-			if err != nil {
-				return Composed{}, err
-			}
-			if isNil(f) && !m.Trivial {
-				return Composed{}, ErrLayerBroken
-			}
-			if !isNil(f) {
-				parts = append(parts, f)
-			}
-			if l == L1bSecurity {
-				out.OverrideCol = m.ViaOverrideColumn
+			for i, sn := range layerSnaps(ac, l) {
+				f, m, err := p.Fragment(ctx, q, req, cloneSnap(sn))
+				if err != nil {
+					return Composed{}, err
+				}
+				if isNil(f) && !m.Trivial {
+					return Composed{}, ErrLayerBroken
+				}
+				if !isNil(f) {
+					parts = append(parts, f)
+				}
+				if l == L1bSecurity && i == 0 {
+					out.OverrideCol = m.ViaOverrideColumn
+				}
 			}
 		}
 	}

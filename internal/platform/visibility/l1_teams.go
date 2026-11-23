@@ -88,9 +88,6 @@ func (l1) Fragment(ctx context.Context, _ db.Querier, req Request, snap *authz.A
 	if err != nil {
 		return nil, Meta{}, err
 	}
-	if !isStaff(snap.MemberType) {
-		return nil, Meta{Trivial: true}, nil
-	}
 	ws, col := req.Actor.WorkspaceID, sh.spec.Cols[authz.ColTeam]
 	switch sh.team.kind {
 	case teamOmit:

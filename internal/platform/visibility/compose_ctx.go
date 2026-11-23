@@ -80,7 +80,11 @@ func (c *composer) actorCtx(ctx context.Context, q db.Querier, ti db.TxInfo, a r
 		if err != nil {
 			return nil, err
 		}
+		if !isStaff(ad.Snap.MemberType) {
+			return nil, ErrInvalidRequest
+		}
 		t.Visible = intersect(t.Visible, ad.Visible)
+		t.Admin = ad
 		return t, nil
 	}
 	ep := ti.Epochs
@@ -104,16 +108,20 @@ func (c *composer) actorCtx(ctx context.Context, q db.Querier, ti db.TxInfo, a r
 }
 
 func (c *composer) plan(ctx context.Context, q db.Querier, req Request, clauses int, ac *ActorContext, sh *shared) error {
-	if isStaff(ac.Snap.MemberType) && hasCol(sh.spec, authz.ColTeam) {
+	tac := ac
+	if ac.Admin != nil && !isStaff(ac.Snap.MemberType) {
+		tac = &ActorContext{Snap: ac.Snap, Visible: ac.Admin.Visible, All: ac.Admin.All}
+	}
+	if (isStaff(ac.Snap.MemberType) || ac.Admin != nil) && hasCol(sh.spec, authz.ColTeam) {
 		all := false
-		if req.AdminConsole {
+		if req.AdminConsole && ac.Admin == nil {
 			d, err := c.a.Can(ctx, req.Actor, "team.private.view_all", authz.Scope{})
 			if err != nil {
 				return err
 			}
 			all = d.Allow
 		}
-		sh.team = planTeams(ac, sh.pred, req.PinTeam, all)
+		sh.team = planTeams(tac, sh.pred, req.PinTeam, all)
 		if sh.team.kind == teamSet && c.canonicalL1(req.Entity) {
 			if sh.pred = sh.pred.assume(sh.team.ids); sh.pred.none {
 				sh.team = teamClause{kind: teamFalse}
@@ -126,7 +134,10 @@ func (c *composer) plan(ctx context.Context, q db.Querier, req Request, clauses 
 			sizes = append(sizes, len(t.IDs))
 		}
 	}
-	if needsDegrade(clauses, sizes...) && canTemp(q) {
+	if needsDegrade(clauses, sizes...) {
+		if !canTemp(q) {
+			return ErrNoTemp
+		}
 		sh.sets.degraded, sh.sets.name = true, c.nextTemp()
 	}
 	return nil
@@ -134,12 +145,21 @@ func (c *composer) plan(ctx context.Context, q db.Querier, req Request, clauses 
 
 func baseFrag(s Spec, r Request) sqlb.Fragment {
 	ws, al := r.Actor.WorkspaceID.String(), r.Alias
-	internal := s.InternalCol != "" && r.Atom != s.InternalAtom
+	external := s.VisCol != "" && r.Atom != s.InternalAtom
 	return frag(func(b *sqlb.Builder) string {
 		out := al + ".workspace_id = " + b.Arg(ws) + "::uuid AND " + al + ".deleted_at IS NULL"
-		if internal {
-			out += " AND " + al + "." + s.InternalCol + " = false"
+		if external {
+			out += " AND " + al + "." + s.VisCol + " = 'external'"
 		}
 		return out
 	})
+}
+
+// layerSnaps is the snapshots a layer provider runs for: the target, and for a view-as request also the admin on the layers whose
+// restriction belongs to the principal itself (security levels and organisation).
+func layerSnaps(ac *ActorContext, l Layer) []*authz.ActorSnapshot {
+	if ac.Admin != nil && (l == L1bSecurity || l == L1cOrg) {
+		return []*authz.ActorSnapshot{ac.Snap, ac.Admin.Snap}
+	}
+	return []*authz.ActorSnapshot{ac.Snap}
 }
