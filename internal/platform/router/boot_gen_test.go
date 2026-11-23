@@ -1,0 +1,61 @@
+package router_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/manish96170/draqen-api/internal/gen"
+	"github.com/manish96170/draqen-api/internal/platform/router"
+)
+
+type mux struct{ h http.Handler }
+
+func (m *mux) Handle(_ string, h http.Handler) { m.h = h }
+
+func TestBootAgainstGeneratedRoutes(t *testing.T) {
+	if len(gen.Routes) == 0 || len(gen.Routes) != len(gen.Meta) {
+		t.Fatalf("generated table: %d routes, %d meta", len(gen.Routes), len(gen.Meta))
+	}
+	meta, err := router.MetaIndex(gen.Routes, gen.Meta, func(m gen.RouteMeta) string { return m.OperationID })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rt := range gen.Routes {
+		if m, ok := meta(rt.OperationID); !ok || m.Pattern != rt.Pattern || m.Method != rt.Method {
+			t.Fatalf("meta for %s: %+v", rt.OperationID, m)
+		}
+		if _, err := router.ParseResponseSchemas(rt.ResponseSchemas); err != nil {
+			t.Fatalf("%s: %v", rt.OperationID, err)
+		}
+	}
+	reg, err := router.NewRegistry(gen.Routes, router.Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() {
+			p, _ := recover().(string)
+			if !strings.Contains(p, "routes without a handler") || !strings.Contains(p, "getHealth") || !strings.Contains(p, "getVersion") {
+				t.Fatalf("boot did not fail listing the routes: %q", p)
+			}
+		}()
+		reg.Mount(&mux{})
+	}()
+	for _, rt := range gen.Routes {
+		reg.Handle(rt.OperationID, func(context.Context, *router.Request) (*router.Response, error) {
+			return router.JSON(200, map[string]string{"ok": "1"}), nil
+		})
+	}
+	m := &mux{}
+	reg.Mount(m)
+	w := httptest.NewRecorder()
+	m.h.ServeHTTP(w, httptest.NewRequest("GET", "/v1/health", nil))
+	if w.Code != 200 || w.Header().Get("X-Request-Id") == "" {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+}

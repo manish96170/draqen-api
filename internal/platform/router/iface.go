@@ -3,10 +3,13 @@ package router
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/obs"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -79,7 +82,24 @@ type Mux interface {
 
 // Deps wires the middleware chain (fields are added by U08, U09, U17, U19; additive only; construct with keyed fields).
 // Problem is the policy the problem writer (mw 14) renders with, built from instance config.
-type Deps struct{ Problem apperr.Policy }
+// U08 adds the fields below (all optional, zero value = off): Origins for the cors middleware (nil denies every origin), Metrics, Logger, Level
+// and Trace for obs, Clock for request meta, Pin (the function this process serves: "" = api, matched against Route.Pin) and APIVersion
+// (value of X-Draqen-Api-Version, header omitted when empty).
+type Deps struct {
+	Problem    apperr.Policy
+	Origins    OriginPolicy
+	Metrics    obs.Metrics
+	Logger     *slog.Logger
+	Level      obs.Level
+	Trace      func(ctx context.Context, name string) (context.Context, func(status int))
+	Clock      clock.Clock
+	Pin        string
+	APIVersion string
+}
+
+// OriginPolicy is the per-workspace CORS allow-list (branding or custom domain plus the instance default). workspace is the raw
+// X-Draqen-Workspace header and is empty on preflights, which carry no custom headers.
+type OriginPolicy func(ctx context.Context, origin, workspace string) bool
 
 // Registry: Handle with a duplicate or unknown operation id panics at boot; Mount fails listing routes without exactly one Handler.
 type Registry interface {
