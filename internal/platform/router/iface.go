@@ -84,7 +84,8 @@ type Mux interface {
 // Problem is the policy the problem writer (mw 14) renders with, built from instance config.
 // U08 adds the fields below (all optional, zero value = off): Origins for the cors middleware (nil denies every origin), Metrics, Logger, Level
 // and Trace for obs, Clock for request meta, Pin (the function this process serves: "" = api, matched against Route.Pin) and APIVersion
-// (value of X-Draqen-Api-Version, header omitted when empty).
+// (value of X-Draqen-Api-Version, header omitted when empty). U09 adds Middleware (decision of batch 3, awaiting owner): the middleware
+// of positions 6 to 13 (auth, tenancy, ratelimit, entitlement, idempotency, validate), outermost first, run between cors and the problem writer.
 type Deps struct {
 	Problem    apperr.Policy
 	Origins    OriginPolicy
@@ -95,6 +96,7 @@ type Deps struct {
 	Clock      clock.Clock
 	Pin        string
 	APIVersion string
+	Middleware []Middleware
 }
 
 // OriginPolicy is the per-workspace CORS allow-list (branding or custom domain plus the instance default). workspace is the raw

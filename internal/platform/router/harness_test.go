@@ -19,13 +19,13 @@ type testMux struct{ h http.Handler }
 func (m *testMux) Handle(_ string, h http.Handler) { m.h = h }
 
 var testRoutes = []Route{
-	{Method: "GET", Pattern: "/v1/things", OperationID: "listThings", Auth: "bearer"},
-	{Method: "POST", Pattern: "/v1/things", OperationID: "createThing", Auth: "bearer", BodyLimit: 64},
-	{Method: "GET", Pattern: "/v1/things/{id}", OperationID: "getThing", Auth: "bearer"},
-	{Method: "GET", Pattern: "/v1/things/mine", OperationID: "getMine", Auth: "bearer"},
-	{Method: "PATCH", Pattern: "/v1/things/{id}", OperationID: "patchThing", Auth: "bearer"},
-	{Method: "GET", Pattern: "/v1/pinned", OperationID: "getPinned", Pin: "files"},
-	{Method: "GET", Pattern: "/v1/stream", OperationID: "getStream", Pin: "stream"},
+	{Method: "GET", Pattern: "/v1/things", OperationID: "listThings", Auth: "public"},
+	{Method: "POST", Pattern: "/v1/things", OperationID: "createThing", Auth: "public", BodyLimit: 64},
+	{Method: "GET", Pattern: "/v1/things/{id}", OperationID: "getThing", Auth: "public"},
+	{Method: "GET", Pattern: "/v1/things/mine", OperationID: "getMine", Auth: "public"},
+	{Method: "PATCH", Pattern: "/v1/things/{id}", OperationID: "patchThing", Auth: "public"},
+	{Method: "GET", Pattern: "/v1/pinned", OperationID: "getPinned", Auth: "public", Pin: "files"},
+	{Method: "GET", Pattern: "/v1/stream", OperationID: "getStream", Auth: "public", Pin: "stream"},
 }
 
 func ok(context.Context, *Request) (*Response, error) {
