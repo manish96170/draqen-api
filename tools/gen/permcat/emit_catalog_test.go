@@ -9,7 +9,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	protectedIDs = nil
+	protectedIDs, requiredGates = nil, nil
 	os.Exit(m.Run())
 }
 
@@ -58,12 +58,10 @@ func TestCatalogCheckCoversBothFiles(t *testing.T) {
 // Each missing or invalid column fails generation with file:line of the record.
 func TestCatalogMissingColumns(t *testing.T) {
 	txt := permText(t)
-	first := `  - id: "access.request.create"`
 	cases := map[string]string{
 		"member types": strings.Replace(txt, `member_types: ["internal"]`, `member_types: []`, 1),
 		"scopes":       strings.Replace(txt, `scopes: ["project", "team", "workspace"]`, `scopes: []`, 1),
 		"plan":         strings.Replace(txt, `plan: "access_tools"`, `plan: "no_such_key"`, 1),
-		"action":       strings.Replace(txt, first, `  - id: "thing.frobnicate"`, 1),
 	}
 	for name, src := range cases {
 		dir := t.TempDir()
@@ -84,15 +82,69 @@ func TestProtectedMustExist(t *testing.T) {
 }
 
 func TestAPIScopeFailClosed(t *testing.T) {
-	for id, want := range map[string]string{
-		"issue.read": "read", "comment.read.internal": "read", "issue.update": "write", "role.manage": "admin",
-		"instance.health.read": "admin", "export.workspace": "admin", "field.<key>.view": "read",
+	for _, c := range []struct {
+		a    Atom
+		want string
+	}{
+		{Atom{ID: "issue.read"}, "read"}, {Atom{ID: "comment.read.internal"}, "read"}, {Atom{ID: "issue.update"}, "write"},
+		{Atom{ID: "role.manage"}, "admin"}, {Atom{ID: "instance.health.read"}, "admin"}, {Atom{ID: "export.workspace"}, "admin"},
+		{Atom{ID: "field.<key>.view"}, "read"}, {Atom{ID: "thing.frobnicate"}, "admin"},
+		{Atom{ID: "role.publish", Audit: "security"}, "admin"}, {Atom{ID: "security.level.override"}, "admin"},
+		{Atom{ID: "webhook.internal.enable", Audit: "security"}, "admin"}, {Atom{ID: "member.role.assign", Audit: "security"}, "admin"},
+		{Atom{ID: "x.y.create", Audit: "security"}, "admin"}, {Atom{ID: "x.y.create", Audit: "log"}, "write"},
+		{Atom{ID: "x.y.read", Audit: "security"}, "read"}, {Atom{ID: "me.drafts.manage"}, "write"}, {Atom{ID: "search.use"}, "read"},
+		{Atom{ID: "a.b.read", Instance: true}, "admin"},
 	} {
-		if got, ok := apiScope(id); !ok || got != want {
-			t.Errorf("%s = %q %v, want %q", id, got, ok, want)
+		if got := apiScope(c.a); got != c.want {
+			t.Errorf("%s = %q, want %q", c.a.ID, got, c.want)
 		}
 	}
-	if _, ok := apiScope("thing.frobnicate"); ok {
-		t.Error("unclassified action accepted")
+}
+
+func mutate(t *testing.T, from, to string) error {
+	t.Helper()
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "permissions.merged.yaml"), []byte(strings.Replace(permText(t), from, to, 1)), 0o644)
+	_, err := genDir(t, dir)
+	return err
+}
+
+// Omitting the instance flag of an instance-scoped atom, or setting it on a non-instance atom, fails generation (review B03).
+func TestInstanceFlagMustMatchScopes(t *testing.T) {
+	txt := permText(t)
+	if !strings.Contains(txt, `scopes: ["workspace"]`) {
+		t.Skip("fixture has no workspace-only atom")
+	}
+	if err := mutate(t, `scopes: ["workspace"]`, `scopes: ["workspace"]
+    instance: true`); err == nil || !strings.Contains(err.Error(), "instance") {
+		t.Fatalf("instance flag without instance scope accepted: %v", err)
+	}
+	if err := mutate(t, `scopes: ["workspace"]`, `scopes: ["instance"]`); err == nil || !strings.Contains(err.Error(), "instance") {
+		t.Fatalf("instance scope without instance flag accepted: %v", err)
+	}
+}
+
+// A required setting gate that is omitted from the catalogue fails generation (review B04).
+func TestRequiredGateMustBePresent(t *testing.T) {
+	requiredGates = map[string]string{"access.request.create": "x.gate"}
+	defer func() { requiredGates = nil }()
+	if _, err := genDir(t, "testdata"); err == nil || !strings.Contains(err.Error(), "x.gate") {
+		t.Fatalf("omitted gate accepted: %v", err)
+	}
+	requiredGates = map[string]string{"no.such.atom": "x.gate"}
+	if _, err := genDir(t, "testdata"); err == nil || !strings.Contains(err.Error(), "no.such.atom") {
+		t.Fatalf("missing gated atom accepted: %v", err)
+	}
+}
+
+// -out naming the catalog file would make both outputs one path (review M03).
+func TestOutCollision(t *testing.T) {
+	dir := t.TempDir()
+	err := run([]string{"-catalog", "testdata", "-no-verify", "-out", filepath.Join(dir, catalogFile)}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "collides") {
+		t.Fatalf("collision accepted: %v", err)
+	}
+	if _, e := os.Stat(filepath.Join(dir, catalogFile)); e == nil {
+		t.Fatal("file written despite collision")
 	}
 }

@@ -42,8 +42,8 @@ func (Registry) Info(id string) (authz.AtomInfo, bool) {
 
 `
 
-// validateCatalog refuses an atom the engine would deny: no member types, no scope, an unknown plan key, an unclassified action,
-// an instance atom that is not internal-only, or a protected id that is not in the catalogue. Errors carry file:line.
+// validateCatalog refuses an atom the engine would deny: no member types, no scope, an unknown plan key, an instance flag that disagrees with the scopes, a
+// missing required setting gate, an instance atom that is not internal-only, or a protected id that is not in the catalogue. Errors carry file:line.
 func validateCatalog(file string, c Catalog) error {
 	keys := map[string]bool{}
 	for _, e := range c.Entitlements {
@@ -53,20 +53,27 @@ func validateCatalog(file string, c Catalog) error {
 	for _, a := range c.Atoms {
 		ids[a.ID] = true
 		msg := ""
-		switch _, ok := apiScope(a.ID); {
+		switch hasInst := slices.Contains(a.Scopes, "instance"); {
 		case len(a.MemberTypes) == 0:
 			msg = "atom " + a.ID + " has no member_types"
 		case len(a.Scopes) == 0:
 			msg = "atom " + a.ID + " has no scopes"
 		case !keys[a.Plan]:
 			msg = "atom " + a.ID + " names plan " + a.Plan + " that is not an entitlement key"
-		case !ok:
-			msg = "atom " + a.ID + " has no known action for api_scope (add it to classify.go)"
+		case a.Instance != hasInst:
+			msg = "atom " + a.ID + " must set instance: true exactly when its scopes include instance"
+		case requiredGates[a.ID] != "" && a.SettingGate != requiredGates[a.ID]:
+			msg = "atom " + a.ID + " must carry setting_gate " + requiredGates[a.ID]
 		case a.Instance && !slices.Equal(a.MemberTypes, []string{"internal"}):
 			msg = "instance atom " + a.ID + " must be internal-only"
 		}
 		if msg != "" {
 			return &parseError{file, a.Line, msg}
+		}
+	}
+	for id := range requiredGates {
+		if !ids[id] {
+			return &parseError{file, 1, "gated atom " + id + " is not in the catalogue"}
 		}
 	}
 	for _, p := range protectedIDs {
@@ -85,7 +92,7 @@ func emitCatalog(file string, c Catalog) ([]byte, error) {
 	b.WriteString(catalogHeader)
 	b.WriteString("// infos is sorted by ID.\nvar infos = []authz.AtomInfo{\n")
 	for _, a := range c.Atoms {
-		s, _ := apiScope(a.ID)
+		s := apiScope(a)
 		fmt.Fprintf(&b, "\t{ID: %q, MemberTypes: %#v, APIScope: %q, Entitlement: %q, Audit: %q, SettingGate: %q, Baseline: %t, Instance: %t, Protected: %t},\n",
 			a.ID, a.MemberTypes, s, a.Plan, a.Audit, a.SettingGate, a.Baseline, a.Instance, slices.Contains(protectedIDs, a.ID))
 	}

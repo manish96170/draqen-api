@@ -51,6 +51,9 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if filepath.Base(*out) == catalogFile {
+		return fmt.Errorf("-out %s collides with the generated catalog file %s; name the atoms file differently", *out, catalogFile)
+	}
 	if err := writeOrCheck(*out, data, *check); err != nil {
 		return err
 	}

@@ -54,7 +54,38 @@ func TestEngineOnRealCatalogue(t *testing.T) {
 	if dir == "" {
 		t.Skip("set DRAQEN_CATALOGS to the docs/catalogs directory")
 	}
-	protectedIDs = defaultProtected
-	defer func() { protectedIDs = nil }()
+	protectedIDs, requiredGates = defaultProtected, defaultGates
+	defer func() { protectedIDs, requiredGates = nil, nil }()
 	runGenerated(t, dir, `[]string{"issue.read"}`, "438 atoms")
+}
+
+// On the real catalogue the security-sensitive atoms must not be reachable by write-scoped keys, and the personal ones must be.
+func TestRealCatalogueScopes(t *testing.T) {
+	dir := os.Getenv("DRAQEN_CATALOGS")
+	if dir == "" {
+		t.Skip("set DRAQEN_CATALOGS to the docs/catalogs directory")
+	}
+	file := filepath.Join(dir, "permissions.merged.yaml")
+	src, _ := os.ReadFile(file)
+	cat, err := parse(file, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"role.publish": "admin", "security.level.override": "admin", "webhook.internal.enable": "admin",
+		"member.role.assign": "admin", "role.import_export": "admin", "oauth_app.approve": "admin", "rule.limit.raise": "admin",
+		"gate.override": "admin", "workspace.settings.lock": "admin", "me.drafts.manage": "write", "search.use": "read"}
+	for _, a := range cat.Atoms {
+		if w, ok := want[a.ID]; ok {
+			if got := apiScope(a); got != w {
+				t.Errorf("%s scope %s, want %s", a.ID, got, w)
+			}
+			delete(want, a.ID)
+		}
+		if a.Audit == "security" && apiScope(a) == "write" {
+			t.Errorf("security-audited %s derived write", a.ID)
+		}
+	}
+	for id := range want {
+		t.Errorf("atom %s not in catalogue", id)
+	}
 }

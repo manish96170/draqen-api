@@ -32,9 +32,9 @@ func (Registry) Info(id string) (authz.AtomInfo, bool) {
 // infos is sorted by ID.
 var infos = []authz.AtomInfo{
 	{ID: "access.request.create", MemberTypes: []string{"internal"}, APIScope: "write", Entitlement: "access_tools", Audit: "log", SettingGate: "", Baseline: false, Instance: false, Protected: false},
-	{ID: "access_review.export", MemberTypes: []string{"internal"}, APIScope: "write", Entitlement: "access_reviews", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false},
+	{ID: "access_review.export", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "access_reviews", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false},
 	{ID: "field.<key>.edit", MemberTypes: []string{"customer", "guest", "internal"}, APIScope: "write", Entitlement: "core", Audit: "log", SettingGate: "", Baseline: false, Instance: false, Protected: false},
 	{ID: "instance.audit.read", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "instance_admin", Audit: "security", SettingGate: "", Baseline: false, Instance: true, Protected: false},
-	{ID: "me.drafts.manage", MemberTypes: []string{"customer", "guest", "internal"}, APIScope: "admin", Entitlement: "core", Audit: "none", SettingGate: "", Baseline: true, Instance: false, Protected: false},
+	{ID: "me.drafts.manage", MemberTypes: []string{"customer", "guest", "internal"}, APIScope: "write", Entitlement: "core", Audit: "none", SettingGate: "", Baseline: true, Instance: false, Protected: false},
 	{ID: "rule.manage.team", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "rules", Audit: "log", SettingGate: "rules.leads_can_manage", Baseline: false, Instance: false, Protected: false},
 }
