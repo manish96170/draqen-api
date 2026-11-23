@@ -21,10 +21,6 @@ func TestWriteResponse(t *testing.T) {
 			return &Response{Raw: []byte("raw"), ContentType: "text/plain"}, nil
 		},
 		"getMine": func(context.Context, *Request) (*Response, error) { return &Response{Body: make(chan int)}, nil },
-		"patchThing": func(context.Context, *Request) (*Response, error) {
-			return &Response{Status: 200, ContentType: "text/csv", Headers: http.Header{"X-Request-Id": {"forged"}},
-				Stream: func(w io.Writer) error { _, err := io.WriteString(w, "a,b"); return err }}, nil
-		},
 	}))
 	if w := do(h, "GET", "/v1/things", nil, ""); w.Code != 204 || w.Body.Len() != 0 || w.Header().Get("X-Draqen-Api-Version") != "v1" || w.Header().Get("X-Content-Type-Options") != "nosniff" {
 		t.Fatalf("204: %d %q %v", w.Code, w.Body, w.Header())
@@ -35,7 +31,11 @@ func TestWriteResponse(t *testing.T) {
 	if w := do(h, "GET", "/v1/things/mine", nil, ""); w.Code != 500 || w.Header().Get("Content-Type") != problemType {
 		t.Fatalf("unencodable body: %d", w.Code)
 	}
-	w := do(h, "PATCH", "/v1/things/x", nil, "")
+	hs := build(t, Deps{Pin: "stream"}, map[string]Handler{"getStream": func(context.Context, *Request) (*Response, error) {
+		return &Response{Status: 200, ContentType: "text/csv", Headers: http.Header{"X-Request-Id": {"forged"}},
+			Stream: func(w io.Writer) error { _, err := io.WriteString(w, "a,b"); return err }}, nil
+	}})
+	w := do(hs, "GET", "/v1/stream", nil, "")
 	if w.Body.String() != "a,b" || w.Header().Get("X-Request-Id") == "forged" || w.Header().Get("Content-Type") != "text/csv" {
 		t.Fatalf("stream: %q %v", w.Body, w.Header())
 	}

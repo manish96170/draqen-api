@@ -31,7 +31,7 @@ func newNode() *node { return &node{} }
 
 // NewTable fails on a malformed pattern, a duplicate method and pattern, a duplicate operation id or two parameter names at one position.
 func NewTable(routes []Route) (*Table, error) {
-	rs := append([]Route(nil), routes...)
+	rs := cloneRoutes(routes)
 	ptrs := make([]*Route, len(rs))
 	for i := range rs {
 		ptrs[i] = &rs[i]
@@ -90,22 +90,26 @@ func (t *Table) add(rt *Route) error {
 	return nil
 }
 
-// Lookup takes the escaped URL path. A nil route with allow set is a 405 (allow is sorted); both nil is a 404.
+// Lookup takes the escaped URL path. A nil route with allow set is a 405 (allow is sorted); both nil is a 404. The path is resolved first
+// (static segments beat parameters, with fallback only when a static branch has no leaf), then the method picks the route of that leaf.
+// The returned route is a private copy.
 func (t *Table) Lookup(method, path string) (rt *Route, params map[string]string, allow []string, err error) {
+	rt, params, allow, err = t.lookup(method, path)
+	return rt.clone(), params, allow, err
+}
+
+func (t *Table) lookup(method, path string) (rt *Route, params map[string]string, allow []string, err error) {
 	if !strings.HasPrefix(path, "/") {
 		return nil, nil, nil, nil
 	}
 	var vals [8]string
-	var miss []*leaf
-	l, vs := walk(t.root, strings.Split(path[1:], "/"), method, vals[:0], &miss)
+	l, vs := walk(t.root, strings.Split(path[1:], "/"), vals[:0])
 	if l == nil {
-		seen := map[string]bool{}
-		for _, ml := range miss {
-			for m := range ml.routes {
-				if !seen[m] {
-					seen[m], allow = true, append(allow, m)
-				}
-			}
+		return nil, nil, nil, nil
+	}
+	if l.routes[method] == nil {
+		for m := range l.routes {
+			allow = append(allow, m)
 		}
 		sort.Strings(allow)
 		return nil, nil, allow, nil
@@ -123,24 +127,17 @@ func (t *Table) Lookup(method, path string) (rt *Route, params map[string]string
 	return l.routes[method], params, nil, nil
 }
 
-func walk(n *node, segs []string, method string, vals []string, miss *[]*leaf) (*leaf, []string) {
+func walk(n *node, segs []string, vals []string) (*leaf, []string) {
 	if len(segs) == 0 {
-		if n.leaf == nil {
-			return nil, nil
-		}
-		if n.leaf.routes[method] == nil {
-			*miss = append(*miss, n.leaf)
-			return nil, nil
-		}
 		return n.leaf, vals
 	}
 	if c := n.static[segs[0]]; c != nil {
-		if l, v := walk(c, segs[1:], method, vals, miss); l != nil {
+		if l, v := walk(c, segs[1:], vals); l != nil {
 			return l, v
 		}
 	}
 	if n.param != nil && segs[0] != "" {
-		return walk(n.param, segs[1:], method, append(vals, segs[0]), miss)
+		return walk(n.param, segs[1:], append(vals, segs[0]))
 	}
 	return nil, nil
 }

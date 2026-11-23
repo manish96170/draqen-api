@@ -14,7 +14,9 @@ type body struct {
 }
 
 func newReq(payload string) *Request {
-	return &Request{Request: newRequest("POST", "/x", strings.NewReader(payload)), Route: &Route{BodyLimit: 200}}
+	hr := newRequest("POST", "/x", strings.NewReader(payload))
+	hr.Header.Set("Content-Type", "application/json; charset=utf-8")
+	return &Request{Request: hr, Route: &Route{BodyLimit: 200}}
 }
 
 func bind(t *testing.T, payload string) (body, error) {

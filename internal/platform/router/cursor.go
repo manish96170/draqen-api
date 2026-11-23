@@ -44,11 +44,20 @@ func EncodeCursor(c Cursor, filter string) (string, error) {
 	if c.ID == "" || c.Order == "" || (c.Dir != "asc" && c.Dir != "desc") {
 		return "", fmt.Errorf("router: incomplete cursor")
 	}
+	switch c.Sort.(type) {
+	case nil, string, int, int32, int64, float32, float64, json.Number:
+	default:
+		return "", fmt.Errorf("router: unsupported cursor sort type %T", c.Sort)
+	}
 	b, err := json.Marshal(wireCursor{V: cursorVersion, K: [2]any{c.Sort, c.ID}, O: c.Order, Dir: c.Dir, F: FilterHash(filter, c.Order, c.Dir)})
 	if err != nil {
 		return "", fmt.Errorf("router: encode cursor: %w", err)
 	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	tok := base64.RawURLEncoding.EncodeToString(b)
+	if len(tok) > maxCursorLen {
+		return "", fmt.Errorf("router: cursor longer than %d characters", maxCursorLen)
+	}
+	return tok, nil
 }
 
 func badCursor(key, msg string) *apperr.Error {

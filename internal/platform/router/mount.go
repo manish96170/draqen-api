@@ -26,7 +26,7 @@ type Server struct {
 
 // NewRegistry validates routes (generated U04 table) and serves only those whose Pin equals deps.Pin.
 func NewRegistry(routes []Route, deps Deps) (*Server, error) {
-	rs := append([]Route(nil), routes...)
+	rs := cloneRoutes(routes)
 	s := &Server{deps: deps, all: map[string]*Route{}, hs: map[string]Handler{}}
 	var all, owned []*Route
 	for i := range rs {
@@ -94,15 +94,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, hr *http.Request) {
 	meta := newMeta(hr, s.deps.Clock)
 	ctx := reqctx.WithMeta(hr.Context(), meta)
 	req := &Request{Request: hr.WithContext(ctx), Meta: meta, Query: hr.URL.Query()}
-	rt, params, allow, err := s.table.Lookup(hr.Method, hr.URL.EscapedPath())
+	rt, params, allow, err := s.table.lookup(hr.Method, hr.URL.EscapedPath())
 	var h Handler
 	if rt != nil && s.pipes[rt] != nil {
-		req.Route, req.Params, h = rt, params, s.pipes[rt]
+		req.Route, req.Params, h = rt.clone(), params, s.pipes[rt]
 	} else {
 		h = compose(edge(s.deps), s.miss(err, allow))
 	}
 	resp, herr := h(ctx, req)
-	writeResponse(w, s.deps, req, settle(s.deps, req, resp, herr))
+	resp = settle(s.deps, req, resp, herr)
+	corsDecorate(hr.Context(), s.deps, req, resp)
+	writeResponse(w, s.deps, req, resp)
 }
 
 func (s *Server) miss(err error, allow []string) Handler {

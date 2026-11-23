@@ -25,6 +25,7 @@ var testRoutes = []Route{
 	{Method: "GET", Pattern: "/v1/things/mine", OperationID: "getMine", Auth: "bearer"},
 	{Method: "PATCH", Pattern: "/v1/things/{id}", OperationID: "patchThing", Auth: "bearer"},
 	{Method: "GET", Pattern: "/v1/pinned", OperationID: "getPinned", Pin: "files"},
+	{Method: "GET", Pattern: "/v1/stream", OperationID: "getStream", Pin: "stream"},
 }
 
 func ok(context.Context, *Request) (*Response, error) {

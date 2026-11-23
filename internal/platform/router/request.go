@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 )
@@ -59,7 +61,7 @@ func tooDeep(b []byte) bool {
 	return false
 }
 
-// Bind decodes the JSON body strictly (unknown fields, trailing data and nesting beyond 64 are validation_failed; above the route body
+// Bind decodes the JSON body strictly (media type other than application/json is 415 validation_failed, invalid UTF-8, unknown fields, trailing data and nesting beyond 64 are validation_failed; above the route body
 // limit it is a 413 validation_failed).
 func (r *Request) Bind(v any) error {
 	b, err := r.body()
@@ -68,6 +70,14 @@ func (r *Request) Bind(v any) error {
 	}
 	if len(bytes.TrimSpace(b)) == 0 {
 		return invalid("", "body_required", "A JSON body is required.")
+	}
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		e := invalid("", "unsupported_media_type", "The body must be application/json.")
+		e.Status = http.StatusUnsupportedMediaType
+		return e
+	}
+	if !utf8.Valid(b) {
+		return invalid("", "invalid_utf8", "The body is not valid UTF-8.")
 	}
 	if tooDeep(b) {
 		return invalid("", "too_deep", "The JSON document is nested too deeply.")
