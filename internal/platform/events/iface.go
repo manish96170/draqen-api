@@ -75,9 +75,7 @@ type UnitOpts struct {
 // ErrSealed is returned by Emit and AuditOnly after Seal: the sync_id is the last allocation of the transaction (02 3.1, DEC-2).
 var ErrSealed = errors.New("events: unit already sealed, no further emit or audit write in this transaction")
 
-// Unit is the emission unit of one transaction (opaque).
-type Unit struct{ _ struct{} }
-
+// Unit is the emission unit of one transaction (opaque; the struct is declared in unit.go).
 // Emitter is the staged emission protocol of a Unit (lock-order steps 6 and 8 of 02 3.1):
 //
 //	Emit / AuditOnly   stage: validate; write audit.write immediately (step 6); buffer history, outbox and change_log rows; NO sync_id yet.

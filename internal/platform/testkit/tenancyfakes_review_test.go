@@ -61,7 +61,12 @@ func TestResolverNoAliasingAndRaceSafeSnapshots(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); r.Invalidate(ws, 1); _ = len(r.InvalidatedIDs()); _, _ = r.List(ctx, tenancy.ListFilter{}) }()
+		go func() {
+			defer wg.Done()
+			r.Invalidate(ws, 1)
+			_ = len(r.InvalidatedIDs())
+			_, _ = r.List(ctx, tenancy.ListFilter{})
+		}()
 	}
 	wg.Wait()
 	if len(r.InvalidatedIDs()) != 8 {

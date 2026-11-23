@@ -21,6 +21,7 @@ var errIsolation = errors.New("db: unknown isolation level")
 // txn is the Tx handed to callbacks: the pgx transaction plus the OnCommit hooks of this attempt (a retry starts with none).
 type txn struct {
 	pgx.Tx
+	Parts
 	mu    sync.Mutex
 	hooks []func(context.Context)
 }
@@ -146,6 +147,9 @@ func (d *impl) attempt(ctx context.Context, p txPlan, fn func(context.Context, T
 	}
 	t := &txn{Tx: tx}
 	if err := fn(cctx, t); err != nil {
+		return false, err
+	}
+	if err := t.RunBeforeCommit(cctx); err != nil {
 		return false, err
 	}
 	if err := tx.Commit(actx); err != nil {

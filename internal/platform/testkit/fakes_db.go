@@ -13,10 +13,11 @@ import (
 )
 
 var (
-	_ db.DB      = (*DB)(nil)
-	_ db.Tx      = (*Tx)(nil)
-	_ db.Querier = (*Tx)(nil)
-	_ db.Prober  = (*DB)(nil)
+	_ db.DB            = (*DB)(nil)
+	_ db.Tx            = (*Tx)(nil)
+	_ db.Participating = (*Tx)(nil)
+	_ db.Querier       = (*Tx)(nil)
+	_ db.Prober        = (*DB)(nil)
 )
 
 var errNoSQL = errors.New("testkit: fake db executes no SQL")
@@ -24,6 +25,7 @@ var errNoSQL = errors.New("testkit: fake db executes no SQL")
 // Tx is a fake transaction: no SQL runs. Stage registers a transactional effect (business change, idempotency checkpoint) that is applied
 // when the callback returns nil, all or nothing, and discarded on error or panic; OnCommit hooks run after a successful commit.
 type Tx struct {
+	db.Parts
 	mu     sync.Mutex
 	hooks  []func(context.Context)
 	stages []func() (undo func(), err error)
@@ -124,7 +126,11 @@ func (d *DB) WithTx(ctx context.Context, opts db.TxOptions, fn func(context.Cont
 		return err
 	}
 	tx := &Tx{}
-	if err := fn(d.enter(ctx, opts, tx), tx); err != nil {
+	cctx := d.enter(ctx, opts, tx)
+	if err := fn(cctx, tx); err != nil {
+		return err
+	}
+	if err := tx.RunBeforeCommit(cctx); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
