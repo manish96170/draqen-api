@@ -7,6 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
 // Mode is "neon" (DEFAULT) | "rds" | "rds-proxy" | "pg" (env DB_MODE; CDK context dbAccess).
@@ -38,6 +40,8 @@ type Config struct {
 	ConnectTimeout time.Duration
 	WakeRetries    int // neon: only before the first statement ran
 	AcquireTimeout time.Duration
+	// Router replaces the single-DSN fields when tenancy.mode = multi_db (F00 16.2); the DSN fields stay for single_db and tests.
+	Router Router
 }
 
 // Querier is satisfied by pgx.Tx and *pgxpool.Pool; repos accept this, never *Pool.
@@ -56,6 +60,10 @@ type TxOptions struct {
 	System    bool // run on the SystemDSN pool WITHOUT tenant GUCs (relay, queue claim, sweeps)
 	Retry     int  // retries on 40001/40P01, default 2 (read-write), 0 for System
 	Workspace uuid.UUID
+	// Placement is required for System txs outside single_db mode (F00 16.1 rule 5, 16.2); a System tx without it fails there.
+	Placement *tenancy.Placement
+	// ReadOnlyHint allows a read tx on a read_only placement (F00 16.2).
+	ReadOnlyHint bool
 }
 
 // DB: WithTx begins, runs SELECT app.set_context from the actor in ctx, runs fn, commits. fn may be re-run on
