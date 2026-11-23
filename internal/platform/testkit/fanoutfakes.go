@@ -16,7 +16,7 @@ var _ fanout.ForEachFunc = (*FanOut)(nil).ForEach
 
 // FanOut is a deterministic fake of fanout.ForEach: it lists through the resolver and runs fn per placement with at most
 // Options.Parallel (default fanout.DefaultParallel) concurrent calls. Results are in List order, one per placement, and errors never abort
-// the loop. It does not apply PerPlacementTimeout or the breaker (U49); it records the Options it was called with.
+// the loop. It applies fanout.PlacementContext (default timeout, parent deadline wins) but not the breaker (U49); it records the Options it was called with.
 // Idle skip uses SetActive hints and Now; a placement with no hint is never skipped. Safe for concurrent use.
 type FanOut struct {
 	Now func() time.Time // default time.Now; also measures Duration
@@ -124,6 +124,8 @@ func (f *FanOut) one(ctx context.Context, p tenancy.Placement, o fanout.Options,
 	f.enter()
 	defer f.leave()
 	start := f.now()
-	err := fn(ctx, clonePlacement(p))
+	pctx, cancel := fanout.PlacementContext(ctx, o)
+	defer cancel()
+	err := fn(pctx, clonePlacement(p))
 	return fanout.Result{Placement: clonePlacement(p), Err: err, Duration: f.now().Sub(start)}
 }
