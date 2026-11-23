@@ -71,9 +71,9 @@ func TestFixtureWithoutForceRefusedWithForceAccepted(t *testing.T) {
 
 func TestPartitionAndLateTableChecked(t *testing.T) {
 	d := NewDBWith(t, Options{OwnerSQL: fixtureForce})
-	d.OwnerExec(t, `CREATE TABLE public.fx_late (workspace_id uuid)`)
-	if err := d.CheckTenantRLS(context.Background()); err == nil || !strings.Contains(err.Error(), "fx_late") {
-		t.Fatalf("a table added later must be caught: %v", err)
+	msg, failed := failsWith(t, func(tb testing.TB) { d.OwnerExec(tb, `CREATE TABLE public.fx_late (workspace_id uuid)`) })
+	if !failed || !strings.Contains(msg, "fx_late") {
+		t.Fatalf("a table added later must be caught: %q", msg)
 	}
 }
 

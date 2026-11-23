@@ -21,15 +21,17 @@ var appRoleSQL string
 // ErrPrivilegedRole: the connection is not the plain draqen_app role. The test database never serves a privileged session.
 var ErrPrivilegedRole = errors.New("testdb: connection is not the unprivileged draqen_app role")
 
-// CheckAppRole refuses (fail closed, also on any query error) a session that is not draqen_app, or that is a superuser, has BYPASSRLS,
-// owns a relation or the database, or is a member of a privileged role (it could SET ROLE to it).
+// CheckAppRole refuses (fail closed, also on any query error or NULL) a session that is not draqen_app, or whose role, or any role it can
+// reach through any membership chain (INHERIT and SET options are ignored), is a superuser, has BYPASSRLS, CREATEROLE, CREATEDB or
+// REPLICATION, or owns a relation, schema, function or database. The plain app role has no membership at all, so any membership is refused.
 func CheckAppRole(ctx context.Context, q RowQuerier) error {
 	var cur, sess string
-	var super, bypass, owns, ownsDB, member bool
-	if err := q.QueryRow(ctx, appRoleSQL).Scan(&cur, &sess, &super, &bypass, &owns, &ownsDB, &member); err != nil {
+	var attrs, owns *bool
+	var member bool
+	if err := q.QueryRow(ctx, appRoleSQL).Scan(&cur, &sess, &attrs, &owns, &member); err != nil {
 		return ErrPrivilegedRole
 	}
-	if cur != roleApp || sess != roleApp || super || bypass || owns || ownsDB || member {
+	if cur != roleApp || sess != roleApp || attrs == nil || owns == nil || *attrs || *owns || member {
 		return ErrPrivilegedRole
 	}
 	return nil

@@ -13,7 +13,7 @@ import (
 )
 
 // SeedProfiles is the closed profile list of testing-strategy section 4.
-var SeedProfiles = []string{"tiny", "small", "large"}
+var SeedProfiles = []string{"tiny", "small", "large", "xl"}
 
 // SeedEnv is everything a hook may use to stay deterministic: its own PCG stream, its own id generator over its own clock frozen at Epoch.
 // A hook must not read the wall clock or global randomness (clocklint), so the same (profile, seed) gives byte-identical data whichever
@@ -57,7 +57,7 @@ func (r *SeedRegistry) Register(h SeedHook) {
 // names the hook. The caller owns the transaction.
 func (r *SeedRegistry) Run(ctx context.Context, q db.Querier, profile string, seed int64) error {
 	if !slices.Contains(SeedProfiles, profile) {
-		return fmt.Errorf("testkit: unknown seed profile %q (want tiny, small or large)", profile)
+		return fmt.Errorf("testkit: unknown seed profile %q (want tiny, small, large or xl)", profile)
 	}
 	r.mu.Lock()
 	names := make([]string, 0, len(r.hooks))

@@ -24,8 +24,7 @@ const (
 	pgImage     = "postgres:16-alpine"
 	labelKey    = "draqen-testkit"
 	labelPID    = "draqen-testkit-pid"
-	labelStart  = "draqen-testkit-start"
-	reapAfter   = 6 * time.Hour
+	labelHost   = "draqen-testkit-host"
 	templateDB  = "draqen_tpl"
 	roleMigrate = "draqen_migrate"
 	roleApp     = "draqen_app"
@@ -107,7 +106,7 @@ func startCluster(ctx context.Context) (*cluster, error) {
 	reapStale()
 	c := &cluster{name: "dq-testkit-" + randHex(6), rootPW: randHex(16), migPW: randHex(16), appPW: randHex(16)}
 	args := []string{"run", "-d", "--rm", "--name", c.name, "-p", "127.0.0.1::5432",
-		"--label", labelKey + "=1", "--label", labelPID + "=" + strconv.Itoa(os.Getpid()), "--label", fmt.Sprintf("%s=%d", labelStart, clock.System().Now().Unix()),
+		"--label", labelKey + "=1", "--label", labelPID + "=" + strconv.Itoa(os.Getpid()), "--label", labelHost + "=" + hostID(),
 		"--tmpfs", "/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD=" + c.rootPW, pgImage,
 		"-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=300"}
 	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {

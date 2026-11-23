@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -27,20 +26,31 @@ var dropCloneSQL string
 //go:embed sql/template_grants.sql
 var templateGrantsSQL string
 
-// migrationsRoot is db/migrations of this checkout, found from this source file; DRAQEN_TEST_MIGRATIONS overrides it.
+// migrationsRoot is db/migrations of this checkout, found by walking up from the working directory (go test runs in the package
+// directory) and then from the test binary; DRAQEN_TEST_MIGRATIONS overrides it. It does not depend on compiler source paths (-trimpath).
 func migrationsRoot() (string, error) {
 	if d := os.Getenv("DRAQEN_TEST_MIGRATIONS"); d != "" {
 		return d, nil
 	}
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		return "", errors.New("testkit: cannot locate db/migrations")
+	starts := []string{}
+	if wd, err := os.Getwd(); err == nil {
+		starts = append(starts, wd)
 	}
-	dir := filepath.Join(filepath.Dir(file), "..", "..", "..", "db", "migrations")
-	if _, err := os.Stat(filepath.Join(dir, migrate.ModulesFile)); err != nil {
-		return "", errors.New("testkit: db/migrations/modules.yaml not found")
+	if exe, err := os.Executable(); err == nil {
+		starts = append(starts, filepath.Dir(exe))
 	}
-	return dir, nil
+	for _, dir := range starts {
+		for ; ; dir = filepath.Dir(dir) {
+			cand := filepath.Join(dir, "db", "migrations")
+			if _, err := os.Stat(filepath.Join(cand, migrate.ModulesFile)); err == nil {
+				return cand, nil
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
+	return "", errors.New("testkit: db/migrations/modules.yaml not found (set DRAQEN_TEST_MIGRATIONS)")
 }
 
 // buildTemplate applies every real migration with the U06 runner, as draqen_migrate, to the template database (once per process),

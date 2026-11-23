@@ -20,6 +20,8 @@ type TestDB struct {
 	Name string
 	pool *pgxpool.Pool
 	c    *cluster
+
+	rlsFailed bool
 }
 
 // Options: OwnerSQL runs as the schema owner (draqen_migrate) in the clone before the checks, for fixture tables; the checks still apply.
@@ -50,6 +52,16 @@ func NewDBWith(t testing.TB, o Options) *TestDB {
 	d, err := open(ctx, c, o)
 	if d != nil {
 		t.Cleanup(d.close)
+		t.Cleanup(func() {
+			if d.pool == nil || d.rlsFailed {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			if err := d.CheckTenantRLS(ctx); err != nil {
+				t.Errorf("%v", err)
+			}
+		})
 	}
 	if err != nil {
 		t.Fatalf("testdb: %v", err)
@@ -64,7 +76,7 @@ func open(ctx context.Context, c *cluster, o Options) (*TestDB, error) {
 	}
 	if o.OwnerSQL != "" {
 		if err := d.ownerExec(ctx, o.OwnerSQL); err != nil {
-			return d, fmt.Errorf("owner SQL failed: %w", err)
+			return d, fmt.Errorf("owner SQL failed (%s)", sqlState(err))
 		}
 	}
 	var err error
@@ -125,20 +137,30 @@ func (d *TestDB) Pool() *pgxpool.Pool { return d.pool }
 // DSN is the draqen_app connection string of this clone (a throwaway password; only valid inside this process's container).
 func (d *TestDB) DSN() string { return d.c.appDSN(d.Name) }
 
-// OwnerExec runs fixture DDL or seed SQL as the schema owner draqen_migrate (never the app role). Call CheckTenantRLS afterwards.
+// OwnerExec runs fixture DDL or seed SQL as the schema owner draqen_migrate (never the app role), re-applies the test grant matrix, and
+// fails the test when a tenant table lacks FORCE ROW LEVEL SECURITY afterwards. Error text is reduced to the SQLSTATE.
 func (d *TestDB) OwnerExec(t testing.TB, sql string) {
 	t.Helper()
-	if err := d.ownerExec(context.Background(), sql); err != nil {
-		t.Fatalf("testdb: owner SQL failed: %v", err)
+	ctx := context.Background()
+	if err := d.ownerExec(ctx, sql); err != nil {
+		t.Fatalf("testdb: owner SQL failed (%s)", sqlState(err))
+	}
+	if err := d.CheckTenantRLS(ctx); err != nil {
+		d.rlsFailed = true
+		t.Fatalf("%v", err)
 	}
 }
 
+// ownerExec runs sql, then the grant matrix, as draqen_migrate. Errors may carry server text: callers print sqlState only.
 func (d *TestDB) ownerExec(ctx context.Context, sql string) error {
 	cn, err := pgx.Connect(ctx, d.c.migrateDSN(d.Name))
 	if err != nil {
 		return errors.New("owner connection failed")
 	}
 	defer cn.Close(context.WithoutCancel(ctx))
-	_, err = cn.Exec(ctx, sql, pgx.QueryExecModeSimpleProtocol)
+	if _, err = cn.Exec(ctx, sql, pgx.QueryExecModeSimpleProtocol); err != nil {
+		return err
+	}
+	_, err = cn.Exec(ctx, templateGrantsSQL, pgx.QueryExecModeSimpleProtocol)
 	return err
 }

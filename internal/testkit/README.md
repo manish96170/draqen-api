@@ -17,11 +17,11 @@ func TestThing(t *testing.T) {
   Never an external database: there is no DSN override, by design.
 - The template database is built once with the real migration runner (`db/migrations`, as `draqen_migrate`), then each `NewDB` is
   `CREATE DATABASE ... TEMPLATE` (about 0.2 s). The clone is dropped at test end.
-- The pool only ever connects as `draqen_app`. Every new connection is checked (not superuser, no BYPASSRLS, owns nothing, member of no
-  privileged role) and refused otherwise; every release runs `DISCARD ALL` so role and GUCs never leak between tests.
+- The pool only ever connects as `draqen_app`. Every new connection is checked (not superuser, no BYPASSRLS/CREATEROLE/CREATEDB/REPLICATION, owns
+  nothing, member of no role at all, transitively) and refused otherwise; every release runs `DISCARD ALL` so role and GUCs never leak between tests.
 - `NewDB` fails when any table with a `workspace_id` column lacks ENABLE and FORCE ROW LEVEL SECURITY. Fixture tables go through
-  `testkit.NewDBWith(t, testkit.Options{OwnerSQL: ...})` or `d.OwnerExec(t, sql)` (run as the owner, then call `d.CheckTenantRLS(ctx)`).
-- Cleanup: `Main` removes the container; a detached watcher removes it if the process is killed; the next run reaps containers of dead processes.
+  `testkit.NewDBWith(t, testkit.Options{OwnerSQL: ...})` or `d.OwnerExec(t, sql)` (run as the owner; the RLS check and the test grant matrix run after every call, and again at cleanup).
+- Cleanup: `Main` removes the container; on Unix a detached watcher removes it if the process is killed, and the next run reaps containers of dead owners on the same host (never a live owner's). Windows has no watcher or liveness check, so a killed run there leaves the container until you remove it (`docker rm -f` on label `draqen-testkit=1`).
 
 UNAPPROVED: the roles and the `draqen_app` grants of the template are created by test-only SQL (`testdb_cluster.go`, `testdb_template.go`)
 because no merged migration creates the DEC-1 roles yet (U58, F27-I02). Replace it when they land.
