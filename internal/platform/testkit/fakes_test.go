@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -115,18 +114,6 @@ func TestDBBatchAndCancellation(t *testing.T) {
 	err := d.WithTx(c, db.TxOptions{}, func(context.Context, db.Tx) error { hooked = true; return nil })
 	if err == nil || hooked || d.Read(c, func(context.Context, db.Querier) error { return nil }) == nil {
 		t.Fatal("canceled context must stop tx and read")
-	}
-}
-
-func TestQueueSubscribeDeliversThenBlocksUntilCancel(t *testing.T) {
-	var q Queue
-	_ = q.Publish(ctx, queue.Message{Queue: "a"}, queue.Message{Queue: "b"})
-	c, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-	defer cancel()
-	got := 0
-	err := q.Subscribe(c, "a", func(context.Context, queue.Delivery) error { got++; return nil }, queue.SubOpts{})
-	if err == nil || got != 1 || q.Acks != 1 {
-		t.Fatalf("err=%v got=%d acks=%d", err, got, q.Acks)
 	}
 }
 

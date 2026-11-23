@@ -14,10 +14,24 @@ import (
 )
 
 // Authorizer allows everything except the atoms passed to DenyAtoms; Can, Require, Plan and Explain share one decision.
-// Safe for concurrent use; the zero value is ready.
+// With Members set it behaves like the real engine: the decision cache is keyed by atom and validated against the epoch pair of the
+// transaction in ctx (db.TxInfo), and a non-system actor outside a transaction gets authz.ErrNoTxContext. Safe for concurrent use.
 type Authorizer struct {
-	mu   sync.Mutex
-	deny map[string]bool
+	Members *Members
+	mu      sync.Mutex
+	deny    map[string]bool
+	cache   map[ckey]centry
+	loads   int
+}
+
+type ckey struct {
+	ws, user uuid.UUID
+	atom     string
+}
+
+type centry struct {
+	epochs reqctx.Epochs
+	d      authz.Decision
 }
 
 func (a *Authorizer) DenyAtoms(atoms ...string) {
@@ -31,23 +45,55 @@ func (a *Authorizer) DenyAtoms(atoms ...string) {
 	}
 }
 
-func (a *Authorizer) decide(atom string) authz.Decision {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.deny[atom] {
+// Loads counts decisions computed instead of served from the cache.
+func (a *Authorizer) Loads() int { a.mu.Lock(); defer a.mu.Unlock(); return a.loads }
+
+func (a *Authorizer) compute(actor reqctx.Actor, atom string) authz.Decision {
+	if a.deny[atom] || (a.Members != nil && a.Members.Denied(actor.WorkspaceID, actor.UserID, atom)) {
 		return authz.Decision{Reason: "no_grant"}
 	}
 	return authz.Decision{Allow: true, Reason: "ok"}
 }
 
-func (a *Authorizer) Can(_ context.Context, _ reqctx.Actor, atom string, _ authz.Scope) (authz.Decision, error) {
-	return a.decide(atom), nil
+func (a *Authorizer) decide(ctx context.Context, actor reqctx.Actor, atom string) (authz.Decision, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.Members == nil {
+		return a.compute(actor, atom), nil
+	}
+	ti, ok := db.TxInfoFrom(ctx)
+	if !ok {
+		if actor.ActorType != "system" {
+			return authz.Decision{}, authz.ErrNoTxContext
+		}
+		return a.compute(actor, atom), nil
+	}
+	ep := ti.Epochs
+	if actor.WorkspaceID != ti.Workspace || actor.UserID != ti.User {
+		ep = a.Members.Epochs(actor.WorkspaceID, actor.UserID)
+	}
+	key := ckey{actor.WorkspaceID, actor.UserID, atom}
+	if e, hit := a.cache[key]; hit && e.epochs == ep {
+		return e.d, nil
+	}
+	if a.cache == nil {
+		a.cache = map[ckey]centry{}
+	}
+	a.loads++
+	d := a.compute(actor, atom)
+	a.cache[key] = centry{ep, d}
+	return d, nil
+}
+
+func (a *Authorizer) Can(ctx context.Context, actor reqctx.Actor, atom string, _ authz.Scope) (authz.Decision, error) {
+	return a.decide(ctx, actor, atom)
 }
 
 // Require returns a 404 not_found error when hide, else 403 forbidden, as the real Require does.
-func (a *Authorizer) Require(_ context.Context, _ reqctx.Actor, atom string, _ authz.Scope, hide bool) error {
-	if a.decide(atom).Allow {
-		return nil
+func (a *Authorizer) Require(ctx context.Context, actor reqctx.Actor, atom string, _ authz.Scope, hide bool) error {
+	d, err := a.decide(ctx, actor, atom)
+	if err != nil || d.Allow {
+		return err
 	}
 	if hide {
 		return &apperr.Error{Code: apperr.CodeNotFound, Status: http.StatusNotFound}
@@ -55,40 +101,35 @@ func (a *Authorizer) Require(_ context.Context, _ reqctx.Actor, atom string, _ a
 	return &apperr.Error{Code: apperr.CodeForbidden, Status: http.StatusForbidden}
 }
 
-func (a *Authorizer) Plan(_ context.Context, _ reqctx.Actor, atom string) (authz.Plan, error) {
-	return &Plan{Deny: !a.decide(atom).Allow}, nil
+func (a *Authorizer) Plan(ctx context.Context, actor reqctx.Actor, atom string) (authz.Plan, error) {
+	d, err := a.decide(ctx, actor, atom)
+	if err != nil {
+		return nil, err
+	}
+	return &Plan{Deny: !d.Allow}, nil
 }
 
-func (a *Authorizer) Explain(_ context.Context, _ reqctx.Actor, atom string, _ authz.Scope) (authz.Explanation, error) {
-	return authz.Explanation{Atom: atom, Decision: a.decide(atom)}, nil
+func (a *Authorizer) Explain(ctx context.Context, actor reqctx.Actor, atom string, _ authz.Scope) (authz.Explanation, error) {
+	d, err := a.decide(ctx, actor, atom)
+	return authz.Explanation{Atom: atom, Decision: d}, err
 }
 
-func (a *Authorizer) Invalidate(uuid.UUID)           {}
-func (a *Authorizer) InvalidateActor(_, _ uuid.UUID) {}
-
-// Plan is an allow-all plan, or a deny-all plan when Deny is set.
-type Plan struct{ Deny bool }
-
-func (p *Plan) Trivial() (bool, bool) { return !p.Deny, p.Deny }
-
-func (p *Plan) Clauses() int { return 0 }
-
-// AtomRegistry knows exactly the listed atoms.
-type AtomRegistry map[string]bool
-
-func (r AtomRegistry) Has(atom string) bool { return r[atom] }
-
-// Snapshots returns empty active snapshots at the fixed epoch pair E.
-type Snapshots struct{ E reqctx.Epochs }
-
-func (s *Snapshots) Workspace(_ context.Context, _ db.Querier, ws uuid.UUID) (*authz.WorkspaceSnapshot, error) {
-	return &authz.WorkspaceSnapshot{WorkspaceID: ws, RolesEpoch: s.E.Roles}, nil
+func (a *Authorizer) Invalidate(ws uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k := range a.cache {
+		if k.ws == ws {
+			delete(a.cache, k)
+		}
+	}
 }
 
-func (s *Snapshots) Actor(_ context.Context, _ db.Querier, ws, u uuid.UUID) (*authz.ActorSnapshot, error) {
-	return &authz.ActorSnapshot{WorkspaceID: ws, UserID: u, Epochs: s.E, Status: "active"}, nil
-}
-
-func (s *Snapshots) Epochs(context.Context, db.Querier, uuid.UUID, uuid.UUID) (reqctx.Epochs, error) {
-	return s.E, nil
+func (a *Authorizer) InvalidateActor(ws, user uuid.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k := range a.cache {
+		if k.ws == ws && k.user == user {
+			delete(a.cache, k)
+		}
+	}
 }

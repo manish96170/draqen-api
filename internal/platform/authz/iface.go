@@ -59,6 +59,10 @@ type Plan interface {
 }
 
 type Authorizer interface {
+	// Every method validates against the epoch pair of the transaction in ctx (db.TxInfoFrom, read from that transaction's own
+	// app.set_context): a cache entry is served only when its pair equals it. Outside a tenant transaction (no TxInfo) a non-system actor
+	// gets ErrNoTxContext (fail closed); an actor other than the one set_context ran for (Explain target, on_behalf_of) has its pair read
+	// with SnapshotLoader.Epochs through TxInfo.Q, inside the same transaction.
 	Can(ctx context.Context, actor reqctx.Actor, atom string, res Scope) (Decision, error)
 	// Require = Can + deny converted to *apperr.Error (404 when hide, else 403 with extensions.why if actor holds authz.explain.self).
 	Require(ctx context.Context, actor reqctx.Actor, atom string, res Scope, hide bool) error
@@ -82,8 +86,8 @@ type ActorSnapshot struct {
 	ExpiresAt           *time.Time
 }
 
-// SnapshotLoader is implemented by module identity (01). In a request the epoch pair comes from actor.Epochs (app.set_context, same round trip);
-// Epochs is the fallback for contexts without it (system actors, jobs) and reads the workspace row and the member row in one query.
+// SnapshotLoader is implemented by module identity (01). In a request the epoch pair comes from db.TxInfo (app.set_context of the current
+// transaction); Epochs reads it for any other member or for System transactions, with the workspace row and the member row in one query.
 type SnapshotLoader interface {
 	Workspace(ctx context.Context, q db.Querier, ws uuid.UUID) (*WorkspaceSnapshot, error)
 	Actor(ctx context.Context, q db.Querier, ws, user uuid.UUID) (*ActorSnapshot, error)
