@@ -46,8 +46,8 @@ func TestCacheBounded(t *testing.T) {
 	var c dekCache
 	now := time.Unix(0, 0)
 	for i := range MaxCacheEntries + 50 {
-		k := cacheKey(wsA, i+1, 1)
-		if err := c.put(k, wsA, []byte("k"), now.Add(time.Hour), now); err != nil {
+		k := cacheKey(wsA, i+1, 1, sharedKEK)
+		if err := c.put(k, wsA, []byte("k"), now.Add(time.Hour), now, 0); err != nil {
 			t.Fatal(err)
 		}
 	}

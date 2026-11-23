@@ -28,7 +28,7 @@ func (s *Service) mutate(ctx context.Context, p tenancy.Placement, create bool, 
 	for range maxCAS {
 		rec, err := s.cfg.Store.Load(ctx, p.WorkspaceID)
 		if err != nil {
-			return Record{}, ports.Sanitize("tenantkms", "Load", err)
+			return Record{}, safe("Load", err)
 		}
 		if rec.Shredded {
 			s.markShredded(p)
@@ -58,11 +58,11 @@ func (s *Service) mutate(ctx context.Context, p tenancy.Placement, create bool, 
 			continue
 		}
 		if err != nil {
-			return Record{}, ports.Sanitize("tenantkms", "Save", err)
+			return Record{}, safe("Save", err)
 		}
 		return rec, nil
 	}
-	return Record{}, ports.Sanitize("tenantkms", "Save", ErrConflict)
+	return Record{}, safe("Save", ErrConflict)
 }
 
 func (s *Service) addGen(ctx context.Context, p tenancy.Placement, rec *Record, kek string, gen int) error {
@@ -73,7 +73,7 @@ func (s *Service) addGen(ctx context.Context, p tenancy.Placement, rec *Record, 
 	plain, wrapped, err := s.cfg.Box.GenerateDEK(ctx, kek, aad)
 	clear(plain)
 	if err != nil {
-		return ports.Sanitize("tenantkms", "GenerateDEK", err)
+		return safe("GenerateDEK", err)
 	}
 	if rec.Wrapped == nil {
 		rec.Wrapped = map[int][]byte{}
@@ -93,7 +93,7 @@ func (s *Service) Rotate(ctx context.Context, p tenancy.Placement) (int, error) 
 			}
 			nw, err := s.cfg.Box.Rewrap(ctx, rec.KEK, kek, w, aad)
 			if err != nil {
-				return ports.Sanitize("tenantkms", "Rewrap", err)
+				return safe("Rewrap", err)
 			}
 			rec.Wrapped[g] = nw
 		}
@@ -102,5 +102,6 @@ func (s *Service) Rotate(ctx context.Context, p tenancy.Placement) (int, error) 
 	if err != nil {
 		return 0, err
 	}
+	s.cache.wipe(p.WorkspaceID)
 	return rec.Current, nil
 }

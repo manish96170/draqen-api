@@ -20,7 +20,7 @@ type Record struct {
 	Wrapped  map[int][]byte
 }
 
-// ErrConflict is returned by Store.Save when Version moved since Load.
+// ErrConflict, Store and MemStore (with Snapshot) are UNAPPROVED EXTRAS (owner question). ErrConflict is returned by Store.Save when Version moved since Load.
 var ErrConflict = errors.New("tenantkms: store version conflict")
 
 // Store persists Records. Save succeeds only if rec.Version equals the stored version, and then stores Version+1.
@@ -65,7 +65,7 @@ func (s *MemStore) Save(_ context.Context, ws uuid.UUID, rec Record) error {
 	return nil
 }
 
-// Snapshot returns a copy of the stored record (tests).
+// Snapshot returns a copy of the stored record (tests). UNAPPROVED EXTRA (owner question).
 func (s *MemStore) Snapshot(ws uuid.UUID) Record {
 	s.mu.Lock()
 	defer s.mu.Unlock()

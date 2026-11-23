@@ -17,7 +17,7 @@ const (
 	ReservedPurpose = "data-key"
 )
 
-// Context is the encryption context {workspace_id, purpose, v} of multi-company-deployment.md section 2 layer 6.
+// Context is an UNAPPROVED EXTRA type (owner question): the encryption context {workspace_id, purpose, v} of multi-company-deployment.md section 2 layer 6.
 type Context struct {
 	WorkspaceID uuid.UUID
 	Purpose     string
@@ -32,7 +32,7 @@ type wire struct {
 }
 
 // Encode returns the canonical bytes: JSON with sorted keys and no spaces, for example {"purpose":"p","v":1,"workspace_id":"<uuid>"}.
-// The same bytes are the aad of keybox.Box and the additional data of the content cipher. An invalid context is an error, never empty aad.
+// The same encoding gives the aad of keybox.Box (purpose ReservedPurpose) and of the content cipher (the caller purpose). An invalid context is an error, never empty aad.
 func (c Context) Encode() ([]byte, error) {
 	if err := validateContext(c); err != nil {
 		return nil, err

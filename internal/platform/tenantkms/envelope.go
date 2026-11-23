@@ -17,39 +17,6 @@ func integrity(op string) error {
 	return &ports.Error{Kind: ports.KindIntegrity, Port: "tenantkms", Op: op, Detail: "context or bytes mismatch"}
 }
 
-// dek returns a copy of the plain data key of gen. The caller zeroes it.
-func (s *Service) dek(ctx context.Context, p tenancy.Placement, gen int) ([]byte, error) {
-	if s.isShredded(p) {
-		return nil, ErrShredded
-	}
-	ck := cacheKey(p.WorkspaceID, gen, p.Epoch)
-	if k, ok, err := s.cache.get(ck, s.cfg.Clock.Now()); err != nil || ok {
-		return k, err
-	}
-	rec, err := s.mutate(ctx, p, false, nil)
-	if err != nil {
-		return nil, err
-	}
-	w, ok := rec.Wrapped[gen]
-	if !ok {
-		return nil, ErrUnknownGen
-	}
-	aad, err := Context{WorkspaceID: p.WorkspaceID, Purpose: ReservedPurpose, Gen: gen}.Encode()
-	if err != nil {
-		return nil, err
-	}
-	k, err := s.cfg.Box.Unwrap(ctx, rec.KEK, w, aad)
-	if err != nil {
-		return nil, ports.Sanitize("tenantkms", "Unwrap", err)
-	}
-	now := s.cfg.Clock.Now()
-	if err := s.cache.put(ck, p.WorkspaceID, k, now.Add(s.cfg.TTL), now); err != nil {
-		clear(k)
-		return nil, err
-	}
-	return k, nil
-}
-
 // DataKey returns the plain data key of the generation. The caller zeroes Bytes; Key never prints its bytes.
 func (s *Service) DataKey(ctx context.Context, p tenancy.Placement, gen int) (Key, error) {
 	k, err := s.dek(ctx, p, gen)
@@ -99,7 +66,7 @@ func (s *Service) Seal(ctx context.Context, p tenancy.Placement, purpose string,
 	}
 	nonce := make([]byte, a.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
-		return Sealed{}, ports.Sanitize("tenantkms", "Seal", err)
+		return Sealed{}, safe("Seal", err)
 	}
 	return Sealed{WorkspaceID: p.WorkspaceID, Purpose: purpose, Gen: gen, Data: a.Seal(nonce, nonce, plaintext, aad)}, nil
 }

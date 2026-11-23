@@ -22,7 +22,7 @@ func (s *Service) Shred(ctx context.Context, p tenancy.Placement) error {
 	for range maxCAS {
 		rec, err := s.cfg.Store.Load(ctx, p.WorkspaceID)
 		if err != nil {
-			return ports.Sanitize("tenantkms", "Load", err)
+			return safe("Load", err)
 		}
 		for _, w := range rec.Wrapped {
 			clear(w)
@@ -33,10 +33,10 @@ func (s *Service) Shred(ctx context.Context, p tenancy.Placement) error {
 			continue
 		}
 		if err != nil {
-			return ports.Sanitize("tenantkms", "Save", err)
+			return safe("Save", err)
 		}
 		s.markShredded(p)
 		return nil
 	}
-	return ports.Sanitize("tenantkms", "Save", ErrConflict)
+	return safe("Save", ErrConflict)
 }
