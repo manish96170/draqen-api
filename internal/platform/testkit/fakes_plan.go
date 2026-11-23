@@ -17,6 +17,14 @@ func (p *Plan) Trivial() (bool, bool) { return !p.Deny, p.Deny }
 
 func (p *Plan) Clauses() int { return 0 }
 
+// Terms is one unconditional term: all for the allow-all plan, none for the deny-all plan (additive, F00-U10).
+func (p *Plan) Terms() []authz.Term {
+	if p.Deny {
+		return []authz.Term{{Kind: authz.TermNone}}
+	}
+	return []authz.Term{{Kind: authz.TermAll}}
+}
+
 // AtomRegistry knows exactly the listed atoms.
 type AtomRegistry map[string]bool
 

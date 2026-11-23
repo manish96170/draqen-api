@@ -56,6 +56,8 @@ type Explanation struct {
 type Plan interface {
 	Trivial() (allowAll bool, denyAll bool)
 	Clauses() int
+	// Terms is the read-only L3 term list for visibility.LayerProvider (additive, F00-U10, WAVE1-BATCH3 section 9 decision 1); see Term.
+	Terms() []Term
 }
 
 type Authorizer interface {
