@@ -16,6 +16,7 @@ type Atom struct {
 	Scopes, Conds, MemberTypes, Requires       []string
 	Baseline, Instance, Dynamic                bool
 	Grants                                     [12]string
+	Line                                       int // first line of the record in the merged YAML
 }
 
 // Entitlement is a plan feature key.

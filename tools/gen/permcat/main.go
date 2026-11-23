@@ -47,7 +47,17 @@ func run(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	cdata, err := emitCatalog(file, cat)
+	if err != nil {
+		return err
+	}
+	if filepath.Base(*out) == catalogFile {
+		return fmt.Errorf("-out %s collides with the generated catalog file %s; name the atoms file differently", *out, catalogFile)
+	}
 	if err := writeOrCheck(*out, data, *check); err != nil {
+		return err
+	}
+	if err := writeOrCheck(filepath.Join(filepath.Dir(*out), catalogFile), cdata, *check); err != nil {
 		return err
 	}
 	fmt.Fprintf(stdout, "permcat: %d atoms, %d entitlement keys\n", len(cat.Atoms), len(cat.Entitlements))
