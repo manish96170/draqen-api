@@ -21,16 +21,12 @@ func (m *idem) replay(ctx context.Context, r *Request, rt IdemRoute, st idempote
 		if err := rt.Authorize(ctx, r); err != nil {
 			return nil, err
 		}
-		resp = &Response{Status: st.Status, Raw: st.Body, Headers: http.Header{}, ContentType: st.Headers["Content-Type"]}
-		for _, k := range storedHeaders[1:] {
-			if v := st.Headers[k]; v != "" {
-				resp.Headers.Set(k, v)
-			}
-		}
-		if resp.Raw == nil {
-			resp.Raw = []byte{}
-		}
+		resp = storedResponse(st)
 	case IdemReference:
+		if st.Status >= 400 && st.Status < 500 {
+			resp = storedResponse(st)
+			break
+		}
 		got, err := rt.Reread(ctx, r, st)
 		if err != nil {
 			return nil, err
@@ -55,4 +51,17 @@ func (m *idem) replay(ctx context.Context, r *Request, rt IdemRoute, st idempote
 	}
 	resp.Headers.Set(replayHeader, "true")
 	return resp, nil
+}
+
+func storedResponse(st idempotency.Stored) *Response {
+	resp := &Response{Status: st.Status, Raw: st.Body, Headers: http.Header{}, ContentType: st.Headers["Content-Type"]}
+	for _, k := range storedHeaders[1:] {
+		if v := st.Headers[k]; v != "" {
+			resp.Headers.Set(k, v)
+		}
+	}
+	if resp.Raw == nil {
+		resp.Raw = []byte{}
+	}
+	return resp
 }

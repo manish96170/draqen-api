@@ -20,8 +20,11 @@ func (m *idem) key(ctx context.Context, r *Request, value string) (idempotency.K
 		return idempotency.Key{}, apperr.New(apperr.CodeForbidden, "")
 	}
 	id := p.Credential.ID
-	if id == "" && r.Actor.SessionID != uuid.Nil {
-		id = r.Actor.SessionID.String()
+	if p.Credential.Kind == "session" {
+		id = ""
+		if r.Actor.SessionID != uuid.Nil {
+			id = r.Actor.SessionID.String()
+		}
 	}
 	kinds := map[string]string{"api_key": "apikey", "oauth": "oauth", "session": "session"}
 	kind, ok := kinds[p.Credential.Kind]

@@ -18,7 +18,7 @@ const (
 
 	extendSQL = `UPDATE idempotency_keys SET claimed_until = $6` + pkWhere
 
-	checkpointSQL = `UPDATE idempotency_keys SET chunk_results = coalesce(chunk_results, '[]'::jsonb) || to_jsonb($6::text), claimed_until = $7` + pkWhere +
+	checkpointSQL = `UPDATE idempotency_keys SET applied = false, chunk_results = coalesce(chunk_results, '[]'::jsonb) || to_jsonb($6::text), claimed_until = $7` + pkWhere +
 		` AND jsonb_array_length(coalesce(chunk_results, '[]'::jsonb)) = $8`
 
 	chunksSQL = `SELECT generation, state, chunk_results FROM idempotency_keys WHERE workspace_id = $1 AND credential_ref = $2 AND scope = $3 AND key = $4`
@@ -26,7 +26,7 @@ const (
 	finishSQL = `UPDATE idempotency_keys SET state = 'completed', claimed_until = NULL, response_status = $6, response_withheld = $7, resource_ref = $8,
  last_sync_id = $9, change_group_id = $10, etag = $11, response_body = $12::jsonb, response_headers = $13::jsonb` + pkWhere
 
-	releaseDeleteSQL = `DELETE FROM idempotency_keys` + pkWhere + ` AND jsonb_array_length(coalesce(chunk_results, '[]'::jsonb)) = 0`
+	releaseDeleteSQL = `DELETE FROM idempotency_keys` + pkWhere + ` AND NOT applied AND jsonb_array_length(coalesce(chunk_results, '[]'::jsonb)) = 0`
 	releaseEndSQL    = `UPDATE idempotency_keys SET claimed_until = $6` + pkWhere
 )
 

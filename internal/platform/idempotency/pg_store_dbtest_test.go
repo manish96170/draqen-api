@@ -35,7 +35,7 @@ func TestPGReplayReuseWithheldOversizeAndIsolation(t *testing.T) {
 	}
 	other := k
 	other.Credential.ID = "b"
-	if h := env.begin(t, other, "h1"); h.Replay != nil || h.Claim.Gen != 1 {
+	if h := env.begin(t, other, "h1"); h.Replay != nil || h.Claim.Gen < 1 {
 		t.Fatal("another credential must not see the answer")
 	}
 	other = k
@@ -77,7 +77,7 @@ func TestPGKeyRulesRLSAndExpiry(t *testing.T) {
 		t.Fatal("a system credential on an http scope is refused")
 	}
 	sys := idempotency.Key{Workspace: env.ws, Credential: idempotency.CredentialRef{Kind: "system"}, Scope: idempotency.ExternalScope("ext", "mail"), Value: "m1"}
-	if h := env.begin(t, sys, "h"); h.Claim.Gen != 1 {
+	if h := env.begin(t, sys, "h"); h.Claim.Gen < 1 {
 		t.Fatal("internal scope claims as system")
 	}
 	var seen int
@@ -91,7 +91,7 @@ func TestPGKeyRulesRLSAndExpiry(t *testing.T) {
 	h := env.begin(t, k, "h")
 	_ = env.store.Complete(bg, h.Claim, idempotency.Stored{Status: 200})
 	env.fake.Advance(24*time.Hour + time.Second)
-	if h := env.begin(t, k, "other-hash"); h.Replay != nil || h.Claim.Gen != 1 {
+	if h := env.begin(t, k, "other-hash"); h.Replay != nil || h.Claim.Gen < 1 {
 		t.Fatal("after 24 h the key is new, even with another hash")
 	}
 }
@@ -134,7 +134,7 @@ func TestPGCheckpointRulesReleaseAndExtend(t *testing.T) {
 	if err := env.store.Release(bg, o.Claim); err != nil {
 		t.Fatal(err)
 	}
-	if n := env.begin(t, k, "h"); n.Claim.Gen != 2 || len(n.Checkpoints) != 1 {
+	if n := env.begin(t, k, "h"); n.Claim.Gen == o.Claim.Gen || len(n.Checkpoints) != 1 {
 		t.Fatalf("Release with checkpoints ends the lease and keeps them: gen %d %q", n.Claim.Gen, n.Checkpoints)
 	}
 	k2 := env.key("plain")
@@ -142,7 +142,7 @@ func TestPGCheckpointRulesReleaseAndExtend(t *testing.T) {
 	if err := env.store.Release(bg, p.Claim); err != nil {
 		t.Fatal(err)
 	}
-	if n := env.begin(t, k2, "other"); n.Claim.Gen != 1 {
+	if n := env.begin(t, k2, "other"); n.Claim.Gen < 1 {
 		t.Fatal("Release without checkpoints deletes the claim: an immediate retry owns a fresh one")
 	}
 }

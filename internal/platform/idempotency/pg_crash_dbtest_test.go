@@ -77,7 +77,7 @@ func TestPGOwnerDiesAfterEveryChunkThenTakeover(t *testing.T) {
 		}
 		env.fake.Advance(11 * time.Second)
 		next := env.begin(t, k, "h")
-		if next.Claim.Gen != 2 || len(next.Checkpoints) != dead || (dead > 0 && string(next.Checkpoints[dead-1]) != fmt.Sprintf("r%d", dead-1)) {
+		if next.Claim.Gen == owner.Claim.Gen || len(next.Checkpoints) != dead || (dead > 0 && string(next.Checkpoints[dead-1]) != fmt.Sprintf("r%d", dead-1)) {
 			t.Fatalf("dead=%d: takeover gen %d checkpoints %q", dead, next.Claim.Gen, next.Checkpoints)
 		}
 		for i := dead; i < chunks; i++ {
@@ -132,7 +132,7 @@ func TestPGRealCrashKillsConnectionMidChunk(t *testing.T) {
 	}
 	env.fake.Advance(6 * time.Second)
 	next := env.begin(t, k, "h")
-	if len(next.Checkpoints) != 1 || next.Claim.Gen != 2 {
+	if len(next.Checkpoints) != 1 || next.Claim.Gen == owner.Claim.Gen {
 		t.Fatalf("takeover must see only the committed chunk: %q gen %d", next.Checkpoints, next.Claim.Gen)
 	}
 	if err := env.chunk(next.Claim, 1, "again", nil); err != nil || env.effects(t) != 2 {

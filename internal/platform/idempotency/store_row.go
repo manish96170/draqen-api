@@ -15,6 +15,7 @@ type row struct {
 	state        string
 	claimed      *time.Time
 	gen          int64
+	applied      bool
 	withheld     bool
 	status       *int16
 	ref, group   *uuid.UUID
@@ -27,7 +28,7 @@ type row struct {
 
 func scanRow(r pgx.Row) (row, error) {
 	var x row
-	err := r.Scan(&x.hash, &x.state, &x.claimed, &x.gen, &x.withheld, &x.status, &x.ref, &x.syncID, &x.group, &x.etag, &x.body, &x.header, &x.chunks, &x.expires)
+	err := r.Scan(&x.hash, &x.state, &x.claimed, &x.gen, &x.applied, &x.withheld, &x.status, &x.ref, &x.syncID, &x.group, &x.etag, &x.body, &x.header, &x.chunks, &x.expires)
 	return x, err
 }
 

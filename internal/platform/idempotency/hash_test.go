@@ -95,3 +95,11 @@ func TestScopeAndKeyValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestHashDistinguishesLargeIntegers(t *testing.T) {
+	a := RequestHash("POST", "/x", nil, []byte(`{"amount":9007199254740992}`))
+	b := RequestHash("POST", "/x", nil, []byte(`{"amount":9007199254740993}`))
+	if bytes.Equal(a, b) {
+		t.Fatal("two different int64 amounts hash the same")
+	}
+}

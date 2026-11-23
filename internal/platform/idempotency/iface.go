@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
 // CredentialRef is "apikey:<id>", "oauth:<grant>", "session:<id>"; internal scopes use Kind "system".
@@ -21,7 +22,7 @@ type Key struct {
 	Value      string
 }
 
-// Claim is the ownership token of one Begin: Gen is the fencing generation, raised by every takeover. Every state-changing call carries it
+// Claim is the ownership token of one Begin: Gen is the fencing token, a fresh random value for every Begin that owns the key and for every takeover (never reused, so a deleted and re-created row cannot be mistaken for the old claim). Every state-changing call carries it
 // and the store applies it only while Gen is still the stored one, so a stale owner can neither checkpoint, complete nor release.
 type Claim struct {
 	Key Key
@@ -58,7 +59,11 @@ var (
 )
 
 // Options configures the Postgres store. Lease is how long an owner holds a claim without Begin, Extend or Checkpoint renewing it (default 30 s).
-type Options struct{ Lease time.Duration }
+type Options struct {
+	Lease time.Duration
+	// Placements resolves the placement of a workspace; required in multi_db (db.ErrNoPlacement otherwise), nil in single_db.
+	Placements tenancy.Resolver
+}
 
 // Store is crash safe by lease and fencing. A claim is in_progress while its lease runs; a dead owner stops renewing and Begin re-owns the
 // claim atomically once the lease expired (Gen+1, Checkpoints returned), so no Release is needed to recover. Committed checkpoints live in the

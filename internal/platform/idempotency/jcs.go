@@ -8,6 +8,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -46,6 +47,10 @@ func canonValue(dec *json.Decoder, out *bytes.Buffer) error {
 	case nil:
 		out.WriteString("null")
 	case json.Number:
+		if bigInteger(string(v)) {
+			out.WriteString(string(v))
+			return nil
+		}
 		f, err := strconv.ParseFloat(string(v), 64)
 		if err != nil || math.IsInf(f, 0) {
 			return errJCS
@@ -114,4 +119,15 @@ func lessUTF16(a, b string) bool {
 		}
 	}
 	return len(x) < len(y)
+}
+
+// bigInteger is an integer literal beyond 2^53: a float64 would round it and two different int64 values would share one hash, so it is
+// hashed by its own digits (JSON allows no leading zeros, so the text is already unique).
+func bigInteger(s string) bool {
+	d := strings.TrimPrefix(s, "-")
+	if strings.ContainsAny(d, ".eE+") {
+		return false
+	}
+	n, err := strconv.ParseUint(d, 10, 64)
+	return err != nil || n > 1<<53
 }

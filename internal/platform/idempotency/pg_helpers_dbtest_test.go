@@ -36,7 +36,7 @@ END $f$;
 GRANT USAGE ON SCHEMA app TO draqen_app; GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) TO draqen_app;
 CREATE TABLE idempotency_keys (
   workspace_id uuid NOT NULL, credential_ref text NOT NULL, scope text NOT NULL, key text NOT NULL, request_hash bytea NOT NULL, actor_id uuid,
-  state text NOT NULL DEFAULT 'in_progress' CHECK (state IN ('in_progress','completed')), claimed_until timestamptz, generation bigint NOT NULL DEFAULT 1,
+  state text NOT NULL DEFAULT 'in_progress' CHECK (state IN ('in_progress','completed')), claimed_until timestamptz, generation bigint NOT NULL DEFAULT 1, applied boolean NOT NULL DEFAULT false,
   response_status smallint, resource_ref uuid, last_sync_id bigint, change_group_id uuid, etag text, chunk_results jsonb, response_body jsonb, response_headers jsonb,
   response_withheld boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL DEFAULT now() + interval '24 hours',
   PRIMARY KEY (workspace_id, credential_ref, scope, key));

@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/idempotency"
 )
 
@@ -21,7 +22,11 @@ func (m *idem) own(ctx context.Context, r *Request, rt IdemRoute, c *Idempotency
 			m.settle(ctx, r, c, func(sc context.Context) error { return m.st.Release(sc, c.h.Claim) })
 		}
 	}()
-	resp, err := next(context.WithValue(ctx, idemKey{}, c), r)
+	hctx := context.WithValue(ctx, idemKey{}, c)
+	if f, ok := idempotency.FenceOf(m.st, c.h.Claim); ok {
+		hctx = db.WithTxFence(hctx, f)
+	}
+	resp, err := next(hctx, r)
 	resp = settle(m.d, r, resp, err)
 	settled = true
 	if resp.Status >= http.StatusInternalServerError || ctx.Err() != nil {
@@ -39,18 +44,19 @@ func (m *idem) finish(ctx context.Context, rt IdemRoute, c *IdempotencyClaim, re
 	if sync == 0 {
 		sync, _ = strconv.ParseInt(hdr(syncHeader), 10, 64)
 	}
+	st := idempotency.Stored{Status: resp.Status, Body: resp.Raw, ETag: hdr("ETag"), LastSyncID: sync, ChangeGroupID: grp, ResourceRef: ref,
+		Headers: map[string]string{}}
+	for _, k := range []string{"ETag", "Location", syncHeader} {
+		if v := hdr(k); v != "" {
+			st.Headers[k] = v
+		}
+	}
+	if resp.ContentType != "" {
+		st.Headers["Content-Type"] = resp.ContentType
+	}
+	clientErr := resp.Status >= 400 && resp.Status < 500
 	switch {
-	case rt.Mode == IdemStoreBody && ok:
-		st := idempotency.Stored{Status: resp.Status, Body: resp.Raw, ETag: hdr("ETag"), LastSyncID: sync, ChangeGroupID: grp, ResourceRef: ref,
-			Headers: map[string]string{}}
-		for _, k := range []string{"ETag", "Location", syncHeader} {
-			if v := hdr(k); v != "" {
-				st.Headers[k] = v
-			}
-		}
-		if resp.ContentType != "" {
-			st.Headers["Content-Type"] = resp.ContentType
-		}
+	case ok && (rt.Mode == IdemStoreBody || (rt.Mode == IdemReference && clientErr)):
 		return m.st.Complete(ctx, cl, st)
 	case rt.Mode == IdemReference && ok && resp.Status >= 200 && resp.Status < 300 && ref != uuid.Nil:
 		return m.st.Complete(ctx, cl, idempotency.Stored{Status: resp.Status, ResourceRef: ref, LastSyncID: sync, ChangeGroupID: grp, ETag: hdr("ETag")})
