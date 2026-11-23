@@ -5,7 +5,7 @@ import (
 )
 
 // parseOp turns one OpenAPI operation into a route row and its extension metadata.
-func parseOp(file, method, path, pattern string, op, doc map[string]any, p *Problems) (Entry, bool) {
+func parseOp(file, method, path, pattern string, op, doc map[string]any, ds *docSet, p *Problems) (Entry, bool) {
 	loc := opLoc(file, method, path)
 	before := len(p.Errors)
 	var e Entry
@@ -46,7 +46,7 @@ func parseOp(file, method, path, pattern string, op, doc map[string]any, p *Prob
 		}
 		r.TimeoutMS = t
 	}
-	r.RequestSchema, r.ResponseSchemas = schemas(op, doc, loc, p)
+	r.RequestSchema, r.ResponseSchemas = schemas(op, doc, file, ds, loc, p)
 	m := Meta{OperationID: id, Method: method, Pattern: pattern, IdempotentClaimOnly: claimOnly}
 	m.Audit = enum(op, "x-audit", loc, p, "log", "security")
 	m.WriteEnvelope = enum(op, "x-write-envelope", loc, p, "issue-family", "bare")

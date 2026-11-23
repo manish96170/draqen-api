@@ -29,6 +29,10 @@ func prefixOf(doc map[string]any, def string) string {
 
 // parseDoc parses the operations of one contract file.
 func parseDoc(file string, data []byte, defPrefix string, p *Problems) []Entry {
+	return parseDocWith(newDocSet(), file, data, defPrefix, p)
+}
+
+func parseDocWith(ds *docSet, file string, data []byte, defPrefix string, p *Problems) []Entry {
 	var doc map[string]any
 	if err := yaml.Unmarshal(data, &doc); err != nil {
 		p.errf(file, "invalid YAML: %v", err)
@@ -44,7 +48,7 @@ func parseDoc(file string, data []byte, defPrefix string, p *Problems) []Entry {
 			if !ok {
 				continue
 			}
-			if e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, doc, p); ok {
+			if e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, doc, ds, p); ok {
 				out = append(out, e)
 			}
 		}
@@ -55,13 +59,14 @@ func parseDoc(file string, data []byte, defPrefix string, p *Problems) []Entry {
 // Load reads every contract file, rejects duplicates and returns entries sorted by pattern then method.
 func Load(files []string, defPrefix string, p *Problems) []Entry {
 	var all []Entry
+	ds := newDocSet()
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
 			p.errf(f, "%v", err)
 			continue
 		}
-		all = append(all, parseDoc(filepath.ToSlash(f), data, defPrefix, p)...)
+		all = append(all, parseDocWith(ds, filepath.ToSlash(f), data, defPrefix, p)...)
 	}
 	ids, shapes := map[string]string{}, map[string]string{}
 	for _, e := range all {
