@@ -3,46 +3,50 @@ package testkit
 import (
 	"bytes"
 	"context"
-	"errors"
 	"net/http"
 	"sync"
-
-	"github.com/google/uuid"
+	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
-	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/idempotency"
 )
 
 var _ idempotency.Store = (*Idempotency)(nil)
 
-type idemKey struct {
-	ws         uuid.UUID
-	kind, id   string
-	scope, key string
-}
+const (
+	maxStoredBody = 64 << 10
+	keyTTL        = 24 * time.Hour
+	defaultLease  = 30 * time.Second
+)
 
 type idemState int
 
 const (
 	inProgress idemState = iota
-	resumable
 	complete
 	withheld
+	oversize
 )
 
 type idemEntry struct {
 	hash        []byte
 	state       idemState
+	gen         int64
+	leaseUntil  time.Time
+	expires     time.Time
 	stored      idempotency.Stored
 	checkpoints [][]byte
 }
 
-// Idempotency is a deterministic in-memory claim store keyed by workspace, credential, scope and key. Checkpoints take effect when the
-// fake tx commits, like the real store. Fail injects a one-shot error for an operation name ("begin", "checkpoint", "withhold", "complete", "release").
+// Idempotency is a deterministic in-memory store with the lease and fencing protocol of the real one. Clock drives lease and 24 h expiry
+// (nil: time stands still, so leases never expire); Lease defaults to 30 s. Checkpoints are staged on the fake Tx and take effect only when
+// it commits. Everything stored or returned is copied. Fail injects a one-shot error per operation name. Safe for concurrent use.
 type Idempotency struct {
+	Clock *Clock
+	Lease time.Duration
+
 	mu   sync.Mutex
-	m    map[idemKey]*idemEntry
+	m    map[idempotency.Key]*idemEntry
 	fail map[string]error
 }
 
@@ -61,101 +65,96 @@ func (s *Idempotency) take(op string) error {
 	return err
 }
 
-func k(ws uuid.UUID, c idempotency.CredentialRef, scope, key string) idemKey {
-	return idemKey{ws, c.Kind, c.ID, scope, key}
+func (s *Idempotency) now() time.Time {
+	if s.Clock == nil {
+		return time.Time{}
+	}
+	return s.Clock.Now()
 }
 
-func conflict(code apperr.Code) error { return &apperr.Error{Code: code, Status: http.StatusConflict} }
+func (s *Idempotency) lease() time.Duration {
+	if s.Lease > 0 {
+		return s.Lease
+	}
+	return defaultLease
+}
 
-var errNoClaim = errors.New("testkit: no owned idempotency claim")
+func apiErr(code apperr.Code) error { return &apperr.Error{Code: code, Status: http.StatusConflict} }
 
-func (s *Idempotency) Begin(_ context.Context, ws uuid.UUID, c idempotency.CredentialRef, scope, key string, hash []byte) (idempotency.Handle, error) {
+func cloneStored(st idempotency.Stored) idempotency.Stored {
+	st.Body = bytes.Clone(st.Body)
+	st.ChunkResults = bytes.Clone(st.ChunkResults)
+	if st.Headers != nil {
+		h := make(map[string]string, len(st.Headers))
+		for k, v := range st.Headers {
+			h[k] = v
+		}
+		st.Headers = h
+	}
+	return st
+}
+
+func cloneAll(in [][]byte) [][]byte {
+	out := make([][]byte, len(in))
+	for i, b := range in {
+		out[i] = bytes.Clone(b)
+	}
+	return out
+}
+
+func (s *Idempotency) Begin(_ context.Context, k idempotency.Key, hash []byte) (idempotency.Handle, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.take("begin"); err != nil {
 		return idempotency.Handle{}, err
 	}
 	if s.m == nil {
-		s.m = map[idemKey]*idemEntry{}
+		s.m = map[idempotency.Key]*idemEntry{}
 	}
-	e, ok := s.m[k(ws, c, scope, key)]
+	now := s.now()
+	e, ok := s.m[k]
+	if ok && s.Clock != nil && !now.Before(e.expires) {
+		delete(s.m, k)
+		ok = false
+	}
 	if !ok {
-		s.m[k(ws, c, scope, key)] = &idemEntry{hash: append([]byte(nil), hash...)}
-		return idempotency.Handle{}, nil
+		s.m[k] = &idemEntry{hash: bytes.Clone(hash), gen: 1, leaseUntil: now.Add(s.lease()), expires: now.Add(keyTTL)}
+		return idempotency.Handle{Claim: idempotency.Claim{Key: k, Gen: 1}}, nil
 	}
 	switch {
 	case !bytes.Equal(e.hash, hash):
-		return idempotency.Handle{}, conflict(apperr.CodeIdempotencyKeyReuse)
-	case e.state == inProgress:
-		return idempotency.Handle{}, conflict(apperr.CodeRequestInProgress)
-	case e.state == resumable:
-		e.state = inProgress
-		return idempotency.Handle{Checkpoints: append([][]byte(nil), e.checkpoints...)}, nil
+		return idempotency.Handle{}, apiErr(apperr.CodeIdempotencyKeyReuse)
+	case e.state == withheld || e.state == oversize:
+		return idempotency.Handle{}, apiErr(apperr.CodeReplayUnavailable)
+	case e.state == complete:
+		st := cloneStored(e.stored)
+		return idempotency.Handle{Replay: &st}, nil
+	case now.Before(e.leaseUntil):
+		return idempotency.Handle{}, apiErr(apperr.CodeRequestInProgress)
 	}
-	st := e.stored
-	return idempotency.Handle{Replay: &st}, nil
+	e.gen++
+	e.leaseUntil = now.Add(s.lease())
+	return idempotency.Handle{Claim: idempotency.Claim{Key: k, Gen: e.gen}, Checkpoints: cloneAll(e.checkpoints)}, nil
 }
 
-func (s *Idempotency) Checkpoint(_ context.Context, tx db.Tx, ws uuid.UUID, c idempotency.CredentialRef, scope, key string, index int, res []byte) error {
+// owned returns the entry when c is still the live owner (generation equal, in progress), else ErrClaimLost. The caller holds s.mu.
+func (s *Idempotency) owned(c idempotency.Claim) (*idemEntry, error) {
+	e := s.m[c.Key]
+	if e == nil || e.state != inProgress || e.gen != c.Gen {
+		return nil, idempotency.ErrClaimLost
+	}
+	return e, nil
+}
+
+func (s *Idempotency) Extend(_ context.Context, c idempotency.Claim) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.take("checkpoint"); err != nil {
+	if err := s.take("extend"); err != nil {
 		return err
 	}
-	e := s.m[k(ws, c, scope, key)]
-	if e == nil || e.state != inProgress {
-		return errNoClaim
+	e, err := s.owned(c)
+	if err == nil {
+		e.leaseUntil = s.now().Add(s.lease())
 	}
-	if index > len(e.checkpoints) {
-		return errors.New("testkit: checkpoint gap")
-	}
-	r := append([]byte(nil), res...)
-	tx.OnCommit(func(context.Context) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if index == len(e.checkpoints) {
-			e.checkpoints = append(e.checkpoints, r)
-		}
-	})
-	return nil
-}
-
-func (s *Idempotency) finish(op string, ws uuid.UUID, c idempotency.CredentialRef, scope, key string, st idempotency.Stored, to idemState) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.take(op); err != nil {
-		return err
-	}
-	e := s.m[k(ws, c, scope, key)]
-	if e == nil || e.state != inProgress {
-		return errNoClaim
-	}
-	e.state, e.stored = to, st
-	return nil
-}
-
-func (s *Idempotency) Withhold(_ context.Context, ws uuid.UUID, c idempotency.CredentialRef, scope, key string, status int) error {
-	return s.finish("withhold", ws, c, scope, key, idempotency.Stored{Status: status}, withheld)
-}
-
-func (s *Idempotency) Complete(_ context.Context, ws uuid.UUID, c idempotency.CredentialRef, scope, key string, st idempotency.Stored) error {
-	return s.finish("complete", ws, c, scope, key, st, complete)
-}
-
-func (s *Idempotency) Release(_ context.Context, ws uuid.UUID, c idempotency.CredentialRef, scope, key string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.take("release"); err != nil {
-		return err
-	}
-	e := s.m[k(ws, c, scope, key)]
-	if e == nil || e.state != inProgress {
-		return errNoClaim
-	}
-	if len(e.checkpoints) == 0 {
-		delete(s.m, k(ws, c, scope, key))
-		return nil
-	}
-	e.state = resumable
-	return nil
+	return err
 }

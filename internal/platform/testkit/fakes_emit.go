@@ -19,6 +19,7 @@ type Emitter struct {
 	id     int64
 	Next   int64 // sync_id handed out by Seal; defaults to 1
 	Group  uuid.UUID
+	Tx     *Tx // optional: Seal marks it sealed, so idempotency.Checkpoint after Seal fails
 }
 
 func (e *Emitter) Emit(_ context.Context, ev events.Event) error {
@@ -55,6 +56,9 @@ func (e *Emitter) Seal(context.Context) (int64, error) {
 			e.id = 1
 		}
 		e.steps = append(e.steps, "sync_id")
+		if e.Tx != nil {
+			e.Tx.MarkSealed()
+		}
 		if e.staged > 0 {
 			e.steps = append(e.steps, "rows")
 		}
