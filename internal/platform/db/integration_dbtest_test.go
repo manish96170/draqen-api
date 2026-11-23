@@ -28,13 +28,14 @@ CREATE TABLE items (workspace_id uuid NOT NULL, v int NOT NULL);
 ALTER TABLE items ENABLE ROW LEVEL SECURITY; ALTER TABLE items FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON items USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)
   WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);
-CREATE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text) RETURNS TABLE (roles_epoch bigint, authz_epoch bigint)
+CREATE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text, p_view uuid DEFAULT NULL, p_admin boolean DEFAULT false) RETURNS TABLE (roles_epoch bigint, authz_epoch bigint)
 LANGUAGE plpgsql AS $f$ BEGIN
   PERFORM set_config('app.workspace_id', coalesce(p_ws::text, ''), true), set_config('app.user_id', coalesce(p_user::text, ''), true),
-          set_config('app.member_type', p_mt, true), set_config('app.actor_type', p_at, true);
+          set_config('app.member_type', p_mt, true), set_config('app.actor_type', p_at, true),
+          set_config('app.view_as_session_id', coalesce(p_view::text, ''), true), set_config('app.is_admin', CASE WHEN p_admin THEN '1' ELSE '' END, true);
   RETURN QUERY SELECT (SELECT w.roles_epoch FROM public.ws w WHERE w.id = p_ws), (SELECT m.authz_epoch FROM public.members m WHERE m.ws = p_ws AND m.uid = p_user);
 END $f$;
-GRANT USAGE ON SCHEMA app TO draqen_app; GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text) TO draqen_app;
+GRANT USAGE ON SCHEMA app TO draqen_app; GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) TO draqen_app;
 GRANT SELECT ON ws, members TO draqen_app; GRANT SELECT, INSERT ON items TO draqen_app;`
 
 func startPG(t *testing.T) (admin *pgx.Conn, dsn string) {

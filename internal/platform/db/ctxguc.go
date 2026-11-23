@@ -31,14 +31,14 @@ var actorTypes = map[string]bool{"user": true, "api_key": true, "app": true, "ru
 // returns the epoch pair in the same round trip (DEC-2), and the per-transaction timeouts follow in the same statement because FROM runs
 // first. The tuple shape of set_context is an owner question (see the PR); U45 extends the argument list in ctxepoch.go.
 const setContextSQL = `SELECT s.roles_epoch, s.authz_epoch, set_config('statement_timeout', $5, true), set_config('lock_timeout', $6, true),
- set_config('idle_in_transaction_session_timeout', $7, true) FROM app.set_context($1, $2, $3, $4) AS s`
+ set_config('idle_in_transaction_session_timeout', $7, true) FROM app.set_context($1, $2, $3, $4, $8, $9) AS s`
 
 // timeoutsSQL is the System and migrate variant: no tenant GUCs, only the timeouts.
 const timeoutsSQL = `SELECT set_config('statement_timeout', $1, true), set_config('lock_timeout', $2, true),
  set_config('idle_in_transaction_session_timeout', $3, true)`
 
 type txActor struct {
-	ws, user           uuid.UUID
+	ws, user, viewAs   uuid.UUID
 	memberType, actorT string
 }
 
@@ -58,7 +58,7 @@ func resolveActor(ctx context.Context, opts TxOptions) (txActor, error) {
 	if a.WorkspaceID == uuid.Nil && a.UserID == uuid.Nil {
 		return txActor{}, ErrNoActor
 	}
-	return txActor{ws: a.WorkspaceID, user: a.UserID, memberType: string(a.MemberType), actorT: string(a.ActorType)}, nil
+	return txActor{ws: a.WorkspaceID, user: a.UserID, viewAs: a.ViewAsID, memberType: string(a.MemberType), actorT: string(a.ActorType)}, nil
 }
 
 func nilIfZero(id uuid.UUID) any {
@@ -86,7 +86,7 @@ func (d *impl) enter(ctx context.Context, tx pgx.Tx, p txPlan) (context.Context,
 	}
 	var roles, subject pgtype.Int8
 	err := tx.QueryRow(ctx, setContextSQL, nilIfZero(p.actor.ws), nilIfZero(p.actor.user), p.actor.memberType, p.actor.actorT,
-		t[0], t[1], t[2]).Scan(&roles, &subject, &s1, &s2, &s3)
+		t[0], t[1], t[2], nilIfZero(p.actor.viewAs), false).Scan(&roles, &subject, &s1, &s2, &s3)
 	if err != nil {
 		return ctx, err
 	}

@@ -88,7 +88,7 @@ func (d *impl) wait(ctx context.Context, dur time.Duration) error {
 // begin acquires and begins, retrying only connect-class failures (neon wake) before any statement of the request ran.
 func (d *impl) begin(ctx context.Context, p txPlan) (pgx.Tx, error) {
 	for i := 0; ; i++ {
-		bctx, cancel := context.WithTimeout(ctx, d.cfg.AcquireTimeout+d.cfg.ConnectTimeout)
+		bctx, cancel := context.WithTimeout(ctx, d.slotBudget(p.pool))
 		err := d.ready(bctx)
 		var tx pgx.Tx
 		if err == nil {
@@ -106,4 +106,14 @@ func (d *impl) begin(ctx context.Context, p txPlan) (pgx.Tx, error) {
 			return nil, err
 		}
 	}
+}
+
+// slotBudget bounds the wait for a pool slot to AcquireTimeout; ConnectTimeout (the dial of a cold or waking connection) is added only
+// while the pool can still open a connection, so an exhausted pool never waits longer than AcquireTimeout (F00 2.2).
+func (d *impl) slotBudget(p pool) time.Duration {
+	s := p.stat()
+	if s.Idle == 0 && s.Idle+s.InUse < s.Max {
+		return d.cfg.AcquireTimeout + d.cfg.ConnectTimeout
+	}
+	return d.cfg.AcquireTimeout
 }

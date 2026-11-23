@@ -138,6 +138,9 @@ func buildPoolConfig(c Config, dsn string, r Role) (*pgxpool.Config, error) {
 		cc.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	}
 	cc.ConnectTimeout = c.ConnectTimeout
+	if r != RoleMigrate {
+		pc.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error { return checkSession(ctx, conn, r) }
+	}
 	pc.MaxConns, pc.MinConns = c.PoolMax, c.PoolMin
 	pc.MaxConnLifetime, pc.MaxConnIdleTime = c.ConnMaxLife, c.ConnMaxIdle
 	return pc, nil

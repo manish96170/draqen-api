@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -43,7 +44,7 @@ func (t *txn) runHooks(ctx context.Context) {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					slog.ErrorContext(ctx, "db: OnCommit hook panicked", "panic", r)
+					slog.ErrorContext(ctx, "db: OnCommit hook panicked", "panic_type", fmt.Sprintf("%T", r))
 				}
 			}()
 			h(ctx)

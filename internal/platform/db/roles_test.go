@@ -23,10 +23,12 @@ func TestRoleViolations(t *testing.T) {
 		{"owner may bypass", [][]any{role("draqen_owner", true, true, true), role("draqen_app", false, false, false)}, ""},
 		{"system bypass", [][]any{role("draqen_system", true, false, false)}, "draqen_system has BYPASSRLS"},
 		{"app bypass", [][]any{role("draqen_app", true, false, false)}, "draqen_app has BYPASSRLS"},
-		{"app superuser", [][]any{role("draqen_app", false, true, false)}, "draqen_app is superuser"},
+		{"app superuser", [][]any{role("draqen_app", false, true, false)}, "draqen_app is a superuser"},
 		{"app in neon_superuser", [][]any{role("draqen_app", false, false, true)}, "neon_superuser"},
-		{"other role in neon_superuser is not app", [][]any{role("draqen_reporting", false, false, true)}, ""},
-		{"no draqen roles at all", nil, ""},
+		{"other role in neon_superuser is not app", [][]any{role("draqen_app", false, false, false), role("draqen_reporting", false, false, true)}, ""},
+		{"no draqen roles at all", nil, "draqen_app does not exist"},
+		{"system superuser without bypass flag", [][]any{role("draqen_app", false, false, false), role("draqen_system", false, true, false)}, "draqen_system is a superuser"},
+		{"app role missing", [][]any{role("draqen_system", false, false, false)}, "draqen_app does not exist"},
 	}
 	for _, c := range cases {
 		err := AssertRoles(context.Background(), fakeQuerier{f: rolesOf(c.rows...)})
@@ -60,7 +62,7 @@ func TestRolesAreCheckedOncePerProcessBeforeTheFirstTx(t *testing.T) {
 }
 
 func TestTransientRoleCheckErrorIsNotCached(t *testing.T) {
-	app := &fakePool{roleErr: errBoom}
+	app := &fakePool{roleErr: errBoom, roleRows: [][]any{role("draqen_app", false, false, false)}}
 	d, _ := newImpl(ModeNeon, ProfileAPI, app, nil)
 	d.roles.done = false
 	d.cfg.WakeRetries = 0
