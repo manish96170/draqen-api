@@ -4,3 +4,4 @@
 clocklint | internal/platform/testkit/tenancyfakes_fleet.go | reason: Fleet fake defaults NewID to uuid.New (RULE-25 allows only clock and ids); to be switched to ids.New by the owner of U42 | owner: F00 | findings: 1
 clocklint | internal/platform/testkit/cacheboundary.go | reason: Test-support helper builds throwaway random workspace keys with uuid.New (RULE-25 allows only clock and ids); to be switched to ids.New by the owner of U73 | owner: F00 | findings: 2
 clocklint | internal/platform/testkit/fanoutfakes.go | reason: FanOut fake falls back to time.Now when Now is unset (RULE-25 allows only clock and ids); to be switched to clock.System by the owner of U72 | owner: F00 | findings: 1
+clocklint | internal/platform/db/open.go | reason: Retry jitter source defaults to math/rand/v2.Float64 (RULE-25 allows only clock and ids); tests inject rnd, to be moved behind a platform/clock jitter helper by the owner of U05 | owner: F00 | findings: 1
