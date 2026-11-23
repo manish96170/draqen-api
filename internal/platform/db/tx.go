@@ -146,6 +146,11 @@ func (d *impl) attempt(ctx context.Context, p txPlan, fn func(context.Context, T
 		return false, err
 	}
 	t := &txn{Tx: tx}
+	if f := txFenceFrom(cctx); f != nil && !p.system && p.txo.AccessMode != pgx.ReadOnly {
+		if err := f(cctx, t); err != nil {
+			return false, err
+		}
+	}
 	if err := fn(cctx, t); err != nil {
 		return false, err
 	}
