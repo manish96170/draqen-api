@@ -122,3 +122,14 @@ func TestErrorKeyKeepsWorkspaceWhenEntropyRepeats(t *testing.T) {
 		t.Fatalf("error keys collide or lose workspace: %q %q", a, b)
 	}
 }
+
+func TestGuardRefusesErrorKeys(t *testing.T) {
+	if Guard(MustKey(wsA, "k", "p")) != nil {
+		t.Error("valid key refused")
+	}
+	for _, k := range []string{Key(uuid.Nil, "k"), Key(wsA, ""), Key(wsB, "", "x")} {
+		if Guard(k) != ErrErrorKey {
+			t.Errorf("error key %q accepted", k)
+		}
+	}
+}

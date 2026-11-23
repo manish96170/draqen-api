@@ -22,6 +22,7 @@ var (
 	_ db.Router          = (*DBRouter)(nil)
 	_ admission.Gate     = (*Gate)(nil)
 	_ tenantkms.Provider = (*KMS)(nil)
+	_ tenantkms.Store    = (*tenantkms.MemStore)(nil)
 	_ fleet.Runner       = (*Fleet)(nil)
 )
 
