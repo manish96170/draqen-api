@@ -55,7 +55,7 @@ func TestLoggerRedactsEveryPath(t *testing.T) {
 
 func TestLoggerHashesEmails(t *testing.T) {
 	c, b := newTestCore(Standard)
-	c.Logger(context.Background()).Info("sent to Ann.Lee@Example.com", "email", "ann@example.com", "to", "ann%40example.com", "n", 1)
+	c.Logger(context.Background()).Info("sent to Ann.Lee@Example.com", "email", "ann@example.com", "to_email", "ann%40example.com", "n", 1)
 	out := b.String()
 	if strings.Contains(strings.ToLower(out), "example.com") || strings.Count(out, "email:") != 3 {
 		t.Fatalf("emails not hashed: %s", out)

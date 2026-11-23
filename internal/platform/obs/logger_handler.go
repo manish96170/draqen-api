@@ -4,8 +4,10 @@ import (
 	"context"
 	"log/slog"
 	"sync/atomic"
+	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 type coreHolder struct {
@@ -22,67 +24,87 @@ func (a *coreHolder) load() *Core {
 	return a.p.Load()
 }
 
-// levelHandler applies the live level (Minimal: warn and above, Standard: info, Full: debug) and stamps the record time from the clock.
+// levelHandler applies the live level (INFO and above at Minimal and Standard, DEBUG at Full), stamps the record time from the clock,
+// sanitizes every caller attribute and group (the trusted request fields are already on inner) and appends the live request cost.
 type levelHandler struct {
-	inner slog.Handler
-	level func() Level
-	clk   clock.Clock
+	inner  slog.Handler
+	level  func() Level
+	clk    clock.Clock
+	cost   *reqctx.Cost
+	pre    []slog.Attr
+	groups []string
 }
 
 func (h *levelHandler) min() slog.Level {
-	switch h.level().orDefault() {
-	case Minimal:
-		return slog.LevelWarn
-	case Full:
+	if h.level().orDefault() == Full {
 		return slog.LevelDebug
 	}
 	return slog.LevelInfo
 }
 
+func (h *levelHandler) bound(trusted []slog.Attr, cost *reqctx.Cost) *levelHandler {
+	n := *h
+	n.inner = h.inner.WithAttrs(trusted)
+	n.cost = cost
+	return &n
+}
+
 func (h *levelHandler) Enabled(_ context.Context, l slog.Level) bool { return l >= h.min() }
 
 func (h *levelHandler) Handle(ctx context.Context, r slog.Record) error {
+	var t time.Time
 	if h.clk != nil {
-		r.Time = h.clk.Now()
+		t = h.clk.Now()
 	} else {
-		r.Time = clock.From(ctx).Now()
+		t = clock.From(ctx).Now()
 	}
-	return h.inner.Handle(ctx, r)
+	nr := slog.NewRecord(t, r.Level, RedactString(r.Message), r.PC)
+	nr.AddAttrs(h.pre...)
+	var at []slog.Attr
+	r.Attrs(func(a slog.Attr) bool {
+		at = append(at, sanitizeAttr(a, len(h.groups) == 0)...)
+		return true
+	})
+	nr.AddAttrs(nestGroups(h.groups, at)...)
+	if h.cost != nil {
+		nr.AddAttrs(slog.Float64("cost", h.cost.Total()))
+	}
+	return h.inner.Handle(ctx, nr)
 }
 
 func (h *levelHandler) WithAttrs(a []slog.Attr) slog.Handler {
-	return &levelHandler{inner: h.inner.WithAttrs(a), level: h.level, clk: h.clk}
+	n := *h
+	n.pre = append(append([]slog.Attr(nil), h.pre...), nestGroups(h.groups, sanitizeAttrs(a, len(h.groups) == 0))...)
+	return &n
 }
 
-func (h *levelHandler) WithGroup(n string) slog.Handler {
-	return &levelHandler{inner: h.inner.WithGroup(n), level: h.level, clk: h.clk}
+func (h *levelHandler) WithGroup(name string) slog.Handler {
+	if name == "" {
+		return h
+	}
+	key := sanitizeKey(name)
+	if keyHas(name, secretKeys) || isOmitKey(name) {
+		key = "omitted_group"
+	}
+	if len(h.groups) == 0 && reservedRoot[key] {
+		key = "attr_" + key
+	}
+	n := *h
+	n.groups = append(append([]string(nil), h.groups...), key)
+	return &n
 }
 
-// replaceAttr renames time to ts, lower-cases level and redacts every other value (key rules apply to attribute keys).
+// replaceAttr renames time to ts and lower-cases level; caller keys never reach the root as time, level or msg (see reservedRoot).
 func replaceAttr(groups []string, a slog.Attr) slog.Attr {
-	if len(groups) == 0 {
-		switch a.Key {
-		case slog.TimeKey:
-			a.Key = "ts"
-			return a
-		case slog.LevelKey:
-			a.Value = slog.StringValue(lowerLevel(a.Value.Any()))
-			return a
-		case slog.MessageKey:
-			a.Value = slog.StringValue(RedactString(a.Value.String()))
-			return a
-		}
-	}
-	a.Value = a.Value.Resolve()
-	switch a.Value.Kind() {
-	case slog.KindGroup:
+	if len(groups) != 0 {
 		return a
-	case slog.KindTime, slog.KindDuration, slog.KindInt64, slog.KindUint64, slog.KindFloat64, slog.KindBool:
-		if !keyHas(a.Key, secretKeys) {
-			return a
-		}
 	}
-	a.Value = slog.AnyValue(redactField(a.Key, a.Value.Any(), 0))
+	switch a.Key {
+	case slog.TimeKey:
+		a.Key = "ts"
+	case slog.LevelKey:
+		a.Value = slog.StringValue(lowerLevel(a.Value.Any()))
+	}
 	return a
 }
 

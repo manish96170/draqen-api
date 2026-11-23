@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 )
 
-// DefaultLevel is the documented finite default for an empty, unknown or out-of-range level (F00 section 12).
-const DefaultLevel = Standard
+// DefaultLevel is the documented finite default for an empty, unknown or out-of-range level (F27 12.1 "minimal (default)", F00 OBS_LEVEL default minimal).
+const DefaultLevel = Minimal
 
 // String returns the lower-case name used in instance_config observability.level and OBS_LEVEL (unapproved addition to the frozen Level).
 func (l Level) String() string {

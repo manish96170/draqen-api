@@ -35,7 +35,7 @@ func redactValue(v any, depth int) any {
 	case []byte:
 		return omitted
 	case error:
-		return RedactString(safeText(t.Error))
+		return errSummary(t)
 	case fmt.Stringer:
 		return RedactString(safeText(t.String))
 	}

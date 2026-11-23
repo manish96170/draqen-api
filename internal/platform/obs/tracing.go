@@ -34,12 +34,8 @@ func Span(ctx context.Context, name string, attrs ...attribute.KeyValue) (contex
 	if tp == nil || CurrentLevel() < Full {
 		return ctx, noopEnd
 	}
-	kv := append([]attribute.KeyValue(nil), attrs...)
-	for i := range kv {
-		if kv[i].Value.Type() == attribute.STRING {
-			kv[i].Value = attribute.StringValue(RedactString(kv[i].Value.AsString()))
-		}
-	}
+	kv := sanitizeSpanAttrs(attrs)
+	name = RedactString(name)
 	ctx, sp := (*tp).Tracer(tracerName).Start(ctx, name, trace.WithAttributes(kv...))
 	return ctx, func(err error) {
 		if err != nil {
@@ -48,4 +44,36 @@ func Span(ctx context.Context, name string, attrs ...attribute.KeyValue) (contex
 		}
 		sp.End()
 	}
+}
+
+func sanitizeSpanAttrs(attrs []attribute.KeyValue) []attribute.KeyValue {
+	out := make([]attribute.KeyValue, 0, len(attrs))
+	for _, a := range attrs {
+		k := string(a.Key)
+		switch {
+		case keyHas(k, secretKeys):
+			out = append(out, attribute.String(k, redacted))
+		case isOmitKey(k):
+			out = append(out, attribute.String(k, omitted))
+		case a.Value.Type() == attribute.STRING:
+			out = append(out, attribute.String(k, spanString(k, a.Value.AsString())))
+		case a.Value.Type() == attribute.STRINGSLICE:
+			in := a.Value.AsStringSlice()
+			ss := make([]string, len(in))
+			for i, s := range in {
+				ss[i] = spanString(k, s)
+			}
+			out = append(out, attribute.StringSlice(k, ss))
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func spanString(key, v string) string {
+	if !valueAllowed(key) {
+		return omitted
+	}
+	return RedactString(v)
 }

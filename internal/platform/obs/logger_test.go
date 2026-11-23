@@ -63,7 +63,7 @@ func TestLevelFilter(t *testing.T) {
 	for _, tc := range []struct {
 		lvl  Level
 		want int
-	}{{Minimal, 2}, {Standard, 3}, {Full, 4}, {Level(9), 3}, {Level(-1), 3}} {
+	}{{Minimal, 3}, {Standard, 3}, {Full, 4}, {Level(9), 3}, {Level(-1), 3}} {
 		c, b := newTestCore(tc.lvl)
 		l := c.Logger(context.Background())
 		l.Debug("d")
@@ -81,9 +81,9 @@ func TestLevelIsLive(t *testing.T) {
 	cur := Minimal
 	c := NewCore(Config{Out: &b, Level: func() Level { return cur }})
 	l := c.Logger(context.Background())
-	l.Info("a")
-	cur = Standard
-	l.Info("b")
+	l.Debug("a")
+	cur = Full
+	l.Debug("b")
 	if strings.Count(b.String(), "\n") != 1 || !strings.Contains(b.String(), `"b"`) {
 		t.Fatalf("live level not applied: %q", b.String())
 	}

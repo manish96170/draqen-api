@@ -15,7 +15,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// Config is the process observability setup. Zero values are safe: stderr, DefaultLevel, the clock of the context.
+// Config (unapproved addition) is the process observability setup. Zero values are safe: stderr, DefaultLevel, the clock of the context.
 // Release and Stage are the log fields of the same name (F00 section 12).
 type Config struct {
 	Out            io.Writer
@@ -42,13 +42,13 @@ func (l *lockedWriter) Write(p []byte) (int, error) {
 	return l.w.Write(p)
 }
 
-// Core builds loggers over one shared, locked writer.
+// Core (unapproved addition) builds loggers over one shared, locked writer.
 type Core struct {
-	h              slog.Handler
+	h              *levelHandler
 	release, stage string
 }
 
-// NewCore builds a Core from cfg.
+// NewCore (unapproved addition) builds a Core from cfg.
 func NewCore(cfg Config) *Core {
 	out := cfg.Out
 	if out == nil {
@@ -63,28 +63,29 @@ func NewCore(cfg Config) *Core {
 }
 
 // Logger returns a JSON logger bound to the fields of ctx: request_id, trace_id, workspace_id, user_id, actor_type, member_type, route,
-// chain_id, chain_depth, release and stage. Zero ids are omitted. Every attribute and the message pass through Redact.
+// chain_id, chain_depth, release and stage. Zero ids are omitted. Trusted fields come only from ctx; every caller attribute, group and the message pass the fail-closed policy (log_policy.go),
+// and "cost" is the live request accumulator read at each record.
 func (c *Core) Logger(ctx context.Context) *slog.Logger {
-	return slog.New(c.h).With(ctxAttrs(ctx, c.release, c.stage)...)
+	return slog.New(c.h.bound(ctxAttrs(ctx, c.release, c.stage), reqctx.MetaFrom(ctx).Cost))
 }
 
-func ctxAttrs(ctx context.Context, release, stage string) []any {
+func ctxAttrs(ctx context.Context, release, stage string) []slog.Attr {
 	m := reqctx.MetaFrom(ctx)
 	a, _ := reqctx.ActorFrom(ctx)
-	var at []any
+	var at []slog.Attr
 	add := func(k, v string) {
 		if v != "" {
-			at = append(at, k, v)
+			at = append(at, slog.String(k, RedactString(v)))
 		}
 	}
 	addID := func(k string, id uuid.UUID) {
 		if id != uuid.Nil {
-			at = append(at, k, id.String())
+			at = append(at, slog.String(k, id.String()))
 		}
 	}
 	add("request_id", m.RequestID)
 	if sc := trace.SpanContextFromContext(ctx); sc.HasTraceID() {
-		add("trace_id", sc.TraceID().String())
+		at = append(at, slog.String("trace_id", sc.TraceID().String()))
 	}
 	addID("workspace_id", a.WorkspaceID)
 	addID("user_id", a.UserID)
@@ -95,7 +96,7 @@ func ctxAttrs(ctx context.Context, release, stage string) []any {
 	}
 	addID("chain_id", m.ChainID)
 	if m.ChainID != uuid.Nil {
-		at = append(at, "chain_depth", m.ChainDepth)
+		at = append(at, slog.Int("chain_depth", m.ChainDepth))
 	}
 	add("release", release)
 	add("stage", stage)

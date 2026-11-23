@@ -66,8 +66,8 @@ func TestRedactValues(t *testing.T) {
 	if !strings.Contains(got, "[truncated]") {
 		t.Fatalf("cycle not cut: %s", got)
 	}
-	if Redact(panicky{}) != redacted {
-		t.Fatal("panicking Error must redact")
+	if Redact(panicky{}) != "obs.panicky" {
+		t.Fatalf("error must reduce to its type: %v", Redact(panicky{}))
 	}
 	if Redact(func() {}) != "[unsupported]" || Redact(make(chan int)) != "[unsupported]" {
 		t.Fatal("func and chan are unsupported")
@@ -75,7 +75,7 @@ func TestRedactValues(t *testing.T) {
 	if Redact([]byte("x")) != omitted || Redact(nil) != nil || Redact(5) != 5 {
 		t.Fatal("bytes omitted, nil and numbers pass")
 	}
-	if Redact(fmt.Errorf("w: %w", errors.New("password=zzz"))) != "w: password=[redacted]" {
+	if Redact(fmt.Errorf("w: %w", errors.New("password=zzz"))) != "*fmt.wrapError" {
 		t.Fatalf("error chain: %v", Redact(fmt.Errorf("w: %w", errors.New("password=zzz"))))
 	}
 }

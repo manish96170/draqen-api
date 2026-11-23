@@ -36,7 +36,7 @@ func TestEMFStructureValid(t *testing.T) {
 	}
 	dirs := rec["_aws"].(map[string]any)["CloudWatchMetrics"].([]any)[0].(map[string]any)
 	dims := dirs["Dimensions"].([]any)[0].([]any)
-	if len(dims) != 2 || dims[0] != "empty" || dims[1] != "route" {
+	if len(dims) != 1 || dims[0] != "route" {
 		t.Fatalf("dimensions: %v", dims)
 	}
 	for _, d := range dims {
@@ -44,7 +44,7 @@ func TestEMFStructureValid(t *testing.T) {
 			t.Errorf("dimension %v has no value property", d)
 		}
 	}
-	if rec["route"] != "/v1/y" || rec["empty"] != "unknown" || rec["requests"] != float64(3) || rec["user_id"] != "u" {
+	if rec["route"] != "/v1/y" || rec["empty"] != nil || rec["requests"] != float64(3) || rec["user_id"] != "u" {
 		t.Fatalf("record: %v", rec)
 	}
 }
@@ -55,7 +55,7 @@ func TestEMFLevels(t *testing.T) {
 		name        string
 		wantEmitted bool
 	}{{Minimal, "requests", false}, {Minimal, "rls_violation_total", true}, {Minimal, "outbox_lag_seconds", true}, {Standard, "requests", true},
-		{Level(7), "requests", true}, {Level(-3), "requests", true}} {
+		{Level(7), "requests", false}, {Level(-3), "requests", false}} {
 		m, b := newEMF(tc.lvl)
 		m.Count(context.Background(), tc.name, 1)
 		if (b.Len() > 0) != tc.wantEmitted {
@@ -91,13 +91,12 @@ func TestEMFZeroConfigAndLimits(t *testing.T) {
 	m, b := newEMF(Full)
 	var d []Dim
 	for i := 0; i < 40; i++ {
-		d = append(d, Dim{Key: "d" + string(rune('a'+i%26)) + string(rune('a'+i/26)), Value: strings.Repeat("v", 2000)})
+		d = append(d, Dim{Key: "d" + string(rune('a'+i%26)) + string(rune('a'+i/26)) + "_id", Value: strings.Repeat("v", 2000)})
 	}
 	m.Count(context.Background(), "x", 1, d...)
 	var rec map[string]any
 	_ = json.Unmarshal(b.Bytes(), &rec)
-	dims := rec["_aws"].(map[string]any)["CloudWatchMetrics"].([]any)[0].(map[string]any)["Dimensions"].([]any)[0].([]any)
-	if len(dims) != maxDims || len(rec["daaa"[:2]+"a"].(string)) > maxDimValue {
-		t.Fatalf("limits: %d dims", len(dims))
+	if len(rec) != maxDims+2 || len(rec["daa_id"].(string)) > maxDimValue {
+		t.Fatalf("limits: %d fields", len(rec))
 	}
 }
