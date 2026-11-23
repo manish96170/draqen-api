@@ -40,10 +40,6 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } }
 components:
-  parameters:
-    Last: { name: last, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 250 } }
-    Before: { name: before, in: query, required: false, schema: { type: string, maxLength: 512 } }
-    RequestIdHeader: { name: X-Request-Id, in: header, required: false, schema: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9_.-]+$' } }
   schemas:
     Health:
       type: object

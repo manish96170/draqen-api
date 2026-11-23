@@ -18,10 +18,10 @@ func (s *docSet) resolveResponse(file string, doc map[string]any, ref string) (m
 		name, ptr, _ := strings.Cut(ref, "#")
 		target, tdoc := file, doc
 		if name != "" {
-			if strings.Contains(name, "://") || filepath.IsAbs(name) {
-				return nil, fmt.Errorf("$ref %s: only files next to the fragment are supported", ref)
+			var err error
+			if target, err = siblingPath(file, name); err != nil {
+				return nil, fmt.Errorf("$ref %s: %v", ref, err)
 			}
-			target = filepath.Join(filepath.Dir(file), name)
 			d, err := s.load(target)
 			if err != nil {
 				return nil, fmt.Errorf("$ref %s: %v", ref, err)
@@ -37,13 +37,35 @@ func (s *docSet) resolveResponse(file string, doc map[string]any, ref string) (m
 		if err != nil {
 			return nil, fmt.Errorf("$ref %s: %v", ref, err)
 		}
-		next, isRef := resp["$ref"].(string)
-		if !isRef {
+		raw, has := resp["$ref"]
+		if !has {
 			return resp, nil
+		}
+		next, ok := raw.(string)
+		if !ok || next == "" {
+			return nil, fmt.Errorf("$ref %s: target $ref must be a non-empty string", ref)
 		}
 		file, doc, ref = target, tdoc, next
 	}
 	return nil, fmt.Errorf("$ref %s: chain longer than %d (cycle?)", ref, maxRefDepth)
+}
+
+// siblingPath returns the path of name when it is a plain file name in the same directory as file,
+// and not a symlink leading out of that directory.
+func siblingPath(file, name string) (string, error) {
+	if name != filepath.Base(name) || name == "." || name == ".." || strings.ContainsAny(name, `/\:`) {
+		return "", fmt.Errorf("only files next to the fragment are supported")
+	}
+	dir := filepath.Dir(file)
+	target := filepath.Join(dir, name)
+	realDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", err
+	}
+	if real, err := filepath.EvalSymlinks(target); err == nil && filepath.Dir(real) != realDir {
+		return "", fmt.Errorf("only files next to the fragment are supported (symlink leaves the directory)")
+	}
+	return target, nil
 }
 
 func responseAt(doc map[string]any, ptr string) (map[string]any, error) {

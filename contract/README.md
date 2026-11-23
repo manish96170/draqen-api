@@ -2,7 +2,7 @@
 
 Per-module OpenAPI 3.1 fragments. The merged `openapi.yaml` and `openapi.public.yaml` are **generated in CI and never committed** (D-14); the UI and SDKs pin the contract version tag and download the merged file published by CI as a release artefact. CI lints the **merged** file: a fragment linted alone reports `oas3-unused-component` for every shared component it does not use itself.
 
-**Status.** `_base.yaml` and `common.yaml` are real (F00-U56). The module fragments are still placeholders until each passes the paste check (F28-U39) and the drift check (F28-U37); until then section 4 of the owning feature doc in `../../docs/features/` is **normative** for that fragment. The switch date is recorded in `PASTE-LOG.md`. `platform.yaml` (F00-U04) is real and currently still carries local copies of some shared components (see "Known overlap").
+**Status.** `_base.yaml` and `common.yaml` are real (F00-U56). The module fragments are still placeholders until each passes the paste check (F28-U39) and the drift check (F28-U37); until then section 4 of the owning feature doc in `../../docs/features/` is **normative** for that fragment. The switch date is recorded in `PASTE-LOG.md`. `platform.yaml` (F00-U04) is real and `$ref`s the shared components in `common.yaml` and `_base.yaml`.
 
 ## Roles of the files
 
@@ -30,9 +30,7 @@ parameters:
   - { $ref: 'common.yaml#/components/parameters/After' }
 ```
 
-Response refs (`common.yaml#/components/responses/...`) are the target form once the generator resolves them (see the open item below).
-
-**Generator limit (open item):** the U04 routes generator resolves a response `$ref` only inside the same file (`response 401 $ref common.yaml#/... cannot be resolved locally`, reproduced in the U56 PR). Parameter and schema refs into `common.yaml` work. Until the generator (or the F28 merge) resolves response refs across files, a fragment that runs through the generator on its own writes the response inline with `schema: { $ref: 'common.yaml#/components/schemas/Problem' }`.
+Response refs (`common.yaml#/components/responses/...`) resolve in the routes generator: either `#/components/responses/Name` in the same file or `file.yaml#/components/responses/Name` for a file in the same directory (no paths, no URLs, no symlinks leaving the directory), following alias chains up to 8 hops. Any other form, a malformed `$ref` value, a missing target or a cycle is an error. Request-body `$ref`s are not supported.
 
 The merge tool (F28 8.2) rewrites these to `#/components/...` in the merged file; a dangling `$ref` fails the merge. A component name is unique across modules (F28 RULE-3): a module component that clashes is prefixed with the module name.
 
@@ -51,7 +49,3 @@ Responses: `Unauthorized`, `Forbidden`, `NotFound`, `ValidationFailed`, `Conflic
 Operation extensions are enforced by the routes generator (`tools/gen/routes`): `x-permissions`, `x-entitlement`, `x-cost`, `x-idempotent`, `x-module`, `x-auth`, `x-body-limit`, `x-timeout-ms`, `x-pin`, `x-visibility`, `x-audit`; an unknown `x-*` is an error. Contract-level extensions used by the lint and the SDK generators: `x-reveal-once`, `x-mints-secret` (the F28-U02 lint requires the minting checks), `x-escalation-check`, `x-write-envelope: issue-family|bare` and `x-slice`.
 
 `x-write-envelope`: `issue-family` returns `{success, issue, last_sync_id}` (extend `MutationResult`); `bare` returns the resource and no `last_sync_id`. Issue-family writes also send the `Draqen-Sync-Id` header (replayed on idempotent replays).
-
-## Known overlap (for F28-U01 and the extension-normalising unit)
-
-**Owner decision pending (M01/M02 of the U56 review).** `platform.yaml` (U04, read-only in this unit) defines its own `bearerAuth`, `Problem`, `FieldError`, `GateFailed`, `PageInfo`, `MutationResult`, `First`, `After`, `IdempotencyKey`, headers and responses, with some different names (`Unauthenticated` for `Unauthorized`, `Workspace` for `WorkspaceHeader`) and `Last`/`Before`. F28 RULE-3 allows shared components only in `_base.yaml`/`common.yaml`, so the merge needs `platform.yaml` to drop its copies and `$ref` these. Deduplicating `platform.yaml` needs the U04 generator to resolve external response refs first (its `/health` 429 uses a local `RateLimited`), so both are one follow-up unit; not changed in U56.

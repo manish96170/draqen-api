@@ -50,9 +50,15 @@ func schemas(op, doc map[string]any, file string, ds *docSet, loc string, p *Pro
 	var parts []string
 	for status, v := range resps {
 		r, _ := v.(map[string]any)
-		if ref, ok := r["$ref"].(string); ok {
+		if raw, has := r["$ref"]; has {
+			ref, isStr := raw.(string)
 			var err error
-			if r, err = ds.resolveResponse(file, doc, ref); err != nil {
+			if !isStr || ref == "" {
+				err = fmt.Errorf("$ref must be a non-empty string")
+			} else {
+				r, err = ds.resolveResponse(file, doc, ref)
+			}
+			if err != nil {
 				p.errf(loc, "response %s: %v", status, err)
 				continue
 			}
