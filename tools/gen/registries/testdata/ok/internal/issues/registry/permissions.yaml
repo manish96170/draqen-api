@@ -1,0 +1,4 @@
+permissions:
+  - atom: issue.delete
+  - atom: issue.create
+    entitlement: core
