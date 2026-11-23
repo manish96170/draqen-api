@@ -4,6 +4,8 @@ import (
 	"context"
 	"flag"
 	"log/slog"
+
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
 type actorKey struct{}
@@ -32,5 +34,8 @@ func MustActor(ctx context.Context) Actor {
 }
 
 func WithMeta(ctx context.Context, m *Meta) context.Context {
+	if m != nil && m.Clock != nil {
+		ctx = clock.WithContext(ctx, m.Clock)
+	}
 	return context.WithValue(ctx, metaKey{}, m)
 }
