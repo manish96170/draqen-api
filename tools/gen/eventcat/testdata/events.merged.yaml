@@ -1,0 +1,54 @@
+# GENERATED fixture (trimmed copy of events.merged.yaml)
+catalog_version: 2
+events:
+  - type: "system.migration_applied"
+    section: "3.23 Plan, usage, workspace, system, jobs"
+    emitter_inferred: true
+    trigger: "`dq migrate up` / boot migrator finished one migration; `platform/migrate`"
+    emitter: "billing"
+    payload: "`module str, version str, name str, phase enum(expand,contract), duration_ms int, release str`; `workspace_id` null"
+    updated_from: null
+    visibility: "I"
+    webhook: "—"
+    notify_rule: "—"
+    consumers_other: "OB"
+    idempotency: "N"
+    ordering: "N"
+    store: "OB (IK `system.migration_applied:{module}:{version}`)"
+    retention: "outbox 7 days after relay plus change_log 30 days, no durable history"
+    enum_extensions: []
+    sources: ["addenda/F00-events.md"]
+  - type: "issue.updated"
+    section: "3.1 Issue"
+    emitter_inferred: false
+    trigger: "any PATCH, batch item, inline edit, rule/sync write (one per issue per transaction); rollup built by `issues` at commit"
+    emitter: "issues"
+    payload: "`issue IssueSnap`, `changed str[]`; `updated_from {field: previous}`"
+    updated_from: null
+    visibility: "C:P-ISSUE (dropped when no visible field changed)"
+    webhook: "Issue/update"
+    notify_rule: "RL: issue_updated, issue_field_changed (per entry in `changed`)"
+    consumers_other: "RT AN SY IX VM RU"
+    idempotency: "V"
+    ordering: "I"
+    store: "OB"
+    retention: "outbox 7 days after relay plus change_log 30 days, no durable history"
+    enum_extensions: []
+    sources: ["events.md"]
+  - type: "issue.created"
+    section: "3.1 Issue"
+    emitter_inferred: false
+    trigger: "`POST /v1/issues`, composer (modal, inline, sub-issue, URL), triage intake, email/Slack/portal intake, rule create-issue, importer, sync, convert checklist item"
+    emitter: "issues"
+    payload: "`issue IssueSnap`, `source enum(ui,api,email,slack,teams,portal,git,rule,import,sync,convert,template,macro)`, `template_id?`, `sub_issue_ids uuid[]`, `from_checklist_item_id?`; no updated_from"
+    updated_from: null
+    visibility: "C:P-ISSUE (when visible to customer)"
+    webhook: "Issue/create"
+    notify_rule: "NT: assignment, mention · RL: issue_created"
+    consumers_other: "RT AN SY SLA IX VM RU"
+    idempotency: "V"
+    ordering: "I"
+    store: "IE"
+    retention: "issue_events, life of the issue (monthly partitions, optional cold archive after 24 months)"
+    enum_extensions: []
+    sources: ["events.md"]

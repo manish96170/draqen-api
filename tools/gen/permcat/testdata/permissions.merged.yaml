@@ -1,0 +1,85 @@
+# GENERATED fixture (trimmed copy of permissions.merged.yaml)
+catalog_version: 2
+role_codes: {"OW": "OW", "AD": "AD", "DV": "DV", "DL": "DL", "QA": "QA", "PM": "PM", "SA": "SA", "SL": "SL", "VW": "VW", "CA": "CA", "CU": "CU", "GU": "GU"}
+role_member_type: {"OW": "internal", "AD": "internal", "DV": "internal", "DL": "internal", "QA": "internal", "PM": "internal", "SA": "internal", "SL": "internal", "VW": "internal", "CA": "customer", "CU": "customer", "GU": "guest"}
+entitlement_keys:
+  - {"key": "core", "min_plan": "Free", "kind": "feature"}
+  - {"key": "custom_fields", "min_plan": "Free", "kind": "feature"}
+  - {"key": "custom_roles", "min_plan": "Plus", "kind": "feature"}
+atoms:
+  - id: "access.request.create"
+    group: "access"
+    description: "Request access with a reason (not customers)"
+    scopes: ["project", "team", "workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "access_tools"
+    audit: "log"
+    guards: "POST /v1/access-requests"
+    requires: []
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "A", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["permissions.md"]
+  - id: "access_review.export"
+    group: "access"
+    description: "Export review CSV"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "access_reviews"
+    audit: "security"
+    guards: "GET /v1/access-reviews/{id}?format=csv"
+    requires: []
+    grants: {"OW": "A", "AD": "A", "DV": "-", "DL": "-", "QA": "-", "PM": "-", "SA": "-", "SL": "-", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["permissions.md"]
+  - id: "field.<key>.edit"
+    group: "fields"
+    description: "DYNAMIC. Change one field; also needs issue.update (or issue.create on create). Customer also needs customer_editable"
+    scopes: ["customer", "issue_type", "project", "team", "workspace"]
+    conds: ["own_only", "same_customer", "status_category_in"]
+    member_types: ["customer", "guest", "internal"]
+    plan: "core"
+    audit: "log"
+    guards: "PATCH /v1/issues/{id}, create, bulk, import"
+    dynamic: true
+    requires: []
+    grants: {"OW": "O", "AD": "O", "DV": "O", "DL": "O", "QA": "O", "PM": "O", "SA": "O", "SL": "O", "VW": "-", "CA": "C:c", "CU": "C:o", "GU": "-"}
+    sources: ["permissions.md"]
+  - id: "instance.audit.read"
+    group: "billing"
+    description: "Cross-workspace operator audit"
+    scopes: ["instance"]
+    conds: []
+    member_types: ["internal"]
+    plan: "instance_admin"
+    audit: "security"
+    guards: "GET /v1/instance/audit"
+    instance: true
+    requires: []
+    grants: {"OW": "-", "AD": "-", "DV": "-", "DL": "-", "QA": "-", "PM": "-", "SA": "-", "SL": "-", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["permissions.md"]
+  - id: "me.drafts.manage"
+    group: "notifications"
+    description: "Issue drafts and offline queue (BASELINE)"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["customer", "guest", "internal"]
+    plan: "core"
+    audit: "none"
+    guards: "PUT /v1/drafts/{id}; /v1/sync"
+    baseline: true
+    requires: []
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "A", "CA": "A", "CU": "A", "GU": "A"}
+    sources: ["permissions.md"]
+  - id: "rule.manage.team"
+    group: "automation"
+    description: "Create, edit, publish, enable, disable and delete rules **of the actor's own team** (and its projects); effective only while the team setting rules.leads_can_manage is true (default false, 03); never grants rule.runas.system, rule.limit.raise or workspace-scope rules"
+    scopes: ["team"]
+    conds: []
+    member_types: ["internal"]
+    plan: "rules"
+    audit: "log"
+    guards: "POST/PATCH/DELETE /v1/rules with scope=team or scope=project of the actor's team; Admin > Automation team toggle"
+    setting_gate: "rules.leads_can_manage"
+    requires: []
+    grants: {"OW": "-", "AD": "-", "DV": "-", "DL": "A", "QA": "-", "PM": "-", "SA": "-", "SL": "A", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["addenda/06-permissions.md"]
