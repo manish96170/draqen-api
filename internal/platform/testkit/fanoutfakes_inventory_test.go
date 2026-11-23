@@ -11,7 +11,7 @@ func TestFanoutExportedSurfaceHasAFake(t *testing.T) {
 	want := map[string]string{
 		"ForEach": "FanOut.ForEach (assert: fanout.ForEachFunc)", "ForEachFunc": "assertion type", "Options": "data", "Result": "data",
 		"SkipReason": "data", "ErrNotImplemented": "stub error", "DefaultParallel": "const", "BreakerThreshold": "const",
-		"BreakerOpenFor": "const", "SkipNone": "const", "SkipIdle": "const", "SkipBreakerOpen": "const", "SkipCanceled": "const",
+		"BreakerOpenFor": "const", "DefaultPlacementTimeout": "const", "PlacementContext": "used by FanOut.one", "SkipNone": "const", "SkipIdle": "const", "SkipBreakerOpen": "const", "SkipCanceled": "const",
 	}
 	got := map[string]bool{}
 	for _, f := range parseDir(t, "../fanout", notTest) {
