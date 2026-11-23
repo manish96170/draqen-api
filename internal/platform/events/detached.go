@@ -4,15 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 	"time"
 
-	"github.com/google/uuid"
-
-	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/obs"
-	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 const (
@@ -26,7 +21,7 @@ var (
 	detachedTimeout = 500 * time.Millisecond
 	errNoDB         = errors.New("events: detached emission needs a db.DB")
 	errTimeout      = errors.New("events: detached emission timed out")
-	dedupe          = &dedupeSet{seen: map[string]dedupeEntry{}}
+	dedupe          = &dedupeSet{seen: map[string]*dedupeEntry{}}
 )
 
 // EmitDetached writes ev in its own short transaction (F00 2.2, U40), for events outside a request transaction (F06 gate.failed). The
@@ -38,8 +33,11 @@ func EmitDetached(ctx context.Context, d db.DB, ev Event) error {
 	if d == nil {
 		return failDetached(ctx, ev, errNoDB)
 	}
-	key, fresh := dedupe.claim(ctx, ev)
-	if !fresh {
+	cl, hit, err := dedupe.claim(ctx, ev)
+	if err != nil {
+		return failDetached(ctx, ev, err)
+	}
+	if hit {
 		return nil
 	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), detachedTimeout)
@@ -55,15 +53,33 @@ func EmitDetached(ctx context.Context, d db.DB, ev Event) error {
 			return Begin(c, tx, UnitOpts{}).Emit(c, ev)
 		})
 	}()
-	var err error
 	select {
 	case err = <-done:
 	case <-wctx.Done():
 		err = errTimeout
 	}
+	dedupe.finish(ctx, cl, err == nil)
 	if err != nil {
-		dedupe.release(key)
 		return failDetached(ctx, ev, err)
+	}
+	return nil
+}
+
+// safeError carries only the failure code; cause is kept solely for the package's own sentinel errors, so foreign driver text never leaves.
+type safeError struct {
+	code  string
+	cause error
+}
+
+func (e *safeError) Error() string { return "events: detached emission failed (" + e.code + ")" }
+func (e *safeError) Unwrap() error { return e.cause }
+
+func sentinel(err error) error {
+	for _, s := range []error{errTimeout, context.DeadlineExceeded, ErrUnknownType, ErrNoCatalogue, ErrMissingIK, ErrForeignWorkspace,
+		ErrNoTxContext, ErrInvalid, ErrAuditRequired, ErrNoPayloadV, errNoDB} {
+		if errors.Is(err, s) {
+			return s
+		}
 	}
 	return nil
 }
@@ -79,7 +95,7 @@ func failDetached(ctx context.Context, ev Event, err error) error {
 		m.Count(ctx, FailedMetric, 1, obs.Dim{Key: "code", Value: code})
 	}
 	obs.Logger(ctx).Error("events: detached emission failed", "event_type", typ, "code", code)
-	return fmt.Errorf("events: detached emission failed (%s): %w", code, err)
+	return &safeError{code: code, cause: sentinel(err)}
 }
 
 // failCode is a closed list: error text never reaches the log or a metric.
@@ -99,50 +115,4 @@ func failCode(err error) string {
 		return "no_db"
 	}
 	return "db"
-}
-
-type dedupeEntry struct{ until time.Time }
-
-// dedupeSet is bounded (dedupeMax) and expiring (dedupeTTL); when full of live entries it stops suppressing (fail towards storing the
-// event, never towards losing it). It is per process: another process may store the same repeat once more.
-type dedupeSet struct {
-	mu   sync.Mutex
-	seen map[string]dedupeEntry
-}
-
-func (s *dedupeSet) claim(ctx context.Context, ev Event) (key string, fresh bool) {
-	if ev.IdempotencyKey == "" {
-		return "", true
-	}
-	var ws uuid.UUID
-	if a, ok := reqctx.ActorFrom(ctx); ok {
-		ws = a.WorkspaceID
-	}
-	key = ws.String() + "|" + ev.Type + "|" + ev.IdempotencyKey
-	now := clock.From(ctx).Now()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if e, ok := s.seen[key]; ok && now.Before(e.until) {
-		return key, false
-	}
-	if len(s.seen) >= dedupeMax {
-		for k, e := range s.seen {
-			if !now.Before(e.until) {
-				delete(s.seen, k)
-			}
-		}
-	}
-	if len(s.seen) < dedupeMax {
-		s.seen[key] = dedupeEntry{until: now.Add(dedupeTTL)}
-	}
-	return key, true
-}
-
-func (s *dedupeSet) release(key string) {
-	if key == "" {
-		return
-	}
-	s.mu.Lock()
-	delete(s.seen, key)
-	s.mu.Unlock()
 }

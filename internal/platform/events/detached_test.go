@@ -47,7 +47,7 @@ func (f *fakeDB) WithTx(ctx context.Context, _ db.TxOptions, fn func(context.Con
 
 func resetDedupe(t *testing.T) {
 	t.Helper()
-	dedupe = &dedupeSet{seen: map[string]dedupeEntry{}}
+	dedupe = &dedupeSet{seen: map[string]*dedupeEntry{}}
 	t.Cleanup(func() { detachedTimeout = 500 * time.Millisecond })
 }
 
