@@ -56,6 +56,8 @@ type Explanation struct {
 type Plan interface {
 	Trivial() (allowAll bool, denyAll bool)
 	Clauses() int
+	// Terms is the read-only L3 term list for visibility.LayerProvider (additive, F00-U10, WAVE1-BATCH3 section 9 decision 1); see Term.
+	Terms() []Term
 }
 
 type Authorizer interface {
@@ -76,6 +78,11 @@ type Authorizer interface {
 type WorkspaceSnapshot struct {
 	WorkspaceID uuid.UUID
 	RolesEpoch  int64
+	// Additive (F00-U10): the data resolution steps 1, 3, 7 and 10 read (01 4.2, 4.3). Status is workspaces.status ("active").
+	Status string
+	Roles  []Role
+	Teams  map[uuid.UUID]TeamNode
+	Edges  []TransitionEdge
 }
 
 // ActorSnapshot: assignments, groups, team memberships, role ids, status, expires_at; cache key (WorkspaceID, UserID, RolesEpoch, SubjectEpoch).
@@ -84,6 +91,12 @@ type ActorSnapshot struct {
 	Epochs              reqctx.Epochs
 	Status              string
 	ExpiresAt           *time.Time
+	// Additive (F00-U10): Status is the membership status, UserStatus is users.status; MemberType is authoritative over the Actor value.
+	UserStatus, MemberType     string
+	CustomerID, OrganizationID uuid.UUID
+	BaseRoleID                 uuid.UUID
+	Assignments                []Assignment
+	GroupIDs                   []uuid.UUID
 }
 
 // SnapshotLoader is implemented by module identity (01). In a request the epoch pair comes from db.TxInfo (app.set_context of the current
@@ -103,4 +116,8 @@ type Deps struct {
 	Settings     settings.Service
 	Clock        clock.Clock
 	Registry     Registry
+	// Additive (F00-U10), both optional at New and fail closed when needed: Errors renders Require (apperr imports authz, so authz cannot
+	// import apperr; authzerr.Renderer is the adapter); Auditor writes the audit row of a denied security atom in its own transaction.
+	Errors  ErrorRenderer
+	Auditor Auditor
 }
