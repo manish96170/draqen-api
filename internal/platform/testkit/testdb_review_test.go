@@ -122,9 +122,7 @@ func TestOwnerExecErrorCarriesSQLStateOnly(t *testing.T) {
 
 // B03: the test grants follow the DEC-1 matrix: outbox has no tenant SELECT and no DELETE.
 func TestAppGrantsFollowAppendOnlyMatrix(t *testing.T) {
-	d := NewDBWith(t, Options{OwnerSQL: `CREATE TABLE public.outbox (workspace_id uuid NOT NULL, id int);
-ALTER TABLE public.outbox ENABLE ROW LEVEL SECURITY; ALTER TABLE public.outbox FORCE ROW LEVEL SECURITY;
-CREATE POLICY tenant ON public.outbox USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`})
+	d := NewDB(t)
 	ctx := context.Background()
 	for _, q := range []string{`SELECT count(*) FROM public.outbox`, `DELETE FROM public.outbox`, `UPDATE public.outbox SET id = 1`} {
 		if _, err := d.Pool().Exec(ctx, q); err == nil {
