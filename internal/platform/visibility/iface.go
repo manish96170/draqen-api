@@ -32,6 +32,8 @@ type Request struct {
 	Alias        string // SQL alias of the entity table
 	Mode         Mode
 	AdminConsole bool // team-privacy bypass only for admin pickers, never issue lists
+	// PinTeam is additive (F00-U11, 01 4.4 note (a)): the team the caller's filter pins; the composer proves it is visible or answers FALSE.
+	PinTeam uuid.UUID
 }
 
 // Layer is one ANDed term, in this fixed order.

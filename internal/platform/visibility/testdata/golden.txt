@@ -1,0 +1,240 @@
+## owner_member_of_all_teams / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001]
+
+## owner_member_of_all_teams / customer
+deny_all=false override=""
+(cu.workspace_id = $1::uuid AND cu.deleted_at IS NULL)
+args=[00000000-0000-0000-0000-000000000001]
+
+## owner_member_of_all_teams / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.security_level_id IS NULL)
+args=[00000000-0000-0000-0000-000000000001]
+
+## owner_member_of_all_teams / project
+deny_all=false override=""
+(p.workspace_id = $1::uuid AND p.deleted_at IS NULL)
+args=[00000000-0000-0000-0000-000000000001]
+
+## admin_private_team_member / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031 00000000-0000-0000-0000-000000000032]]
+
+## admin_private_team_member / customer
+deny_all=false override=""
+(cu.workspace_id = $1::uuid AND cu.deleted_at IS NULL)
+args=[00000000-0000-0000-0000-000000000001]
+
+## admin_private_team_member / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL)
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031 00000000-0000-0000-0000-000000000032]]
+
+## admin_private_team_member / project
+deny_all=false override=""
+(p.workspace_id = $1::uuid AND p.deleted_at IS NULL) AND (p.team_id = ANY($2::uuid[]))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031 00000000-0000-0000-0000-000000000032]]
+
+## developer / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## developer / customer
+deny_all=false override=""
+(cu.workspace_id = $1::uuid AND cu.deleted_at IS NULL)
+args=[00000000-0000-0000-0000-000000000001]
+
+## developer / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL)
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## developer / project
+deny_all=false override=""
+(p.workspace_id = $1::uuid AND p.deleted_at IS NULL) AND (p.team_id = ANY($2::uuid[]))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## team_scoped_cell / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000031]]
+
+## team_scoped_cell / customer
+deny_all=true override=""
+FALSE
+args=[]
+
+## team_scoped_cell / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL)
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000031]]
+
+## team_scoped_cell / project
+deny_all=false override=""
+(p.workspace_id = $1::uuid AND p.deleted_at IS NULL) AND (p.team_id = ANY($2::uuid[]))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000031]]
+
+## team_scoped_assignment / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## team_scoped_assignment / customer
+deny_all=false override=""
+(cu.workspace_id = $1::uuid AND cu.deleted_at IS NULL)
+args=[00000000-0000-0000-0000-000000000001]
+
+## team_scoped_assignment / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL)
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## team_scoped_assignment / project
+deny_all=false override=""
+(p.workspace_id = $1::uuid AND p.deleted_at IS NULL) AND (p.team_id = ANY($2::uuid[]))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## label_deny / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031]]
+
+## label_deny / customer
+deny_all=true override=""
+FALSE
+args=[]
+
+## label_deny / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL) AND (((EXISTS (SELECT 1 FROM issue_labels r WHERE r.workspace_id = $3::uuid AND r.issue_id = i.id AND r.label_id = ANY($4::uuid[])))) IS FALSE)
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031] 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000061]]
+
+## label_deny / project
+deny_all=true override=""
+FALSE
+args=[]
+
+## own_only / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL)) AND (((c.created_by_id = $4::uuid) OR (EXISTS (SELECT 1 FROM issue_assignees r WHERE r.workspace_id = $5::uuid AND r.issue_id = c.issue_id AND r.user_id = $6::uuid))))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031] 00000000-0000-0000-0000-000000000107 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000107]
+
+## own_only / customer
+deny_all=true override=""
+FALSE
+args=[]
+
+## own_only / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL) AND (((i.created_by_id = $3::uuid) OR (EXISTS (SELECT 1 FROM issue_assignees r WHERE r.workspace_id = $4::uuid AND r.issue_id = i.id AND r.user_id = $5::uuid))))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031] 00000000-0000-0000-0000-000000000107 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000107]
+
+## own_only / project
+deny_all=true override=""
+FALSE
+args=[]
+
+## status_category / comment
+deny_all=true override=""
+FALSE
+args=[]
+
+## status_category / customer
+deny_all=true override=""
+FALSE
+args=[]
+
+## status_category / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL) AND (((COALESCE(i.status_category = ANY($3::text[]), FALSE))))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030 00000000-0000-0000-0000-000000000031] [started unstarted]]
+
+## status_category / project
+deny_all=true override=""
+FALSE
+args=[]
+
+## org_member / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (EXISTS (SELECT 1 FROM issues r WHERE r.workspace_id = $2::uuid AND r.id = c.issue_id AND r.team_id = ANY($3::uuid[]))) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030]]
+
+## org_member / customer
+deny_all=false override=""
+(cu.workspace_id = $1::uuid AND cu.deleted_at IS NULL) AND (cu.organization_id IS NULL OR cu.organization_id = $2::uuid)
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000081]
+
+## org_member / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.team_id = ANY($2::uuid[])) AND (i.security_level_id IS NULL)
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030]]
+
+## org_member / project
+deny_all=false override=""
+(p.workspace_id = $1::uuid AND p.deleted_at IS NULL) AND (p.team_id = ANY($2::uuid[]))
+args=[00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000030]]
+
+## customer_org_mode / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL)) AND (c.is_internal = false AND c.issue_id IN (SELECT x.id FROM issues x WHERE x.workspace_id = $2::uuid AND x.deleted_at IS NULL AND x.archived_at IS NULL AND x.visibility = 'customer_shared' AND (x.customer_id = $3::uuid) AND (x.region = $4) AND NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.workspace_id = $5::uuid AND il.issue_id = x.id AND il.label_id = ANY($6::uuid[])) UNION SELECT x.id FROM issue_shares s JOIN issues x ON x.workspace_id = s.workspace_id AND x.id = s.issue_id WHERE s.workspace_id = $7::uuid AND (s.user_id = $8::uuid OR s.customer_id = $9::uuid) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > $10::timestamptz) AND x.deleted_at IS NULL AND x.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.workspace_id = $11::uuid AND il.issue_id = x.id AND il.label_id = ANY($12::uuid[]))))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000051 eu 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000061] 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000110 00000000-0000-0000-0000-000000000051 2026-01-01 12:00:00 +0000 UTC 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000061]]
+
+## customer_org_mode / customer
+deny_all=false override=""
+(cu.workspace_id = $1::uuid AND cu.deleted_at IS NULL) AND (cu.id = $2::uuid)
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000051]
+
+## customer_org_mode / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.security_level_id IS NULL) AND (i.id IN (SELECT x.id FROM issues x WHERE x.workspace_id = $2::uuid AND x.deleted_at IS NULL AND x.archived_at IS NULL AND x.visibility = 'customer_shared' AND (x.customer_id = $3::uuid) AND (x.region = $4) AND NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.workspace_id = $5::uuid AND il.issue_id = x.id AND il.label_id = ANY($6::uuid[])) UNION SELECT x.id FROM issue_shares s JOIN issues x ON x.workspace_id = s.workspace_id AND x.id = s.issue_id WHERE s.workspace_id = $7::uuid AND (s.user_id = $8::uuid OR s.customer_id = $9::uuid) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > $10::timestamptz) AND x.deleted_at IS NULL AND x.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM issue_labels il WHERE il.workspace_id = $11::uuid AND il.issue_id = x.id AND il.label_id = ANY($12::uuid[]))))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000051 eu 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000061] 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000110 00000000-0000-0000-0000-000000000051 2026-01-01 12:00:00 +0000 UTC 00000000-0000-0000-0000-000000000001 [00000000-0000-0000-0000-000000000061]]
+
+## customer_org_mode / project
+deny_all=true override=""
+FALSE
+args=[]
+
+## guest / comment
+deny_all=false override="(c.security_level_id IS NOT NULL) AS via_override"
+(c.workspace_id = $1::uuid AND c.deleted_at IS NULL AND c.is_internal = false) AND (c.issue_id IN (SELECT s.id FROM issues s WHERE s.security_level_id IS NULL)) AND (c.is_internal = false AND c.issue_id IN (SELECT x.id FROM issue_shares s JOIN issues x ON x.workspace_id = s.workspace_id AND x.id = s.issue_id WHERE s.workspace_id = $2::uuid AND (s.user_id = $3::uuid) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > $4::timestamptz) AND x.deleted_at IS NULL AND x.archived_at IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000111 2026-01-01 12:00:00 +0000 UTC]
+
+## guest / customer
+deny_all=true override=""
+FALSE
+args=[]
+
+## guest / issue
+deny_all=false override="(i.security_level_id IS NOT NULL) AS via_override"
+(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.security_level_id IS NULL) AND (i.id IN (SELECT x.id FROM issue_shares s JOIN issues x ON x.workspace_id = s.workspace_id AND x.id = s.issue_id WHERE s.workspace_id = $2::uuid AND (s.user_id = $3::uuid) AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > $4::timestamptz) AND x.deleted_at IS NULL AND x.archived_at IS NULL))
+args=[00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000001 00000000-0000-0000-0000-000000000111 2026-01-01 12:00:00 +0000 UTC]
+
+## guest / project
+deny_all=true override=""
+FALSE
+args=[]
+
+## no_grant / comment
+deny_all=true override=""
+FALSE
+args=[]
+
+## no_grant / customer
+deny_all=true override=""
+FALSE
+args=[]
+
+## no_grant / issue
+deny_all=true override=""
+FALSE
+args=[]
+
+## no_grant / project
+deny_all=true override=""
+FALSE
+args=[]
+
