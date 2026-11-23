@@ -1,0 +1,101 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+)
+
+var paramRe = regexp.MustCompile(`\{[^}]*\}`)
+
+func prefixOf(doc map[string]any, def string) string {
+	servers, _ := doc["servers"].([]any)
+	if len(servers) > 0 {
+		s, _ := servers[0].(map[string]any)
+		if u, _ := s["url"].(string); strings.HasPrefix(u, "/") {
+			return strings.TrimRight(u, "/")
+		}
+	}
+	return def
+}
+
+// parseDoc parses the operations of one contract file.
+func parseDoc(file string, data []byte, defPrefix string, p *Problems) []Entry {
+	var doc map[string]any
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		p.errf(file, "invalid YAML: %v", err)
+		return nil
+	}
+	prefix := prefixOf(doc, defPrefix)
+	paths, _ := doc["paths"].(map[string]any)
+	var out []Entry
+	for path, item := range paths {
+		ops, _ := item.(map[string]any)
+		for _, method := range methods {
+			raw, ok := ops[method].(map[string]any)
+			if !ok {
+				continue
+			}
+			if e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, p); ok {
+				out = append(out, e)
+			}
+		}
+	}
+	return out
+}
+
+// Load reads every contract file, rejects duplicates and returns entries sorted by pattern then method.
+func Load(files []string, defPrefix string, p *Problems) []Entry {
+	var all []Entry
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			p.errf(f, "%v", err)
+			continue
+		}
+		all = append(all, parseDoc(filepath.ToSlash(f), data, defPrefix, p)...)
+	}
+	ids, shapes := map[string]string{}, map[string]string{}
+	for _, e := range all {
+		r := e.Route
+		where := r.Method + " " + r.Pattern
+		if prev, dup := ids[r.OperationID]; dup {
+			p.errf(where, "duplicate operationId %q (also %s)", r.OperationID, prev)
+		}
+		ids[r.OperationID] = where
+		shape := r.Method + " " + paramRe.ReplaceAllString(r.Pattern, "{}")
+		if prev, dup := shapes[shape]; dup {
+			p.errf(where, "duplicate path and method (also %s)", prev)
+		}
+		shapes[shape] = where
+	}
+	sort.Slice(all, func(i, j int) bool {
+		a, b := all[i].Route, all[j].Route
+		if a.Pattern != b.Pattern {
+			return a.Pattern < b.Pattern
+		}
+		return a.Method < b.Method
+	})
+	return all
+}
+
+func expand(patterns string) ([]string, error) {
+	var files []string
+	for _, pat := range strings.Split(patterns, ",") {
+		m, err := filepath.Glob(strings.TrimSpace(pat))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, m...)
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no contract files match %q", patterns)
+	}
+	sort.Strings(files)
+	return files, nil
+}
