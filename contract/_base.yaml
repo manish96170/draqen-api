@@ -1,5 +1,19 @@
-# Placeholder. Owner feature: F00. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F00 (F00-U56). Source: features/F00-platform-kit.md unit U56, 12-api-conventions.md section 1.
+# Foundation of the merged contract (F28 8.2: load(_base.yaml) first). Shared components live in common.yaml; module fragments never redefine them.
 openapi: 3.1.0
-info: {title: draqen _base (placeholder), version: 0.0.0}
+info:
+  title: Draqen API
+  version: 1.0.0
+  description: "Draqen REST API. Base path /v1, JSON, snake_case, bearer authentication. Errors are application/problem+json (code is an open string; clients tolerate unknown codes)."
+  contact: { name: Draqen API }
+servers:
+  - { url: /v1, description: Relative to the instance host }
+security:
+  - bearerAuth: []
 paths: {}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: "Authorization: Bearer <Firebase ID token | dq_ API key | OAuth access token>. A credential belongs to one workspace (12-api-conventions section 1)."
