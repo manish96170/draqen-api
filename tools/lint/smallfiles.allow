@@ -1,0 +1,2 @@
+# Allow-list for tools/lint/smallfiles. Row: <path> | reason: <why> | owner: <feature or team>
+# Rows need CODEOWNERS approval. The list must not grow release over release (CI prints the delta with -baseline).
