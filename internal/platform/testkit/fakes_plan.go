@@ -34,11 +34,11 @@ func (r AtomRegistry) Has(atom string) bool { return r[atom] }
 type Snapshots struct{ E reqctx.Epochs }
 
 func (s *Snapshots) Workspace(_ context.Context, _ db.Querier, ws uuid.UUID) (*authz.WorkspaceSnapshot, error) {
-	return &authz.WorkspaceSnapshot{WorkspaceID: ws, RolesEpoch: s.E.Roles}, nil
+	return &authz.WorkspaceSnapshot{WorkspaceID: ws, RolesEpoch: s.E.Roles, Status: "active"}, nil
 }
 
 func (s *Snapshots) Actor(_ context.Context, _ db.Querier, ws, u uuid.UUID) (*authz.ActorSnapshot, error) {
-	return &authz.ActorSnapshot{WorkspaceID: ws, UserID: u, Epochs: s.E, Status: "active"}, nil
+	return &authz.ActorSnapshot{WorkspaceID: ws, UserID: u, Epochs: s.E, Status: "active", UserStatus: "active", MemberType: "internal"}, nil
 }
 
 func (s *Snapshots) Epochs(context.Context, db.Querier, uuid.UUID, uuid.UUID) (reqctx.Epochs, error) {
