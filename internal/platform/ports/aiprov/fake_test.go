@@ -126,7 +126,7 @@ func TestPromptNeverInErrorsAndConcurrent(t *testing.T) {
 		go func() { defer wg.Done(); f.Complete(ctx, req()); f.Embed(ctx, "m", []string{"a"}); f.Probe(ctx) }()
 	}
 	wg.Wait()
-	if err := f.Caps().Validate(KnownCaps()); err != nil {
+	if err := f.Caps().Validate(KnownCaps(), nil); err != nil {
 		t.Fatal(err)
 	}
 }

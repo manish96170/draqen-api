@@ -26,13 +26,16 @@ const MaxKEKIDBytes = 512
 // Box wraps and unwraps data keys under a KEK (portability.md 3.7). Errors are *ports.Error: KindNotFound for an unknown KEK,
 // KindIntegrity for wrong AAD or tampered or foreign wrapped bytes, KindInvalid for bad arguments, KindDenied, KindUnavailable.
 //
-// AAD spec gap (owner question): the spec signature GenerateDEK(ctx, kekID) takes no AAD, while Unwrap and Rewrap do. The contract
-// here is the only reading that round-trips: GenerateDEK binds the empty AAD (nil and empty are equal); Unwrap and Rewrap require the AAD the
-// wrapped key was bound to; Rewrap keeps that AAD. Callers that need a non-empty AAD cannot get one until the owner adds an aad parameter.
+// AAD (encryption context): F00-U48 and multi-company-deployment.md section 2 layer 6 require the data key to be generated and decrypted
+// under the encryption context {workspace_id, purpose, v}, and decryption with another company's context must fail in the KMS itself.
+// So GenerateDEK takes the aad the wrapped key is bound to (portability.md 3.7 listed GenerateDEK without it; the doc needs this
+// amendment). aad is opaque bytes: the caller (tenantkms) encodes the context canonically (sorted keys, fixed encoding), and an adapter
+// maps it to the provider's context (KMS EncryptionContext, Transit context). nil and empty are equal and mean "no context", allowed
+// for non-tenant keys only. Unwrap and Rewrap require the AAD the key was bound to; Rewrap keeps that AAD.
 type Box interface {
 	ports.Adapter
-	// GenerateDEK returns a fresh DEKBytes-long plain key and the same key wrapped under kekID. plain is never logged and the caller zeroes it.
-	GenerateDEK(ctx context.Context, kekID string) (plain, wrapped []byte, err error)
+	// GenerateDEK returns a fresh DEKBytes-long plain key and the same key wrapped under kekID and bound to aad. plain is never logged and the caller zeroes it.
+	GenerateDEK(ctx context.Context, kekID string, aad []byte) (plain, wrapped []byte, err error)
 	// Unwrap returns the plain DEK. The result is a fresh slice the caller zeroes.
 	Unwrap(ctx context.Context, kekID string, wrapped []byte, aad []byte) ([]byte, error)
 	// Rewrap moves a wrapped key from KEK from to KEK to without exposing the plain key to the caller (rotation by rewrap).

@@ -36,7 +36,7 @@ func (*Fake) Caps() ports.Caps { return ports.NewCaps(nil, nil) }
 func (f *Fake) Probe(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.probeErr
+	return ports.Sanitize("aiprov", "Probe", f.probeErr)
 }
 
 // SetProbeError makes Probe return err (nil clears it).
@@ -59,6 +59,35 @@ func ctxErr(ctx context.Context, op string) error {
 
 func tokens(n int) int { return (n + 3) / 4 }
 
+// echo cuts content on a rune boundary so the final output (JSON-encoded when asked) fits in budget bytes. When even the empty JSON
+// object does not fit, the output is empty with FinishLength.
+func echo(content string, budget int, asJSON bool) (string, FinishReason) {
+	enc := func(s string) string {
+		if !asJSON {
+			return s
+		}
+		b, _ := json.Marshal(map[string]string{"echo": s})
+		return string(b)
+	}
+	if out := enc(content); len(out) <= budget {
+		return out, FinishStop
+	}
+	rs := []rune(content)
+	lo, hi := 0, len(rs)-1 // largest n with len(enc(rs[:n])) <= budget; encoded length only grows with n
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if len(enc(string(rs[:mid]))) <= budget {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	if out := enc(string(rs[:lo])); len(out) <= budget {
+		return out, FinishLength
+	}
+	return "", FinishLength
+}
+
 func (f *Fake) Complete(ctx context.Context, r CompleteReq) (CompleteResp, error) {
 	if err := ctxErr(ctx, "Complete"); err != nil {
 		return CompleteResp{}, err
@@ -70,14 +99,7 @@ func (f *Fake) Complete(ctx context.Context, r CompleteReq) (CompleteResp, error
 	for _, m := range r.Messages {
 		in += len(m.Content)
 	}
-	text, reason := r.Messages[len(r.Messages)-1].Content, FinishStop
-	if len(text) > r.MaxTokens*4 {
-		text, reason = text[:r.MaxTokens*4], FinishLength
-	}
-	if r.JSON {
-		b, _ := json.Marshal(map[string]string{"echo": text})
-		text = string(b)
-	}
+	text, reason := echo(r.Messages[len(r.Messages)-1].Content, r.MaxTokens*4, r.JSON)
 	return CompleteResp{Text: text, FinishReason: reason, InputTokens: tokens(in), OutputTokens: tokens(len(text))}, nil
 }
 

@@ -21,7 +21,7 @@ func TestKnownCapsMatchSpec(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Fatalf("got %v", got)
 	}
-	if err := FullCaps().Validate(KnownCaps()); err != nil {
+	if err := FullCaps().Validate(KnownCaps(), nil); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -56,20 +56,25 @@ func (c Caps) Require(port, op string, flags ...Cap) error {
 	return nil
 }
 
-// Validate fails closed: any flag or limit outside known, and any negative limit, is an error. Flags and limits share one list.
-func (c Caps) Validate(known []Cap) error {
-	ok := make(map[Cap]bool, len(known))
-	for _, k := range known {
-		ok[k] = true
+// Validate fails closed: a flag outside flags, a limit outside limits (so a name of the other kind is rejected too), and any negative
+// limit are errors. Each port declares its flag list and its limit list separately.
+func (c Caps) Validate(flags, limits []Cap) error {
+	okF := make(map[Cap]bool, len(flags))
+	for _, k := range flags {
+		okF[k] = true
+	}
+	okL := make(map[Cap]bool, len(limits))
+	for _, k := range limits {
+		okL[k] = true
 	}
 	var bad []string
 	for k := range c.Flags {
-		if !ok[k] {
+		if !okF[k] {
 			bad = append(bad, "flag "+string(k))
 		}
 	}
 	for k, v := range c.Limits {
-		if !ok[k] {
+		if !okL[k] {
 			bad = append(bad, "limit "+string(k))
 		} else if v < 0 {
 			bad = append(bad, fmt.Sprintf("negative limit %s", k))

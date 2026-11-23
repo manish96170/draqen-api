@@ -19,7 +19,10 @@ type Fake struct {
 	probeErr error
 }
 
-type sub struct{ ch chan Event }
+type sub struct {
+	ch   chan Event
+	done chan struct{}
+}
 
 var _ Hub = (*Fake)(nil)
 
@@ -31,7 +34,7 @@ func NewFake(caps ports.Caps, buffer int) (*Fake, error) {
 	if buffer < 1 {
 		return nil, ports.Invalid("pushfan", "NewFake", "buffer must be >= 1")
 	}
-	if err := caps.Validate(KnownCaps()); err != nil {
+	if err := caps.Validate(KnownFlags(), KnownLimits()); err != nil {
 		return nil, err
 	}
 	return &Fake{caps: caps.Clone(), buf: buffer, subs: map[string]map[*sub]struct{}{}}, nil
@@ -44,7 +47,7 @@ func (f *Fake) Caps() ports.Caps { return f.caps.Clone() }
 func (f *Fake) Probe(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.probeErr
+	return ports.Sanitize("pushfan", "Probe", f.probeErr)
 }
 
 // SetProbeError makes Probe return err (nil clears it).
@@ -65,6 +68,7 @@ func (f *Fake) remove(ch string, s *sub) {
 	if _, ok := f.subs[ch][s]; ok {
 		delete(f.subs[ch], s)
 		close(s.ch)
+		close(s.done)
 		f.live--
 	}
 }
@@ -108,14 +112,18 @@ func (f *Fake) Subscribe(ctx context.Context, channel string) (<-chan Event, err
 	if max, ok := f.caps.Limit(CapMaxConns); ok && int64(f.live) >= max {
 		return nil, &ports.Error{Kind: ports.KindLimit, Port: "pushfan", Op: "Subscribe", Detail: "max_conns"}
 	}
-	s := &sub{ch: make(chan Event, f.buf)}
+	s := &sub{ch: make(chan Event, f.buf), done: make(chan struct{})}
 	if f.subs[channel] == nil {
 		f.subs[channel] = map[*sub]struct{}{}
 	}
 	f.subs[channel][s] = struct{}{}
 	f.live++
 	go func() {
-		<-ctx.Done()
+		select {
+		case <-ctx.Done():
+		case <-s.done:
+			return
+		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.remove(channel, s)

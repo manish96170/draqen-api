@@ -93,3 +93,16 @@ func NotFound(port, op, detail string) error {
 func Unsupported(port, op, detail string) error {
 	return &Error{Kind: KindUnsupported, Port: port, Op: op, Detail: detail}
 }
+
+// Sanitize returns err as an *Error that prints no provider text: an *Error passes through, anything else becomes KindUnavailable
+// with the original kept only as Cause (errors.Is still works, Error() never prints it). nil stays nil.
+func Sanitize(port, op string, err error) error {
+	if err == nil {
+		return nil
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		return err
+	}
+	return &Error{Kind: KindUnavailable, Port: port, Op: op, Cause: err}
+}

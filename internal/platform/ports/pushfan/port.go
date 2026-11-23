@@ -14,8 +14,12 @@ const (
 	CapBidirectional ports.Cap = "bidirectional"
 )
 
-// KnownCaps is the closed capability list of this port.
+// KnownCaps is the closed capability list of this port (flags and limits).
 func KnownCaps() []ports.Cap { return []ports.Cap{CapPush, CapMaxConns, CapBidirectional} }
+
+// KnownFlags and KnownLimits split KnownCaps by kind; Caps.Validate rejects a name in the wrong map.
+func KnownFlags() []ports.Cap  { return []ports.Cap{CapPush, CapBidirectional} }
+func KnownLimits() []ports.Cap { return []ports.Cap{CapMaxConns} }
 
 // Limits of this port.
 const (

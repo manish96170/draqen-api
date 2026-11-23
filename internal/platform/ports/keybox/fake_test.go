@@ -31,14 +31,14 @@ func TestKnownCapsMatchSpec(t *testing.T) {
 	if strings.Join(got, " ") != "hsm audit_trail rotation multi_region" {
 		t.Fatalf("got %v", got)
 	}
-	if err := newFake(t).Caps().Validate(KnownCaps()); err != nil {
+	if err := newFake(t).Caps().Validate(KnownCaps(), nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestWrapUnwrapRoundTripAndRewrap(t *testing.T) {
 	f := newFake(t)
-	plain, wrapped, err := f.GenerateDEK(ctx, "kek-a")
+	plain, wrapped, err := f.GenerateDEK(ctx, "kek-a", nil)
 	if err != nil || len(plain) != DEKBytes || bytes.Contains(wrapped, plain) {
 		t.Fatalf("generate: len=%d err=%v", len(plain), err)
 	}
@@ -60,7 +60,7 @@ func TestWrapUnwrapRoundTripAndRewrap(t *testing.T) {
 
 func TestAADMismatchTamperAndUnknownKEKFail(t *testing.T) {
 	f := newFake(t)
-	_, wrapped, _ := f.GenerateDEK(ctx, "kek-a")
+	_, wrapped, _ := f.GenerateDEK(ctx, "kek-a", nil)
 	if _, err := f.Unwrap(ctx, "kek-a", wrapped, []byte("other")); !errors.Is(err, ports.ErrIntegrity) {
 		t.Fatalf("aad mismatch: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestAADMismatchTamperAndUnknownKEKFail(t *testing.T) {
 		}
 	}
 	for _, err := range []error{
-		func() error { _, _, e := f.GenerateDEK(ctx, "nope"); return e }(),
+		func() error { _, _, e := f.GenerateDEK(ctx, "nope", nil); return e }(),
 		func() error { _, e := f.Unwrap(ctx, "nope", wrapped, nil); return e }(),
 		func() error { _, e := f.Rewrap(ctx, "kek-a", "nope", wrapped, nil); return e }(),
 		func() error { _, e := f.Rewrap(ctx, "nope", "kek-a", wrapped, nil); return e }(),
@@ -84,7 +84,7 @@ func TestAADMismatchTamperAndUnknownKEKFail(t *testing.T) {
 			t.Errorf("unknown KEK: %v", err)
 		}
 	}
-	if _, _, err := f.GenerateDEK(ctx, ""); !errors.Is(err, ports.ErrInvalid) {
+	if _, _, err := f.GenerateDEK(ctx, "", nil); !errors.Is(err, ports.ErrInvalid) {
 		t.Errorf("empty id: %v", err)
 	}
 	if _, err := NewFake("a\nb"); !errors.Is(err, ports.ErrInvalid) {
@@ -93,13 +93,13 @@ func TestAADMismatchTamperAndUnknownKEKFail(t *testing.T) {
 }
 
 func TestDeterministicAndCopies(t *testing.T) {
-	p1, w1, _ := newFake(t).GenerateDEK(ctx, "kek-a")
-	p2, w2, _ := newFake(t).GenerateDEK(ctx, "kek-a")
+	p1, w1, _ := newFake(t).GenerateDEK(ctx, "kek-a", nil)
+	p2, w2, _ := newFake(t).GenerateDEK(ctx, "kek-a", nil)
 	if !bytes.Equal(p1, p2) || !bytes.Equal(w1, w2) {
 		t.Fatal("same call order must give the same bytes")
 	}
 	f := newFake(t)
-	_, w, _ := f.GenerateDEK(ctx, "kek-a")
+	_, w, _ := f.GenerateDEK(ctx, "kek-a", nil)
 	u, _ := f.Unwrap(ctx, "kek-a", w, nil)
 	clear(u)
 	if u2, err := f.Unwrap(ctx, "kek-a", w, nil); err != nil || bytes.Equal(u2, u) {
@@ -109,7 +109,7 @@ func TestDeterministicAndCopies(t *testing.T) {
 
 func TestNoKeyMaterialInErrorsOrFormatting(t *testing.T) {
 	f := newFake(t)
-	plain, wrapped, _ := f.GenerateDEK(ctx, "kek-a")
+	plain, wrapped, _ := f.GenerateDEK(ctx, "kek-a", nil)
 	_, err := f.Unwrap(ctx, "kek-a", wrapped, []byte("other"))
 	out := fmt.Sprintf("%v %+v %#v %v", f, f, f, err)
 	for _, secret := range []string{string(plain), string(wrapped), fmt.Sprintf("%x", plain), fmt.Sprint(plain)} {
@@ -126,7 +126,7 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			p, w, _ := f.GenerateDEK(ctx, "kek-a")
+			p, w, _ := f.GenerateDEK(ctx, "kek-a", nil)
 			r, _ := f.Rewrap(ctx, "kek-a", "kek-b", w, nil)
 			if u, err := f.Unwrap(ctx, "kek-b", r, nil); err != nil || !bytes.Equal(u, p) {
 				t.Error("round trip under concurrency")
@@ -139,7 +139,7 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 func TestCancelledContext(t *testing.T) {
 	c, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, _, err := newFake(t).GenerateDEK(c, "kek-a"); !errors.Is(err, ports.ErrTimeout) {
+	if _, _, err := newFake(t).GenerateDEK(c, "kek-a", nil); !errors.Is(err, ports.ErrTimeout) {
 		t.Fatalf("got %v", err)
 	}
 }

@@ -48,7 +48,6 @@ func TestCapsRequire(t *testing.T) {
 }
 
 func TestCapsValidateTable(t *testing.T) {
-	known := []Cap{"a", "n"}
 	cases := []struct {
 		name string
 		c    Caps
@@ -58,10 +57,12 @@ func TestCapsValidateTable(t *testing.T) {
 		{"known", NewCaps([]Cap{"a"}, map[Cap]int64{"n": 0}), true},
 		{"unknown flag", NewCaps([]Cap{"typo"}, nil), false},
 		{"unknown limit", NewCaps(nil, map[Cap]int64{"typo": 1}), false},
+		{"limit name as flag", NewCaps([]Cap{"n"}, nil), false},
+		{"flag name as limit", NewCaps(nil, map[Cap]int64{"a": 1}), false},
 		{"negative limit", NewCaps(nil, map[Cap]int64{"n": -1}), false},
 	}
 	for _, tc := range cases {
-		err := tc.c.Validate(known)
+		err := tc.c.Validate([]Cap{"a"}, []Cap{"n"})
 		if (err == nil) != tc.ok || (err != nil && !errors.Is(err, ErrInvalid)) {
 			t.Errorf("%s: err=%v", tc.name, err)
 		}

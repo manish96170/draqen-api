@@ -60,6 +60,7 @@ func (f *Fake) PresignUpload(ctx context.Context, b Bucket, key string, ttl time
 	default:
 		up.Method = MethodPutProxy
 		up.URL = f.signedURL("proxy", b, key, ttl)
+		up.VerifyAfter = true // the fake proxy carries only MaxBytes, so ContentType and SHA256 must be verified after upload
 		up.Headers["x-max-bytes"] = strconv.FormatInt(c.MaxBytes, 10)
 	}
 	return up, nil

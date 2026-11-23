@@ -23,7 +23,7 @@ func TestPresignUploadFallsBackByCapability(t *testing.T) {
 	}{
 		{"post", []ports.Cap{CapPresignPost, CapPresignPut}, MethodPost, false},
 		{"put", []ports.Cap{CapPresignPut}, MethodPut, true},
-		{"proxy", nil, MethodPutProxy, false},
+		{"proxy", nil, MethodPutProxy, true},
 	}
 	for _, tc := range cases {
 		f, _ := newFake(t, ports.NewCaps(tc.flags, nil))

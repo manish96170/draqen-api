@@ -15,7 +15,7 @@ func ctxErr(ctx context.Context, op string) error {
 	return nil
 }
 
-func (f *Fake) GenerateDEK(ctx context.Context, kekID string) (plain, wrapped []byte, err error) {
+func (f *Fake) GenerateDEK(ctx context.Context, kekID string, aad []byte) (plain, wrapped []byte, err error) {
 	if err := ctxErr(ctx, "GenerateDEK"); err != nil {
 		return nil, nil, err
 	}
@@ -28,7 +28,7 @@ func (f *Fake) GenerateDEK(ctx context.Context, kekID string) (plain, wrapped []
 	seed := make([]byte, 8)
 	binary.BigEndian.PutUint64(seed, f.n)
 	sum := sha256.Sum256(append([]byte("draqen-fake-dek|"+kekID+"|"), seed...))
-	return append([]byte(nil), sum[:]...), f.seal(kek, sum[:], nil), nil
+	return append([]byte(nil), sum[:]...), f.seal(kek, sum[:], aad), nil
 }
 
 func (f *Fake) Unwrap(ctx context.Context, kekID string, wrapped, aad []byte) ([]byte, error) {

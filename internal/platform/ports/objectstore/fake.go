@@ -41,7 +41,7 @@ func NewFake(clk clock.Clock, caps ports.Caps) (*Fake, error) {
 	if clk == nil {
 		return nil, bad("NewFake", "nil clock")
 	}
-	if err := caps.Validate(fullList); err != nil {
+	if err := caps.Validate(fullList, nil); err != nil {
 		return nil, err
 	}
 	f := &Fake{caps: caps.Clone(), clk: clk, objs: map[Bucket]map[string]*object{}}
@@ -58,7 +58,7 @@ func (f *Fake) Caps() ports.Caps { return f.caps.Clone() }
 func (f *Fake) Probe(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.probeErr
+	return ports.Sanitize("objectstore", "Probe", f.probeErr)
 }
 
 // SetProbeError makes Probe return err (nil clears it).

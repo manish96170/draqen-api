@@ -44,7 +44,7 @@ func (*Fake) Caps() ports.Caps { return ports.NewCaps(nil, nil) }
 func (f *Fake) Probe(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.probeErr
+	return ports.Sanitize("keybox", "Probe", f.probeErr)
 }
 
 // SetProbeError makes Probe return err (nil clears it).

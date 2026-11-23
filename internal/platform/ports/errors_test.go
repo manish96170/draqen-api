@@ -78,3 +78,15 @@ func TestValidProvider(t *testing.T) {
 		}
 	}
 }
+
+func TestSanitizeHidesProviderCause(t *testing.T) {
+	raw := errors.New("token=SECRET-xyz")
+	err := Sanitize("p", "Probe", raw)
+	if strings.Contains(err.Error(), "SECRET") || !errors.Is(err, ErrUnavailable) || !errors.Is(err, raw) {
+		t.Fatalf("unsafe or misclassified: %v", err)
+	}
+	typed := &Error{Kind: KindDenied, Port: "p"}
+	if Sanitize("p", "Probe", typed) != error(typed) || Sanitize("p", "Probe", nil) != nil {
+		t.Fatal("typed errors pass through and nil stays nil")
+	}
+}
