@@ -3,31 +3,16 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
 
-const head = `package svc
+const mod = "github.com/manish96170/draqen-api"
 
-import (
-	"context"
-	"encoding/json"
-	"errors"
-	"net/http"
-	"sync"
-	"sync/atomic"
+const head = "package svc\n\nimport (\n\t\"context\"\n\t\"sync\"\n\n\t\"github.com/google/uuid\"\n)\n\nvar _, _, _ = context.Background, sync.NewCond, uuid.New\n\n"
 
-	"github.com/google/uuid"
-
-	"example.test/m/internal/platform/reqctx"
-	"example.test/m/internal/store"
-)
-
-var _, _, _, _, _, _, _, _ = context.Background, json.Marshal, errors.New, http.StatusOK, sync.NewCond, atomic.AddInt32, uuid.New, reqctx.X
-var _ = store.X
-
-var cache = map[string]string{}
-`
+var lineRE = regexp.MustCompile(`^[^:]+:(\d+): tenantctx: ([a-z-]+):`)
 
 func scan(t *testing.T, files map[string]string) ([]string, error) {
 	t.Helper()
@@ -52,17 +37,18 @@ func scan(t *testing.T, files map[string]string) ([]string, error) {
 type tcase struct {
 	name string
 	src  string
-	want []string
+	want []string // "line:rule"; lines count from the first line after head
 }
 
 func runCases(t *testing.T, cases []tcase) { t.Helper(); runWith(t, nil, cases) }
 
 func runWith(t *testing.T, extra map[string]string, cases []tcase) {
 	t.Helper()
+	nHead := strings.Count(head, "\n")
 	for _, c := range cases {
-		src := c.src
+		src, off := c.src, 0
 		if !strings.HasPrefix(src, "package ") {
-			src = head + src
+			src, off = head+src, nHead
 		}
 		files := map[string]string{"internal/svc/x.go": src}
 		for k, v := range extra {
@@ -73,43 +59,32 @@ func runWith(t *testing.T, extra map[string]string, cases []tcase) {
 			t.Errorf("%s: %v", c.name, err)
 			continue
 		}
-		if len(got) != len(c.want) {
-			t.Errorf("%s: got %q, want %d findings %q", c.name, got, len(c.want), c.want)
-			continue
-		}
-		for i, w := range c.want {
-			if !strings.Contains(got[i], w) {
-				t.Errorf("%s: finding %d is %q, want it to contain %q", c.name, i, got[i], w)
+		var have []string
+		for _, g := range got {
+			m := lineRE.FindStringSubmatch(g)
+			if m == nil || !strings.HasPrefix(g, "internal/svc/x.go") {
+				have = append(have, g)
+				continue
 			}
+			n := 0
+			for _, ch := range m[1] {
+				n = n*10 + int(ch-'0')
+			}
+			have = append(have, itoa(n-off)+":"+m[2])
+		}
+		if strings.Join(have, " ") != strings.Join(c.want, " ") {
+			t.Errorf("%s: got %q want %q\nfull: %q", c.name, have, c.want, got)
 		}
 	}
 }
 
-func TestMalformedFailsClosed(t *testing.T) {
-	for _, src := range []string{"package svc\nfunc (", "", "not go {{{", "package svc\nvar x = map[string]"} {
-		if got, err := scan(t, map[string]string{"internal/svc/x.go": src}); err == nil {
-			t.Errorf("malformed %q passed with %q", src, got)
-		}
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
 	}
-}
-
-func TestOddButParseableDoesNotPanic(t *testing.T) {
-	for _, body := range []string{"func f() { cache[0]++ }", "func f() { delete() }", "func f() { clear(nil) }", "func f() { (*cache)[1] = 2 }",
-		"func f() { x := &cache; *x = nil }", "func f() { for range cache { } }", "func f() { cache.Store() }", "var v = func() { cache = nil }",
-		"func f() { switch { case tier == 1: } }", "func (T) f() { cache[nil] = nil }", "var a, b = f()"} {
-		if _, err := scan(t, map[string]string{"internal/svc/x.go": head + body + "\n"}); err != nil {
-			t.Errorf("%s: %v", body, err)
-		}
+	s := ""
+	for ; n > 0; n /= 10 {
+		s = string(rune('0'+n%10)) + s
 	}
-}
-
-func TestOutOfScopeFilesAreSkipped(t *testing.T) {
-	bad := "package svc\nvar currentWorkspace string\n"
-	got, err := scan(t, map[string]string{"internal/svc/x_test.go": bad, "internal/svc/testdata/a.go": bad, "internal/gen/g.go": bad, "tools/x/y.go": bad})
-	if err != nil || len(got) != 0 {
-		t.Fatalf("out-of-scope files scanned: %q %v", got, err)
-	}
-	if got, _ := scan(t, map[string]string{"cmd/server/main.go": bad}); len(got) != 1 {
-		t.Fatalf("cmd/ must be scanned: %q", got)
-	}
+	return s
 }

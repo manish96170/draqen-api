@@ -1,18 +1,19 @@
-// Command tenantctxlint enforces F00 16.1 rules 3 and 4 and multi-company-deployment.md section 9: no request or tenant data in
-// package-level state, and no tier branching in modules. In non-test code under internal/ and cmd/ (not internal/gen) it flags:
+// Command tenantctxlint enforces F00 16.1 rules 3 and 4 and multi-company-deployment.md section 9 from type information: no request or
+// tenant data in package-level state, and no deployment-tier branching in modules. In non-test code under internal/ and cmd/ (not
+// internal/gen) it flags:
 //
-//	pkg-var-tenant   a package-level variable whose name or type is tenant-capable (workspace, tenant, actor, member, session,
-//	                 credential, request, user ...; context, http request, reqctx, tenancy and uuid types; sync.Pool, sync.Map,
-//	                 atomic.Value; any in a container). A static literal table that nothing writes is a lookup table and passes.
-//	tenant-write     a write (assignment, index or field write, delete, clear, mutating method such as Store or Put, address
-//	                 passed to a call, also through a local alias or another package's exported variable) to package-level
-//	                 state in a statement or function that carries tenant or request evidence. Includes init().
-//	pkg-var-written  any other write to package-level state outside init and the start-up functions (Register*, Configure*,
-//	                 Set*, Init*, Setup*, Install*, Reset*, Shutdown*, Close*).
-//	tier-branch      a comparison or switch on a tier outside internal/platform/db.
+//	pkg-var-tenant   a package-level variable whose type can hold request or tenant data (context, http request, uuid, reqctx and tenancy
+//	                 types, sync.Pool, sync.Map, atomic.Value, any in a container) or whose name has a tenant word. A static literal table
+//	                 or constant that nothing writes, an error value and a compiled regexp are immutable and pass.
+//	tenant-write     a write to package-level state with tenant evidence in the variable, the written value or the statement.
+//	pkg-var-written  any other write to package-level state that is not proved to run only at start-up. A write is an assignment, an
+//	                 index or field write, delete, clear, copy, a pointer or reference passed to a mutating function, and a call or method
+//	                 value of a method that mutates its receiver, also through a local alias or another package's variable. Start-up
+//	                 code is init, main of a command and what only they call (typedkit.Startup); a function name proves nothing.
+//	tier-branch      a comparison or switch on a deployment tier (tenancy.Tier, or the Tier of a Placement) outside internal/platform/db;
+//	                 an admin role tier is not a deployment tier.
 //
-// Error values (errors.New, fmt.Errorf, Err* composite errors) and compiled regexps are immutable and pass. Unparseable files are
-// an error (exit 2). There is no exception list: the allow baseline stays untouched.
+// Unparseable files are an error (exit 2). The only exception is typedkit.ReviewedStartup, a one-row table that needs owner approval.
 //
 // Usage: tenantctxlint [-root DIR]. Output file:line: tenantctx: rule: message; exit 1 on findings.
 package main

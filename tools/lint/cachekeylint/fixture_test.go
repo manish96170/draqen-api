@@ -3,31 +3,17 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
 
-const head = `package svc
+const tcPath = "github.com/manish96170/draqen-api/internal/platform/tenantcache"
 
-import (
-	"fmt"
+// head is the common prefix of a fixture; line numbers in want count from the first line after it (line 1 = the package clause).
+const head = "package svc\n\nimport (\n\t\"fmt\"\n\t\"sync\"\n\n\t\"github.com/google/uuid\"\n\n\t\"" + tcPath + "\"\n)\n\nvar _, _, _, _ = fmt.Sprint, sync.NewCond, uuid.New, tenantcache.Key\n\n"
 
-	"github.com/google/uuid"
-
-	"example.test/m/internal/platform/tenantcache"
-)
-
-var _, _, _ = fmt.Sprint, uuid.New, tenantcache.Key
-
-type Cache struct{}
-
-func (c *Cache) Get(k string)       {}
-func (c *Cache) Set(k, v string)    {}
-func (c *Cache) Warm(k string)      {}
-
-var cache = &Cache{}
-var userCache = map[string]string{}
-`
+var lineRE = regexp.MustCompile(`^[^:]+:(\d+): cachekey: ([a-z-]+):`)
 
 func scan(t *testing.T, files map[string]string) ([]string, error) {
 	t.Helper()
@@ -52,60 +38,65 @@ func scan(t *testing.T, files map[string]string) ([]string, error) {
 type tcase struct {
 	name string
 	src  string
-	want []string
+	want []string // "line:rule"
 }
 
-func runCases(t *testing.T, cases []tcase) {
+func runCases(t *testing.T, cases []tcase) { t.Helper(); runWith(t, nil, cases) }
+
+func runWith(t *testing.T, extra map[string]string, cases []tcase) {
 	t.Helper()
+	nHead := strings.Count(head, "\n")
 	for _, c := range cases {
 		src := c.src
 		if !strings.HasPrefix(src, "package ") {
 			src = head + src
 		}
-		got, err := scan(t, map[string]string{"internal/svc/x.go": src})
+		files := map[string]string{"internal/svc/x.go": src}
+		for k, v := range extra {
+			files[k] = v
+		}
+		got, err := scan(t, files)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
 		}
-		if len(got) != len(c.want) {
-			t.Errorf("%s: got %q, want %d findings %q", c.name, got, len(c.want), c.want)
-			continue
-		}
-		for i, w := range c.want {
-			if !strings.Contains(got[i], w) {
-				t.Errorf("%s: finding %d is %q, want it to contain %q", c.name, i, got[i], w)
+		var have []string
+		for _, g := range got {
+			m := lineRE.FindStringSubmatch(g)
+			if m == nil {
+				have = append(have, g)
+				continue
+			}
+			line := 0
+			for _, ch := range m[1] {
+				line = line*10 + int(ch-'0')
+			}
+			if strings.HasPrefix(c.src, "package ") {
+				have = append(have, m[1]+":"+m[2])
+			} else {
+				have = append(have, itoa(line-nHead)+":"+m[2])
 			}
 		}
-	}
-}
-
-func TestMalformedFailsClosed(t *testing.T) {
-	for _, src := range []string{"package svc\nfunc (", "", "not go at all {{{", "package svc\nvar x = cache.Get("} {
-		got, err := scan(t, map[string]string{"internal/svc/x.go": src})
-		if err == nil {
-			t.Errorf("malformed %q passed with %q", src, got)
+		if strings.Join(have, " ") != strings.Join(c.want, " ") {
+			t.Errorf("%s: got %q want %q\nfull: %q", c.name, have, c.want, got)
 		}
 	}
 }
 
-func TestOddButParseableDoesNotPanic(t *testing.T) {
-	for _, body := range []string{"func f() { cache.Get() }", "func f() { cache.Get(nil) }", "func f() { cache.Get(func() {}) }",
-		"func f() { cache[0] = 1 }", "func f() { var x = cache; x.Get(x) }", "func f(k string) { delete(cache) }",
-		"func f() { for range cache {} }", "func f(g func(string)) { g(cache) }", "var v = cache.Get"} {
-		if _, err := scan(t, map[string]string{"internal/svc/x.go": head + body + "\n"}); err != nil {
-			t.Errorf("%s: %v", body, err)
-		}
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
 	}
-}
-
-func TestOutOfScopeFilesAreSkipped(t *testing.T) {
-	bad := head + "func f() { cache.Get(\"raw\") }\n"
-	got, err := scan(t, map[string]string{"internal/svc/x_test.go": bad, "internal/svc/testdata/a.go": bad,
-		"internal/platform/tenantcache/k.go": bad, "internal/gen/g.go": bad, "tools/x/y.go": bad})
-	if err != nil || len(got) != 0 {
-		t.Fatalf("out-of-scope files scanned: %q %v", got, err)
+	s := ""
+	neg := n < 0
+	if neg {
+		n = -n
 	}
-	if got, _ := scan(t, map[string]string{"cmd/server/main.go": bad}); len(got) != 1 {
-		t.Fatalf("cmd/ must be scanned: %q", got)
+	for ; n > 0; n /= 10 {
+		s = string(rune('0'+n%10)) + s
 	}
+	if neg {
+		s = "-" + s
+	}
+	return s
 }

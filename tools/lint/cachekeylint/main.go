@@ -1,9 +1,14 @@
-// Command cachekeylint enforces the cache boundary of F00 16.2 and multi-company-deployment.md section 4.1 row 9: a key handed to a
-// cache must be built by tenantcache.Key or tenantcache.MustKey. A cache is a receiver, field, variable or type whose name contains
-// "cache". It rejects literals, constants, concatenation, fmt.Sprintf and other computed keys, a key held in a variable that is not
-// built by Key on every path, a parameter that is not refused through tenantcache.Guard, Key calls that are error keys by
-// construction (uuid.Nil workspace, empty kind) and a cache call inside the branch where tenantcache.IsErrorKey is true.
-// Unparseable files are an error (exit 2). There is no exception list: the allow baseline stays untouched.
+// Command cachekeylint enforces the cache boundary of F00 16.2 and multi-company-deployment.md section 4.1 row 9, from type
+// information, not from names. Every key that reaches a cache access must be a string built by tenantcache.Key or MustKey (the
+// module's own package, by exact import path) and an error key must be refused before the access.
+//
+// A cache access is any of: an index, delete or map-literal key of a map held in a package variable or struct field that the program
+// mutates; a method call or method value of a type with both a read verb and a write verb (Get/Set, Load/Store ... including sync.Map,
+// generics, interfaces and promoted methods). Rules: key-not-tenantcache (literal, constant, concatenation, Sprintf, helper, field),
+// key-unrefused (a Key result used without a dominating tenantcache.Guard or IsErrorKey refusal on every path), key-origin (a parameter
+// whose callers do not all pass a tenantcache key), key-not-string (struct, array or other keys), error-key (nil workspace, empty kind,
+// access inside the error branch), cache-method-value (a cache method taken as a value). Keys read back from the map's own keys are
+// accepted, values are not. A file that does not parse is an error (exit 2). No exception list.
 //
 // Usage: cachekeylint [-root DIR]. Output file:line: cachekey: rule: message; exit 1 on findings.
 package main

@@ -2,111 +2,67 @@ package main
 
 import (
 	"go/ast"
-	"go/token"
+	"go/types"
+	"sort"
 	"strings"
-
-	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
-func classify(v *pvar, im lintkit.Imports) (sentinel, static bool) {
-	if len(v.spec.Values) != len(v.spec.Names) {
-		return false, false
-	}
-	e := ast.Unparen(v.spec.Values[v.idx])
-	if call, ok := e.(*ast.CallExpr); ok {
-		pkgs, name := im.Ref(call.Fun)
-		for _, p := range pkgs {
-			if p == "errors" && name == "New" || p == "fmt" && name == "Errorf" || p == "regexp" && (name == "MustCompile" || name == "Compile") {
-				return true, false
-			}
-		}
-		return false, false
-	}
-	if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.AND {
-		e = ast.Unparen(u.X)
-	}
-	lit, ok := e.(*ast.CompositeLit)
-	if !ok {
-		return false, false
-	}
-	if n := typeNameOf(lit.Type); strings.HasSuffix(n, "Error") && (strings.HasPrefix(v.name, "Err") || strings.HasPrefix(v.name, "err")) {
-		return true, false
-	}
-	return false, len(lit.Elts) > 0 && isStatic(lit)
-}
-
-func typeNameOf(e ast.Expr) string {
-	switch x := e.(type) {
-	case *ast.Ident:
-		return x.Name
-	case *ast.SelectorExpr:
-		return x.Sel.Name
-	}
-	return ""
-}
-
-// isStatic reports a literal built only of literals, constants and nested literals: a lookup table.
-func isStatic(e ast.Expr) bool {
-	switch x := ast.Unparen(e).(type) {
-	case *ast.BasicLit, *ast.Ident, *ast.SelectorExpr, *ast.ArrayType, *ast.MapType:
+// static reports a literal built only of constants, type names and nested literals: a lookup table or a constant.
+func static(e ast.Expr, info *types.Info) bool {
+	if tv, ok := info.Types[e]; ok && tv.Value != nil {
 		return true
-	case *ast.UnaryExpr:
-		return isStatic(x.X)
-	case *ast.BinaryExpr:
-		return isStatic(x.X) && isStatic(x.Y)
-	case *ast.KeyValueExpr:
-		return isStatic(x.Key) && isStatic(x.Value)
+	}
+	switch x := ast.Unparen(e).(type) {
 	case *ast.CompositeLit:
 		for _, el := range x.Elts {
-			if !isStatic(el) {
+			if !static(el, info) {
 				return false
 			}
 		}
+		return true
+	case *ast.KeyValueExpr:
+		return static(x.Key, info) && static(x.Value, info)
+	case *ast.UnaryExpr:
+		return static(x.X, info)
+	case *ast.Ident:
+		switch info.Uses[x].(type) {
+		case *types.Const, *types.Nil, *types.TypeName:
+			return true
+		}
+	case *ast.ArrayType, *ast.MapType:
 		return true
 	}
 	return false
 }
 
-// varEvidence says why a package-level variable can hold request or tenant data, or "".
-func varEvidence(v *pvar) string {
-	im := v.u.im
-	if wordsHit(v.name) {
-		return "its name is tenant-capable"
-	}
-	if v.spec.Type != nil && typeEvidence(v.spec.Type, im) {
-		return "its type is tenant-capable"
-	}
-	if len(v.spec.Values) != len(v.spec.Names) {
-		return ""
-	}
-	why := ""
-	ast.Inspect(v.spec.Values[v.idx], func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.CompositeLit:
-			if x.Type != nil && typeEvidence(x.Type, im) {
-				why = "its type is tenant-capable"
-			}
-		case *ast.CallExpr:
-			if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "make" || id.Name == "new") && id.Obj == nil && len(x.Args) > 0 && typeEvidence(x.Args[0], im) {
-				why = "its type is tenant-capable"
+// embedded reports a variable filled by the compiler from a //go:embed file: it is a constant in effect.
+func embedded(v *pvar) bool {
+	for _, d := range []*ast.CommentGroup{v.spec.Doc, v.gen.Doc} {
+		if d == nil {
+			continue
+		}
+		for _, c := range d.List {
+			if strings.HasPrefix(c.Text, "//go:embed") {
+				return true
 			}
 		}
-		return why == ""
-	})
-	return why
+	}
+	return false
 }
 
-func varFindings(pkgs map[string]*pkgInfo) []finding {
-	var out []finding
-	for _, p := range pkgs {
-		for _, v := range p.vars {
-			if v.sentinel || v.static && !v.written {
-				continue
-			}
-			if why := varEvidence(v); why != "" {
-				out = append(out, finding{v.u.rel, v.line, "pkg-var-tenant", "package-level variable " + v.name + ": " + why + "; keep tenant data in RequestContext or a tenantcache"})
-			}
-		}
+func (w *world) varFindings() {
+	vs := make([]*pvar, 0, len(w.vars))
+	for _, v := range w.vars {
+		vs = append(vs, v)
 	}
-	return out
+	sort.Slice(vs, func(i, j int) bool { return vs[i].pos < vs[j].pos })
+	for _, v := range vs {
+		if !v.capable || immutable(v.obj.Type()) || embedded(v) && !v.written {
+			continue
+		}
+		if len(v.spec.Values) == len(v.spec.Names) && static(v.spec.Values[v.idx], v.k.p.Info) && !v.written {
+			continue
+		}
+		w.add(v.pos, "pkg-var-tenant", "package-level variable "+v.obj.Name()+": its type or name can hold request or tenant data; keep tenant data in RequestContext or a tenantcache")
+	}
 }

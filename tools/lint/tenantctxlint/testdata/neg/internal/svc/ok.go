@@ -1,18 +1,9 @@
 package svc
 
-import (
-	"errors"
-	"regexp"
-)
+import "errors"
 
-var ErrGone = errors.New("svc: gone")
+var ErrNotFound = errors.New("not found")
 
-var idRE = regexp.MustCompile(`^[a-z]+$`)
+var kinds = map[string]int{"a": 1}
 
-var kinds = map[string]bool{"a": true, "b": false}
-
-var registry = map[string]string{}
-
-func RegisterKind(name, label string) { registry[name] = label }
-
-func Lookup(k string) bool { return kinds[k] }
+func Kind(n string) int { return kinds[n] }

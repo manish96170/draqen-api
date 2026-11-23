@@ -3,32 +3,21 @@ package svc
 import (
 	"fmt"
 
-	"example.test/m/internal/platform/tenantcache"
 	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/tenantcache"
 )
 
-type memCache struct{ m map[string]string }
+var cache = map[string]string{}
 
-func (c *memCache) get(k string) string { return c.m[k] }
-
-func (c *memCache) Get(k string) string {
-	if err := tenantcache.Guard(k); err != nil {
-		return ""
-	}
-	return c.get(k)
-}
-
-var cache = &memCache{}
-
-func Literal() string { return cache.Get("t:ws:x") }
-
-func Formatted(ws uuid.UUID) string { return cache.Get(fmt.Sprintf("t:%s:x", ws)) }
-
-func ErrorKey() string { return cache.Get(tenantcache.Key(uuid.Nil, "x")) }
-
-func Mistake(ws uuid.UUID) {
-	k := tenantcache.Key(ws, "x")
-	if tenantcache.IsErrorKey(k) {
-		_ = cache.Get(k)
+func Put(ws uuid.UUID, id string) {
+	cache["raw"] = "x"
+	cache["t:"+id] = "x"
+	cache[fmt.Sprintf("t:%s", id)] = "x"
+	k := tenantcache.Key(uuid.Nil, "a")
+	cache[k] = "x"
+	k2 := tenantcache.Key(ws, "a")
+	if tenantcache.IsErrorKey(k2) {
+		cache[k2] = "x"
 	}
 }

@@ -1,31 +1,26 @@
 package svc
 
 import (
-	"example.test/m/internal/platform/tenantcache"
 	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/tenantcache"
 )
 
-type memCache struct{ m map[string]string }
+var cache = map[string]string{}
 
-func (c *memCache) Get(k string) string {
+func Put(ws uuid.UUID, kind string) {
+	k := tenantcache.Key(ws, kind)
 	if err := tenantcache.Guard(k); err != nil {
-		return ""
+		return
 	}
-	return c.m[k]
+	cache[k] = "x"
+	cache[tenantcache.MustKey(ws, "b", "p")] = "y"
 }
 
-var cache = &memCache{}
-
-func key(ws uuid.UUID, id string) string { return tenantcache.Key(ws, "item", id) }
-
-func Direct(ws uuid.UUID) string { return cache.Get(tenantcache.MustKey(ws, "x")) }
-
-func ViaHelper(ws uuid.UUID, id string) string { return cache.Get(key(ws, id)) }
-
-func Held(ws uuid.UUID) string {
-	k := tenantcache.Key(ws, "x")
+func Get(ws uuid.UUID, kind string) string {
+	k := tenantcache.Key(ws, kind)
 	if tenantcache.IsErrorKey(k) {
 		return ""
 	}
-	return cache.Get(k)
+	return cache[k]
 }

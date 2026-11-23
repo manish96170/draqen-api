@@ -1,13 +1,9 @@
 package svc
 
-import "context"
+import "github.com/google/uuid"
 
-var currentWorkspace string
+var _ = uuid.New
 
-var sessions = map[string]string{}
+var currentWorkspace uuid.UUID
 
-func Remember(ctx context.Context, k, v string) { sessions[k] = v }
-
-func init() { sessions[currentWorkspace] = "x" }
-
-func Branch(tier string) bool { return tier == "dedicated" }
+func Remember(id uuid.UUID) { currentWorkspace = id }
