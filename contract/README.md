@@ -28,10 +28,9 @@ A fragment `$ref`s the shared components and never redefines them:
 parameters:
   - { $ref: 'common.yaml#/components/parameters/First' }
   - { $ref: 'common.yaml#/components/parameters/After' }
-responses:
-  "401": { $ref: 'common.yaml#/components/responses/Unauthorized' }
-  "429": { $ref: 'common.yaml#/components/responses/RateLimited' }
 ```
+
+Response refs (`common.yaml#/components/responses/...`) are the target form once the generator resolves them (see the open item below).
 
 **Generator limit (open item):** the U04 routes generator resolves a response `$ref` only inside the same file (`response 401 $ref common.yaml#/... cannot be resolved locally`, reproduced in the U56 PR). Parameter and schema refs into `common.yaml` work. Until the generator (or the F28 merge) resolves response refs across files, a fragment that runs through the generator on its own writes the response inline with `schema: { $ref: 'common.yaml#/components/schemas/Problem' }`.
 
@@ -39,7 +38,7 @@ The merge tool (F28 8.2) rewrites these to `#/components/...` in the merged file
 
 Parameters: `First` (default 50, max 250), `After`, `OrderBy`, `Filter`, `Include`, `Fields`, `Count`, `IncludeArchived`, `IdempotencyKey` (1..255), `WorkspaceHeader`. Each module narrows `OrderBy`, `Include` and `Fields` to its own values. **Pagination is forward only** (`first`/`after`, `page_info.has_next_page` and `end_cursor`); `Last` and `Before` are not offered (conventions section 4, X9). A list that needs backward paging adds them in its own fragment.
 
-Responses: `Unauthorized`, `Forbidden`, `NotFound`, `ValidationFailed`, `Conflict`, `GateFailed`, `RateLimited`, `EntitlementRequired`, `Gone`, `Internal`. All use `application/problem+json`, set `X-Request-Id`, and `RateLimited` also documents `Retry-After` and the rate-limit headers.
+Responses: `Unauthorized`, `Forbidden`, `NotFound`, `ValidationFailed`, `Conflict`, `GateFailed`, `RateLimited`, `EntitlementRequired`, `Gone`, `Internal`. All use `application/problem+json` and declare the headers every response carries (`X-Request-Id`, `X-Draqen-Api-Version`, `X-Complexity`, the six `X-RateLimit-Requests-*` and `X-RateLimit-Complexity-*` headers). `Conflict` adds `Retry-After` (only `request_in_progress`, value 1); `RateLimited` adds `Retry-After` and the conditional `X-RateLimit-Endpoint-*` headers.
 
 ## Errors
 
@@ -55,4 +54,4 @@ Operation extensions are enforced by the routes generator (`tools/gen/routes`): 
 
 ## Known overlap (for F28-U01 and the extension-normalising unit)
 
-`platform.yaml` (U04, frozen) defines its own `bearerAuth`, `Problem`, `FieldError`, `GateFailed`, `PageInfo`, `MutationResult`, `First`, `After`, `IdempotencyKey`, headers and responses, with some different names (`Unauthenticated` for `Unauthorized`, `Workspace` for `WorkspaceHeader`) and `Last`/`Before`. F28 RULE-3 allows shared components only in `_base.yaml`/`common.yaml`, so the merge needs `platform.yaml` to drop its copies and `$ref` these. Not changed in U56.
+**Owner decision pending (M01/M02 of the U56 review).** `platform.yaml` (U04, read-only in this unit) defines its own `bearerAuth`, `Problem`, `FieldError`, `GateFailed`, `PageInfo`, `MutationResult`, `First`, `After`, `IdempotencyKey`, headers and responses, with some different names (`Unauthenticated` for `Unauthorized`, `Workspace` for `WorkspaceHeader`) and `Last`/`Before`. F28 RULE-3 allows shared components only in `_base.yaml`/`common.yaml`, so the merge needs `platform.yaml` to drop its copies and `$ref` these. Deduplicating `platform.yaml` needs the U04 generator to resolve external response refs first (its `/health` 429 uses a local `RateLimited`), so both are one follow-up unit; not changed in U56.

@@ -88,6 +88,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Problem'
         - type: object
+          required: [extensions]
           properties:
             code: { const: gate_failed }
             extensions:
@@ -128,6 +129,14 @@ components:
       description: "Missing or invalid credentials (unauthenticated)"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -135,6 +144,14 @@ components:
       description: "Not allowed (forbidden, escalation_forbidden, key_minting_disabled, key_audience_mismatch, account_banned)"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -142,6 +159,14 @@ components:
       description: "Not found or not visible (not_found); byte-identical to a hidden id"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -149,13 +174,30 @@ components:
       description: "Invalid request: 400 for shape, 422 for semantics (validation_failed, fields[] lists each problem)"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Conflict:
-      description: "409: version or etag mismatch (extensions.current carries the object), request_in_progress, idempotency_key_reuse, replay_unavailable or setting_locked"
+      description: "409: version or etag mismatch (extensions.current carries the object), request_in_progress (Retry-After: 1), idempotency_key_reuse, replay_unavailable or setting_locked. Retry-After only on request_in_progress."
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -163,6 +205,14 @@ components:
       description: "A workflow gate failed (gate_failed)"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/GateFailed' }
@@ -170,6 +220,14 @@ components:
       description: "Plan does not include the feature (entitlement_required, extensions.feature). Status 403 by default, 402 only through instance config api.entitlement_status; the code never changes"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -177,6 +235,14 @@ components:
       description: "sync_expired: bootstrap again"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -184,20 +250,34 @@ components:
       description: "Unexpected error (500 internal or 503 service_unavailable); generic message, request_id only"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
-    RateLimited:
-      description: "429 ratelimited (retry after Retry-After) or cost_exceeded (not retryable as is: shrink first or include). Retry-After only on ratelimited."
-      headers:
-        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
-        Retry-After: { $ref: '#/components/headers/Retry-After' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
         X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
         X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
         X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
         X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
         X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
         X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: "429 ratelimited (retry after Retry-After) or cost_exceeded (not retryable as is: shrink first or include). Retry-After only on ratelimited. The X-RateLimit-Endpoint-* headers appear only on endpoint-limited routes."
+      headers:
+        X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
+        X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
+        X-Complexity: { $ref: '#/components/headers/X-Complexity' }
+        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
+        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
+        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
+        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
+        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
+        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
+        Retry-After: { $ref: '#/components/headers/Retry-After' }
+        X-RateLimit-Endpoint-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Endpoint-Requests-Limit' }
+        X-RateLimit-Endpoint-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Endpoint-Requests-Remaining' }
+        X-RateLimit-Endpoint-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Endpoint-Requests-Reset' }
+        X-RateLimit-Endpoint-Name: { $ref: '#/components/headers/X-RateLimit-Endpoint-Name' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
