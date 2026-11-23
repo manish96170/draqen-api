@@ -4,5 +4,6 @@
 // Contract: WHERE alias.workspace_id=$ws AND alias.deleted_at IS NULL AND L1 AND L1b AND L1c AND L2 AND L3; each layer returns
 // the empty string when trivially true; single-resource GET answers 404 when absent; counts, search and exports use the same Composed.
 // The typed VisibleIssues backstop (ADR-008 addendum, D-09) lives in feature 04, not here.
-// Implemented by U11. Frozen by U00: signatures only.
+// Implemented by U11. Every refusal is an error or the fragment FALSE, never a wider predicate; the canonical providers run only inside
+// Compose. The memoised actor context ends with the epoch pair, the earliest expiry and 60 s, and Invalidate fences loads in flight.
 package visibility

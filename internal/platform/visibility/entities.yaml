@@ -1,0 +1,6 @@
+version: 1
+entities:
+  - {entity: issue, atom: issue.read, tables: [issues]}
+  - {entity: comment, atom: comment.read.external, tables: [comments]}
+  - {entity: project, atom: project.read, tables: [projects]}
+  - {entity: customer, atom: customer.read, tables: [customers]}
