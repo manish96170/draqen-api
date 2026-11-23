@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/setting_locked",
+  "code": "setting_locked",
+  "message": "The setting is locked.",
+  "status": 409,
+  "request_id": "req_01"
+}

@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/unauthenticated",
+  "code": "unauthenticated",
+  "message": "Authentication is required.",
+  "status": 401,
+  "request_id": "req_01"
+}

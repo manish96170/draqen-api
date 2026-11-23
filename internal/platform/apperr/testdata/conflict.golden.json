@@ -1,0 +1,13 @@
+{
+  "type": "https://draqen.dev/errors/conflict",
+  "code": "conflict",
+  "message": "The request conflicts with the current state.",
+  "status": 409,
+  "request_id": "req_01",
+  "extensions": {
+    "current": {
+      "id": "i1",
+      "version": 4
+    }
+  }
+}

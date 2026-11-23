@@ -1,0 +1,19 @@
+{
+  "type": "https://draqen.dev/errors/gate_failed",
+  "code": "gate_failed",
+  "message": "Fill the required fields.",
+  "status": 422,
+  "request_id": "req_01",
+  "extensions": {
+    "gate": {
+      "message": "Fill the required fields.",
+      "missing": [
+        {
+          "field": "estimate",
+          "reason": "required"
+        }
+      ],
+      "rule_id": "00000000-0000-4000-8000-000000000001"
+    }
+  }
+}

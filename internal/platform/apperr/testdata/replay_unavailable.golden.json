@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/replay_unavailable",
+  "code": "replay_unavailable",
+  "message": "The original response is not available for replay.",
+  "status": 409,
+  "request_id": "req_01"
+}

@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/forbidden",
+  "code": "forbidden",
+  "message": "You are not allowed to do this.",
+  "status": 403,
+  "request_id": "req_01"
+}

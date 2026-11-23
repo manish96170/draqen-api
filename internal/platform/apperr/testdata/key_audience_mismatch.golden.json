@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/key_audience_mismatch",
+  "code": "key_audience_mismatch",
+  "message": "The credential audience does not match this endpoint.",
+  "status": 403,
+  "request_id": "req_01"
+}

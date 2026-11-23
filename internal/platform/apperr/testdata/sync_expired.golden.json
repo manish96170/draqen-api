@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/sync_expired",
+  "code": "sync_expired",
+  "message": "The sync position expired; bootstrap again.",
+  "status": 410,
+  "request_id": "req_01"
+}
