@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Rule ties the metrics of one catalogue resource (06 13.7 mapping) to its entitlement key. Dimension "*" sums every dimension.
+// Rule ties the metrics of one catalogue resource (06 13.7 mapping) to its entitlement key. Dimension is "" (the plan total; provider:<id> rows are a breakdown of it, F24 125).
 type Rule struct {
 	Resource  string
 	Key       string
@@ -21,8 +21,8 @@ type Rule struct {
 // DefaultRules lists the limit events of 06 13.7 whose entitlement key is registered in 24.1. UNAPPROVED: the choice of Dimension.
 var DefaultRules = []Rule{
 	{"rule_runs", "rules.runs_per_month", []string{"rule_evaluations"}, ""},
-	{"translation_chars", "translation.chars_per_month", []string{"translation_chars"}, "*"},
-	{"ai_tokens", "ai.tokens_per_month", []string{"ai_tokens_in", "ai_tokens_out"}, "*"},
+	{"translation_chars", "translation.chars_per_month", []string{"translation_chars"}, ""},
+	{"ai_tokens", "ai.tokens_per_month", []string{"ai_tokens_in", "ai_tokens_out"}, ""},
 	{"storage_bytes", "storage.bytes", []string{"storage_bytes"}, ""}, {"seats", "members.max", []string{"seats_active"}, ""},
 	{"issues", "issues.max", []string{"issues_active"}, ""}, {"teams", "teams.max", []string{"teams_active"}, ""},
 }
@@ -64,10 +64,11 @@ type thresholds struct {
 	mu     sync.Mutex
 	done   map[tkey]struct{}
 	failed map[tkey]Crossing
+	reads  map[tkey]Rule // evaluations whose Total read failed, retried on the next flush
 }
 
 func newThresholds(m *Buffered) *thresholds {
-	return &thresholds{m: m, done: map[tkey]struct{}{}, failed: map[tkey]Crossing{}}
+	return &thresholds{m: m, done: map[tkey]struct{}{}, failed: map[tkey]Crossing{}, reads: map[tkey]Rule{}}
 }
 
 func reached(used, limit, p int64) bool {
@@ -97,6 +98,11 @@ func (t *thresholds) rule(ctx context.Context, ws uuid.UUID, period time.Time, r
 		v, err := t.m.d.Sink.Total(ctx, ws, period, metric, rule.Dimension)
 		if err != nil {
 			t.m.count(ctx, "usage_threshold_read_failed", 1)
+			t.mu.Lock()
+			if len(t.reads) < t.m.d.MaxKeys {
+				t.reads[tkey{ws, rule.Resource, period, ""}] = rule
+			}
+			t.mu.Unlock()
 			return
 		}
 		used = satAdd(used, v)
@@ -134,6 +140,13 @@ func (t *thresholds) send(ctx context.Context, c Crossing) {
 }
 
 func (t *thresholds) retry(ctx context.Context) {
+	t.mu.Lock()
+	reads := t.reads
+	t.reads = map[tkey]Rule{}
+	t.mu.Unlock()
+	for k, rule := range reads {
+		t.rule(ctx, k.ws, k.period, rule)
+	}
 	t.mu.Lock()
 	pending := make([]Crossing, 0, len(t.failed))
 	for _, c := range t.failed {

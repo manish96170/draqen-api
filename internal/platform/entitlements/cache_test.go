@@ -58,17 +58,19 @@ func TestInvalidateDropsEntry(t *testing.T) {
 	}
 }
 
-func TestLoadStartedBeforeInvalidateCannotPublish(t *testing.T) {
+func TestLoadStartedBeforeInvalidateIsRetried(t *testing.T) {
 	e, s, _, _ := newEngine(t, grant)
 	ctx := context.Background()
-	s.hook = func() { e.Invalidate(ws) }
-	if !e.Has(ctx, ws, "rules") {
-		t.Fatal("the in-flight load still answers its own caller")
+	once := false
+	s.hook = func() {
+		if !once {
+			once = true
+			s.set(revoke)
+			e.Invalidate(ws)
+		}
 	}
-	s.hook = nil
-	s.set(revoke)
 	if e.Has(ctx, ws, "rules") {
-		t.Fatal("a stale in-flight load was published after Invalidate")
+		t.Fatal("a snapshot read before the invalidation must not answer after it")
 	}
 }
 

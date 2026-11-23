@@ -80,11 +80,8 @@ func (m *Buffered) Start() {
 
 // Close stops the loop, waits for it and flushes what is left with ctx (shutdown flush).
 func (m *Buffered) Close(ctx context.Context) error {
-	select {
-	case <-m.stop:
-	default:
-		close(m.stop)
-	}
+	m.closed.Store(true)
+	m.stopOnce.Do(func() { close(m.stop) })
 	m.wg.Wait()
 	return m.Flush(ctx)
 }
@@ -114,26 +111,26 @@ func (c *readCache) clear() {
 	c.mu.Unlock()
 }
 
-func (c *readCache) get(_ context.Context, k cellKey, now time.Time, load func() (int64, error)) int64 {
+func (c *readCache) get(_ context.Context, k cellKey, now time.Time, load func() (int64, error)) (int64, error) {
 	c.mu.Lock()
 	e, ok := c.m[k]
 	gen := c.gen
 	c.mu.Unlock()
 	if ok && now.Before(e.until) {
-		return e.v
+		return e.v, nil
 	}
 	v, err := load()
 	if err != nil {
-		return e.v
+		return 0, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if gen != c.gen {
-		return v // a flush ran meanwhile: do not publish a total read before it
+		return v, nil // a flush ran meanwhile: do not publish a total read before it
 	}
 	if len(c.m) >= c.max {
 		c.m = map[cellKey]readEntry{}
 	}
 	c.m[k] = readEntry{v, now.Add(c.ttl)}
-	return v
+	return v, nil
 }

@@ -52,16 +52,27 @@ func (e *Engine) snapshot(ctx context.Context, ws uuid.UUID) *compiled {
 	if c, ok := e.c.get(ws, ep, now); ok {
 		return c
 	}
-	fence := e.c.fenceNow()
-	snap, err := e.d.Source.Load(ctx, ws)
-	if err != nil {
-		e.deny(ctx, "source_error")
-		return nil
+	for range 2 {
+		fence := e.c.fenceNow()
+		snap, err := e.d.Source.Load(ctx, ws)
+		if err != nil {
+			e.deny(ctx, "source_error")
+			return nil
+		}
+		c := compile(snap)
+		ttl := time.Duration(float64(e.d.TTL) * (0.9 + 0.2*e.d.Jitter(ws)))
+		e.c.put(ws, c, ep, now, now.Add(min(ttl, MaxTTL)), fence)
+		ep2, err := e.d.Epochs.Epoch(ctx, ws)
+		if err == nil && ep2 == ep && e.c.fenceNow() == fence {
+			return c
+		}
+		if err != nil {
+			break
+		}
+		ep = ep2
 	}
-	c := compile(snap)
-	ttl := time.Duration(float64(e.d.TTL) * (0.9 + 0.2*e.d.Jitter(ws)))
-	e.c.put(ws, c, ep, now, now.Add(min(ttl, MaxTTL)), fence)
-	return c
+	e.deny(ctx, "revoked_during_load")
+	return nil
 }
 
 func (e *Engine) Invalidate(ws uuid.UUID) { e.c.invalidate(ws) }
@@ -129,10 +140,10 @@ func (e *Engine) Limit(ctx context.Context, ws uuid.UUID, key string) (int64, bo
 	return asLimit(raw)
 }
 
-// CheckLimit denies when current+adding exceeds the limit (or current is negative, which no counter produces).
+// CheckLimit denies when current+adding exceeds the limit, or when current or adding is negative or the sum overflows.
 func (e *Engine) CheckLimit(ctx context.Context, ws uuid.UUID, key string, current, adding int64) error {
 	n, limited := e.Limit(ctx, ws, key)
-	if !limited || (current >= 0 && (adding <= 0 || current <= math.MaxInt64-adding) && current+adding <= n) {
+	if !limited || (current >= 0 && adding >= 0 && current <= math.MaxInt64-adding && current+adding <= n) {
 		return nil
 	}
 	e.deny(ctx, "limit")

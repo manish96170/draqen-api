@@ -49,16 +49,26 @@ func newBuffer(max, at int) *buffer {
 func (b *buffer) add(k cellKey, n int64, gauge bool) (full bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.put(k, cell{n, gauge})
+	b.put(k, cell{n, gauge}, false)
 	b.incs++
 	return b.incs >= b.at
 }
 
-func (b *buffer) put(k cellKey, c cell) {
+// put stages c. A new key counts pending plus in-flight cells against max; force (restoring a failed flush) bypasses the bound
+// because those cells were admitted already, so only newly arriving increments are ever dropped.
+func (b *buffer) put(k cellKey, c cell, force bool) {
 	old, ok := b.pend[k]
-	if !ok && len(b.pend) >= b.max {
-		b.dropped.Add(1)
-		return
+	if !ok && !force {
+		used := len(b.pend)
+		for ik := range b.inflight {
+			if _, p := b.pend[ik]; !p {
+				used++
+			}
+		}
+		if used >= b.max {
+			b.dropped.Add(1)
+			return
+		}
 	}
 	if !c.gauge && ok && !old.gauge {
 		c.v = satAdd(old.v, c.v)
@@ -103,7 +113,7 @@ func (b *buffer) done(ok bool) {
 			if _, has := b.pend[k]; has && c.gauge {
 				continue
 			}
-			b.put(k, c)
+			b.put(k, c, true)
 		}
 	}
 	b.inflight = map[cellKey]cell{}

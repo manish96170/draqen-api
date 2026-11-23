@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -50,6 +51,9 @@ type Buffered struct {
 	stop    chan struct{}
 	wg      sync.WaitGroup
 	once    sync.Once
+
+	stopOnce sync.Once
+	closed   atomic.Bool
 }
 
 var _ Meter = (*Buffered)(nil)
@@ -122,29 +126,14 @@ func (m *Buffered) Gauge(_ context.Context, ws uuid.UUID, metric string, v int64
 }
 
 func (m *Buffered) stage(k cellKey, n int64, gauge bool) {
+	if m.closed.Load() {
+		m.buf.dropped.Add(1)
+		return
+	}
 	if m.buf.add(k, n, gauge) {
 		select {
 		case m.kick <- struct{}{}:
 		default:
 		}
 	}
-}
-
-// Used is the cached stored total (30 s, dropped on every flush) plus the unflushed buffer. On a read error the last cached value
-// is used when there is one; otherwise only the local buffer counts (documented soft overshoot, 06 13.7).
-func (m *Buffered) Used(ctx context.Context, ws uuid.UUID, metric, dim string) int64 {
-	k, ok := m.key(ws, metric, dim, metricKinds[metric])
-	if !ok {
-		return 0
-	}
-	base := m.reads.get(ctx, k, m.d.Clock.Now(), func() (int64, error) {
-		return m.d.Sink.Total(ctx, ws, k.period, metric, dim)
-	})
-	if v, gauge, found := m.buf.read(k); found {
-		if gauge {
-			return v
-		}
-		return satAdd(base, v)
-	}
-	return base
 }
