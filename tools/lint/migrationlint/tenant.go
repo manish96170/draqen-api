@@ -16,7 +16,9 @@ type table struct {
 	line                 int
 	ws, rls, force       bool
 	pols                 map[string]policy
-	uniq, partitioned    bool
+	partitioned          bool
+	keys                 [][]string
+	partCols             []string
 	unknownCols, isChild bool
 	fks                  []fk
 }
@@ -54,7 +56,10 @@ func (ts *tenants) feed(file string, st sqlscan.Stmt, info Info) {
 		for _, el := range split(body) {
 			ts.element(tb, el)
 		}
-		tb.partitioned = seq(t[after:], "partition", "by")
+		if tb.partitioned = seq(t[after:], "partition", "by"); tb.partitioned {
+			cols, _ := parens(t, skipTo(t, after, "range"))
+			tb.partCols = names(cols)
+		}
 	case "alter_table":
 		tb := ts.get(info.Table, file, st.Line)
 		_, i := qname(t, skipWords(t, 2, "if", "exists", "only"))
@@ -63,7 +68,7 @@ func (ts *tenants) feed(file string, st sqlscan.Stmt, info Info) {
 		}
 	case "create_index":
 		if tb := ts.get(info.Table, file, st.Line); seq(t, "unique", "index") && !hasWord(t, "where") {
-			tb.uniq = tb.uniq || hasKey(names(indexCols(t)))
+			tb.keys = append(tb.keys, names(indexCols(t)))
 		}
 	case "create_policy":
 		tb := ts.get(info.Table, file, st.Line)
@@ -105,7 +110,7 @@ func (ts *tenants) element(tb *table, el []sqlscan.Token) {
 		tb.unknownCols = true
 	case "unique", "primary":
 		body, _ := parens(el, i)
-		tb.uniq = tb.uniq || hasKey(names(body))
+		tb.keys = append(tb.keys, names(body))
 	case "foreign":
 		cols, j := parens(el, i)
 		tb.fks = append(tb.fks, readRef(el, skipTo(el, j, "references"), names(cols)))

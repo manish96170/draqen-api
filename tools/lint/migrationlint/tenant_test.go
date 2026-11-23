@@ -49,6 +49,13 @@ func TestTenantTableRules(t *testing.T) {
 		{"schema qualified table", "CREATE TABLE public.q (id uuid, workspace_id uuid);\nALTER TABLE q ENABLE ROW LEVEL SECURITY;", "tenant-force,tenant-policy,tenant-unique"},
 		{"like hides columns", "CREATE TABLE q (LIKE parents INCLUDING ALL);", "tenant-unknown"},
 		{"non tenant table", "CREATE TABLE plans (id uuid PRIMARY KEY, name text);", ""},
+		{"partitioned with the partition key in the pair unique", partTable("UNIQUE (workspace_id, id, created_at)"), ""},
+		{"partitioned with the key in another order", partTable("UNIQUE (created_at, id, workspace_id)"), ""},
+		{"partitioned with another third column", partTable("UNIQUE (workspace_id, id, kind)"), "tenant-unique"},
+		{"partitioned with a fourth column", partTable("UNIQUE (workspace_id, id, created_at, kind)"), "tenant-unique"},
+		{"partitioned with the bare pair", partTable("UNIQUE (workspace_id, id)"), ""},
+		{"partitioned without id", partTable("UNIQUE (workspace_id, created_at)"), "tenant-unique"},
+		{"unpartitioned with the partition key style triple", strings.Replace(partTable("UNIQUE (workspace_id, id, created_at)"), " PARTITION BY RANGE (created_at)", "", 1), "tenant-unique"},
 		{"partitioned unregistered", "CREATE TABLE logs (id uuid, created_at timestamptz) PARTITION BY RANGE (created_at);", "partition-registry"},
 		{"partitioned registered", "CREATE TABLE logs (id uuid, created_at timestamptz) PARTITION BY RANGE (created_at);\nINSERT INTO partition_registry (table_name) VALUES ('logs');", ""},
 	}
@@ -109,4 +116,11 @@ func TestMergedFileRulesAgainstGit(t *testing.T) {
 	if _, err := run(root, "no-such-ref"); err == nil {
 		t.Fatal("an unknown base must be a tool error, not a pass")
 	}
+}
+
+func partTable(unique string) string {
+	return "CREATE TABLE logs (id uuid, workspace_id uuid NOT NULL, kind text, created_at timestamptz, PRIMARY KEY (id, created_at), " + unique + ") PARTITION BY RANGE (created_at);\n" +
+		"INSERT INTO partition_registry (partition_name) VALUES ('logs');\n" +
+		"ALTER TABLE logs ENABLE ROW LEVEL SECURITY;\nALTER TABLE logs FORCE ROW LEVEL SECURITY;\n" +
+		"CREATE POLICY p ON logs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);"
 }

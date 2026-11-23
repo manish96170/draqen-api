@@ -81,7 +81,11 @@ func TestEventsTablesNegativeCopies(t *testing.T) {
 			return s[:i] + s[i+strings.Index(s[i:], "\n")+1:]
 		}, "tenant-policy"},
 		{"unique removed from audit_payloads", func(s string) string {
-			return strings.Replace(s, "  erased_at timestamptz,\n  PRIMARY KEY (id, created_at),\n  UNIQUE (workspace_id, id)\n", "  erased_at timestamptz,\n  PRIMARY KEY (id, created_at)\n", 1)
+			i := strings.Index(s, "CREATE TABLE audit_payloads (")
+			return s[:i] + strings.Replace(s[i:], "  UNIQUE (workspace_id, id, created_at)\n", "  CHECK (true)\n", 1)
+		}, "tenant-unique"},
+		{"pair unique with another third column on outbox", func(s string) string {
+			return strings.Replace(s, "UNIQUE (workspace_id, id, created_at),\n  UNIQUE (workspace_id, idempotency_key", "UNIQUE (workspace_id, id, seq),\n  UNIQUE (workspace_id, idempotency_key", 1)
 		}, "tenant-unique"},
 	}
 	for _, c := range cases {

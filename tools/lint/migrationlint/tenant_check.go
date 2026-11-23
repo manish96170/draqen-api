@@ -63,7 +63,7 @@ func (ts *tenants) finish() []finding {
 		}{{tb.rls, "tenant-rls", "ENABLE ROW LEVEL SECURITY is missing"}, {tb.force, "tenant-force", "FORCE ROW LEVEL SECURITY is missing"},
 			{polOK, "tenant-policy", "no policy of the DEC-1 form `workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid` for all commands"},
 			{polBad == "", "tenant-policy-form", "policy " + polBad + " applies to the app role with another expression; scope it TO a named role or use the DEC-1 form"},
-			{tb.uniq, "tenant-unique", "UNIQUE (workspace_id, id) is missing (exactly those two columns)"}} {
+			{tb.hasTenantKey(), "tenant-unique", "UNIQUE (workspace_id, id) is missing (exactly those two columns, plus the partition key on a partitioned table)"}} {
 			if !c.ok {
 				bad(c.rule, c.text)
 			}

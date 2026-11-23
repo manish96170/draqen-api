@@ -10,7 +10,7 @@ import (
 // a call (name followed by a parenthesis) in DML or an index expression is refused: a call can run arbitrary code.
 var safeCalls = strings.Fields(`coalesce nullif greatest least count sum min max avg now lower upper concat length trim btrim substr
 substring replace jsonb_build_object jsonb_build_array to_jsonb jsonb_agg array_agg string_agg gen_random_uuid uuid_generate_v4
-md5 date_trunc extract abs round unnest generate_series current_setting nextval`)
+md5 to_tsvector date_trunc extract abs round unnest generate_series current_setting nextval`)
 
 // callKeywords may precede a parenthesis without being a function call.
 var callKeywords = strings.Fields(`values in exists any all some as on conflict over by and or not set where when then else case

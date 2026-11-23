@@ -20,7 +20,7 @@ func TestU80RLSEnabledForcedAndUnique(t *testing.T) {
 		var rls, force, uniq bool
 		err := admin.QueryRow(ctx, `SELECT c.relrowsecurity, c.relforcerowsecurity,
  EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conrelid = c.oid AND k.contype = 'u'
-   AND (SELECT array_agg(a.attname::text ORDER BY a.attname) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum = ANY (k.conkey)) = ARRAY['id','workspace_id'])
+   AND (SELECT array_agg(a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum = ANY (k.conkey)) @> ARRAY['id','workspace_id'])
  FROM pg_class c WHERE c.oid = to_regclass($1)`, tb).Scan(&rls, &force, &uniq)
 		if err != nil || !rls || !force || !uniq {
 			t.Errorf("%s: rls=%v force=%v unique(workspace_id,id)=%v err=%v", tb, rls, force, uniq, err)
@@ -128,7 +128,7 @@ func TestU80AuditWriteAndAppendOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := tx.Exec(ctx, "UPDATE audit_log SET workspace_seq = 1, prev_hash = '\\x00', row_hash = '\\x01', sealed_at = now()"); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE audit_log SET workspace_seq = 1, row_hash = sha256('a'), sealed_at = now()"); err != nil {
 		t.Errorf("the sealing update (NULL to value) was refused: %v", err)
 	}
 	tenantTx(t, admin, dsn, ws1, func(ctx context.Context, tx pgx.Tx) {

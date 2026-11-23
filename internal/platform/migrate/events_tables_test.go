@@ -29,6 +29,9 @@ func TestRepoPlatformEventsFileLoads(t *testing.T) {
 	if got == nil || got.Phase != Expand || got.NoTx {
 		t.Fatalf("U80 file missing, not expand or notx: %+v", got)
 	}
+	if len(got.Down) != 0 {
+		t.Fatalf("the file has a Down section %q: the runner would forget the record and the next Up would replay CREATE TABLE", got.Down)
+	}
 	up := strings.Join(got.Up, "\n")
 	for _, w := range []string{"workspace_sync", "outbox", "outbox_relay_state", "change_log", "consumer_inbox", "audit_log", "audit_payloads", "ops.next_sync_id", "audit.write"} {
 		if !strings.Contains(up, w) {
