@@ -69,6 +69,27 @@ func hasKey(cols []string) bool {
 	return len(cols) == 2 && contains(cols, "workspace_id") && contains(cols, "id")
 }
 
+// hasTenantKey: UNIQUE (workspace_id, id), or on a partitioned table exactly those two plus the partition key columns
+// (Postgres refuses a unique constraint without them; data-model 06 section 5 uses (workspace_id, id, created_at) for rule_runs).
+func (tb *table) hasTenantKey() bool {
+	for _, k := range tb.keys {
+		if hasKey(k) {
+			return true
+		}
+		if !tb.partitioned || len(tb.partCols) == 0 || len(k) != 2+len(tb.partCols) || !contains(k, "workspace_id") || !contains(k, "id") {
+			continue
+		}
+		all := true
+		for _, c := range tb.partCols {
+			all = all && contains(k, c)
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
 func (ts *tenants) action(tb *table, act []sqlscan.Token) {
 	switch {
 	case seq(act, "enable", "row", "level", "security"):
