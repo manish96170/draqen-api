@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/cost_exceeded",
+  "code": "cost_exceeded",
+  "message": "The request cost exceeds the per-request cap.",
+  "status": 429,
+  "request_id": "req_01"
+}

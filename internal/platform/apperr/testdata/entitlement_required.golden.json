@@ -1,0 +1,10 @@
+{
+  "type": "https://draqen.dev/errors/entitlement_required",
+  "code": "entitlement_required",
+  "message": "Your plan does not include this feature.",
+  "status": 403,
+  "request_id": "req_01",
+  "extensions": {
+    "feature": "sla"
+  }
+}

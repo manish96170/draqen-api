@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/service_unavailable",
+  "code": "service_unavailable",
+  "message": "The service is temporarily unavailable.",
+  "status": 503,
+  "request_id": "req_01"
+}

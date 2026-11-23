@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/internal",
+  "code": "internal",
+  "message": "An unexpected error occurred.",
+  "status": 500,
+  "request_id": "req_01"
+}
