@@ -11,6 +11,8 @@ type Info struct {
 	Kind         string // create_table create_index create_policy create_other alter_table alter_other drop truncate lock comment grant revoke dml set role txn analyze
 	Table        string // normalized target table for table, index and policy statements
 	Concurrently bool
+	IfNotExists  bool   // CREATE TABLE IF NOT EXISTS: the table may already exist and hold rows
+	Obj          string // object word of CREATE and ALTER (function, procedure, trigger, ...)
 }
 
 var createObjects = map[string]bool{"schema": true, "extension": true, "type": true, "view": true, "function": true, "procedure": true, "trigger": true, "sequence": true, "domain": true}
@@ -93,7 +95,7 @@ func classifyCreate(t []sqlscan.Token) (Info, bool) {
 	switch obj := word(t, i); {
 	case obj == "table":
 		n, _ := qname(t, skipWords(t, i+1, "if", "not", "exists"))
-		return Info{Kind: "create_table", Table: n}, true
+		return Info{Kind: "create_table", Table: n, IfNotExists: word(t, i+1) == "if"}, true
 	case obj == "index":
 		info := Info{Kind: "create_index", Concurrently: word(t, i+1) == "concurrently"}
 		for j := i; j < len(t); j++ {
@@ -113,7 +115,7 @@ func classifyCreate(t []sqlscan.Token) (Info, bool) {
 	case obj == "role" || obj == "user" || obj == "group":
 		return Info{Kind: "role"}, true
 	case createObjects[obj]:
-		return Info{Kind: "create_other"}, true
+		return Info{Kind: "create_other", Obj: obj}, true
 	}
 	return Info{}, false
 }
@@ -126,7 +128,7 @@ func classifyAlter(t []sqlscan.Token) (Info, bool) {
 	case obj == "role" || obj == "user" || obj == "group":
 		return Info{Kind: "role"}, true
 	case alterOther[obj]:
-		return Info{Kind: "alter_other"}, true
+		return Info{Kind: "alter_other", Obj: obj}, true
 	}
 	return Info{}, false
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"sort"
 	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/migrate/sqlscan"
@@ -15,7 +14,8 @@ type fk struct {
 type table struct {
 	file                 string
 	line                 int
-	ws, rls, force, pol  bool
+	ws, rls, force       bool
+	pols                 map[string]policy
 	uniq, partitioned    bool
 	unknownCols, isChild bool
 	fks                  []fk
@@ -46,6 +46,10 @@ func (ts *tenants) feed(file string, st sqlscan.Stmt, info Info) {
 			tb.isChild = true
 			return
 		}
+		if i >= len(t) || t[i].Text != "(" || seq(t, "inherits") {
+			tb.unknownCols = true
+			return
+		}
 		body, after := parens(t, i)
 		for _, el := range split(body) {
 			ts.element(tb, el)
@@ -62,8 +66,19 @@ func (ts *tenants) feed(file string, st sqlscan.Stmt, info Info) {
 			tb.uniq = tb.uniq || hasKey(names(indexCols(t)))
 		}
 	case "create_policy":
-		if hasWord(t, "workspace_id") {
-			ts.get(info.Table, file, st.Line).pol = true
+		tb := ts.get(info.Table, file, st.Line)
+		if p, _ := parsePolicy(t); p.name != "" {
+			if tb.pols == nil {
+				tb.pols = map[string]policy{}
+			}
+			tb.pols[p.name] = p
+		}
+	case "drop":
+		if seq(t, "drop", "policy") {
+			name, i := qname(t, skipWords(t, 2, "policy", "if", "exists"))
+			if tbl, _ := qname(t, i+1); word(t, i) == "on" {
+				delete(ts.get(tbl, file, st.Line).pols, name)
+			}
 		}
 	case "dml":
 		if n, _ := qname(t, 2); seq(t, "insert", "into") && strings.HasSuffix(n, "partition_registry") {
@@ -103,48 +118,4 @@ func (ts *tenants) element(tb *table, el []sqlscan.Token) {
 			tb.fks = append(tb.fks, readRef(el, j, []string{el[0].Text}))
 		}
 	}
-}
-
-func (ts *tenants) finish() []finding {
-	var out []finding
-	keys := make([]string, 0, len(ts.tabs))
-	for k := range ts.tabs {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	for _, name := range keys {
-		tb := ts.tabs[name]
-		bad := func(rule, msg string) {
-			out = append(out, finding{tb.file, tb.line, rule, "table " + name + ": " + msg})
-		}
-		if tb.unknownCols {
-			bad("tenant-unknown", "CREATE TABLE ... LIKE hides the columns; list them so workspace_id can be checked")
-		}
-		if tb.partitioned && !ts.registered[name] && !ts.registered[name[strings.LastIndex(name, ".")+1:]] {
-			bad("partition-registry", "partitioned table is not registered by an INSERT INTO partition_registry")
-		}
-		if !tb.ws || tb.isChild {
-			continue
-		}
-		for _, c := range []struct {
-			ok         bool
-			rule, text string
-		}{{tb.rls, "tenant-rls", "ENABLE ROW LEVEL SECURITY is missing"}, {tb.force, "tenant-force", "FORCE ROW LEVEL SECURITY is missing"},
-			{tb.pol, "tenant-policy", "no CREATE POLICY mentions workspace_id"}, {tb.uniq, "tenant-unique", "UNIQUE (workspace_id, id) is missing"}} {
-			if !c.ok {
-				bad(c.rule, c.text)
-			}
-		}
-		for _, f := range tb.fks {
-			target := ts.tabs[f.ref]
-			switch {
-			case len(f.cols) == 1 && f.cols[0] == "workspace_id":
-			case target == nil:
-				bad("tenant-fk", "foreign key to unknown table "+f.ref)
-			case target.ws && !(contains(f.cols, "workspace_id") && contains(f.refCols, "workspace_id")):
-				bad("tenant-fk", "foreign key to tenant table "+f.ref+" must be composite (workspace_id, ...)")
-			}
-		}
-	}
-	return out
 }

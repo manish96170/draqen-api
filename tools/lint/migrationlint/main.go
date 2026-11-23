@@ -1,8 +1,10 @@
 // Command migrationlint guards db/migrations (F00 RULE-21, 8.6; ci-cd section 7).
 //
 // Rules (output `file:line: rule: message`): file, module and phase headers must be valid and match folder and file name;
-// expand files refuse DROP, RENAME, type changes, SET NOT NULL without `-- +backfilled`, TRUNCATE, LOCK, plain CREATE INDEX on
-// existing tables, volatile defaults and UPDATE/DELETE without WHERE; every table with workspace_id needs ENABLE and FORCE ROW
+// expand files refuse DROP, RENAME, type changes, SET NOT NULL (a contract change), TRUNCATE, LOCK, plain CREATE INDEX on
+// existing tables, volatile defaults, ADD CONSTRAINT without NOT VALID and UPDATE/DELETE without WHERE; every file must load as the
+// runner loads it (duplicate versions fail); role creation and grants follow the closed DEC-1 matrix; function bodies and calls are
+// analysed fail-closed; timeouts must be positive; every table with workspace_id needs ENABLE and FORCE ROW
 // LEVEL SECURITY, a policy on workspace_id, UNIQUE (workspace_id, id) and composite foreign keys to tenant tables; partitioned
 // tables must be registered in partition_registry; `-base REF` also refuses edited, removed or out-of-order merged files.
 //
@@ -77,13 +79,13 @@ func run(root, base string) ([]finding, error) {
 			out = append(out, finding{"db/migrations/" + e.Name(), 1, "unknown-module", "not a module listed in modules.yaml"})
 		}
 	}
-	have := map[migrate.Dep]bool{}
-	for _, it := range items {
-		have[migrate.Dep{Module: it.f.Module, Version: it.f.Version}] = true
+	if _, _, err := migrate.Load(os.DirFS(dir)); err != nil && !hasRule(out, "file") {
+		out = append(out, finding{"db/migrations", 1, "load", err.Error()})
 	}
+	defined := definedIn(items)
 	ts := newTenants()
 	for _, it := range items {
-		out = append(out, checkStmts(it.rel, it.f, it.res, have)...)
+		out = append(out, checkStmts(it.rel, it.f, it.res, defined)...)
 		for _, st := range it.res.Stmts {
 			if info, ok := classify(st); ok && st.Section == "up" {
 				ts.feed(it.rel, st, info)
@@ -103,6 +105,25 @@ func run(root, base string) ([]finding, error) {
 		return a.File < b.File || a.File == b.File && (a.Line < b.Line || a.Line == b.Line && a.Rule < b.Rule)
 	})
 	return out, nil
+}
+
+func definedIn(items []item) map[string]bool {
+	defined := map[string]bool{}
+	for _, it := range items {
+		for _, st := range it.res.Stmts {
+			definedFuncs(st.Toks, defined)
+		}
+	}
+	return defined
+}
+
+func hasRule(fs []finding, rule string) bool {
+	for _, f := range fs {
+		if f.Rule == rule {
+			return true
+		}
+	}
+	return false
 }
 
 func loadModule(dir, module string) ([]item, []finding, error) {

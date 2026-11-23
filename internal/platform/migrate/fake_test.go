@@ -114,3 +114,8 @@ func baseTree() fstest.MapFS {
 		"issues/20260102000000_early.sql": strings.ReplaceAll(up("issues", "expand", ""), "issues_t", "issues_early"),
 	})
 }
+
+func (s *fakeStore) DropInvalidIndexes(_ context.Context, names []string) error {
+	s.log("drop-invalid %v", names)
+	return nil
+}

@@ -41,8 +41,10 @@ func (r *Runner) Down(ctx context.Context, n int) ([]Record, error) {
 	return out, nil
 }
 
-// Repair deletes every dirty record (a `-- +notx` file that failed or crashed) so the file is pending again.
-// Its statements must be idempotent (IF NOT EXISTS); the database is not otherwise inspected.
+// Repair deletes every dirty record (a `-- +notx` file that failed or crashed, in either direction) so the file is
+// pending again. Before that it drops any INVALID index the file would build (a failed CREATE INDEX CONCURRENTLY leaves
+// one behind, and IF NOT EXISTS would skip it), and a rerun verifies every index is valid before clearing dirty.
+// After a failed Down the file is pending again, so Up rebuilds what the partial revert removed.
 func (r *Runner) Repair(ctx context.Context) ([]Record, error) {
 	rel, applied, err := r.prepare(ctx)
 	if err != nil {
@@ -53,6 +55,9 @@ func (r *Runner) Repair(ctx context.Context) ([]Record, error) {
 	for _, a := range applied {
 		if !a.Dirty {
 			continue
+		}
+		if err := r.dropInvalid(ctx, a); err != nil {
+			return out, err
 		}
 		if err := r.st.Forget(ctx, a.Module, a.Version); err != nil {
 			return out, err
@@ -104,4 +109,13 @@ func (r *Runner) Status(ctx context.Context) ([]StatusRow, error) {
 		}
 	}
 	return out, nil
+}
+
+func (r *Runner) dropInvalid(ctx context.Context, a Record) error {
+	for _, f := range r.files {
+		if f.Module == a.Module && f.Version == a.Version && f.NoTx {
+			return r.st.DropInvalidIndexes(ctx, createdIndexes(f.Up))
+		}
+	}
+	return nil
 }

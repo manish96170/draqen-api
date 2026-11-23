@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,7 +14,10 @@ import (
 // Dial opens the one direct connection of a migration run from the draqen_migrate DSN (never a request pool). It refuses a
 // pooler or proxy host (session locks and DDL need a direct connection), session state in the DSN, plain-text TCP to a
 // remote host, and a session that runs as a request-serving role. Errors never contain the DSN.
-func Dial(ctx context.Context, dsn string, stmt, lockTimeout time.Duration) (*pgx.Conn, error) {
+func Dial(ctx context.Context, dsn string, stmt, lockTimeout time.Duration, extraRoles ...string) (*pgx.Conn, error) {
+	if stmt <= 0 || lockTimeout <= 0 {
+		return nil, errors.New("migrate: statement and lock timeouts must be positive")
+	}
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, errors.New("migrate: DSN is invalid (details withheld)")
@@ -32,7 +36,7 @@ func Dial(ctx context.Context, dsn string, stmt, lockTimeout time.Duration) (*pg
 	var cur, sess string
 	err = conn.QueryRow(ctx, `SELECT current_user, session_user`).Scan(&cur, &sess)
 	if err == nil {
-		err = CheckRole(cur, sess)
+		err = CheckRole(cur, sess, extraRoles...)
 	}
 	if err == nil {
 		_, err = conn.Exec(ctx, fmt.Sprintf(`SET statement_timeout = %d; SET lock_timeout = %d`, stmt.Milliseconds(), lockTimeout.Milliseconds()))
@@ -47,15 +51,19 @@ func Dial(ctx context.Context, dsn string, stmt, lockTimeout time.Duration) (*pg
 	return conn, nil
 }
 
-// ErrRole: the connection runs as a role that must never run migrations.
-var ErrRole = errors.New("migrate: DSN role is a request or system role; use the migrate or owner role")
+// ErrRole: the connection does not run as an approved migration identity.
+var ErrRole = errors.New("migrate: DSN role is not an approved migration identity (draqen_migrate or draqen_owner)")
 
-// CheckRole accepts any role except the draqen_* runtime roles (draqen_app, draqen_system, draqen_worker, ...). The owner
-// and migrate roles are the only draqen_* names allowed.
-func CheckRole(current, session string) error {
+// ApprovedRoles are the only identities that may run migrations: draqen_migrate (DEC-1, data-model/01 4.5, F00) and
+// draqen_owner (the Neon project owner role of ADR-011 and F27). Both current_user and session_user must be one of them
+// or one of the extra roles a caller names explicitly (a disposable test database).
+var ApprovedRoles = []string{"draqen_migrate", "draqen_owner"}
+
+// CheckRole accepts only an approved migration identity for both the current and the session user.
+func CheckRole(current, session string, extra ...string) error {
+	ok := append(append([]string{}, ApprovedRoles...), extra...)
 	for _, r := range []string{current, session} {
-		r = strings.ToLower(r)
-		if strings.HasPrefix(r, "draqen_") && r != "draqen_owner" && r != "draqen_migrate" && r != "draqen_migrator" {
+		if !slices.Contains(ok, r) {
 			return ErrRole
 		}
 	}

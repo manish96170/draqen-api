@@ -26,7 +26,7 @@ func tenant(t *testing.T, sql string) string {
 func TestTenantTableRules(t *testing.T) {
 	child := func(fk string) string {
 		return goodParent + "CREATE TABLE kids (id uuid PRIMARY KEY, workspace_id uuid NOT NULL, parent_id uuid, UNIQUE (workspace_id, id), " + fk + ");\n" +
-			"ALTER TABLE kids ENABLE ROW LEVEL SECURITY; ALTER TABLE kids FORCE ROW LEVEL SECURITY;\nCREATE POLICY t ON kids USING (workspace_id = current_setting('app.workspace_id')::uuid);\n"
+			"ALTER TABLE kids ENABLE ROW LEVEL SECURITY; ALTER TABLE kids FORCE ROW LEVEL SECURITY;\nCREATE POLICY t ON kids USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);\n"
 	}
 	cases := []struct{ name, sql, want string }{
 		{"compliant parent", goodParent, ""},
@@ -39,7 +39,7 @@ func TestTenantTableRules(t *testing.T) {
 		{"no rls", strings.Replace(goodParent, "ALTER TABLE parents ENABLE ROW LEVEL SECURITY;\n", "", 1), "tenant-rls"},
 		{"no force", strings.Replace(goodParent, "ALTER TABLE parents FORCE ROW LEVEL SECURITY;\n", "", 1), "tenant-force"},
 		{"no policy", goodParent[:strings.Index(goodParent, "CREATE POLICY")], "tenant-policy"},
-		{"policy using true", strings.Replace(goodParent, "workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid", "true", 1), "tenant-policy"},
+		{"policy using true", strings.Replace(goodParent, "workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid", "true", 1), "tenant-policy,tenant-policy-form"},
 		{"no unique", strings.Replace(goodParent, "  UNIQUE (workspace_id, id)\n", "  CHECK (true)\n", 1), "tenant-unique"},
 		{"no unique but index", strings.Replace(goodParent, "  UNIQUE (workspace_id, id)\n", "  CHECK (true)\n", 1) + "CREATE UNIQUE INDEX u ON parents (workspace_id, id);", ""},
 		{"partial unique index does not count", strings.Replace(goodParent, "  UNIQUE (workspace_id, id)\n", "  CHECK (true)\n", 1) + "CREATE UNIQUE INDEX u ON parents (workspace_id, id) WHERE id IS NOT NULL;", "tenant-unique"},

@@ -38,7 +38,7 @@ func idxFile() File {
 func TestNoTxMarksDirtyThenClears(t *testing.T) {
 	x := &fakeExec{}
 	clk := clock.Fake(time.Unix(0, 0))
-	r, err := applyNoTx(context.Background(), x, clk, idxFile(), "1.0.0")
+	r, err := applyNoTx(context.Background(), x, clk, idxFile(), "1.0.0", func() error { return nil })
 	if err != nil || r.Dirty {
 		t.Fatalf("%+v %v", r, err)
 	}
@@ -49,7 +49,7 @@ func TestNoTxMarksDirtyThenClears(t *testing.T) {
 
 func TestNoTxFailureLeavesRecordDirty(t *testing.T) {
 	x := &fakeExec{failAt: "INDEX CONCURRENTLY j", err: &pgconn.PgError{Code: "23505", Message: "SECRET-MARKER", Detail: "SECRET-MARKER"}}
-	_, err := applyNoTx(context.Background(), x, clock.Fake(time.Unix(0, 0)), idxFile(), "1.0.0")
+	_, err := applyNoTx(context.Background(), x, clock.Fake(time.Unix(0, 0)), idxFile(), "1.0.0", func() error { return nil })
 	var se *StepError
 	if !errors.As(err, &se) || se.Code != "23505" || strings.Contains(err.Error(), "SECRET-MARKER") {
 		t.Fatalf("code only, never the foreign text: %v", err)

@@ -66,7 +66,7 @@ func (s *PgStore) MinCompatible(ctx context.Context, release string) (string, er
 
 func (s *PgStore) Apply(ctx context.Context, f File, release string) (Record, error) {
 	if f.NoTx {
-		return applyNoTx(ctx, s.c, s.clk, f, release)
+		return applyNoTx(ctx, s.c, s.clk, f, release, func() error { return s.verifyIndexes(ctx, f) })
 	}
 	return inTx(ctx, s.c, f, func(tx pgx.Tx) (Record, error) { return applyTx(ctx, tx, s.clk, f, release) })
 }
@@ -77,6 +77,9 @@ func (s *PgStore) Revert(ctx context.Context, f File) error {
 		return err
 	}
 	if f.NoTx {
+		if _, err := s.c.Exec(ctx, `UPDATE platform.schema_migrations SET dirty = true WHERE module = $1 AND version = $2`, f.Module, f.Version); err != nil {
+			return stepErr(f, err)
+		}
 		for _, st := range f.Down {
 			if _, err := s.c.Exec(ctx, st); err != nil {
 				return stepErr(f, err)

@@ -65,7 +65,9 @@ func indexCols(t []sqlscan.Token) []sqlscan.Token {
 	return nil
 }
 
-func hasKey(cols []string) bool { return contains(cols, "workspace_id") && contains(cols, "id") }
+func hasKey(cols []string) bool {
+	return len(cols) == 2 && contains(cols, "workspace_id") && contains(cols, "id")
+}
 
 func (ts *tenants) action(tb *table, act []sqlscan.Token) {
 	switch {

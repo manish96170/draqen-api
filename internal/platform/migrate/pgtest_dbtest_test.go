@@ -50,7 +50,7 @@ func startPG(t *testing.T) (dsn string) {
 
 func openStore(t *testing.T, dsn string) (*PgStore, *pgx.Conn) {
 	t.Helper()
-	c, err := Dial(context.Background(), dsn, time.Minute, 5*time.Second)
+	c, err := Dial(context.Background(), dsn, time.Minute, 5*time.Second, "postgres")
 	if err != nil {
 		t.Fatal(err)
 	}

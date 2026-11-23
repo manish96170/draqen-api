@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -40,9 +41,14 @@ func TestCheckRoleRefusesRuntimeRoles(t *testing.T) {
 			t.Errorf("%s must be refused as current or session user", r)
 		}
 	}
-	for _, r := range []string{"draqen_owner", "draqen_migrate", "draqen_migrator", "postgres", "neondb_owner"} {
+	for _, r := range []string{"draqen_owner", "draqen_migrate"} {
 		if err := CheckRole(r, r); err != nil {
 			t.Errorf("%s: %v", r, err)
+		}
+	}
+	for _, r := range []string{"foreign_app", "postgres", "neondb_owner", "draqen_migrator"} {
+		if !errors.Is(CheckRole(r, r), ErrRole) || CheckRole(r, r, r) != nil {
+			t.Errorf("%s needs an explicit opt-in", r)
 		}
 	}
 }
@@ -50,7 +56,7 @@ func TestCheckRoleRefusesRuntimeRoles(t *testing.T) {
 func TestDialNeverEchoesTheDSN(t *testing.T) {
 	const marker = "PW-MARKER-9f3"
 	for _, dsn := range []string{"postgres://u:" + marker + "@127.0.0.1:1/db?sslmode=disable", "postgres://u:" + marker + "@host:notaport/db", "postgres://u:" + marker + "@h-pooler.example.org/db?sslmode=require"} {
-		_, err := Dial(context.Background(), dsn, 0, 0)
+		_, err := Dial(context.Background(), dsn, time.Second, time.Second)
 		if err == nil || strings.Contains(err.Error(), marker) {
 			t.Errorf("%q: error must exist and hide the password: %v", dsn, err)
 		}

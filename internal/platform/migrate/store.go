@@ -56,6 +56,8 @@ type store interface {
 	Apply(ctx context.Context, f File, release string) (Record, error)
 	// Revert runs f.Down and deletes the record.
 	Revert(ctx context.Context, f File) error
+	// DropInvalidIndexes drops the listed indexes (quoted names) that exist and are INVALID.
+	DropInvalidIndexes(ctx context.Context, names []string) error
 	// Forget deletes a dirty record so the file becomes pending again.
 	Forget(ctx context.Context, module string, version int64) error
 }

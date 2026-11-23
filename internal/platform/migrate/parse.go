@@ -1,6 +1,7 @@
 package migrate
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -83,6 +84,10 @@ func applyMarkers(f *File, res sqlscan.Result, name string) error {
 			f.NoTx = true
 		case "release":
 			f.Release = mk.Val
+		case "long-running":
+			if strings.TrimSpace(mk.Val) == "" {
+				return bad("+long-running needs a reason")
+			}
 		case "backfilled":
 			f.Backfilled = mk.Val
 		case "depends":
@@ -92,15 +97,11 @@ func applyMarkers(f *File, res sqlscan.Result, name string) error {
 			}
 			f.Depends = append(f.Depends, deps...)
 		case "goose":
-			switch strings.ToLower(mk.Val) {
-			case "up":
-				hasUp = true
-			case "down":
-			case "no transaction":
-				f.NoTx = true
-			default:
-				return bad("unknown goose marker")
+			up, err := gooseMarker(f, mk.Val)
+			if err != nil {
+				return bad(err.Error())
 			}
+			hasUp = hasUp || up
 		default:
 			return bad("unknown marker +" + mk.Key)
 		}
@@ -116,6 +117,19 @@ func applyMarkers(f *File, res sqlscan.Result, name string) error {
 		return fmt.Errorf("migrate: %s: +release must look like 1.4.0", name)
 	}
 	return nil
+}
+
+func gooseMarker(f *File, val string) (up bool, err error) {
+	switch strings.ToLower(val) {
+	case "up":
+		return true, nil
+	case "down":
+	case "no transaction":
+		f.NoTx = true
+	default:
+		err = errors.New("unknown goose marker")
+	}
+	return false, err
 }
 
 func parseDeps(val string) ([]Dep, error) {

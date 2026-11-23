@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"time"
 )
 
@@ -18,8 +17,6 @@ type Options struct {
 
 // DefaultLockWait bounds the wait for the advisory lock.
 const DefaultLockWait = 5 * time.Minute
-
-var releaseOptRE = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$`)
 
 // Runner applies migrations through a store (F00 8.6).
 type Runner struct {
@@ -34,8 +31,8 @@ func New(st store, root fs.FS, opt Options) (*Runner, error) {
 	if st == nil {
 		return nil, errors.New("migrate: nil store")
 	}
-	if !releaseOptRE.MatchString(opt.Release) {
-		return nil, errors.New("migrate: Options.Release is required (for example 1.4.0)")
+	if _, err := ParseSemver(opt.Release); err != nil {
+		return nil, errors.New("migrate: Options.Release must be the app version MAJOR.MINOR.PATCH (for example 1.4.0)")
 	}
 	if opt.LockWait < 0 || opt.LockWait > time.Hour {
 		return nil, errors.New("migrate: Options.LockWait must be between 0 and 1h")

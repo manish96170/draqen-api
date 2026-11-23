@@ -38,8 +38,8 @@ func insertRec(ctx context.Context, x execer, r Record) error {
 }
 
 // applyNoTx runs a `-- +notx` file: the record is inserted dirty first (a failure or crash leaves it dirty and blocks
-// further runs until repair), every statement runs on its own, then the dirty flag is cleared.
-func applyNoTx(ctx context.Context, x execer, clk clock.Clock, f File, release string) (Record, error) {
+// further runs until repair), every statement runs on its own, every index it built must be valid, then the dirty flag is cleared.
+func applyNoTx(ctx context.Context, x execer, clk clock.Clock, f File, release string, verify func() error) (Record, error) {
 	if err := insertRec(ctx, x, record(f, release, 0, true)); err != nil {
 		return Record{}, stepErr(f, err)
 	}
@@ -48,6 +48,9 @@ func applyNoTx(ctx context.Context, x execer, clk clock.Clock, f File, release s
 		if _, err := x.Exec(ctx, st); err != nil {
 			return Record{}, stepErr(f, err)
 		}
+	}
+	if err := verify(); err != nil {
+		return Record{}, err
 	}
 	ms := int(clk.Now().Sub(start).Milliseconds())
 	if _, err := x.Exec(ctx, cleanSQL, f.Module, f.Version, ms); err != nil {

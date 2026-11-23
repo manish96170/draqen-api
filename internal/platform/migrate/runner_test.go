@@ -39,7 +39,7 @@ func TestUpAppliesInModuleOrderAndIsIdempotent(t *testing.T) {
 }
 
 func TestOptionsFailClosed(t *testing.T) {
-	for name, o := range map[string]Options{"zero": {}, "bad release": {Release: "a b"}, "negative wait": {Release: "1.0.0", LockWait: -1}, "huge wait": {Release: "1.0.0", LockWait: 2 * time.Hour}} {
+	for name, o := range map[string]Options{"zero": {}, "bad release": {Release: "a b"}, "one part": {Release: "1"}, "label": {Release: "release-candidate"}, "prefixed": {Release: "v1.0.0"}, "negative wait": {Release: "1.0.0", LockWait: -1}, "huge wait": {Release: "1.0.0", LockWait: 2 * time.Hour}} {
 		if _, err := New(newFake(), baseTree(), o); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}

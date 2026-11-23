@@ -19,6 +19,8 @@ func TestExpandRules(t *testing.T) {
 		{"alter drop column", fExpand, "ALTER TABLE t\nDROP\n COLUMN c;", "expand-drop"},
 		{"alter drop default", fExpand, "ALTER TABLE t ALTER COLUMN c DROP DEFAULT;", "expand-drop"},
 		{"drop policy", fExpand, "DROP POLICY p ON t;", "expand-drop"},
+		{"drop in dollar body", fExpand, "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS $$ DROP TABLE t; $$;", "function-body"},
+		{"drop in dollar tag body", fExpand, "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS $b$ DROP TABLE t; $b$;", "function-body"},
 		{"drop inside do block", fExpand, "DO $$ BEGIN DROP TABLE t; END $$;", "unclassified"},
 		{"rename column", fExpand, "ALTER TABLE t RENAME COLUMN a TO b;", "expand-rename"},
 		{"rename table", fExpand, "ALTER TABLE t RENAME TO u;", "expand-rename"},
@@ -65,8 +67,7 @@ func TestAllowedForms(t *testing.T) {
 		{"drop in comment", fExpand, "-- DROP TABLE t;\n/* DROP TABLE t; */ SELECT 1;"},
 		{"drop in string", fExpand, "INSERT INTO t (a) VALUES ('DROP TABLE t; -- x');"},
 		{"drop as quoted identifier", fExpand, `ALTER TABLE t ADD COLUMN "drop" int;`},
-		{"drop in dollar body", fExpand, "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS $$ DROP TABLE t; $$;"},
-		{"drop in dollar tag body", fExpand, "CREATE FUNCTION f() RETURNS void LANGUAGE sql AS $b$ DROP TABLE t; $b$;"},
+		{"function with a plain body", fExpand, "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $b$ SELECT 1 $b$; SELECT f();"},
 		{"drop in down section", fExpand, "CREATE TABLE a (id int);\n-- +goose Down\nDROP TABLE a;"},
 		{"escaped quote then drop word in string", fExpand, "SELECT 'it''s a DROP';"},
 		{"index on new table", fExpand, "CREATE TABLE a (id int); CREATE INDEX i ON a (id);"},
@@ -85,17 +86,21 @@ func TestAllowedForms(t *testing.T) {
 	}
 }
 
-func TestNotNullWithBackfillMarker(t *testing.T) {
+func TestNotNullIsContractOnly(t *testing.T) {
 	files := map[string]string{
 		"m/20260101000000_t.sql":  "CREATE TABLE t (c int);",
 		"m/20260301000000_nn.sql": "-- +module: m\n-- +phase: expand\n-- +backfilled: m@20260101000000\n-- +goose Up\nALTER TABLE t ALTER COLUMN c SET NOT NULL;",
 	}
-	if got := rules(lintTree(t, files)); got != "" {
-		t.Errorf("a named earlier file must satisfy the marker: %q", got)
-	}
-	files["m/20260301000000_nn.sql"] = "-- +module: m\n-- +phase: expand\n-- +backfilled: m@20260909000000\n-- +goose Up\nALTER TABLE t ALTER COLUMN c SET NOT NULL;"
 	if got := rules(lintTree(t, files)); got != "expand-not-null" {
-		t.Errorf("a marker naming a missing file must not pass: %q", got)
+		t.Errorf("a backfill marker must not allow SET NOT NULL in expand (ci-cd section 7): %q", got)
+	}
+	delete(files, "m/20260301000000_nn.sql")
+	files["m/20260301000000_nn.contract.sql"] = "ALTER TABLE t ALTER COLUMN c SET NOT NULL;"
+	if got := rules(lintTree(t, files)); got != "" {
+		t.Errorf("a contract file may set NOT NULL: %q", got)
+	}
+	if got := rules(one(t, fExpand, "CREATE TABLE n (c int); ALTER TABLE n ALTER COLUMN c SET NOT NULL;")); got != "" {
+		t.Errorf("a table created in the same file is empty: %q", got)
 	}
 }
 

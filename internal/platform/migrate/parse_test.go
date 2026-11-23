@@ -58,3 +58,14 @@ func TestParseContractFile(t *testing.T) {
 		t.Fatalf("a contract header in an expand file name must fail: %v", err)
 	}
 }
+
+func TestLongRunningMarker(t *testing.T) {
+	hdr := "-- +module: m\n-- +phase: expand\n-- +notx\n-- +long-running: backfill index\n-- +goose Up\nSELECT 1;\n"
+	if _, err := ParseFile("m", "20260101000000_a.sql", []byte(hdr)); err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.Replace(hdr, "backfill index", "", 1)
+	if _, err := ParseFile("m", "20260101000000_a.sql", []byte(bad)); err == nil {
+		t.Fatal("a reason is required")
+	}
+}
