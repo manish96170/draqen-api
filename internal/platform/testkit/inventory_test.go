@@ -99,13 +99,15 @@ func TestEveryPlatformInterfaceHasAFake(t *testing.T) {
 	}
 	var all []string
 	dirs, _ := filepath.Glob("../*")
+	nested, _ := filepath.Glob("../ports/*")
+	dirs = append(dirs, nested...)
 	for _, d := range dirs {
 		if fi, err := os.Stat(d); err != nil || !fi.IsDir() || filepath.Base(d) == "testkit" {
 			continue
 		}
 		all = append(all, interfaces(filepath.Base(d), parseDir(t, d, notTest))...)
 	}
-	if len(all) < 20 {
+	if len(all) < 25 {
 		t.Fatalf("scan found only %d interfaces", len(all))
 	}
 	for _, n := range missing(all, assertions(parseDir(t, ".", notTest)), notFaked) {
