@@ -1,0 +1,7 @@
+{
+  "type": "https://draqen.dev/errors/key_minting_disabled",
+  "code": "key_minting_disabled",
+  "message": "Creating or rotating credentials is disabled for this workspace.",
+  "status": 403,
+  "request_id": "req_01"
+}

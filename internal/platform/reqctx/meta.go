@@ -10,7 +10,7 @@ import (
 // systemClock stands in for clock.System until F00-U01 merges; replace then.
 type systemClock struct{}
 
-func (systemClock) Now() time.Time { return time.Now() }
+func (systemClock) Now() time.Time { return time.Now().UTC() }
 
 func MetaFrom(ctx context.Context) *Meta {
 	if m, ok := ctx.Value(metaKey{}).(*Meta); ok && m != nil {

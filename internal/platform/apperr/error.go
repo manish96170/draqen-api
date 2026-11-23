@@ -59,7 +59,11 @@ func NotFound(entity string) *Error {
 	return e
 }
 
-func Forbidden(d authz.Decision) *Error {
+// Forbidden is the generic 403 and never carries the decision reason.
+func Forbidden(d authz.Decision) *Error { return New(CodeForbidden, "") }
+
+// ForbiddenExplained adds extensions.why; call it only after the authz boundary verified the actor holds authz.explain.self.
+func ForbiddenExplained(d authz.Decision) *Error {
 	e := New(CodeForbidden, "")
 	if d.Reason != "" {
 		e.ext("why", d.Reason)

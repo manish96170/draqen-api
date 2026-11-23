@@ -4,12 +4,36 @@ import (
 	"context"
 	"errors"
 	"regexp"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var stableName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
+
+var (
+	constraintMu sync.RWMutex
+	constraints  = map[string]string{}
+)
+
+// RegisterConstraint maps a database constraint name to the stable public name returned in extensions.constraint.
+// Unregistered constraints are never exposed. Call it from package init.
+func RegisterConstraint(dbName, publicName string) {
+	if !stableName.MatchString(publicName) {
+		panic("apperr: invalid public constraint name " + publicName)
+	}
+	constraintMu.Lock()
+	constraints[dbName] = publicName
+	constraintMu.Unlock()
+}
+
+func publicConstraint(dbName string) (string, bool) {
+	constraintMu.RLock()
+	defer constraintMu.RUnlock()
+	n, ok := constraints[dbName]
+	return n, ok
+}
 
 // Wrap maps pgx, SQLSTATE and context errors to codes (F00 8.16). An *Error passes through unchanged. SQL text, detail and messages
 // of the driver never reach the client; 42501 carries Params["alarm"]="rls_violation" for the logger.
@@ -40,8 +64,8 @@ func wrapPg(pg *pgconn.PgError, err error) *Error {
 	switch pg.Code {
 	case "23505":
 		e := cause(New(CodeConflict, ""), err)
-		if stableName.MatchString(pg.ConstraintName) {
-			e.ext("constraint", pg.ConstraintName)
+		if n, ok := publicConstraint(pg.ConstraintName); ok {
+			e.ext("constraint", n)
 		}
 		return e
 	case "23503", "23514":

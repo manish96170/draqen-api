@@ -49,8 +49,9 @@ func TestWrapSQLState(t *testing.T) {
 }
 
 func TestWrapDetails(t *testing.T) {
+	RegisterConstraint("issues_key_uq", "issues_key_uq")
 	if e := Wrap(&pgconn.PgError{Code: "23505", ConstraintName: "issues_key_uq"}); e.Extensions["constraint"] != "issues_key_uq" {
-		t.Fatal("stable constraint name must be kept")
+		t.Fatal("registered constraint name must be kept")
 	}
 	if e := Wrap(&pgconn.PgError{Code: "23505", ConstraintName: `x"; DROP`}); e.Extensions != nil {
 		t.Fatal("unsafe constraint name must be dropped")

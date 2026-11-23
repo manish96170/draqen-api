@@ -7,6 +7,12 @@ type codeInfo struct {
 	message string
 }
 
+// Cross-cutting codes of 12-api-conventions.md section 6 beyond the frozen constants; the code set stays open.
+const (
+	CodeKeyMintingDisabled Code = "key_minting_disabled"
+	CodeAccountBanned      Code = "account_banned"
+)
+
 var table = map[Code]codeInfo{
 	CodeUnauthenticated:      {http.StatusUnauthorized, "Authentication is required."},
 	CodeForbidden:            {http.StatusForbidden, "You are not allowed to do this."},
@@ -28,6 +34,8 @@ var table = map[Code]codeInfo{
 	CodeEscalationForbidden:  {http.StatusForbidden, "The grant would escalate privileges."},
 	CodeKeyAudienceMismatch:  {http.StatusForbidden, "The credential audience does not match this endpoint."},
 	CodeRegistrationDisabled: {http.StatusNotFound, "Registration is disabled."},
+	CodeKeyMintingDisabled:   {http.StatusForbidden, "Creating or rotating credentials is disabled for this workspace."},
+	CodeAccountBanned:        {http.StatusForbidden, "This account is banned."},
 }
 
 // AllCodes lists every known code in a stable order (tests, i18n parity checks).
@@ -37,5 +45,6 @@ func AllCodes() []Code {
 		CodeRateLimited, CodeCostExceeded, CodeEntitlementRequired, CodeInternal, CodeSettingLocked, CodeSyncExpired,
 		CodeRequestInProgress, CodeIdempotencyKeyReuse, CodeReplayUnavailable, CodeSettingDisabled,
 		CodeServiceUnavailable, CodeEscalationForbidden, CodeKeyAudienceMismatch, CodeRegistrationDisabled,
+		CodeKeyMintingDisabled, CodeAccountBanned,
 	}
 }
