@@ -1,0 +1,25 @@
+settings:
+  - key: issues.max_sub_issue_depth
+    category: issues
+    value_type: int
+    json_schema: {type: integer, minimum: 1, maximum: 10}
+    default_value: 5
+    scopes: [workspace]
+  - key: csat.enabled
+    category: service_desk
+    value_type: bool
+    json_schema: {type: boolean}
+    default_value: false
+    scopes: [team, workspace]
+    inherit_group: sla
+    feature_key: sla
+    min_plan: Pro
+    is_sensitive: true
+  - key: workflow.transition_mode
+    category: workflow
+    value_type: enum
+    json_schema: {enum: [free, strict]}
+    default_value: free
+    scopes: [workspace, team]
+    writer: instance_admin
+    instance_max: {max: 3}

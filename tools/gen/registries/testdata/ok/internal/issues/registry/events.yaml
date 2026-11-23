@@ -1,0 +1,4 @@
+events:
+  - {type: issue.deleted, role: emit}
+  - {type: issue.created, role: emit}
+  - {type: invoice.paid, role: consume}
