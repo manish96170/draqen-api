@@ -10,19 +10,17 @@
 package main
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 type finding struct {
@@ -46,55 +44,40 @@ func inScope(rel string) bool {
 	return strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "cmd/")
 }
 
-func rawArg(e ast.Expr) bool {
-	switch x := e.(type) {
-	case *ast.BasicLit:
-		return x.Kind == token.STRING
-	case *ast.BinaryExpr:
-		return x.Op == token.ADD
-	case *ast.CallExpr:
-		sel, ok := x.Fun.(*ast.SelectorExpr)
-		if !ok {
-			return false
-		}
-		id, _ := sel.X.(*ast.Ident)
-		return id != nil && id.Name == "fmt" && sel.Sel.Name == "Sprintf"
-	}
-	return false
-}
-
 func checkFile(root, rel string) ([]finding, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.SkipObjectResolution)
+	fset, file, err := lintkit.Parse(root, rel)
 	if err != nil {
 		return nil, err
 	}
+	im := lintkit.ImportsOf(file)
 	platform := strings.HasPrefix(rel, "internal/platform/")
 	inDB := strings.HasPrefix(rel, "internal/platform/db/")
 	var out []finding
 	add := func(n ast.Node, rule, msg string) {
 		out = append(out, finding{rel, rule, msg, fset.Position(n.Pos()).Line})
 	}
+	text := func(n ast.Node, s string) {
+		if !inDB && guc.MatchString(s) {
+			add(n, "guc", "tenant GUC handling belongs to internal/platform/db")
+		}
+		if !platform && sqlLike.MatchString(s) && tables.MatchString(s) {
+			add(n, "platform-table", "platform table "+tables.FindString(s)+" is touched only through internal/platform packages")
+		}
+	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch x := n.(type) {
-		case *ast.BasicLit:
-			s, err := strconv.Unquote(x.Value)
-			if x.Kind != token.STRING || err != nil {
-				return true
-			}
-			if !inDB && guc.MatchString(s) {
-				add(x, "guc", "tenant GUC handling belongs to internal/platform/db")
-			}
-			if !platform && sqlLike.MatchString(s) && tables.MatchString(s) {
-				add(x, "platform-table", "platform table "+tables.FindString(s)+" is touched only through internal/platform packages")
+		case *ast.BasicLit, *ast.BinaryExpr:
+			if s, ok := fold(x.(ast.Expr)); ok {
+				text(x, s)
+				return false
 			}
 		case *ast.CallExpr:
 			sel, ok := x.Fun.(*ast.SelectorExpr)
-			if !ok || platform || !sinks[sel.Sel.Name] {
+			if !ok || !sinks[sel.Sel.Name] || sinkExempt(rel) {
 				return true
 			}
 			for i := 0; i < len(x.Args) && i < 2; i++ {
-				if rawArg(x.Args[i]) {
+				if rawArg(x.Args[i], im, 0) {
 					add(x, "sql-sink", sel.Sel.Name+" receives inline SQL; use sqlc output or sqlb")
 				}
 			}
@@ -104,37 +87,38 @@ func checkFile(root, rel string) ([]finding, error) {
 	return out, nil
 }
 
-func loadAllow(root, file string) map[string]bool {
-	allow := map[string]bool{}
-	f, err := os.Open(filepath.Join(root, file))
-	if err != nil {
-		return allow
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		p := strings.Split(sc.Text(), "|")
-		if len(p) >= 4 && strings.TrimSpace(p[0]) == "rawsqllint" && strings.Contains(p[2], "reason:") {
-			allow[strings.TrimSpace(p[1])] = true
+// sinkExempt lists the platform packages that own the connection and migrations and so execute SQL text.
+func sinkExempt(rel string) bool {
+	for _, p := range []string{"internal/platform/db/", "internal/platform/migrate/", "internal/platform/sqlb/"} {
+		if strings.HasPrefix(rel, p) {
+			return true
 		}
 	}
-	return allow
+	return false
 }
 
 func run(root, allowFile string) ([]finding, error) {
-	allow := loadAllow(root, allowFile)
+	allow, err := lintkit.LoadAllow(root, allowFile, "rawsqllint")
+	if err != nil {
+		return nil, err
+	}
+	if err := lintkit.CheckGrowth(root, "lint.allow", allow.Rows); err != nil {
+		return nil, err
+	}
 	var out []finding
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		if d.IsDir() || !inScope(rel) || allow[rel] {
+		if d.IsDir() || !inScope(rel) {
 			return nil
 		}
 		fs, err := checkFile(root, rel)
-		out = append(out, fs...)
+		if !allow.Covers(rel, len(fs)) {
+			out = append(out, fs...)
+		}
 		return err
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })

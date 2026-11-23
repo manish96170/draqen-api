@@ -8,8 +8,11 @@
 //	entities:
 //	  - {entity: issue, atom: issue.read, tables: [issues]}
 //
-// A query string may carry `-- visibility:exempt <reason>` (reason required) to opt out.
-// A missing registry means no entity is registered yet; -require-registry turns that into an error.
+// Two inputs are checked: Go repo_*.go functions (a registered table read needs a Compose result that is
+// used) and sqlc files db/queries/**/*.sql (a read needs a visible_* predicate). A query may carry
+// `-- visibility:exempt <reason>` (reason required) to opt out.
+// A present registry with no entities is an error. A missing registry means U11 has not landed yet;
+// -require-registry (mandatory in CI once U11 is merged) turns that into an error too.
 //
 // Usage: visibilitylint [-root DIR] [-entities FILE] [-require-registry]. Exit 1 on findings.
 package main
@@ -17,15 +20,11 @@ package main
 import (
 	"flag"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -86,44 +85,6 @@ func loadRegistry(path string) (tables map[string]string, ok bool, err error) {
 	return tables, true, nil
 }
 
-func checkFile(root, rel string, re *regexp.Regexp, tables map[string]string) ([]finding, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.SkipObjectResolution)
-	if err != nil {
-		return nil, err
-	}
-	var out []finding
-	for _, d := range file.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
-		}
-		composes, hit := false, ""
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			switch x := n.(type) {
-			case *ast.CallExpr:
-				if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Compose" {
-					composes = true
-				}
-			case *ast.BasicLit:
-				s, err := strconv.Unquote(x.Value)
-				if x.Kind != token.STRING || err != nil || !selectRe.MatchString(s) || exempt.MatchString(s) {
-					return true
-				}
-				if m := re.FindStringSubmatch(s); m != nil && hit == "" {
-					hit = strings.ToLower(m[2])
-				}
-			}
-			return true
-		})
-		if hit != "" && !composes {
-			out = append(out, fmt.Sprintf("%s:%d: visibility: %s reads %s table %s without Composer.Compose",
-				rel, fset.Position(fn.Pos()).Line, fn.Name.Name, tables[hit], hit))
-		}
-	}
-	return out, nil
-}
-
 func run(root, entities string, require bool) ([]finding, error) {
 	tables, ok, err := loadRegistry(filepath.Join(root, entities))
 	if err != nil {
@@ -131,7 +92,11 @@ func run(root, entities string, require bool) ([]finding, error) {
 	}
 	if !ok && require {
 		return nil, fmt.Errorf("%s not found", entities)
-	} else if len(tables) == 0 {
+	}
+	if ok && len(tables) == 0 {
+		return nil, fmt.Errorf("%s registers no entities", entities)
+	}
+	if len(tables) == 0 {
 		return nil, nil
 	}
 	var names []string
@@ -140,13 +105,20 @@ func run(root, entities string, require bool) ([]finding, error) {
 	}
 	re := regexp.MustCompile(`(?i)\b(from|join)\s+(?:\w+\.)?(` + strings.Join(names, "|") + `)\b`)
 	var out []finding
-	err = filepath.WalkDir(filepath.Join(root, "internal"), func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		rel, _ := filepath.Rel(root, p)
+		rel = filepath.ToSlash(rel)
 		base := filepath.Base(p)
-		if err != nil || d.IsDir() || !strings.HasPrefix(base, "repo_") || !strings.HasSuffix(base, ".go") || strings.HasSuffix(base, "_test.go") || strings.Contains(filepath.ToSlash(p), "/testdata/") {
+		if err != nil || d.IsDir() || strings.Contains(rel, "/testdata/") {
 			return err
 		}
-		rel, _ := filepath.Rel(root, p)
-		fs, err := checkFile(root, filepath.ToSlash(rel), re, tables)
+		var fs []finding
+		switch {
+		case strings.HasPrefix(rel, "internal/") && strings.HasPrefix(base, "repo_") && strings.HasSuffix(base, ".go") && !strings.HasSuffix(base, "_test.go"):
+			fs, err = checkFile(root, rel, re, tables)
+		case strings.HasPrefix(rel, "db/queries/") && strings.HasSuffix(base, ".sql"):
+			fs, err = checkSQLC(root, rel, re, tables)
+		}
 		out = append(out, fs...)
 		return err
 	})

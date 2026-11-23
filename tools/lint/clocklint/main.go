@@ -7,18 +7,16 @@
 package main
 
 import (
-	"bufio"
 	"flag"
 	"fmt"
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 type finding struct {
@@ -49,74 +47,64 @@ func inScope(rel string) bool {
 }
 
 func checkFile(root, rel string) ([]finding, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, filepath.Join(root, rel), nil, parser.SkipObjectResolution)
+	fset, file, err := lintkit.Parse(root, rel)
 	if err != nil {
 		return nil, err
 	}
-	names := map[string]string{}
-	for _, im := range file.Imports {
-		p := strings.Trim(im.Path.Value, `"`)
-		n := path.Base(p)
-		if n == "v2" {
-			n = path.Base(path.Dir(p))
-		}
-		if im.Name != nil {
-			n = im.Name.Name
-		}
-		names[n] = p
-	}
+	im := lintkit.ImportsOf(file)
 	var out []finding
+	hit := func(n ast.Node, imp, name string) {
+		out = append(out, finding{rel, fset.Position(n.Pos()).Line, imp + "." + name + " outside clock/ids; use platform/clock or platform/ids"})
+	}
+	for _, p := range im.Dot {
+		if set, bad := banned[p]; bad && set == nil {
+			out = append(out, finding{rel, 1, "dot import of " + p + " outside clock/ids"})
+		}
+	}
 	ast.Inspect(file, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok {
-			return true
-		}
-		id, ok := sel.X.(*ast.Ident)
-		if !ok {
-			return true
-		}
-		imp := names[id.Name]
-		set, bad := banned[imp]
-		if bad && (set == nil || set[sel.Sel.Name]) {
-			out = append(out, finding{rel, fset.Position(sel.Pos()).Line, imp + "." + sel.Sel.Name + " outside clock/ids; use platform/clock or platform/ids"})
+		switch x := n.(type) {
+		case *ast.SelectorExpr:
+			if id, ok := x.X.(*ast.Ident); ok {
+				if imp := im.Pkg(id); imp != "" {
+					if set, bad := banned[imp]; bad && (set == nil || set[x.Sel.Name]) {
+						hit(x, imp, x.Sel.Name)
+					}
+				}
+			}
+		case *ast.Ident:
+			for _, imp := range im.Dot {
+				if set := banned[imp]; x.Obj == nil && set != nil && set[x.Name] {
+					hit(x, imp, x.Name)
+				}
+			}
 		}
 		return true
 	})
 	return out, nil
 }
 
-func loadAllow(root, file string) map[string]bool {
-	allow := map[string]bool{}
-	f, err := os.Open(filepath.Join(root, file))
-	if err != nil {
-		return allow
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		p := strings.Split(sc.Text(), "|")
-		if len(p) >= 4 && strings.TrimSpace(p[0]) == "clocklint" && strings.Contains(p[2], "reason:") {
-			allow[strings.TrimSpace(p[1])] = true
-		}
-	}
-	return allow
-}
-
 func run(root, allowFile string) ([]finding, error) {
-	allow := loadAllow(root, allowFile)
+	allow, err := lintkit.LoadAllow(root, allowFile, "clocklint")
+	if err != nil {
+		return nil, err
+	}
+	if err := lintkit.CheckGrowth(root, "lint.allow", allow.Rows); err != nil {
+		return nil, err
+	}
 	var out []finding
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		if d.IsDir() || !inScope(rel) || allow[rel] {
+		if d.IsDir() || !inScope(rel) {
 			return nil
 		}
 		fs, err := checkFile(root, rel)
-		out = append(out, fs...)
+		if !allow.Covers(rel, len(fs)) {
+			out = append(out, fs...)
+		}
 		return err
 	})
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })

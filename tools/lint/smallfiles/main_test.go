@@ -8,7 +8,7 @@ import (
 
 func lines(t *testing.T, root, allow string) []string {
 	t.Helper()
-	al, err := loadAllow(allow)
+	al, err := loadAllow(root, allow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,10 +55,10 @@ func TestAllowList(t *testing.T) {
 	if got := lines(t, "testdata/allow", ""); len(got) != 1 {
 		t.Fatalf("without allow-list want 1 finding, got %q", got)
 	}
-	if got := lines(t, "testdata/allow", "testdata/allow/smallfiles.allow"); len(got) != 0 {
+	if got := lines(t, "testdata/allow", "smallfiles.allow"); len(got) != 0 {
 		t.Fatalf("allow-listed file reported: %q", got)
 	}
-	if _, err := loadAllow("testdata/badallow/smallfiles.allow"); err == nil || !strings.Contains(err.Error(), "reason") {
+	if _, err := loadAllow("testdata/badallow", "smallfiles.allow"); err == nil || !strings.Contains(err.Error(), "reason") {
 		t.Fatalf("row without reason must be rejected, got %v", err)
 	}
 }
@@ -71,7 +71,7 @@ func TestCountCode(t *testing.T) {
 }
 
 func TestRepoClean(t *testing.T) {
-	if got := lines(t, "../../..", "../smallfiles.allow"); len(got) != 0 {
+	if got := lines(t, "../../..", "tools/lint/smallfiles.allow"); len(got) != 0 {
 		t.Fatalf("repo violations: %q", got)
 	}
 }

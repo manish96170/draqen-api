@@ -1,29 +1,29 @@
 # tools/lint
 
-CI lints of the platform kit (F00 U25). Each is a `go run` command with `-root` (default `.`); output is `file:line: rule: message`, exit 1 on findings, exit 2 on a tool or registry error. Only the standard library is used, plus `gopkg.in/yaml.v3` in visibilitylint. Test fixtures live in `<lint>/testdata/{pos,neg}`; every lint also has a `TestRepoClean` that runs it on this repository.
+CI lints of the platform kit (F00 U25). Each is a `go run` command with `-root` (default `.`); output is `file:line: rule: message`, exit 1 on findings, exit 2 on a tool or registry error. Only the standard library is used, plus `gopkg.in/yaml.v3` in visibilitylint; `lintkit` holds the shared exception-list and import-resolution code. Calls and types are resolved through each file's imports and declared locals (dot and aliased imports and shadowing are handled); a receiver whose type is declared in another file is matched by name, a documented limit. Test fixtures live in `<lint>/testdata/{pos,neg}`; every lint also has a `TestRepoClean` that runs it on this repository.
 
 | Lint | Rules | Scope |
 |---|---|---|
 | `smallfiles` | F00 8.14: handler files <= 80 code lines, other files and tests <= 150, one exported handler per `handler_*.go`, `util*`/`helpers*` <= 3 funcs, functions fail > 100 (warn > 60), module file name prefixes | all `.go` except `internal/gen`, `*.pb.go`, `*.sql.go`, sqlc, `testdata` |
-| `authzlint` | `decision-forge`, `atom-const`, `result-dropped` on the `authz.Authorizer` facade | non-test `internal/**` except `internal/platform/authz` |
-| `visibilitylint` | a `SELECT` over a table registered in `internal/platform/visibility/entities.yaml` inside `internal/**/repo_*.go` must call `Compose` in the same function (`-- visibility:exempt <reason>` opts out) | `internal/**/repo_*.go` |
-| `rawsqllint` | `guc` (only `internal/platform/db`), `platform-table` (only `internal/platform`), `sql-sink` (no inline SQL passed to Query/Exec outside the platform) | non-test `internal/**`, `cmd/**` |
+| `authzlint` | `handler-no-authz` (F00 2.2: every `handler_*.go` calls `Require` or `Can`, or carries `//authz:public <reason>`), `decision-forge`, `atom-const`, `result-dropped` on the `authz.Authorizer` facade | non-test `internal/**` except `internal/platform/authz` |
+| `visibilitylint` | a read of a table registered in `internal/platform/visibility/entities.yaml` must use a used `Compose(ctx, q, req)` result in the same `repo_*.go` function, or carry a `visible_*` predicate in its `db/queries/**/*.sql` (sqlc) query (`-- visibility:exempt <reason>` opts out) | `internal/**/repo_*.go`, `db/queries/**/*.sql` |
+| `rawsqllint` | `guc` (only `internal/platform/db`), `platform-table` (only `internal/platform`), `sql-sink` (no inline or variable-held SQL passed to Query/Exec anywhere except `internal/platform/{db,migrate,sqlb}`) | non-test `internal/**`, `cmd/**` |
 | `clocklint` | RULE-25: `time.Now/Since/Until`, `math/rand`, random `uuid` constructors only in `internal/platform/{clock,ids}` | non-test `internal/**`, `cmd/**` |
-| `flaglint` | seeded flags default off (`platform.` kill switches excepted), expired flags, undefined and computed flag keys | `db/migrations/**/*.sql`, non-test Go |
+| `flaglint` | seeded flags default off (only the four F00 section 13 operational switches excepted; any PostgreSQL true form counts), expired flags (full timestamp), undefined and non-constant flag keys, flags guarding authz or entitlement calls | `db/migrations/**/*.sql`, non-test Go |
 
-`entities.yaml` format (proposal, no registry file exists until U11): `version: 1` and `entities: [{entity, atom, tables}]`; unknown fields, duplicate tables and a non-dotted atom fail with exit 2. A missing file registers nothing; `-require-registry` makes it an error.
+`entities.yaml` format (proposal, no registry file exists until U11): `version: 1` and `entities: [{entity, atom, tables}]`; unknown fields, duplicate tables and a non-dotted atom fail with exit 2. A present registry with no entities is an error. A missing file registers nothing until U11 lands; `-require-registry` makes it an error and must be added to the CI command as soon as U11 is merged.
 
-Allow-lists: `smallfiles.allow` (`path | reason: ... | owner: ...`, `-baseline N` prints the delta and fails on growth) and `lint.allow` for the other lints (`lint | path | reason: ... | owner: ...`). Both need CODEOWNERS approval and must shrink.
+Allow-lists: `smallfiles.allow` (`path | reason: ... | owner: ... | findings: N`) and `lint.allow` (`lint | path | reason: ... | owner: ... | findings: N`). A row needs a non-empty reason and owner, an existing path and no duplicate; it hides at most N findings in that file (more are all reported). Both need CODEOWNERS approval. `tools/lint/allow.baseline` (`<list> <rows>`) holds the approved row counts; every lint that reads a list fails when it has more rows (`smallfiles -baseline N` overrides the number).
 
 ## CI wiring (documented, not applied; Makefile and workflows belong to a later unit)
 
 ```
-go run ./tools/lint/smallfiles -baseline <rows at last release>
+go run ./tools/lint/smallfiles
 go run ./tools/lint/authzlint
-go run ./tools/lint/visibilitylint
+go run ./tools/lint/visibilitylint            # add -require-registry once U11 lands
 go run ./tools/lint/rawsqllint
 go run ./tools/lint/clocklint
 go run ./tools/lint/flaglint
 ```
 
-Stage 1 (lint) of ci-cd.md runs them in this order; `dq lint` wraps the same commands. `tools/lint-lines` stays and `make lint-lines` still uses it until a later unit retargets the Makefile to `smallfiles`; both give identical results on this repository (304 files, 0 findings).
+Stage 1 (lint) of ci-cd.md runs them in this order; `dq lint` wraps the same commands. `tools/lint-lines` stays and `make lint-lines` still uses it until a later unit retargets the Makefile to `smallfiles`; both give 0 findings on this repository. `lint-lines` does not resolve import aliases or implement the one-handler, name and dumping-ground rules, and can panic on a handler file with a non-selector parameter type; `smallfiles` does.

@@ -1,2 +1,2 @@
 # c
-internal/issues/service_legacy.go | reason: fixture | owner: test
+internal/issues/service_legacy.go | reason: fixture | owner: test | findings: 1

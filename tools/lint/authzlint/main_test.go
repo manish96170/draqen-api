@@ -26,6 +26,7 @@ func TestPositive(t *testing.T) {
 		f + ":6: result-dropped: Require error is dropped",
 		f + ":7: result-dropped: Can Decision is discarded",
 		f + ":8: atom-const: Require atom must be a constant, not a computed value",
+		f + ":8: result-dropped: Require error is dropped",
 		f + ":9: atom-const: Can atom must be a constant, not a computed value",
 	}
 	if got := lines(t, "testdata/pos"); !reflect.DeepEqual(got, want) {

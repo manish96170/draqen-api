@@ -1,11 +1,11 @@
 package main
 
 import (
-	"bufio"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 // countCode returns the number of non-blank, non-comment-only lines.
@@ -68,28 +68,10 @@ func collect(root string) ([]string, error) {
 	return files, err
 }
 
-// loadAllow reads rows `path | reason: ... | owner: ...`; a row without reason or owner is an error.
-func loadAllow(file string) (map[string]bool, error) {
-	allow := map[string]bool{}
-	f, err := os.Open(file)
-	if os.IsNotExist(err) {
-		return allow, nil
+// loadAllow reads rows `path | reason: ... | owner: ... | findings: N`; see lintkit.LoadAllow.
+func loadAllow(root, file string) (lintkit.Allow, error) {
+	if file == "" {
+		return lintkit.Allow{Cap: map[string]int{}}, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for n := 1; sc.Scan(); n++ {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		p := strings.Split(line, "|")
-		if len(p) < 3 || !strings.Contains(p[1], "reason:") || !strings.Contains(p[2], "owner:") {
-			return nil, fmt.Errorf("%s:%d: row must be `path | reason: ... | owner: ...`", file, n)
-		}
-		allow[strings.TrimSpace(p[0])] = true
-	}
-	return allow, sc.Err()
+	return lintkit.LoadAllow(root, file, "")
 }

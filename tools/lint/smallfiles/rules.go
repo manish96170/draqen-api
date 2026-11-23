@@ -6,9 +6,12 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 const (
@@ -42,12 +45,12 @@ func moduleFile(rel string) bool {
 }
 
 // isHandler matches func(ctx context.Context, r *router.Request).
-func isHandler(fn *ast.FuncDecl) bool {
+func isHandler(fn *ast.FuncDecl, im lintkit.Imports) bool {
 	ps := fn.Type.Params.List
 	if !fn.Name.IsExported() || len(ps) != 2 || len(ps[0].Names) > 1 || len(ps[1].Names) > 1 {
 		return false
 	}
-	return selector(ps[0].Type, "context", "Context") && selector(unstar(ps[1].Type), "router", "Request") && isStar(ps[1].Type)
+	return selector(ps[0].Type, im, "context", "Context") && selector(unstar(ps[1].Type), im, "router", "Request") && isStar(ps[1].Type)
 }
 
 func isStar(e ast.Expr) bool { _, ok := e.(*ast.StarExpr); return ok }
@@ -59,16 +62,31 @@ func unstar(e ast.Expr) ast.Expr {
 	return e
 }
 
-func selector(e ast.Expr, pkg, name string) bool {
+// selector matches pkg.name where pkg is whatever local name the file gives the import whose last path element is pkg; a file without that import falls back to the plain package name.
+func selector(e ast.Expr, im lintkit.Imports, pkg, name string) bool {
 	s, ok := e.(*ast.SelectorExpr)
-	id, _ := s.X.(*ast.Ident)
-	return ok && id != nil && id.Name == pkg && s.Sel.Name == name
+	if !ok || s.Sel.Name != name {
+		return false
+	}
+	id, ok := s.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	if p, imported := im.Names[id.Name]; imported {
+		return path.Base(p) == pkg
+	}
+	return id.Name == pkg
 }
 
-func checkFile(root, rel string, allow map[string]bool) []Violation {
-	if allow[rel] {
+func checkFile(root, rel string, allow lintkit.Allow) []Violation {
+	out := checkAll(root, rel)
+	if allow.Covers(rel, len(out)) {
 		return nil
 	}
+	return out
+}
+
+func checkAll(root, rel string) []Violation {
 	data, err := os.ReadFile(filepath.Join(root, rel))
 	if err != nil {
 		return []Violation{{File: rel, Line: 1, Rule: "read", Msg: err.Error()}}
@@ -88,14 +106,14 @@ func checkFile(root, rel string, allow map[string]bool) []Violation {
 		out = append(out, Violation{File: rel, Line: 1, Rule: "file-name", Msg: "module files are handler_*, service_*, repo_*, module, ports, types, errors, doc or *_test"})
 	}
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, rel, data, parser.SkipObjectResolution)
+	file, err := parser.ParseFile(fset, rel, data, 0)
 	if err != nil {
 		return append(out, Violation{File: rel, Line: 1, Rule: "parse", Msg: err.Error()})
 	}
-	return append(out, checkFuncs(rel, base, fset, file)...)
+	return append(out, checkFuncs(rel, base, fset, file, lintkit.ImportsOf(file))...)
 }
 
-func checkFuncs(rel, base string, fset *token.FileSet, file *ast.File) []Violation {
+func checkFuncs(rel, base string, fset *token.FileSet, file *ast.File, im lintkit.Imports) []Violation {
 	var out []Violation
 	funcs, handlers := 0, 0
 	for _, d := range file.Decls {
@@ -106,7 +124,7 @@ func checkFuncs(rel, base string, fset *token.FileSet, file *ast.File) []Violati
 		funcs++
 		start := fset.Position(fn.Pos()).Line
 		size := fset.Position(fn.End()).Line - start + 1
-		if isHandlerFile(base) && isHandler(fn) {
+		if isHandlerFile(base) && isHandler(fn, im) {
 			if handlers++; handlers > 1 {
 				out = append(out, Violation{File: rel, Line: start, Rule: "one-handler", Msg: fn.Name.Name + " is a second exported handler in this file"})
 			}
