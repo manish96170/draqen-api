@@ -2,6 +2,8 @@ package testkit
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"sync"
@@ -23,11 +25,17 @@ var (
 	_ fleet.Runner       = (*Fleet)(nil)
 )
 
-// Resolver is an in-memory tenancy.Resolver. Put registers placements; Invalidated records Invalidate calls. List is ordered by slug.
+// Resolver is an in-memory tenancy.Resolver. Put registers placements; InvalidatedIDs reports Invalidate calls. List is ordered by slug.
+// Placements are deep-copied on the way in and out, so callers never alias the kill-switch map.
 type Resolver struct {
 	mu          sync.Mutex
 	byWS        map[uuid.UUID]tenancy.Placement
-	Invalidated []uuid.UUID
+	invalidated []uuid.UUID
+}
+
+func clonePlacement(p tenancy.Placement) tenancy.Placement {
+	p.Limits.KillSwitches = maps.Clone(p.Limits.KillSwitches)
+	return p
 }
 
 func (r *Resolver) Put(p tenancy.Placement) {
@@ -36,14 +44,21 @@ func (r *Resolver) Put(p tenancy.Placement) {
 	if r.byWS == nil {
 		r.byWS = map[uuid.UUID]tenancy.Placement{}
 	}
-	r.byWS[p.WorkspaceID] = p
+	r.byWS[p.WorkspaceID] = clonePlacement(p)
+}
+
+// InvalidatedIDs returns a snapshot of the workspaces passed to Invalidate, in call order.
+func (r *Resolver) InvalidatedIDs() []uuid.UUID {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.invalidated)
 }
 
 func (r *Resolver) Resolve(_ context.Context, ws uuid.UUID) (tenancy.Placement, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if p, ok := r.byWS[ws]; ok && p.Status != tenancy.StatusDeleted {
-		return p, nil
+		return clonePlacement(p), nil
 	}
 	return tenancy.Placement{}, tenancy.ErrUnknownTenant
 }
@@ -60,7 +75,7 @@ func (r *Resolver) BySlug(ctx context.Context, slug string) (tenancy.Placement, 
 
 func (r *Resolver) Invalidate(ws uuid.UUID, _ int64) {
 	r.mu.Lock()
-	r.Invalidated = append(r.Invalidated, ws)
+	r.invalidated = append(r.invalidated, ws)
 	r.mu.Unlock()
 }
 
@@ -75,32 +90,58 @@ func (r *Resolver) List(_ context.Context, f tenancy.ListFilter) ([]tenancy.Plac
 			(f.DatabaseRef != "" && f.DatabaseRef != p.DatabaseRef) {
 			continue
 		}
-		out = append(out, p)
+		out = append(out, clonePlacement(p))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
 	return out, nil
 }
 
-// DBRouter is an in-memory db.Router: every database_ref maps to a DBs entry, else a shared fake DB. Evicted records Evict calls.
-type DBRouter struct {
-	mu      sync.Mutex
-	DBs     map[string]db.DB
-	Evicted []string
+// ErrNoRoute is returned by DBRouter.For for a (database_ref, role) pair that was not registered (fail closed, DEC-1).
+var ErrNoRoute = errors.New("testkit: no route for database_ref and role")
+
+type route struct {
+	ref  string
+	role db.Role
 }
 
-func (r *DBRouter) For(_ context.Context, p tenancy.Placement, _ db.Role) (db.DB, error) {
+// DBRouter is an in-memory db.Router keyed by (database_ref, role). Route registers a DB; any other pair fails closed with ErrNoRoute,
+// so a wrong-role or missing-pool route cannot silently succeed. EvictedRefs reports Evict calls.
+type DBRouter struct {
+	mu      sync.Mutex
+	dbs     map[route]db.DB
+	evicted []string
+}
+
+// Route registers the DB that For returns for the database_ref and role.
+func (r *DBRouter) Route(ref string, role db.Role, d db.DB) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if d, ok := r.DBs[p.DatabaseRef]; ok {
+	if r.dbs == nil {
+		r.dbs = map[route]db.DB{}
+	}
+	r.dbs[route{ref, role}] = d
+}
+
+func (r *DBRouter) For(_ context.Context, p tenancy.Placement, role db.Role) (db.DB, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if d, ok := r.dbs[route{p.DatabaseRef, role}]; ok {
 		return d, nil
 	}
-	return &DB{}, nil
+	return nil, ErrNoRoute
 }
 
 func (r *DBRouter) Stats() []db.PoolStat { return nil }
 
 func (r *DBRouter) Evict(ref string) {
 	r.mu.Lock()
-	r.Evicted = append(r.Evicted, ref)
+	r.evicted = append(r.evicted, ref)
 	r.mu.Unlock()
+}
+
+// EvictedRefs returns a snapshot of the database_refs passed to Evict, in call order.
+func (r *DBRouter) EvictedRefs() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.evicted)
 }

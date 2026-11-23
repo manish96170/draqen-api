@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"sync"
 
 	"github.com/google/uuid"
@@ -12,7 +13,11 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/tenantkms"
 )
 
-// KMS is a NON-cryptographic Provider for tests: Seal copies the bytes and binds workspace, purpose and generation.
+// ErrUnknownGen is returned for a generation that was never created for the workspace.
+var ErrUnknownGen = errors.New("testkit: kms unknown generation")
+
+// KMS is a NON-cryptographic Provider for tests (no authenticity): Seal copies the bytes and binds workspace, purpose and the current
+// generation; Open and DataKey accept only generations that exist for the workspace (1..current), so old data stays readable after Rotate.
 type KMS struct {
 	mu       sync.Mutex
 	gen      map[uuid.UUID]int
@@ -29,27 +34,38 @@ func (k *KMS) cur(ws uuid.UUID) (int, error) {
 func (k *KMS) DataKey(_ context.Context, p tenancy.Placement, gen int) (tenantkms.Key, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if _, err := k.cur(p.WorkspaceID); err != nil {
+	cur, err := k.cur(p.WorkspaceID)
+	if err != nil {
 		return tenantkms.Key{}, err
 	}
-	return tenantkms.Key{Gen: gen, Bytes: []byte(p.WorkspaceID.String())}, nil
+	if gen < 1 || gen > cur {
+		return tenantkms.Key{}, ErrUnknownGen
+	}
+	return tenantkms.Key{Gen: gen, Bytes: []byte(p.WorkspaceID.String() + "/" + strconv.Itoa(gen))}, nil
 }
 
 func (k *KMS) Seal(_ context.Context, p tenancy.Placement, purpose string, pt []byte) (tenantkms.Sealed, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	g, err := k.cur(p.WorkspaceID)
-	return tenantkms.Sealed{WorkspaceID: p.WorkspaceID, Purpose: purpose, Gen: g, Data: slices.Clone(pt)}, err
+	if err != nil {
+		return tenantkms.Sealed{}, err
+	}
+	return tenantkms.Sealed{WorkspaceID: p.WorkspaceID, Purpose: purpose, Gen: g, Data: slices.Clone(pt)}, nil
 }
 
 func (k *KMS) Open(_ context.Context, p tenancy.Placement, purpose string, s tenantkms.Sealed) ([]byte, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if _, err := k.cur(p.WorkspaceID); err != nil {
+	cur, err := k.cur(p.WorkspaceID)
+	if err != nil {
 		return nil, err
 	}
 	if s.WorkspaceID != p.WorkspaceID || s.Purpose != purpose {
 		return nil, errors.New("testkit: kms context mismatch")
+	}
+	if s.Gen < 1 || s.Gen > cur {
+		return nil, ErrUnknownGen
 	}
 	return slices.Clone(s.Data), nil
 }

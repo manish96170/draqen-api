@@ -17,7 +17,8 @@ type Runner interface {
 	Plan(ctx context.Context, in PlanInput) (RunPlan, error)
 	Run(ctx context.Context, runID uuid.UUID, o RunOptions) error
 	Status(ctx context.Context, runID uuid.UUID) (RunStatus, error)
-	// Check is the deploy gate (dq deploy check): every active placement must be at or above min_schema.
+	// Check is the deploy gate (dq deploy check): every placement with status in (active, read_only, moving) must be at or above min_schema
+	// (multi-company-deployment.md section 6 rule 6). An unknown or unreadable schema_head counts as lagging (fail closed).
 	Check(ctx context.Context, code CodeVersion) (SkewReport, error)
 }
 
