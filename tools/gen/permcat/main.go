@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+
+	"github.com/manish96170/draqen-api/tools/gen/catverify"
 )
 
 func main() {
@@ -23,10 +25,16 @@ func run(args []string, stdout io.Writer) error {
 	catalog := fs.String("catalog", "docs/catalogs", "directory holding permissions.merged.yaml")
 	out := fs.String("out", "internal/gen/permcat/atoms_gen.go", "generated Go file")
 	check := fs.Bool("check", false, "fail when the generated file is missing or stale")
+	noVerify := fs.Bool("no-verify", false, "trust the merged YAML without re-running catalogs/tools/merge.py")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	file := filepath.Join(*catalog, "permissions.merged.yaml")
+	if !*noVerify {
+		if err := catverify.Merged(*catalog, "permissions.merged.yaml"); err != nil {
+			return err
+		}
+	}
 	src, err := os.ReadFile(file)
 	if err != nil {
 		return fmt.Errorf("read catalogue: %w (pass -catalog)", err)

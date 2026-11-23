@@ -14,7 +14,7 @@ func gen(t *testing.T, extra ...string) (string, string, error) {
 	t.Helper()
 	out := filepath.Join(t.TempDir(), "events_gen.go")
 	var so bytes.Buffer
-	err := run(append([]string{"-catalog", "testdata", "-out", out}, extra...), &so)
+	err := run(append([]string{"-catalog", "testdata", "-no-verify", "-out", out}, extra...), &so)
 	return out, so.String(), err
 }
 
@@ -23,7 +23,7 @@ func TestGoldenAndCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stdout != "eventcat: 3 events\n" {
+	if stdout != "eventcat: 4 events\n" {
 		t.Fatalf("counts line = %q", stdout)
 	}
 	got, _ := os.ReadFile(out)
@@ -55,11 +55,11 @@ func TestCheckMode(t *testing.T) {
 		t.Fatalf("missing output: %v", err)
 	}
 	var so bytes.Buffer
-	if err := run([]string{"-catalog", "testdata", "-out", out, "-check"}, &so); err != nil {
+	if err := run([]string{"-catalog", "testdata", "-no-verify", "-out", out, "-check"}, &so); err != nil {
 		t.Fatalf("fresh output reported drift: %v", err)
 	}
 	os.WriteFile(out, []byte("package eventcat\n"), 0o644)
-	if err := run([]string{"-catalog", "testdata", "-out", out, "-check"}, &so); err == nil || !strings.Contains(err.Error(), "stale") {
+	if err := run([]string{"-catalog", "testdata", "-no-verify", "-out", out, "-check"}, &so); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale output: %v", err)
 	}
 }

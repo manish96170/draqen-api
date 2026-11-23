@@ -1,6 +1,11 @@
 package main
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"regexp"
+)
+
+var grantRe = regexp.MustCompile(`^(A\*?|-|·|O|D|N/A|C:[ock]{1,3})$`)
 
 func get[T any](file string, r record, k string, req bool) (v T, err error) {
 	f, ok := r.fields[k]
@@ -79,6 +84,11 @@ func decodeGrants(file string, r record, a *Atom) error {
 		}
 		if !found {
 			return &parseError{file, r.fields["grants"].line, "grants has unknown role " + k}
+		}
+	}
+	for k, v := range g {
+		if !grantRe.MatchString(v) {
+			return &parseError{file, r.fields["grants"].line, "grants has unknown value " + v + " for role " + k}
 		}
 	}
 	for i, role := range Roles {

@@ -13,14 +13,22 @@ func emit(events []Event) ([]byte, error) {
 	b.WriteString("// Package eventcat is the sorted event catalogue (events.merged.yaml).\n")
 	b.WriteString("package eventcat\n\n")
 	b.WriteString("import \"sort\"\n\n")
-	b.WriteString("// Event is one catalogue event.\ntype Event struct {\n")
-	b.WriteString("\tType, Section, Emitter, Visibility string\n")
-	b.WriteString("\tWebhook, Idempotency, Ordering, Store string\n}\n\n")
+	b.WriteString("// Event is one catalogue event. Visibility is internal or customer; Profile is the\n")
+	b.WriteString("// customer projection profile; Audit marks events that need an audit row;\n")
+	b.WriteString("// Consumers are the Other-column codes and Topics the derived queue routes.\n")
+	b.WriteString("type Event struct {\n\tType, Section, Emitter                 string\n")
+	b.WriteString("\tVisibility, Profile, VisNote           string\n\tWebhook, NotifyRule                    string\n")
+	b.WriteString("\tIdempotency, Ordering, Store           string\n\tConsumers                              []string\n")
+	b.WriteString("\tAudit                                  bool\n\tAuditNote                              string\n")
+	b.WriteString("\tTopics                                 []string\n}\n\n")
 	fmt.Fprintf(&b, "// Count is the number of catalogue events.\nconst Count = %d\n\n", len(events))
 	b.WriteString("// All lists every event sorted by Type.\nvar All = []Event{\n")
 	for _, e := range events {
-		fmt.Fprintf(&b, "\t{%q, %q, %q, %q, %q, %q, %q, %q},\n", e.Type, e.Section, e.Emitter,
-			e.Visibility, e.Webhook, e.Idempotency, e.Ordering, e.Store)
+		fmt.Fprintf(&b, "\t{Type: %q, Section: %q, Emitter: %q, Visibility: %q, Profile: %q, VisNote: %q,\n",
+			e.Type, e.Section, e.Emitter, e.Visibility, e.Profile, e.VisNote)
+		fmt.Fprintf(&b, "\t\tWebhook: %q, NotifyRule: %q, Idempotency: %q, Ordering: %q, Store: %q,\n",
+			e.Webhook, e.NotifyRule, e.Idempotency, e.Ordering, e.Store)
+		fmt.Fprintf(&b, "\t\tConsumers: %#v, Audit: %t, AuditNote: %q, Topics: %#v},\n", e.Consumers, e.Audit, e.AuditNote, e.Topics)
 	}
 	b.WriteString("}\n\n")
 	b.WriteString("// Lookup finds an event by type.\nfunc Lookup(t string) (Event, bool) {\n")

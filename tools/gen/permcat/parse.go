@@ -56,6 +56,7 @@ func parse(file string, src []byte) (Catalog, error) {
 	var recs []record
 	var c Catalog
 	section := ""
+	seenSec := map[string]int{}
 	for i, ln := range strings.Split(string(src), "\n") {
 		n := i + 1
 		switch {
@@ -65,6 +66,10 @@ func parse(file string, src []byte) (Catalog, error) {
 			if strings.Contains(ln, ": ") {
 				section = ""
 			}
+			if first, dup := seenSec[section]; dup && section != "" {
+				return c, &parseError{file, n, fmt.Sprintf("duplicate %s: section (first at line %d)", section, first)}
+			}
+			seenSec[section] = n
 		case section == "entitlement_keys":
 			var m map[string]string
 			if err := json.Unmarshal([]byte(strings.TrimPrefix(ln, "  - ")), &m); err != nil || m["key"] == "" {
@@ -79,10 +84,21 @@ func parse(file string, src []byte) (Catalog, error) {
 			if !ok || !known[k] {
 				return c, &parseError{file, n, "unknown column or bad line format: " + strings.TrimSpace(ln)}
 			}
+			if prev, dup := recs[len(recs)-1].fields[k]; dup {
+				return c, &parseError{file, n, fmt.Sprintf("duplicate column %s (first at line %d)", k, prev.line)}
+			}
 			recs[len(recs)-1].fields[k] = field{n, v}
 		default:
 			return c, &parseError{file, n, "unknown line format: " + strings.TrimSpace(ln)}
 		}
+	}
+	for _, req := range []string{"atoms", "entitlement_keys"} {
+		if _, ok := seenSec[req]; !ok {
+			return c, &parseError{file, 1, "missing required " + req + ": section"}
+		}
+	}
+	if len(recs) == 0 || len(c.Entitlements) == 0 {
+		return c, &parseError{file, 1, "atoms: or entitlement_keys: section has no records"}
 	}
 	atoms, err := decodeAtoms(file, recs)
 	c.Atoms = atoms

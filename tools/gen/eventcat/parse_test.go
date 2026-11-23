@@ -62,7 +62,7 @@ func TestBadFormats(t *testing.T) {
 func TestParseSorted(t *testing.T) {
 	src, _ := os.ReadFile("testdata/events.merged.yaml")
 	ev, err := parseEvents("f", src)
-	if err != nil || len(ev) != 3 || ev[0].Type != "issue.created" || ev[2].Type != "system.migration_applied" {
+	if err != nil || len(ev) != 4 || ev[0].Type != "erasure.completed" || ev[3].Type != "system.migration_applied" {
 		t.Fatalf("got %v, %v", ev, err)
 	}
 }
