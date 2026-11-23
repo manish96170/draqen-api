@@ -62,11 +62,11 @@ func realmCases() []authCase {
 func errorCases() []authCase {
 	return []authCase{
 		{name: "30 authenticator error", method: "GET", path: "/v1/things", token: "key-a", want: 503,
-			setup: func(f *fix) { f.authn.Err = errors.New("dsn=postgres://SECRET-MARKER") }},
+			setup: func(f *fix) { f.authn.SetErr(errors.New("dsn=postgres://SECRET-MARKER")) }},
 		{name: "31 resolver error", method: "GET", path: "/v1/things", token: "key-a", want: 503,
-			setup: func(f *fix) { f.ws.Err = errors.New("SECRET-MARKER") }},
+			setup: func(f *fix) { f.ws.SetErr(errors.New("SECRET-MARKER")) }},
 		{name: "32 member lookup error", method: "GET", path: "/v1/things", token: "key-a", want: 503,
-			setup: func(f *fix) { f.mem.Err = errors.New("SECRET-MARKER") }},
+			setup: func(f *fix) { f.mem.SetErr(errors.New("SECRET-MARKER")) }},
 		{name: "33 inactive member", method: "GET", path: "/v1/things", token: "session-a", ws: "alpha", want: 403,
 			setup: func(f *fix) {
 				f.mem.Add(identity.Membership{UserID: u1, WorkspaceID: wsA, Status: "suspended", MemberType: "internal"})

@@ -114,7 +114,8 @@ func edge(d Deps) []Middleware {
 }
 
 // Chain returns the fixed order of doc.go. U08 owns positions 1 to 5 and 14; U09, U17 and U19 insert theirs between cors and problem.
-// cfg.Middleware sits there in the given order; a nil entry panics at boot (a silently skipped auth step would fail open).
+// cfg.Middleware sits there in the given order; a nil entry panics at boot (a silently skipped auth step would fail open). guardMW follows
+// it and denies any protected route that AuthMW and TenancyMW did not pass.
 func Chain(cfg Deps) []Middleware {
 	out := edge(cfg)
 	for i, m := range cfg.Middleware {
@@ -123,7 +124,7 @@ func Chain(cfg Deps) []Middleware {
 		}
 		out = append(out, m)
 	}
-	return append(out, problemMW(cfg))
+	return append(out, guardMW(cfg), problemMW(cfg))
 }
 
 // prepare checks a handler response before any outer middleware observes it: a body that cannot be encoded is encoded here (so metrics and

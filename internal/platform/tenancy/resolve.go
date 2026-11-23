@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 
 	"github.com/google/uuid"
@@ -46,7 +47,7 @@ var _ Middleware = (*Service)(nil)
 
 // NewService fails on a nil lookup (a boot error, never "allow"); a nil clock means the system clock.
 func NewService(ws WorkspaceResolver, members MemberLookup, c clock.Clock) (*Service, error) {
-	if ws == nil || members == nil {
+	if isNil(ws) || isNil(members) {
 		return nil, errors.New("tenancy: NewService needs a WorkspaceResolver and a MemberLookup")
 	}
 	if c == nil {
@@ -62,28 +63,40 @@ func lookupErr(err, notFound error) error {
 	return ErrUnavailable
 }
 
-// Resolve picks the workspace (header slug or uuid, else the token's), compares it with the token's workspace for every credential except a
-// session before the lookup when it can (a uuid), and requires an active, unexpired membership of the principal. The header is untrusted.
+// Resolve picks the workspace (header slug or uuid, else the token's). A credential other than a session is bound to its own workspace: that
+// one is loaded and the header only compared with its id and slug. It requires an active, unexpired membership of the principal. The header is untrusted.
 func (s *Service) Resolve(ctx context.Context, p identity.Principal, hdr string) (Resolution, error) {
 	if p.Realm != "workspace" || p.UserID == uuid.Nil {
 		return Resolution{}, ErrForbidden
 	}
 	bound := p.Credential.Kind != "session"
 	ref := strings.TrimSpace(hdr)
-	if ref == "" {
-		if p.ActiveWorkspaceID == uuid.Nil {
-			return Resolution{}, ErrWorkspaceRequired
+	var w identity.Workspace
+	var err error
+	switch {
+	case bound && p.ActiveWorkspaceID == uuid.Nil && ref == "":
+		return Resolution{}, ErrWorkspaceRequired
+	case bound && p.ActiveWorkspaceID == uuid.Nil:
+		return Resolution{}, ErrWorkspaceMismatch
+	case bound:
+		// Only the credential's own workspace is looked up; the header is compared with it, never resolved, so an unknown and a foreign
+		// reference take the same path and answer the same.
+		if w, err = s.ws.Resolve(ctx, p.ActiveWorkspaceID.String()); err != nil {
+			return Resolution{}, lookupErr(err, ErrWorkspaceNotFound)
 		}
-		ref = p.ActiveWorkspaceID.String()
-	}
-	if bound {
-		if id, err := uuid.Parse(ref); p.ActiveWorkspaceID == uuid.Nil || (err == nil && id != p.ActiveWorkspaceID) {
+		if id, perr := uuid.Parse(ref); ref != "" && ref != w.Slug && (perr != nil || id != w.ID) {
 			return Resolution{}, ErrWorkspaceMismatch
 		}
-	}
-	w, err := s.ws.Resolve(ctx, ref)
-	if err != nil {
-		return Resolution{}, lookupErr(err, ErrWorkspaceNotFound)
+	default:
+		if ref == "" {
+			if p.ActiveWorkspaceID == uuid.Nil {
+				return Resolution{}, ErrWorkspaceRequired
+			}
+			ref = p.ActiveWorkspaceID.String()
+		}
+		if w, err = s.ws.Resolve(ctx, ref); err != nil {
+			return Resolution{}, lookupErr(err, ErrWorkspaceNotFound)
+		}
 	}
 	switch {
 	case w.ID == uuid.Nil:
@@ -100,4 +113,15 @@ func (s *Service) Resolve(ctx context.Context, p identity.Principal, hdr string)
 		return Resolution{}, ErrForbidden
 	}
 	return Resolution{Workspace: w, Member: m}, nil
+}
+
+func isNil(v any) bool {
+	if v == nil {
+		return true
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Func, reflect.Slice, reflect.Chan, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
 }

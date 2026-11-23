@@ -39,7 +39,7 @@ func TestReviewBindContentType(t *testing.T) {
 }
 
 func TestReviewMutableRoute(t *testing.T) {
-	routes := []Route{{Method: "GET", Pattern: "/v1/x", OperationID: "x", Permissions: []string{"allowed"}, Cost: CostSpec{Includes: map[string]int{"child": 1}}}}
+	routes := []Route{{Method: "GET", Pattern: "/v1/x", OperationID: "x", Auth: "public", Permissions: []string{"allowed"}, Cost: CostSpec{Includes: map[string]int{"child": 1}}}}
 	tb, _ := NewTable(routes)
 	routes[0].Permissions[0] = "altered"
 	routes[0].Cost.Includes["child"] = 99

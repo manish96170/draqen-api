@@ -17,12 +17,12 @@ var (
 	_ tenancy.MemberLookup      = (*MemberLookup)(nil)
 )
 
-// Authenticator answers by the Authorization value: an unknown value is "unauthenticated". Err, when set, is returned for every call.
+// Authenticator answers by the Authorization value: an unknown value is "unauthenticated". SetErr makes every call fail.
 // Safe for concurrent use.
 type Authenticator struct {
 	mu      sync.Mutex
 	results map[string]router.AuthResult
-	Err     error
+	err     error
 	calls   []router.AuthRequest
 }
 
@@ -32,18 +32,25 @@ func (a *Authenticator) Set(authorization string, r router.AuthResult) {
 	if a.results == nil {
 		a.results = map[string]router.AuthResult{}
 	}
-	a.results[authorization] = r
+	a.results[authorization] = cloneResult(r)
+}
+
+// SetErr makes every call fail with err (nil clears it).
+func (a *Authenticator) SetErr(err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.err = err
 }
 
 func (a *Authenticator) Authenticate(_ context.Context, r router.AuthRequest) (router.AuthResult, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.calls = append(a.calls, r)
-	if a.Err != nil {
-		return router.AuthResult{}, a.Err
+	if a.err != nil {
+		return router.AuthResult{}, a.err
 	}
 	if res, ok := a.results[r.Authorization]; ok {
-		return res, nil
+		return cloneResult(res), nil
 	}
 	return router.AuthResult{Status: "unauthenticated"}, nil
 }
@@ -55,11 +62,11 @@ func (a *Authenticator) Calls() []router.AuthRequest {
 	return append([]router.AuthRequest(nil), a.calls...)
 }
 
-// WorkspaceResolver resolves a slug or uuid string. Unknown refs return tenancy.ErrWorkspaceNotFound. Err overrides.
+// WorkspaceResolver resolves a slug or uuid string. Unknown refs return tenancy.ErrWorkspaceNotFound. SetErr overrides.
 type WorkspaceResolver struct {
 	mu    sync.Mutex
 	byRef map[string]identity.Workspace
-	Err   error
+	err   error
 	calls int
 }
 
@@ -76,13 +83,20 @@ func (w *WorkspaceResolver) Resolve(_ context.Context, ref string) (identity.Wor
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.calls++
-	if w.Err != nil {
-		return identity.Workspace{}, w.Err
+	if w.err != nil {
+		return identity.Workspace{}, w.err
 	}
 	if ws, ok := w.byRef[ref]; ok {
 		return ws, nil
 	}
 	return identity.Workspace{}, tenancy.ErrWorkspaceNotFound
+}
+
+// SetErr makes every Resolve fail with err (nil clears it).
+func (w *WorkspaceResolver) SetErr(err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.err = err
 }
 
 func (w *WorkspaceResolver) Calls() int {
@@ -91,11 +105,11 @@ func (w *WorkspaceResolver) Calls() int {
 	return w.calls
 }
 
-// MemberLookup returns the stored membership or tenancy.ErrNotMember. Err overrides.
+// MemberLookup returns the stored membership or tenancy.ErrNotMember. SetErr overrides.
 type MemberLookup struct {
 	mu  sync.Mutex
 	m   map[[2]uuid.UUID]identity.Membership
-	Err error
+	err error
 }
 
 func (l *MemberLookup) Add(m identity.Membership) {
@@ -104,17 +118,24 @@ func (l *MemberLookup) Add(m identity.Membership) {
 	if l.m == nil {
 		l.m = map[[2]uuid.UUID]identity.Membership{}
 	}
-	l.m[[2]uuid.UUID{m.WorkspaceID, m.UserID}] = m
+	l.m[[2]uuid.UUID{m.WorkspaceID, m.UserID}] = cloneMember(m)
+}
+
+// SetErr makes every Member call fail with err (nil clears it).
+func (l *MemberLookup) SetErr(err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.err = err
 }
 
 func (l *MemberLookup) Member(_ context.Context, ws, user uuid.UUID) (identity.Membership, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.Err != nil {
-		return identity.Membership{}, l.Err
+	if l.err != nil {
+		return identity.Membership{}, l.err
 	}
 	if m, ok := l.m[[2]uuid.UUID{ws, user}]; ok {
-		return m, nil
+		return cloneMember(m), nil
 	}
 	return identity.Membership{}, tenancy.ErrNotMember
 }

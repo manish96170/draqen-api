@@ -73,8 +73,8 @@ func TestActorFilled(t *testing.T) {
 func TestMismatchBeforeAnyQuery(t *testing.T) {
 	f := newFix()
 	call(f.handler(t), "GET", "/v1/things", "key-a", wsC.String())
-	if n := f.ws.Calls(); n != 0 {
-		t.Fatalf("resolver called %d times before the mismatch check", n)
+	if n := f.ws.Calls(); n != 1 {
+		t.Fatalf("resolver called %d times, want one (the credential's own workspace, never the header)", n)
 	}
 }
 
@@ -99,7 +99,7 @@ func TestAuthenticatorRequest(t *testing.T) {
 func TestViewAsHook(t *testing.T) {
 	f := newFix()
 	var got uuid.UUID
-	f.opts.ViewAsBlocked = func(_ context.Context, id uuid.UUID) { got = id }
+	f.opts.ViewAsBlocked = func(_ context.Context, id uuid.UUID) error { got = id; return nil }
 	call(f.handler(t), "POST", "/v1/things", "viewas", "")
 	if got == uuid.Nil {
 		t.Fatal("hook not called")

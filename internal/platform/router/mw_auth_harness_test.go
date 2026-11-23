@@ -32,15 +32,6 @@ func (m *amux) Handle(_ string, h http.Handler) { m.h = h }
 var (
 	wsA, wsB, wsC = uuid.New(), uuid.New(), uuid.New()
 	u1, u2        = uuid.New(), uuid.New()
-	authRoutes    = []router.Route{
-		{Method: "GET", Pattern: "/v1/things", OperationID: "listThings", Auth: "bearer"},
-		{Method: "POST", Pattern: "/v1/things", OperationID: "createThing", Auth: "bearer"},
-		{Method: "GET", Pattern: "/v1/health", OperationID: "health", Auth: "public"},
-		{Method: "GET", Pattern: "/v1/billing", OperationID: "billing", Auth: "bearer"},
-		{Method: "GET", Pattern: "/v1/admin", OperationID: "admin", Auth: "instance"},
-		{Method: "POST", Pattern: "/v1/hook", OperationID: "hook", Auth: "signed"},
-		{Method: "GET", Pattern: "/v1/odd", OperationID: "odd", Auth: "weird"},
-	}
 )
 
 type fix struct {
@@ -68,7 +59,13 @@ func newFix() *fix {
 		f.mem.Add(m)
 	}
 	p := func(kind string, realm string, ws uuid.UUID) router.AuthResult {
-		return router.AuthResult{Status: "ok", P: &identity.Principal{UserID: u1, ActiveWorkspaceID: ws, Realm: realm, Credential: reqctx.Credential{Kind: kind, ID: uuid.NewString()}}}
+		r := router.AuthResult{Status: "ok", P: &identity.Principal{UserID: u1, ActiveWorkspaceID: ws, Realm: realm, Credential: reqctx.Credential{Kind: kind, ID: uuid.NewString()}}}
+		if kind == "session" {
+			r.SessionID = uuid.New()
+		} else {
+			r.ActorID, r.Audience = uuid.New(), "api"
+		}
+		return r
 	}
 	f.authn.Set("session-a", p("session", "workspace", wsA))
 	f.authn.Set("session-none", p("session", "workspace", uuid.Nil))

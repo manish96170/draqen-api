@@ -1,0 +1,39 @@
+package router
+
+import (
+	"context"
+
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+)
+
+type (
+	signedKey struct{}
+	tenantKey struct{}
+)
+
+// guardMW sits after Deps.Middleware and before the handler. AuthMW and TenancyMW leave an unexported proof in the context; a protected
+// route that reaches the guard without it (middleware omitted, mis-ordered or replaced) is denied, so the chain fails closed by construction
+// whatever the boot code wires. public needs nothing; signed needs a passed verifier; bearer and instance need auth and tenancy.
+func guardMW(d Deps) Middleware {
+	return func(next Handler) Handler {
+		return func(ctx context.Context, r *Request) (*Response, error) {
+			if r.Route == nil {
+				return problemResponse(d, r, apperr.New(apperr.CodeInternal, "")), nil
+			}
+			var ok bool
+			switch _, hasP := principalFrom(ctx); r.Route.Auth {
+			case "public":
+				return next(ctx, r)
+			case "signed":
+				ok = ctx.Value(signedKey{}) == true
+			case "bearer", "", "instance":
+				ok = hasP && ctx.Value(tenantKey{}) == true
+			}
+			if !ok {
+				d.log().ErrorContext(ctx, "router: protected route reached the handler chain without auth and tenancy", "operation", r.Route.OperationID)
+				return problemResponse(d, r, apperr.New(apperr.CodeUnauthenticated, "")), nil
+			}
+			return next(ctx, r)
+		}
+	}
+}
