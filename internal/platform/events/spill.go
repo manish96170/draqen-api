@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 	"unicode/utf8"
 
@@ -85,12 +86,9 @@ func cut(s string) string {
 	return s[:n]
 }
 
-// spill stores an oversize payload and returns the key; the envelope then carries only {"v": ...}. It runs at Emit time, before
+// spill stores the payload of an envelope over the limit and returns the key; the envelope then carries only {"v": ...}. It runs at Emit time, before
 // the sync_id allocation (no I/O may follow it), so a rolled-back transaction can leave an orphan object (key by event id, lifecycle expiry).
 func (u *Unit) spill(ctx context.Context, id uuid.UUID, raw json.RawMessage, at time.Time) (json.RawMessage, string, error) {
-	if len(raw) <= MaxPayloadBytes {
-		return raw, "", nil
-	}
 	if u.deps.Store == nil {
 		return nil, "", ErrSpillUnavailable
 	}
@@ -103,4 +101,10 @@ func (u *Unit) spill(ctx context.Context, id uuid.UUID, raw json.RawMessage, at 
 		return nil, "", &dbFailure{op: "payload spill", cause: err}
 	}
 	return json.RawMessage(`{"v":` + string(head.V) + `}`), key, nil
+}
+
+// envelopeSize is the encoded size of the full envelope with the widest sync_id and seq, the figure the 200 KB limit applies to (06 9.2).
+func (u *Unit) envelopeSize(e *entry) (int, error) {
+	env, err := u.marshal(e, math.MaxInt64, math.MaxInt32)
+	return len(env), err
 }

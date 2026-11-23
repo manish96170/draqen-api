@@ -58,9 +58,6 @@ func (u *Unit) build(ctx context.Context, ev Event, cat CatEvent, vis string) (*
 	if err != nil {
 		return nil, err
 	}
-	if e.payload, e.ref, err = u.spill(ctx, e.id, raw, e.at); err != nil {
-		return nil, err
-	}
 	if len(ev.UpdatedFrom) > 0 {
 		if e.updated, err = encode(ev.UpdatedFrom); err != nil {
 			return nil, bad("updated_from cannot be marshalled")
@@ -69,6 +66,19 @@ func (u *Unit) build(ctx context.Context, ev Event, cat CatEvent, vis string) (*
 	e.suppress = union(append([]string(nil), ev.Suppress...), e.meta.Suppress)
 	sort.Strings(e.suppress)
 	e.ev = detach(ev)
+	e.payload = raw
+	if size, err := u.envelopeSize(e); err != nil {
+		return nil, err
+	} else if size > MaxPayloadBytes {
+		if e.payload, e.ref, err = u.spill(ctx, e.id, raw, e.at); err != nil {
+			return nil, err
+		}
+		if size, err = u.envelopeSize(e); err != nil {
+			return nil, err
+		} else if size > MaxPayloadBytes {
+			return nil, bad("envelope metadata alone exceeds %d bytes", MaxPayloadBytes)
+		}
+	}
 	return e, nil
 }
 

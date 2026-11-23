@@ -47,7 +47,7 @@ func TestEmitRejects(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			r := &rec{}
 			ctx := ctxFor(ws1, deps())
-			u := Begin(ctx, r, UnitOpts{})
+			u := Begin(ctx, &rec{}, UnitOpts{})
 			if err := u.Emit(ctx, c.ev); !errors.Is(err, c.want) {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
@@ -90,11 +90,10 @@ func TestWorkspaceTrust(t *testing.T) {
 
 func TestZeroDepsFailClosed(t *testing.T) {
 	ctx := ctxFor(ws1, Deps{})
-	r := &rec{}
-	if err := Begin(ctx, r, UnitOpts{}).Emit(ctx, evt("issue.created", newID())); !errors.Is(err, ErrNoCatalogue) {
+	if err := Begin(ctx, &rec{}, UnitOpts{}).Emit(ctx, evt("issue.created", newID())); !errors.Is(err, ErrNoCatalogue) {
 		t.Fatalf("%v", err)
 	}
-	if err := Begin(ctx, r, UnitOpts{}).AuditOnly(ctx, AuditRow{Action: "security.override_used"}); !errors.Is(err, ErrNoCatalogue) {
+	if err := Begin(ctx, &rec{}, UnitOpts{}).AuditOnly(ctx, AuditRow{Action: "security.override_used"}); !errors.Is(err, ErrNoCatalogue) {
 		t.Fatalf("%v", err)
 	}
 	if err := Begin(ctx, nil, UnitOpts{}).Emit(ctx, evt("issue.created", newID())); err == nil {
@@ -106,7 +105,6 @@ func TestZeroDepsFailClosed(t *testing.T) {
 }
 
 func TestChainLimits(t *testing.T) {
-	r := &rec{}
 	ctx := ctxFor(ws1, deps())
 	for name, m := range map[string]*reqctx.Meta{
 		"depth 11":   {ChainDepth: 11, Origin: reqctx.Origin{Type: "api"}},
@@ -115,12 +113,12 @@ func TestChainLimits(t *testing.T) {
 		"11 rules":   {ChainRules: make([]uuid.UUID, 11), Origin: reqctx.Origin{Type: "api"}},
 	} {
 		c := reqctx.WithMeta(ctx, m)
-		if err := Begin(c, r, UnitOpts{}).Emit(c, evt("issue.created", newID())); !errors.Is(err, ErrInvalid) {
+		if err := Begin(c, &rec{}, UnitOpts{}).Emit(c, evt("issue.created", newID())); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	c := reqctx.WithMeta(ctx, &reqctx.Meta{ChainDepth: 10, Origin: reqctx.Origin{Type: "rule"}})
-	if err := Begin(c, r, UnitOpts{}).Emit(c, evt("issue.created", newID())); err != nil {
+	if err := Begin(c, &rec{}, UnitOpts{}).Emit(c, evt("issue.created", newID())); err != nil {
 		t.Fatalf("depth 10 is the cap: %v", err)
 	}
 }

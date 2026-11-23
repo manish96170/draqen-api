@@ -18,6 +18,7 @@ import (
 
 // rec is a recording db.Tx: it understands the five statements of the unit by their text, keeps one ordered trace, and applies rows only on commit.
 type rec struct {
+	db.Parts
 	mu      sync.Mutex
 	Trace   []string
 	Rows    []q // statements queued so far in this transaction

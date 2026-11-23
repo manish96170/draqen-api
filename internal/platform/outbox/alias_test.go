@@ -17,7 +17,10 @@ import (
 
 var ws = uuid.MustParse("11111111-1111-4111-8111-111111111111")
 
-type tx struct{ sql []string }
+type tx struct {
+	db.Parts
+	sql []string
+}
 
 func (t *tx) SendBatch(_ context.Context, b *pgx.Batch) pgx.BatchResults {
 	for _, q := range b.QueuedQueries {

@@ -34,7 +34,7 @@ func TestPayloadSizeBoundaries(t *testing.T) {
 		name  string
 		size  int
 		spill bool
-	}{{"exactly 200 KB stays inline", MaxPayloadBytes, false}, {"one byte over spills", MaxPayloadBytes + 1, true}}
+	}{{"payload with envelope room stays inline", MaxPayloadBytes - 4096, false}, {"exactly 200 KB payload spills (envelope would exceed)", MaxPayloadBytes, true}, {"one byte over spills", MaxPayloadBytes + 1, true}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			fake, _ := objectstore.NewFake(clock.Fake(at0), objectstore.FullCaps())
@@ -82,7 +82,7 @@ func TestSpillWithoutStoreOrOnStoreFailureFailsClosed(t *testing.T) {
 	}
 	fake, _ := objectstore.NewFake(clock.Fake(at0), objectstore.FullCaps())
 	ctx = ctxFor(ws1, Deps{Catalogue: cat, Store: failing{fake}})
-	u = Begin(ctx, r, UnitOpts{})
+	u = Begin(ctx, &rec{}, UnitOpts{})
 	if err := u.Emit(ctx, e); err == nil || strings.Contains(err.Error(), "store-secret") {
 		t.Fatalf("store failure must surface without its text: %v", err)
 	}

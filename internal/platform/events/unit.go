@@ -2,16 +2,17 @@ package events
 
 import (
 	"context"
+	"errors"
 	"sync"
-	"time"
 
 	"github.com/google/uuid"
 
-	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/ids"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
+
+var errBadTx = errors.New("events: transaction cannot host a Unit (nil, or no db.Participating)")
 
 // Unit is the emission unit of one transaction; safe for concurrent use, though a transaction is sequential.
 type Unit struct {
@@ -39,48 +40,45 @@ func newUnit(tx db.Tx, o UnitOpts) *Unit {
 	return &Unit{tx: tx, opts: o, group: g}
 }
 
-// Begin starts the emission unit of tx. Nothing is allocated here or in Emit; the sync_id is allocated by Seal (see Emitter).
-// A second Begin on a transaction whose Unit already staged something returns a Unit that refuses every call.
+// Begin starts the emission unit of tx. Nothing is allocated here or in Emit; the sync_id is allocated by Seal (see Emitter), or by the
+// pre-commit hook of the transaction (db.WithTx) when the caller did not seal. A transaction has exactly one Unit: a second Begin, used or
+// not, returns a Unit that refuses every call.
 func Begin(ctx context.Context, tx db.Tx, opts UnitOpts) *Unit {
-	u := newUnit(tx, opts)
-	if !comparable(tx) {
-		u.err = errBadTx
-		return u
+	u, fresh := acquire(tx, opts)
+	if !fresh {
+		r := newUnit(tx, opts)
+		r.err = bad("a Unit already started on this transaction")
+		return r
 	}
-	reg.Lock()
-	old, had := reg.m[tx]
-	reg.Unlock()
-	if had && old.u.used() {
-		u.err = bad("a Unit already started on this transaction")
-		return u
-	}
-	register(tx, u, clockNow(ctx))
 	u.bind(ctx)
 	return u
 }
 
-// From returns the Unit stored on tx (created lazily; compat path of the outbox aliases); it binds to the first ctx that emits.
+// From returns the Unit of tx (created lazily; compat path of the outbox aliases); it binds to the first ctx that emits.
 func From(tx db.Tx) *Unit {
-	if !comparable(tx) {
-		u := newUnit(tx, UnitOpts{})
-		u.err = errBadTx
-		return u
-	}
-	reg.Lock()
-	e, ok := reg.m[tx]
-	reg.Unlock()
-	if ok {
-		return e.u
-	}
-	u := newUnit(tx, UnitOpts{})
-	register(tx, u, clockNow(context.Background()))
+	u, _ := acquire(tx, UnitOpts{})
 	return u
 }
 
-func (u *Unit) used() bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.sealed || len(u.events) > 0 || u.err != nil
+type unitKey struct{}
+
+// acquire stores the single Unit on the transaction itself (atomic create, removed with the transaction on commit, rollback and retry);
+// a Tx that cannot host participants gets a refusing Unit, so staged events can never be silently dropped.
+func acquire(tx db.Tx, o UnitOpts) (u *Unit, fresh bool) {
+	p, ok := tx.(db.Participating)
+	if tx == nil || !ok {
+		r := newUnit(tx, o)
+		r.err = errBadTx
+		return r, false
+	}
+	u = p.Participant(unitKey{}, func() any {
+		fresh = true
+		return newUnit(tx, o)
+	}).(*Unit)
+	if fresh {
+		p.BeforeCommit(u.Flush)
+	}
+	return u, fresh
 }
 
 // bind resolves workspace and deps once from the first ctx; the workspace must be the one set_context set for this transaction.
@@ -122,8 +120,6 @@ func (u *Unit) SyncID() (int64, bool) {
 	defer u.mu.Unlock()
 	return u.syncID, u.sealed
 }
-
-func clockNow(ctx context.Context) time.Time { return clock.From(ctx).Now() }
 
 // EmitCompat is the ctx-less path of outbox.Write: it needs a Unit bound by an earlier call with a ctx (Begin or a prior Emit).
 func (u *Unit) EmitCompat(ev Event) error {
