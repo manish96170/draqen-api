@@ -3,12 +3,16 @@ package authz
 import (
 	"context"
 	"errors"
+	"reflect"
 
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 // ErrNoRenderer: Require denied and Deps.Errors is nil; the call still fails (never nil on a deny).
 var ErrNoRenderer = errors.New("authz: Require cannot render a denial, Deps.Errors is nil")
+
+// ErrRendererNil: Deps.Errors returned nil for a denial; the call still fails.
+var ErrRendererNil = errors.New("authz: Deps.Errors returned a nil error for a denial")
 
 // ErrorRenderer turns a denial into the application error. apperr imports authz, so authz cannot import apperr; the adapter is
 // authzerr.Renderer. Additive, no spec for the Go type (owner question).
@@ -35,14 +39,25 @@ func (e *engine) Require(ctx context.Context, actor reqctx.Actor, atom string, r
 	}
 	switch {
 	case hide:
-		return e.d.Errors.NotFound()
+		return denied(e.d.Errors.NotFound())
 	case d.Reason == "entitlement_required":
-		return e.d.Errors.EntitlementRequired(d.Feature)
+		return denied(e.d.Errors.EntitlementRequired(d.Feature))
 	case d.Reason == "setting_disabled":
-		return e.d.Errors.SettingDisabled(d.Setting)
+		return denied(e.d.Errors.SettingDisabled(d.Setting))
 	}
 	if s, _, err := e.decide(ctx, actor, "authz.explain.self", Scope{}); err == nil && s.Allow {
-		return e.d.Errors.ForbiddenExplained(d)
+		return denied(e.d.Errors.ForbiddenExplained(d))
 	}
-	return e.d.Errors.Forbidden(d)
+	return denied(e.d.Errors.Forbidden(d))
+}
+
+// denied guarantees a denial is never converted to success: a renderer that returns nil (or a typed nil) yields ErrRendererNil.
+func denied(err error) error {
+	if err == nil {
+		return ErrRendererNil
+	}
+	if v := reflect.ValueOf(err); v.Kind() == reflect.Pointer && v.IsNil() {
+		return ErrRendererNil
+	}
+	return err
 }

@@ -58,6 +58,8 @@ func (r *run) condGroups(alts []group, conds []Cond, deny bool) []group {
 			case "same_customer":
 				if cu != uuid.Nil {
 					next = append(next, append(slices.Clone(a), Term{Kind: TermIs, Col: ColCustomer, IDs: []uuid.UUID{cu}}))
+				} else if deny {
+					next = append(next, a)
 				}
 			case "status_category_in":
 				next = append(next, append(slices.Clone(a), Term{Kind: TermIn, Col: ColStatusCat, Strs: slices.Clone(k.Values)}))
@@ -75,12 +77,12 @@ func (r *run) condGroups(alts []group, conds []Cond, deny bool) []group {
 // groups compiles steps 6 to 9 in Plan mode: D (deny cells) and P (allow cells) as lists of ANDed term groups.
 func (r *run) groups() (allow, deny []group) {
 	for _, g := range r.collect() {
-		at, ok := r.scopeTerms(g.a.ScopeType, g.a.ScopeID, true)
-		if !ok {
-			continue
-		}
 		for _, c := range g.role.byAtom[r.atom] {
 			isDeny := c.Effect == "deny"
+			at, ok := r.scopeTerms(g.a.ScopeType, g.a.ScopeID, isDeny)
+			if !ok {
+				continue
+			}
 			if (isDeny && g.role.protected && r.info.Protected) || (!isDeny && !g.allowOK) {
 				continue
 			}
@@ -119,10 +121,13 @@ func (r *run) compile() (*plan, error) {
 		return denyAllPlan(), nil
 	}
 	var p *plan
-	if r.info.Baseline {
+	if r.info.Baseline && len(r.actor.Credential.TeamRestriction) == 0 {
 		p = allowAllPlan()
 	} else {
 		allow, deny := r.groups()
+		if r.info.Baseline {
+			allow, deny = []group{nil}, nil
+		}
 		if tr := r.actor.Credential.TeamRestriction; len(tr) > 0 {
 			for i := range allow {
 				allow[i] = append(allow[i], Term{Kind: TermIn, Col: ColTeam, IDs: slices.Clone(tr)})

@@ -73,6 +73,9 @@ func (e *engine) decide(ctx context.Context, actor reqctx.Actor, atom string, re
 	}
 	r, known := e.newRun(ctx, actor, atom, res)
 	if !known {
+		if err := r.txGuard(); err != nil {
+			return Decision{}, r, err
+		}
 		r.step("11.no_grant")
 		return r.deny("no_grant"), r, nil
 	}
@@ -110,7 +113,7 @@ func (r *run) resolve() (Decision, error) {
 func (r *run) enter() (Decision, bool, error) {
 	if r.info.Instance {
 		r.step("2.entitlement")
-		if r.actor.IsInstanceAdmin {
+		if r.actor.IsInstanceAdmin && r.actor.WorkspaceID == uuid.Nil {
 			return Decision{Allow: true, Reason: "ok", Matched: []Match{{Source: "instance_admin"}}}, true, nil
 		}
 		return r.deny("no_grant"), true, nil
@@ -135,4 +138,16 @@ func (r *run) enter() (Decision, bool, error) {
 	}
 	r.ti = ti
 	return Decision{}, false, nil
+}
+
+// txGuard is the boundary of iface.go: a non-system method outside a transaction is ErrNoTxContext, whatever the atom. An instance
+// principal (no workspace) is the one actor that needs no tenant transaction.
+func (r *run) txGuard() error {
+	if r.actor.IsSystem() || (r.actor.IsInstanceAdmin && r.actor.WorkspaceID == uuid.Nil) {
+		return nil
+	}
+	if ti, ok := db.TxInfoFrom(r.ctx); !ok || ti.Q == nil {
+		return ErrNoTxContext
+	}
+	return nil
 }

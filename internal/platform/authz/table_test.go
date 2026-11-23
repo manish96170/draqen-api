@@ -55,7 +55,11 @@ func TestDecisionTable(t *testing.T) {
 		}
 		for i, atom := range columns {
 			cases++
-			d, err := eng.Can(txCtx(act.UserID, epA), act, atom, res)
+			who := act
+			if atom == "instance.audit.read" {
+				who.WorkspaceID = uuid.Nil // an instance principal has no workspace (F00:98)
+			}
+			d, err := eng.Can(txCtx(act.UserID, epA), who, atom, res)
 			if err != nil {
 				t.Fatalf("%s %s: %v", p.name, atom, err)
 			}

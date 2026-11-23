@@ -67,6 +67,11 @@ func get[K comparable, T any](c *cache, m map[K]timed[T], k K, now time.Time) (T
 }
 
 func put[K comparable, T any](c *cache, m map[K]timed[T], max int, g gens, ws, user uuid.UUID, k K, v T, now time.Time) {
+	putUntil(c, m, max, g, ws, user, k, v, now, time.Time{})
+}
+
+// putUntil is put with an earlier hard expiry (the first expiring grant, membership or elevation behind v); zero means none.
+func putUntil[K comparable, T any](c *cache, m map[K]timed[T], max int, g gens, ws, user uuid.UUID, k K, v T, now, until time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if g.ws != c.wsGen[ws] || g.ac != c.acGen[[2]uuid.UUID{ws, user}] {
@@ -75,7 +80,11 @@ func put[K comparable, T any](c *cache, m map[K]timed[T], max int, g gens, ws, u
 	if len(m) >= max {
 		clear(m)
 	}
-	m[k] = timed[T]{v, now.Add(MaxTTL)}
+	exp := now.Add(MaxTTL)
+	if !until.IsZero() && until.Before(exp) {
+		exp = until
+	}
+	m[k] = timed[T]{v, exp}
 }
 
 func (c *cache) gens(ws, user uuid.UUID) gens {

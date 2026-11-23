@@ -2,13 +2,14 @@ package authz
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 )
 
 // AtomInfo is the catalogue row the engine needs (data-model 01 3.15). It is additive (no spec for the Go type, owner question):
-// an APIScope left empty is treated as "admin" and no MemberTypes as internal-only, so an incomplete registry fails closed.
+// an atom whose row lacks MemberTypes or a valid APIScope, or whose Registry is not a Catalog, is unknown and denied.
 type AtomInfo struct {
 	ID                              string // catalogue id; the pattern id for dynamic families
 	MemberTypes                     []string
@@ -17,7 +18,7 @@ type AtomInfo struct {
 	Baseline, Instance, Protected   bool
 }
 
-// Catalog is a Registry that also describes its atoms; a plain Registry gets the fail-closed defaults above.
+// Catalog is a Registry that also describes its atoms; a plain Registry (no metadata) denies every atom.
 type Catalog interface {
 	Registry
 	Info(id string) (AtomInfo, bool)
@@ -87,11 +88,13 @@ func (e *engine) lookup(atom string) (AtomInfo, atomRef, bool) {
 	if !ok || !e.d.Registry.Has(ref.pattern) {
 		return AtomInfo{}, ref, false
 	}
-	info := AtomInfo{ID: ref.pattern, MemberTypes: []string{"internal"}, APIScope: "admin"}
-	if c, ok := e.d.Registry.(Catalog); ok {
-		if i, ok := c.Info(ref.pattern); ok {
-			info = i
-		}
+	c, ok := e.d.Registry.(Catalog)
+	if !ok {
+		return AtomInfo{}, ref, false
+	}
+	info, ok := c.Info(ref.pattern)
+	if !ok || len(info.MemberTypes) == 0 || !slices.Contains([]string{"read", "write", "admin"}, info.APIScope) {
+		return AtomInfo{}, ref, false
 	}
 	return info, ref, true
 }

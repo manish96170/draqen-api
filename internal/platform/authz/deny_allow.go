@@ -17,6 +17,9 @@ func (r *run) grants() (Decision, error) {
 	r.step("7.scope_match")
 	var denies, allows []Match
 	for _, g := range r.collect() {
+		if r.ref.fam == famTransition {
+			break // 01 3.17: role_permissions never hold transition atoms; the workflow ACL is the only source
+		}
 		am := r.scopeMatch(g.a.ScopeType, g.a.ScopeID)
 		if am == triNo {
 			continue
