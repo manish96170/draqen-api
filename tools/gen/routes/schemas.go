@@ -8,7 +8,6 @@ import (
 )
 
 const refPrefix = "#/components/schemas/"
-const respPrefix = "#/components/responses/"
 
 // refName turns a schema $ref into its stable name: components/schemas refs become the bare name,
 // any other pointer (external file or other local path) is kept verbatim.
@@ -40,8 +39,8 @@ func mediaSchemas(content any) []string {
 }
 
 // schemas returns the request schema and "status:Schema,..." for the responses, sorted.
-// Several media types with different schemas join with "|". Response $refs resolve against the same document.
-func schemas(op, doc map[string]any, loc string, p *Problems) (string, string) {
+// Several media types with different schemas join with "|". Response $refs resolve against this file or a file next to it (refs.go).
+func schemas(op, doc map[string]any, file string, ds *docSet, loc string, p *Problems) (string, string) {
 	body, _ := op["requestBody"].(map[string]any)
 	if ref, ok := body["$ref"].(string); ok {
 		p.errf(loc, "requestBody $ref %s is not supported", ref)
@@ -51,10 +50,16 @@ func schemas(op, doc map[string]any, loc string, p *Problems) (string, string) {
 	var parts []string
 	for status, v := range resps {
 		r, _ := v.(map[string]any)
-		if ref, ok := r["$ref"].(string); ok {
-			r = localResponse(doc, ref)
-			if r == nil {
-				p.errf(loc, "response %s $ref %s cannot be resolved locally", status, ref)
+		if raw, has := r["$ref"]; has {
+			ref, isStr := raw.(string)
+			var err error
+			if !isStr || ref == "" {
+				err = fmt.Errorf("$ref must be a non-empty string")
+			} else {
+				r, err = ds.resolveResponse(file, doc, ref)
+			}
+			if err != nil {
+				p.errf(loc, "response %s: %v", status, err)
 				continue
 			}
 		}
@@ -64,17 +69,6 @@ func schemas(op, doc map[string]any, loc string, p *Problems) (string, string) {
 	}
 	sort.Strings(parts)
 	return req, strings.Join(parts, ",")
-}
-
-func localResponse(doc map[string]any, ref string) map[string]any {
-	name, ok := strings.CutPrefix(ref, respPrefix)
-	if !ok {
-		return nil
-	}
-	comps, _ := doc["components"].(map[string]any)
-	rs, _ := comps["responses"].(map[string]any)
-	r, _ := rs[name].(map[string]any)
-	return r
 }
 
 // parseBytes reads x-body-limit: an integer or a string such as 64KiB or 2MiB.

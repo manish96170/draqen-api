@@ -1,0 +1,13 @@
+openapi: 3.1.0
+paths: {}
+components:
+  schemas:
+    Problem: { type: object }
+  responses:
+    Limited:
+      description: limited
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Alias: { $ref: '#/components/responses/Limited' }
+    LoopA: { $ref: '#/components/responses/LoopB' }
+    LoopB: { $ref: '#/components/responses/LoopA' }
+    SelfLoop: { $ref: 'shared.yaml#/components/responses/SelfLoop' }

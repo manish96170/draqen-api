@@ -1,5 +1,5 @@
 # Owner feature: F00 (F00-U04). Source: features/F00-platform-kit.md section 4.
-# Merged into the full contract by the F28 merge tool; other modules $ref these components.
+# Shared components live in common.yaml and _base.yaml (F28 RULE-3); this file keeps only Health, Version and three unshared parameters (F00-U75).
 openapi: 3.1.0
 info: { title: Draqen platform components, version: 1.0.0, description: Shared components and public operational endpoints }
 servers: [{ url: /v1 }]
@@ -23,7 +23,7 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } }
         "503": { description: Degraded, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } }
-        "429": { $ref: '#/components/responses/RateLimited' }
+        "429": { $ref: 'common.yaml#/components/responses/RateLimited' }
   /version:
     get:
       operationId: getVersion
@@ -40,78 +40,7 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Version' } } } }
 components:
-  securitySchemes:
-    bearerAuth: { type: http, scheme: bearer, description: "Firebase ID token, dq_ API key or OAuth access token" }
-  parameters:
-    First: { name: first, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 250, default: 50 } }
-    After: { name: after, in: query, required: false, schema: { type: string, maxLength: 512 }, description: Opaque keyset cursor }
-    Last: { name: last, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 250 } }
-    Before: { name: before, in: query, required: false, schema: { type: string, maxLength: 512 } }
-    OrderBy: { name: order_by, in: query, required: false, schema: { type: string, default: created_at } }
-    Count: { name: count, in: query, required: false, schema: { type: boolean, default: false }, description: Adds total_count (extra cost) }
-    IncludeArchived: { name: include_archived, in: query, required: false, schema: { type: boolean, default: false } }
-    Workspace: { name: X-Draqen-Workspace, in: header, required: false, schema: { type: string }, description: Workspace slug or id; default is the token's active workspace }
-    IdempotencyKey: { name: Idempotency-Key, in: header, required: false, schema: { type: string, minLength: 1, maxLength: 255 }, description: Honoured 24 h on POST and PATCH }
-    RequestIdHeader: { name: X-Request-Id, in: header, required: false, schema: { type: string, maxLength: 64, pattern: '^[A-Za-z0-9_.-]+$' } }
-  headers:
-    X-Request-Id: { schema: { type: string } }
-    X-RateLimit-Requests-Limit: { schema: { type: integer, format: int64 } }
-    X-RateLimit-Requests-Remaining: { schema: { type: integer, format: int64 } }
-    X-RateLimit-Requests-Reset: { schema: { type: integer, format: int64 }, description: UTC epoch ms }
-    X-RateLimit-Complexity-Limit: { schema: { type: integer, format: int64 } }
-    X-RateLimit-Complexity-Remaining: { schema: { type: integer, format: int64 } }
-    X-RateLimit-Complexity-Reset: { schema: { type: integer, format: int64 } }
-    X-Complexity: { schema: { type: number } }
-    Retry-After: { schema: { type: integer }, description: Seconds }
-    Idempotent-Replay: { schema: { type: boolean } }
   schemas:
-    Problem:
-      type: object
-      required: [type, code, message, status, request_id]
-      properties:
-        type: { type: string, format: uri }
-        code: { type: string }   # OPEN string (D-14): the cross-cutting codes are listed in 12-api-conventions section 7 and generated from this file; clients tolerate unknown values. Not an enum.
-        message: { type: string }
-        status: { type: integer }
-        request_id: { type: string }
-        fields: { type: array, items: { $ref: '#/components/schemas/FieldError' } }
-        extensions: { type: object, additionalProperties: true }
-    FieldError:
-      type: object
-      required: [path, message, code]
-      properties: { path: { type: string }, message: { type: string }, code: { type: string }, message_key: { type: string } }
-    GateFailed:
-      allOf:
-        - $ref: '#/components/schemas/Problem'
-        - type: object
-          properties:
-            code: { const: gate_failed }
-            extensions:
-              type: object
-              required: [gate]
-              properties:
-                gate:
-                  type: object
-                  required: [rule_id, message, missing]
-                  properties:
-                    rule_id: { type: string, format: uuid }
-                    message: { type: string }
-                    missing: { type: array, items: { type: object, required: [field, reason], properties: { field: { type: string }, reason: { type: string } } } }
-    PageInfo:
-      type: object
-      required: [has_next_page, has_previous_page]
-      properties:
-        has_next_page: { type: boolean }
-        has_previous_page: { type: boolean }
-        start_cursor: { type: [string, "null"] }
-        end_cursor: { type: [string, "null"] }
-        total_count: { type: [integer, "null"] }
-    MutationResult:
-      type: object
-      required: [success, last_sync_id]
-      properties:
-        success: { type: boolean }
-        last_sync_id: { type: integer, format: int64 }
     Health:
       type: object
       required: [status]
@@ -130,26 +59,3 @@ components:
         git_sha: { type: string }
         built_at: { type: string, format: date-time }
         min_compatible_release: { type: string }
-  responses:
-    Unauthenticated: { description: Missing or invalid credentials, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    Forbidden: { description: Not allowed, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    NotFound: { description: Not found or not visible, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    ValidationFailed: { description: Invalid request, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    Conflict: { description: Version conflict (body carries the current object in extensions.current) or idempotency conflict, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    GateFailed: { description: A workflow gate failed, content: { application/problem+json: { schema: { $ref: '#/components/schemas/GateFailed' } } } }
-    RateLimited:
-      description: Rate limit or request cost exceeded
-      headers:
-        Retry-After: { $ref: '#/components/headers/Retry-After' }
-        X-RateLimit-Requests-Limit: { $ref: '#/components/headers/X-RateLimit-Requests-Limit' }
-        X-RateLimit-Requests-Remaining: { $ref: '#/components/headers/X-RateLimit-Requests-Remaining' }
-        X-RateLimit-Requests-Reset: { $ref: '#/components/headers/X-RateLimit-Requests-Reset' }
-        X-RateLimit-Complexity-Limit: { $ref: '#/components/headers/X-RateLimit-Complexity-Limit' }
-        X-RateLimit-Complexity-Remaining: { $ref: '#/components/headers/X-RateLimit-Complexity-Remaining' }
-        X-RateLimit-Complexity-Reset: { $ref: '#/components/headers/X-RateLimit-Complexity-Reset' }
-      content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } }
-    EntitlementRequired: { description: Plan does not include the feature (extensions.feature), content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    Gone: { description: sync_expired, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-    Internal: { description: "Unexpected error (generic message, request_id only)", content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-security:
-  - bearerAuth: []
