@@ -1,0 +1,108 @@
+package PKGNAME_test
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/gen/PKGNAME"
+	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/entitlements"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
+	"github.com/manish96170/draqen-api/internal/platform/settings"
+)
+
+var (
+	ws, user, role = uuid.MustParse("00000000-0000-0000-0000-000000000001"), uuid.MustParse("00000000-0000-0000-0000-000000000002"), uuid.MustParse("00000000-0000-0000-0000-000000000003")
+	eps            = reqctx.Epochs{Roles: 1, Subject: 1}
+)
+
+type world struct{}
+
+func (world) Workspace(context.Context, db.Querier, uuid.UUID) (*authz.WorkspaceSnapshot, error) {
+	cells := []authz.Cell{}
+	for _, a := range ALLOWED {
+		cells = append(cells, authz.Cell{Atom: a, Effect: "allow", ScopeType: "workspace"})
+	}
+	return &authz.WorkspaceSnapshot{WorkspaceID: ws, RolesEpoch: 1, Status: "active", Roles: []authz.Role{{ID: role, MemberType: "internal", Cells: cells}}}, nil
+}
+
+func (world) Actor(context.Context, db.Querier, uuid.UUID, uuid.UUID) (*authz.ActorSnapshot, error) {
+	return &authz.ActorSnapshot{WorkspaceID: ws, UserID: user, Epochs: eps, Status: "active", UserStatus: "active", MemberType: "internal", BaseRoleID: role}, nil
+}
+
+func (world) Epochs(context.Context, db.Querier, uuid.UUID, uuid.UUID) (reqctx.Epochs, error) { return eps, nil }
+
+type ent struct {
+	entitlements.Service
+	off map[string]bool
+}
+
+func (e ent) Has(_ context.Context, _ uuid.UUID, k string) bool { return !e.off[k] }
+
+type set struct{ settings.Service }
+
+func (set) Resolve(context.Context, db.Querier, uuid.UUID, settings.Key, settings.Context) (settings.Resolved, error) {
+	return settings.Resolved{Value: json.RawMessage("true")}, nil
+}
+
+type fq struct{ db.Querier }
+
+func engine(off ...string) authz.Authorizer {
+	m := map[string]bool{}
+	for _, k := range off {
+		m[k] = true
+	}
+	return authz.New(authz.Deps{Snapshots: world{}, Entitlements: ent{off: m}, Settings: set{}, Clock: clock.Fake(time.Unix(1e9, 0)), Registry: PKGNAME.Registry{}, Auditor: nil})
+}
+
+func can(e authz.Authorizer, atom string) authz.Decision {
+	ctx := db.WithTxInfo(context.Background(), db.TxInfo{Workspace: ws, User: user, Epochs: eps, Q: fq{}})
+	d, _ := e.Can(ctx, reqctx.Actor{WorkspaceID: ws, UserID: user, MemberType: "internal", ActorType: "user"}, atom, authz.Scope{})
+	return d
+}
+
+func TestKnownAtomNoLongerDenied(t *testing.T) {
+	if d := can(engine(), ALLOWED[0]); !d.Allow {
+		t.Fatalf("known atom %s denied: %s", ALLOWED[0], d.Reason)
+	}
+	if d := can(engine(), "no.such.atom"); d.Allow {
+		t.Fatal("unknown atom allowed")
+	}
+}
+
+func TestEntitlementMetadataFlows(t *testing.T) {
+	info, _ := PKGNAME.Registry{}.Info(ALLOWED[0])
+	if d := can(engine(info.Entitlement), ALLOWED[0]); d.Allow || d.Reason != "entitlement_required" {
+		t.Fatalf("entitlement gate not applied: %+v", d)
+	}
+}
+
+func TestEveryAtomHasCompleteInfo(t *testing.T) {
+	r := PKGNAME.Registry{}
+	if len(PKGNAME.All) != PKGNAME.Count {
+		t.Fatal("count mismatch")
+	}
+	for _, a := range PKGNAME.All {
+		i, ok := r.Info(a.ID)
+		if !ok || !r.Has(a.ID) || len(i.MemberTypes) == 0 || i.Entitlement == "" || i.Audit == "" || i.Instance != a.Instance || i.Baseline != a.Baseline {
+			t.Errorf("%s: incomplete %+v", a.ID, i)
+		}
+		if i.APIScope != "read" && i.APIScope != "write" && i.APIScope != "admin" {
+			t.Errorf("%s: api_scope %q", a.ID, i.APIScope)
+		}
+	}
+	if _, ok := r.Info("no.such.atom"); ok || r.Has("no.such.atom") {
+		t.Fatal("unknown atom found")
+	}
+	i, _ := r.Info(PKGNAME.All[0].ID)
+	i.MemberTypes[0] = "x"
+	if j, _ := r.Info(PKGNAME.All[0].ID); j.MemberTypes[0] == "x" {
+		t.Fatal("MemberTypes aliased")
+	}
+}

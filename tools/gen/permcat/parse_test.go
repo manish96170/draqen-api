@@ -63,7 +63,7 @@ func TestBadFormats(t *testing.T) {
 
 func TestParseFixture(t *testing.T) {
 	c, err := parse("f", []byte(strings.Join(fixture(t), "\n")))
-	if err != nil || len(c.Atoms) != 6 || len(c.Entitlements) != 3 {
+	if err != nil || len(c.Atoms) != 6 || len(c.Entitlements) != 7 {
 		t.Fatalf("got %d atoms, %v", len(c.Atoms), err)
 	}
 	var dyn, inst, base bool

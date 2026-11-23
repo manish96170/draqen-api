@@ -31,6 +31,7 @@ func oneOf(file string, r record, k string, vals []string, set map[string]bool) 
 }
 
 func decodeAtom(file string, r record) (a Atom, err error) {
+	a.Line = r.line
 	strs := []struct {
 		k   string
 		dst *string

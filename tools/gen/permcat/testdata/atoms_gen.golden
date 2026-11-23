@@ -26,9 +26,13 @@ const Count = 6
 
 // Entitlements lists plan keys sorted by key.
 var Entitlements = []Entitlement{
+	{"access_reviews", "Business"},
+	{"access_tools", "Plus"},
 	{"core", "Free"},
 	{"custom_fields", "Free"},
 	{"custom_roles", "Plus"},
+	{"instance_admin", "Enterprise"},
+	{"rules", "Free"},
 }
 
 // All lists every atom sorted by ID.

@@ -3,9 +3,13 @@ catalog_version: 2
 role_codes: {"OW": "OW", "AD": "AD", "DV": "DV", "DL": "DL", "QA": "QA", "PM": "PM", "SA": "SA", "SL": "SL", "VW": "VW", "CA": "CA", "CU": "CU", "GU": "GU"}
 role_member_type: {"OW": "internal", "AD": "internal", "DV": "internal", "DL": "internal", "QA": "internal", "PM": "internal", "SA": "internal", "SL": "internal", "VW": "internal", "CA": "customer", "CU": "customer", "GU": "guest"}
 entitlement_keys:
+  - {"key": "access_reviews", "min_plan": "Business", "kind": "feature"}
+  - {"key": "access_tools", "min_plan": "Plus", "kind": "feature"}
   - {"key": "core", "min_plan": "Free", "kind": "feature"}
   - {"key": "custom_fields", "min_plan": "Free", "kind": "feature"}
+  - {"key": "instance_admin", "min_plan": "Enterprise", "kind": "feature"}
   - {"key": "custom_roles", "min_plan": "Plus", "kind": "feature"}
+  - {"key": "rules", "min_plan": "Free", "kind": "feature"}
 atoms:
   - id: "access.request.create"
     group: "access"

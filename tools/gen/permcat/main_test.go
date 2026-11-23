@@ -23,7 +23,7 @@ func TestGoldenAndCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stdout != "permcat: 6 atoms, 3 entitlement keys\n" {
+	if stdout != "permcat: 6 atoms, 7 entitlement keys\n" {
 		t.Fatalf("counts line = %q", stdout)
 	}
 	got, _ := os.ReadFile(out)
