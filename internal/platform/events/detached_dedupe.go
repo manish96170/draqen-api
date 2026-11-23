@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
+	"github.com/manish96170/draqen-api/internal/platform/tenantcache"
 )
 
 type dedupeEntry struct {
@@ -42,11 +44,10 @@ func (s *dedupeSet) claim(ctx context.Context, ev Event) (claim, bool, error) {
 		return claim{}, false, nil
 	}
 	fp := sha256.Sum256(raw)
-	var ws uuid.UUID
-	if a, ok := reqctx.ActorFrom(ctx); ok {
-		ws = a.WorkspaceID
+	key := dedupeKey(ctx, ev)
+	if key == "" {
+		return claim{}, false, nil
 	}
-	key := ws.String() + "|" + ev.Type + "|" + ev.IdempotencyKey
 	for {
 		now := clock.From(ctx).Now()
 		s.mu.Lock()
@@ -104,4 +105,29 @@ func (s *dedupeSet) finish(ctx context.Context, c claim, ok bool) {
 	}
 	s.mu.Unlock()
 	close(c.e.done)
+}
+
+var dedupeCur atomic.Pointer[dedupeSet]
+
+// dedupeSets returns the process-wide set, created on first use. Every key is built by tenantcache.Key, so an entry is always scoped to one workspace.
+func dedupeSets() *dedupeSet {
+	if s := dedupeCur.Load(); s != nil {
+		return s
+	}
+	dedupeCur.CompareAndSwap(nil, &dedupeSet{seen: map[string]*dedupeEntry{}})
+	return dedupeCur.Load()
+}
+
+func clearDedupe() { dedupeCur.Store(&dedupeSet{seen: map[string]*dedupeEntry{}}) }
+
+// dedupeKey is empty when the caller carries no workspace: such an event is never suppressed.
+func dedupeKey(ctx context.Context, ev Event) string {
+	var ws uuid.UUID
+	if a, ok := reqctx.ActorFrom(ctx); ok {
+		ws = a.WorkspaceID
+	}
+	if k := tenantcache.Key(ws, "events.dedupe", ev.Type, ev.IdempotencyKey); !tenantcache.IsErrorKey(k) {
+		return k
+	}
+	return ""
 }

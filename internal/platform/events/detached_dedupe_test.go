@@ -54,12 +54,12 @@ func TestDetachedDedupeIsBounded(t *testing.T) {
 	for i := 0; i < dedupeMax+50; i++ {
 		_ = EmitDetached(ctx, f, evt("issue.created", newID()))
 	}
-	if n := len(dedupe.seen); n > dedupeMax {
+	if n := len(dedupeSets().seen); n > dedupeMax {
 		t.Fatalf("%d entries", n)
 	}
 	fc.Advance(dedupeTTL + time.Second)
 	_ = EmitDetached(ctx, f, evt("issue.created", newID()))
-	if n := len(dedupe.seen); n > 2 {
+	if n := len(dedupeSets().seen); n > 2 {
 		t.Fatalf("expired entries kept: %d", n)
 	}
 }

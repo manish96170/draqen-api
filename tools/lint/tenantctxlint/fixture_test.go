@@ -1,0 +1,90 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+const mod = "github.com/manish96170/draqen-api"
+
+const head = "package svc\n\nimport (\n\t\"context\"\n\t\"sync\"\n\n\t\"github.com/google/uuid\"\n)\n\nvar _, _, _ = context.Background, sync.NewCond, uuid.New\n\n"
+
+var lineRE = regexp.MustCompile(`^[^:]+:(\d+): tenantctx: ([a-z-]+):`)
+
+func scan(t *testing.T, files map[string]string) ([]string, error) {
+	t.Helper()
+	root := t.TempDir()
+	for rel, src := range files {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := run(root)
+	var s []string
+	for _, f := range out {
+		s = append(s, f.String())
+	}
+	return s, err
+}
+
+type tcase struct {
+	name string
+	src  string
+	want []string // "line:rule"; lines count from the first line after head
+}
+
+func runCases(t *testing.T, cases []tcase) { t.Helper(); runWith(t, nil, cases) }
+
+func runWith(t *testing.T, extra map[string]string, cases []tcase) {
+	t.Helper()
+	nHead := strings.Count(head, "\n")
+	for _, c := range cases {
+		src, off := c.src, 0
+		if !strings.HasPrefix(src, "package ") {
+			src, off = head+src, nHead
+		}
+		files := map[string]string{"internal/svc/x.go": src}
+		for k, v := range extra {
+			files[k] = v
+		}
+		got, err := scan(t, files)
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var have []string
+		for _, g := range got {
+			m := lineRE.FindStringSubmatch(g)
+			if m == nil || !strings.HasPrefix(g, "internal/svc/x.go") {
+				have = append(have, g)
+				continue
+			}
+			n := 0
+			for _, ch := range m[1] {
+				n = n*10 + int(ch-'0')
+			}
+			have = append(have, itoa(n-off)+":"+m[2])
+		}
+		if strings.Join(have, " ") != strings.Join(c.want, " ") {
+			t.Errorf("%s: got %q want %q\nfull: %q", c.name, have, c.want, got)
+		}
+	}
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	s := ""
+	for ; n > 0; n /= 10 {
+		s = string(rune('0'+n%10)) + s
+	}
+	return s
+}

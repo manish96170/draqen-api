@@ -21,7 +21,6 @@ var (
 	detachedTimeout = 500 * time.Millisecond
 	errNoDB         = errors.New("events: detached emission needs a db.DB")
 	errTimeout      = errors.New("events: detached emission timed out")
-	dedupe          = &dedupeSet{seen: map[string]*dedupeEntry{}}
 )
 
 // EmitDetached writes ev in its own short transaction (F00 2.2, U40), for events outside a request transaction (F06 gate.failed). The
@@ -33,7 +32,7 @@ func EmitDetached(ctx context.Context, d db.DB, ev Event) error {
 	if d == nil {
 		return failDetached(ctx, ev, errNoDB)
 	}
-	cl, hit, err := dedupe.claim(ctx, ev)
+	cl, hit, err := dedupeSets().claim(ctx, ev)
 	if err != nil {
 		return failDetached(ctx, ev, err)
 	}
@@ -58,7 +57,7 @@ func EmitDetached(ctx context.Context, d db.DB, ev Event) error {
 	case <-wctx.Done():
 		err = errTimeout
 	}
-	dedupe.finish(ctx, cl, err == nil)
+	dedupeSets().finish(ctx, cl, err == nil)
 	if err != nil {
 		return failDetached(ctx, ev, err)
 	}
