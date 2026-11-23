@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/router"
@@ -49,35 +48,6 @@ func enum(op map[string]any, key, loc string, p *Problems, allowed ...string) st
 		return ""
 	}
 	return s
-}
-
-func permissions(op map[string]any, loc string, p *Problems) ([]string, bool) {
-	v, has := op["x-permissions"]
-	if alias, ok := op["x-permission"]; ok {
-		p.warnf(loc, "x-permission is an alias, use x-permissions")
-		if !has {
-			v, has = alias, true
-		}
-	}
-	var out []string
-	switch t := v.(type) {
-	case nil:
-	case string:
-		out = []string{t}
-	case []any:
-		for _, e := range t {
-			s, ok := e.(string)
-			if !ok || s == "" {
-				p.errf(loc, "x-permissions entries must be non-empty strings")
-				continue
-			}
-			out = append(out, s)
-		}
-	default:
-		p.errf(loc, "x-permissions must be a list of atoms")
-	}
-	sort.Strings(out)
-	return out, has
 }
 
 func cost(op map[string]any, loc string, p *Problems) router.CostSpec {
@@ -144,7 +114,7 @@ func visibility(op map[string]any, m *Meta, loc string, p *Problems) {
 func unknownExt(op map[string]any, loc string, p *Problems) {
 	for k := range op {
 		if strings.HasPrefix(k, "x-") && !knownExt[k] {
-			p.warnf(loc, "unknown extension %s ignored", k)
+			p.errf(loc, "unknown extension %s (add it to the generator or remove it)", k)
 		}
 	}
 }

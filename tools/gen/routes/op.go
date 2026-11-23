@@ -5,7 +5,7 @@ import (
 )
 
 // parseOp turns one OpenAPI operation into a route row and its extension metadata.
-func parseOp(file, method, path, pattern string, op map[string]any, p *Problems) (Entry, bool) {
+func parseOp(file, method, path, pattern string, op, doc map[string]any, p *Problems) (Entry, bool) {
 	loc := opLoc(file, method, path)
 	before := len(p.Errors)
 	var e Entry
@@ -23,10 +23,11 @@ func parseOp(file, method, path, pattern string, op map[string]any, p *Problems)
 	if (auth == "bearer" || auth == "instance") && (!hasPerms || len(perms) == 0) {
 		p.errf(loc, "authenticated operation needs non-empty x-permissions")
 	}
+	idem, claimOnly := idempotent(op, method, loc, p)
 	r := router.Route{
 		Method: method, Pattern: pattern, OperationID: id, Auth: router.AuthMode(auth),
 		Permissions: perms, Entitlement: entitlement(op, loc, p), Cost: cost(op, loc, p),
-		Idempotent: boolean(op, "x-idempotent", loc, p),
+		Idempotent: idem,
 		BodyLimit:  defaultBodyLimit, TimeoutMS: defaultTimeoutMS,
 	}
 	r.Module, _ = str(op, "x-module")
@@ -45,8 +46,8 @@ func parseOp(file, method, path, pattern string, op map[string]any, p *Problems)
 		}
 		r.TimeoutMS = t
 	}
-	r.RequestSchema, r.ResponseSchemas = schemas(op)
-	m := Meta{OperationID: id, Method: method, Pattern: pattern}
+	r.RequestSchema, r.ResponseSchemas = schemas(op, doc, loc, p)
+	m := Meta{OperationID: id, Method: method, Pattern: pattern, IdempotentClaimOnly: claimOnly}
 	m.Audit = enum(op, "x-audit", loc, p, "log", "security")
 	m.WriteEnvelope = enum(op, "x-write-envelope", loc, p, "issue-family", "bare")
 	m.Slice, _ = str(op, "x-slice")

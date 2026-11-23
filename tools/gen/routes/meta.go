@@ -12,6 +12,7 @@ type Meta struct {
 	Slice                        string // x-slice
 	MintsSecret                  bool   // x-mints-secret
 	RevealOnce                   bool   // x-reveal-once
+	IdempotentClaimOnly          bool   // x-idempotent: claim-only
 	EscalationCheck              bool   // x-escalation-check
 	DeprecatedSince              string // x-draqen-deprecated.since
 	DeprecatedSunset             string // x-draqen-deprecated.sunset

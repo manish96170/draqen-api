@@ -52,3 +52,16 @@ func hasMsg(list []string, sub string) bool {
 	}
 	return false
 }
+
+func writeFilesIn(t *testing.T, dir string, files map[string]string) []string {
+	t.Helper()
+	var out []string
+	for n, c := range files {
+		f := filepath.Join(dir, n)
+		if err := os.WriteFile(f, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, f)
+	}
+	return out
+}

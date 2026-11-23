@@ -42,7 +42,7 @@ func TestDefaults(t *testing.T) {
 		t.Fatal(p.Errors)
 	}
 	r := e.Route
-	if r.Auth != "bearer" || r.BodyLimit != 1<<20 || r.TimeoutMS != 25000 || r.Idempotent {
+	if r.Auth != "bearer" || r.BodyLimit != 1<<20 || r.TimeoutMS != 25000 || !r.Idempotent {
 		t.Errorf("defaults: %+v", r)
 	}
 }
@@ -98,9 +98,9 @@ func TestMissingPermissionsOnAuthenticatedOpFails(t *testing.T) {
 	}
 }
 
-func TestUnknownExtensionWarns(t *testing.T) {
+func TestUnknownExtensionFails(t *testing.T) {
 	_, p := parseOne(t, `x-mystery: 1`)
-	if len(p.Errors) > 0 || !hasMsg(p.Warnings, "x-mystery") {
+	if !hasMsg(p.Errors, "x-mystery") {
 		t.Errorf("%+v", p)
 	}
 }

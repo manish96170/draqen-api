@@ -14,6 +14,7 @@ type RouteMeta struct {
 	Slice                        string
 	MintsSecret                  bool
 	RevealOnce                   bool
+	IdempotentClaimOnly          bool
 	EscalationCheck              bool
 	DeprecatedSince              string
 	DeprecatedSunset             string
@@ -24,12 +25,12 @@ func init() { router.Routes = Routes }
 
 // Routes is sorted by pattern then method.
 var Routes = []router.Route{
-	{Method: "GET", Pattern: "/v1/health", OperationID: "getHealth", Module: "platform", Auth: "public", Permissions: []string{}, Entitlement: "", Cost: router.CostSpec{Base: 0, PerItem: 0, ItemParam: "", Includes: nil}, Idempotent: false, BodyLimit: 1048576, TimeoutMS: 25000, Pin: "", RequestSchema: "", ResponseSchemas: "200:Health,503:Health"},
+	{Method: "GET", Pattern: "/v1/health", OperationID: "getHealth", Module: "platform", Auth: "public", Permissions: []string{}, Entitlement: "", Cost: router.CostSpec{Base: 0, PerItem: 0, ItemParam: "", Includes: nil}, Idempotent: false, BodyLimit: 1048576, TimeoutMS: 25000, Pin: "", RequestSchema: "", ResponseSchemas: "200:Health,429:Problem,503:Health"},
 	{Method: "GET", Pattern: "/v1/version", OperationID: "getVersion", Module: "platform", Auth: "public", Permissions: []string{}, Entitlement: "", Cost: router.CostSpec{Base: 0, PerItem: 0, ItemParam: "", Includes: nil}, Idempotent: false, BodyLimit: 1048576, TimeoutMS: 25000, Pin: "", RequestSchema: "", ResponseSchemas: "200:Version"},
 }
 
 // Meta is index-aligned with Routes.
 var Meta = []RouteMeta{
-	{OperationID: "getHealth", Method: "GET", Pattern: "/v1/health", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
-	{OperationID: "getVersion", Method: "GET", Pattern: "/v1/version", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
+	{OperationID: "getHealth", Method: "GET", Pattern: "/v1/health", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
+	{OperationID: "getVersion", Method: "GET", Pattern: "/v1/version", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
 }

@@ -11,6 +11,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// generatedArtifacts are the merged contracts F28 writes next to the fragments; reading them would duplicate every operation.
+var generatedArtifacts = map[string]bool{"openapi.yaml": true, "openapi.public.yaml": true}
+
 var paramRe = regexp.MustCompile(`\{[^}]*\}`)
 
 func prefixOf(doc map[string]any, def string) string {
@@ -41,7 +44,7 @@ func parseDoc(file string, data []byte, defPrefix string, p *Problems) []Entry {
 			if !ok {
 				continue
 			}
-			if e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, p); ok {
+			if e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, doc, p); ok {
 				out = append(out, e)
 			}
 		}
@@ -91,7 +94,11 @@ func expand(patterns string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, m...)
+		for _, f := range m {
+			if !generatedArtifacts[filepath.Base(f)] {
+				files = append(files, f)
+			}
+		}
 	}
 	if len(files) == 0 {
 		return nil, fmt.Errorf("no contract files match %q", patterns)

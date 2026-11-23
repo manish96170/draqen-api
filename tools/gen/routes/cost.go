@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -66,6 +67,9 @@ func parseCost(v any) (router.CostSpec, error) {
 // parseRateCost reads the x-rate-cost alias: an integer (base) or "param*N" (per item).
 func parseRateCost(v any) (router.CostSpec, error) {
 	if f, ok := toFloat(v); ok {
+		if f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+			return router.CostSpec{}, fmt.Errorf("x-rate-cost must be a finite number >= 0")
+		}
 		return router.CostSpec{Base: f}, nil
 	}
 	s, ok := v.(string)
@@ -74,7 +78,7 @@ func parseRateCost(v any) (router.CostSpec, error) {
 	}
 	name, mult, found := strings.Cut(s, "*")
 	n, err := strconv.ParseFloat(mult, 64)
-	if !found || name == "" || err != nil {
+	if !found || name == "" || err != nil || n < 0 || math.IsNaN(n) || math.IsInf(n, 0) {
 		return router.CostSpec{}, fmt.Errorf("x-rate-cost %q is not \"param*N\"", s)
 	}
 	return router.CostSpec{PerItem: n, ItemParam: name}, nil
