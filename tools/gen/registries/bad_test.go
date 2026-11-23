@@ -71,6 +71,11 @@ func TestBadFixtures(t *testing.T) {
 		{"missing default", sp, strings.Replace(goodSetting, "    default_value: true\n", "", 1), sp + ":2: missing required field \"default_value\""},
 		{"default wrong type", sp, set("default_value: true", "default_value: \"yes\""), sp + ":6: default_value must be a bool"},
 		{"default not in enum", sp, strings.NewReplacer("bool", "enum", "{type: boolean}", "{enum: [a, b]}", "default_value: true", "default_value: c").Replace(goodSetting), sp + ":6: default_value is not one of"},
+		{"default violates maximum", sp, strings.NewReplacer("bool", "int", "{type: boolean}", "{type: integer, minimum: 1, maximum: 10}", "default_value: true", "default_value: -5").Replace(goodSetting), sp + ":6: default_value violates json_schema"},
+		{"invalid schema", sp, set("{type: boolean}", "not_a_schema"), sp + ":5: json_schema"},
+		{"bad schema type keyword", sp, set("{type: boolean}", "{type: nonsense}"), sp + ":5: json_schema"},
+		{"second yaml document", pp, "permissions:\n  - atom: issue.create\n---\npermissions:\n  - atom: issue.delete\n", pp + ":3: additional YAML document"},
+		{"second doc unknown section", sp, goodSetting + "---\nextra: 1\n", sp + ":8: additional YAML document"},
 		{"bad writer", sp, goodSetting + "    writer: root\n", sp + ":8: unknown writer"},
 		{"bad inherit group", sp, goodSetting + "    inherit_group: x\n", sp + ":8: unknown inherit_group"},
 		{"bad feature key", sp, goodSetting + "    feature_key: nope\n", sp + ":8: unknown entitlement key"},
@@ -142,7 +147,9 @@ func TestDriftWhenModuleYAMLChanges(t *testing.T) {
 }
 
 func TestNoRegistryFilesGivesEmptyTables(t *testing.T) {
-	_, stdout, err := gen(t, t.TempDir())
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "internal"), 0o755)
+	_, stdout, err := gen(t, root)
 	if err != nil || stdout != "registries: 0 modules, 0 permissions, 0 settings, 0 event declarations\n" {
 		t.Fatalf("%q %v", stdout, err)
 	}

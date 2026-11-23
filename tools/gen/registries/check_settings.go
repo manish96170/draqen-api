@@ -55,11 +55,12 @@ func checkSetting(file string, s Setting, f map[string]*yaml.Node, v Vocab) []er
 			bad("default_value", "default_value %s", msg)
 		}
 	}
+	errs = append(errs, schemaErrors(file, s, f)...)
 	return errs
 }
 
 // defaultProblem checks the default against the value_type (and the enum list);
-// full JSON Schema validation belongs to the settings framework (U20).
+// the JSON Schema check is schemaProblems.
 func defaultProblem(vt string, def, schema *yaml.Node) string {
 	var d any
 	if def.Decode(&d) != nil {
