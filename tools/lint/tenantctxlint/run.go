@@ -30,6 +30,9 @@ func run(root string) (out []finding, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := typedkit.ComputeStartup(tw).Check(); err != nil {
+		return nil, err
+	}
 	w := newWorld(tw, root)
 	w.index()
 	w.aliases()

@@ -69,7 +69,7 @@ func TestM11BlankMetadata(t *testing.T) {
 
 func TestM11CapAndDuplicate(t *testing.T) {
 	const f = "internal/issues/service_long.go"
-	row := f + " | reason: r | owner: o | findings: 1\n"
+	row := f + " | reason: r | owner: o | findings: 1 | expires: 2999-01-01\n"
 	if got, err := fixture(t, map[string]string{f: big()}, row); err != nil || len(got) != 0 {
 		t.Fatalf("approved row must hide its finding: err=%v %q", err, got)
 	}

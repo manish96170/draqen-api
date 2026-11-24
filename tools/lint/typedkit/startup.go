@@ -1,6 +1,7 @@
 package typedkit
 
 import (
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"go/ast"
 	"go/types"
 	"strings"
@@ -10,26 +11,14 @@ import (
 // whose every call is a direct call from such a function. A call inside a closure, a go statement, a function used as a value or a
 // method reached through an interface proves nothing, so none of them makes its callee startup code.
 type Startup struct {
-	ok map[*types.Func]bool
+	ok       map[*types.Func]bool
+	problems []string
 }
 
 type callEdge struct {
 	from *types.Func // nil when the call is not directly in a function body (closure, package variable initializer)
 	live bool        // false for closure and go statement calls
 }
-
-// ReviewedStartup lists functions that are documented as run-from-init only and have no caller in the module yet, so the call graph
-// cannot prove it. It is the one narrow, explicit exception to the startup proof and needs owner approval (module-relative path
-// and function name). Remove a row as soon as a real init caller exists.
-var ReviewedStartup = map[string]Reviewed{
-	"internal/platform/apperr.RegisterConstraint": {"doc: call it from package init; no caller until the adapters register their constraints", "F00", "2027-03-31"},
-	"internal/platform/obs.Configure":             {"doc: call once at boot; no caller until the bootstrap main exists", "F00", "2027-03-31"},
-	"internal/platform/obs.SetTracerProvider":     {"bootstrap installs the provider; no caller until the bootstrap main exists", "F00", "2027-03-31"},
-	"internal/platform/events.Configure":          {"doc: boot-time wiring; no caller until the bootstrap main exists", "F00", "2027-03-31"},
-}
-
-// Reviewed is one ReviewedStartup row: why it is accepted, who owns burning it down, and the last day (YYYY-MM-DD) it may stay.
-type Reviewed struct{ Reason, Owner, Expires string }
 
 // Funcs lists the declared functions of the world with their packages.
 func (w *World) Funcs() map[*types.Func]*Pkg {
@@ -54,6 +43,7 @@ func ComputeStartup(w *World) *Startup {
 	loose := map[*types.Func]bool{}
 	iface := map[string]bool{}
 	roots := map[*types.Func]bool{}
+	reviewed := map[*types.Func]string{}
 	for _, p := range w.Pkgs {
 		for _, f := range p.Files {
 			for _, d := range f.Decls {
@@ -65,8 +55,8 @@ func ComputeStartup(w *World) *Startup {
 					continue
 				}
 				fn, _ := p.Info.Defs[fd.Name].(*types.Func)
-				if fn != nil && fd.Recv == nil && ReviewedStartup[strings.TrimPrefix(p.Path, w.Mod+"/")+"."+fd.Name.Name].Reason != "" {
-					roots[fn] = true
+				if key := strings.TrimPrefix(p.Path, w.Mod+"/") + "." + fd.Name.Name; fn != nil && fd.Recv == nil && ReviewedStartup[key].Reason != "" {
+					reviewed[fn] = key
 				}
 				if fn != nil && fd.Recv == nil && (fd.Name.Name == "init" || fd.Name.Name == "main" && p.Types.Name() == "main") {
 					roots[fn] = true
@@ -78,6 +68,7 @@ func ComputeStartup(w *World) *Startup {
 		}
 	}
 	s := &Startup{ok: map[*types.Func]bool{}}
+	s.problems = admitReviewed(w, reviewed, callers, loose, roots, clock.System().Now())
 	for r := range roots {
 		s.ok[r] = true
 	}

@@ -1,5 +1,5 @@
 # Allow-list of the CI lints under tools/lint (all except smallfiles, which has smallfiles.allow).
-# Row: <lint> | <path relative to the repo root> | reason: <why> | owner: <feature or team> | findings: N [| expires: YYYY-MM-DD]
+# Row: <lint> | <path relative to the repo root> | site: <enclosing function, Recv.Name for a method> | id: <finding id> | reason: <why> | owner: <feature or team> | findings: N | expires: YYYY-MM-DD
 # Rows need CODEOWNERS approval. The list must shrink; every row is a finding that is still open.
-# A row that hides no finding (stale) and a row past its expires date fail the lint; reason and owner are mandatory.
-clocklint | internal/platform/testkit/tenancyfakes_fleet.go | reason: Fleet fake defaults NewID to uuid.New (RULE-25 allows only clock and ids); switch to ids.New, left out of F00-U79 because the file is outside its card | owner: F00 | findings: 1 | expires: 2027-03-31
+# A row covers only its finding id in its function of its file; an approved finding that no longer occurs (stale), a new finding and a row past its UTC expiry all fail the lint. Every field is mandatory.
+clocklint | internal/platform/testkit/tenancyfakes_fleet.go | site: Fleet.Plan | id: github.com/google/uuid.New | reason: Fleet fake defaults NewID to uuid.New (RULE-25 allows only clock and ids); switch to ids.New, left out of F00-U79 because the file is outside its card | owner: F00 | findings: 1 | expires: 2027-03-31

@@ -1,2 +1,2 @@
 # comment
-clocklint | internal/billing/service_legacy.go | reason: fixture | owner: test | findings: 1
+clocklint | internal/billing/service_legacy.go | site: - | id: github.com/google/uuid.New | reason: fixture | owner: test | findings: 1 | expires: 2999-01-01

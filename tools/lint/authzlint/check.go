@@ -37,7 +37,7 @@ func checkFile(root, rel string) ([]finding, error) {
 	gate := usesAuthz(file, im)
 	var out []finding
 	add := func(n ast.Node, rule, msg string) {
-		out = append(out, finding{rel, rule, msg, fset.Position(n.Pos()).Line})
+		out = append(out, finding{rel, rule, msg, fset.Position(n.Pos()).Line, lintkit.FuncAt(file, n.Pos())})
 	}
 	dropped, checks := map[*ast.CallExpr]bool{}, 0
 	testkit := strings.HasPrefix(rel, "internal/platform/testkit/")
@@ -108,9 +108,9 @@ func handlerRule(rel string, f *ast.File, checks int) []finding {
 	public, reasoned := isPublic(f)
 	switch {
 	case public && !reasoned:
-		return []finding{{rel, "handler-no-authz", "//authz:public needs a reason", 1}}
+		return []finding{{rel, "handler-no-authz", "//authz:public needs a reason", 1, "-"}}
 	case checks == 0 && !public:
-		return []finding{{rel, "handler-no-authz", "handler file has no authz.Require, authz.Can or //authz:public <reason> (F00 2.2 router)", 1}}
+		return []finding{{rel, "handler-no-authz", "handler file has no authz.Require, authz.Can or //authz:public <reason> (F00 2.2 router)", 1, "-"}}
 	}
 	return nil
 }
