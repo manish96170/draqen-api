@@ -54,7 +54,7 @@ func TestSeedsCompletePlanMatrixAndFeaturesDefaultOff(t *testing.T) {
 			t.Errorf("archive_tiering on %s = %v (err %v), docs/16 says Plus and above", plan, v, err)
 		}
 	}
-	if n := count(t, d, `SELECT count(*) FROM feature_flags`); n != 0 {
+	if n := count(t, d, `SELECT count(*) FROM feature_flags_effective`); n != 0 {
 		t.Errorf("%d feature_flags rows seeded; an absent flag is off", n)
 	}
 	d.OwnerExec(t, `DO $$ BEGIN

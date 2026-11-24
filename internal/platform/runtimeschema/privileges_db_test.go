@@ -8,10 +8,12 @@ import (
 )
 
 // appMatrix is what the real draqen_app may do on the runtime relations (data-model 06: 9.1 jobs INSERT + history SELECT, 9.8 INST-RO, 9.9 and 13.8
-// SYS-ONLY, 13.4/13.5/13.9/17.1 tenant SELECT with writes reserved, 17.2 secrets and config behind a public view). Test-only until the roles migration.
+// SYS-ONLY, 13.4/13.5/13.9 tenant SELECT with writes reserved, 17.1 flags only through the view feature_flags_effective, 17.2 secrets and config
+// behind instance_config_public). jobs UPDATE is column-limited to the lifecycle columns (queue.RoleContract). The real grants are U58's migration;
+// tests/roles holds the full matrix.
 var appMatrix = map[string]string{
 	"job_kinds": "S", "plans": "S", "feature_registry": "S", "plan_entitlements": "S", "workspace_plans": "S", "workspace_entitlement_overrides": "S",
-	"rate_limit_overrides": "S", "feature_flags": "S", "jobs": "SI", "idempotency_keys": "SIUD", "usage_counters": "SIUD", "api_usage_hourly": "SIUD",
+	"rate_limit_overrides": "S", "feature_flags": "", "jobs": "SIU", "idempotency_keys": "SIUD", "usage_counters": "SIUD", "api_usage_hourly": "SIUD",
 	"instance_config": "", "daily_job_runs": "", "rate_limit_buckets": "",
 }
 

@@ -34,11 +34,11 @@ func openVia(t *testing.T, dsn string, mode pgx.QueryExecMode) *pgxpool.Pool {
 	return p
 }
 
-// inTenant runs fn in one transaction with the tenant GUC set transaction-locally, as the product's set_context does. The real migrated
-// schema (db/migrations/platform) has the tables and ws_isolation policies; app.set_context itself is in no merged migration yet.
+// inTenant runs fn in one transaction after the real app.set_context (U58). The real migrated schema (db/migrations/platform) has the
+// tables and ws_isolation policies.
 func inTenant(ctx context.Context, p *pgxpool.Pool, ws uuid.UUID, fn func(pgx.Tx) error) error {
 	return pgx.BeginFunc(ctx, p, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.workspace_id', $1, true)", ws.String()); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT app.set_context($1, NULL, 'internal', 'user')", ws); err != nil {
 			return err
 		}
 		return fn(tx)
@@ -53,7 +53,7 @@ func isolation(p *pgxpool.Pool, q *pgxpool.Pool, wsA, wsB uuid.UUID) error {
 		ws uuid.UUID
 	}{{p, wsA}, {q, wsB}} {
 		err := inTenant(ctx, c.p, c.ws, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, "INSERT INTO workspace_sync (workspace_id) VALUES ($1) ON CONFLICT DO NOTHING", c.ws)
+			_, err := tx.Exec(ctx, "SELECT ops.next_sync_id() WHERE $1::uuid IS NOT NULL", c.ws)
 			return err
 		})
 		if err != nil {

@@ -26,26 +26,19 @@ import (
 // The tables, RLS, ops.next_sync_id and audit.write come from the real platform migration (db/migrations/platform, U80), applied statement by
 // statement through migrate.Load. Only what no merged migration provides is a stand-in: the roles (roles migration, DEC-1), app.set_context
 // and the ws/members tables its callers read (01 identity). Grants are the roles migration's job and are repeated here for draqen_app only.
-const prelude = `
-CREATE ROLE draqen_app LOGIN PASSWORD 'apppw' NOSUPERUSER NOBYPASSRLS;
-CREATE SCHEMA app;
-CREATE TABLE ws (id uuid PRIMARY KEY, roles_epoch bigint NOT NULL DEFAULT 1);
-CREATE TABLE members (ws uuid, uid uuid, authz_epoch bigint NOT NULL DEFAULT 1, PRIMARY KEY (ws, uid));
-CREATE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text, p_view uuid DEFAULT NULL, p_admin boolean DEFAULT false) RETURNS TABLE (roles_epoch bigint, authz_epoch bigint)
-LANGUAGE plpgsql AS $f$ BEGIN
-  PERFORM set_config('app.workspace_id', coalesce(p_ws::text, ''), true), set_config('app.user_id', coalesce(p_user::text, ''), true),
-          set_config('app.member_type', p_mt, true), set_config('app.actor_type', p_at, true);
-  RETURN QUERY SELECT 1::bigint, 1::bigint;
-END $f$;`
-
-const grants = `
-GRANT USAGE ON SCHEMA app, ops, audit TO draqen_app;
-GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.next_sync_id(int), audit.write(text, text, text, text, uuid, jsonb) TO draqen_app;
-GRANT INSERT ON outbox, change_log TO draqen_app;`
+// The roles come from the real script deploy/sql/draqen_roles.sql (U58); the grants, app.set_context and the definer owners from the real migration.
+func prelude() (string, error) {
+	b, err := os.ReadFile("../../../deploy/sql/draqen_roles.sql")
+	return string(b) + "\nALTER ROLE draqen_app PASSWORD 'apppw';", err
+}
 
 // loadSchema applies prelude, the real migration files of the platform module in version order, then grants.
 func loadSchema(ctx context.Context, admin *pgx.Conn) error {
-	if _, err := admin.Exec(ctx, prelude); err != nil {
+	pre, err := prelude()
+	if err != nil {
+		return err
+	}
+	if _, err := admin.Exec(ctx, pre); err != nil {
 		return err
 	}
 	_, files, err := migrate.Load(os.DirFS("../../../db/migrations"))
@@ -62,8 +55,7 @@ func loadSchema(ctx context.Context, admin *pgx.Conn) error {
 			}
 		}
 	}
-	_, err = admin.Exec(ctx, grants)
-	return err
+	return nil
 }
 
 func startPG(t *testing.T) (admin *pgx.Conn, appDSN string) {

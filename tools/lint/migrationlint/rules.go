@@ -25,6 +25,8 @@ func checkStmts(rel string, f migrate.File, res sqlscan.Result, defined map[stri
 	var out []finding
 	add := func(st sqlscan.Stmt, rule, msg string) { out = append(out, finding{rel, st.Line, rule, msg}) }
 	created := map[string]bool{}
+	var made []sqlscan.Stmt
+	var granted []sqlscan.Stmt
 	for _, st := range res.Stmts {
 		info, ok := classify(st)
 		if !ok {
@@ -38,8 +40,41 @@ func checkStmts(rel string, f migrate.File, res sqlscan.Result, defined map[stri
 		if info.Kind == "create_table" && !info.IfNotExists {
 			created[info.Table] = true
 		}
+		if info.Kind == "create_table" {
+			made = append(made, st)
+		}
+		if info.Kind == "grant" || info.Kind == "revoke" {
+			granted = append(granted, st)
+		}
 		if f.Phase == migrate.Expand {
 			expand(st, info, f, created, add)
+		}
+	}
+	return append(out, grantBlock(rel, f, made, granted)...)
+}
+
+// grantBlockAfter is the roles migration (F00-U58): every later migration states the privileges of the tables it creates itself. There is no
+// ALTER DEFAULT PRIVILEGES (it classifies as unclassified and is refused), so a table without a GRANT or REVOKE statement naming it in the same
+// file would silently have no runtime grant, or whatever an earlier default gave it.
+const grantBlockAfter = 20260101000500
+
+// requireGrantBlock is switched on by the command (main); the unit tests of the other rules use throw-away trees without grants.
+var requireGrantBlock = false
+
+func grantBlock(rel string, f migrate.File, made, granted []sqlscan.Stmt) []finding {
+	if !requireGrantBlock || f.Version <= grantBlockAfter {
+		return nil
+	}
+	var out []finding
+	for _, st := range made {
+		info, _ := classify(st)
+		short := info.Table[strings.LastIndex(info.Table, ".")+1:]
+		found := false
+		for _, g := range granted {
+			found = found || hasName(g.Toks, strings.ToLower(short))
+		}
+		if !found {
+			out = append(out, finding{rel, st.Line, "grant-block", "table " + info.Table + " has no GRANT or REVOKE statement naming it in this file (explicit grant block per migration)"})
 		}
 	}
 	return out

@@ -19,8 +19,7 @@ const (
 	ws2 = "22222222-2222-4222-8222-222222222222"
 )
 
-// ownerGrant is a declared owner step: the roles migration (F27-I02 and U58) owns the real EXECUTE grant and is not on main yet, so the
-// app role cannot call ops.next_sync_id with the shipped grants alone. That end-to-end permission is NOT DONE here.
+// ownerGrant repeats the EXECUTE grant that the roles migration (U58) now ships; it is a no-op kept so the Options use below stays valid.
 const ownerGrant = "GRANT EXECUTE ON FUNCTION ops.next_sync_id(int) TO draqen_app"
 
 func begin(t *testing.T, d *testkit.TestDB, workspace string) pgx.Tx {
@@ -44,12 +43,12 @@ func sqlState(err error) string {
 	return ""
 }
 
-// Without the owner step the app role is refused (42501): the passing tests below prove the function, not the shipped permissions.
-func TestAppRoleNeedsTheRolesMigrationGrant(t *testing.T) {
+// U58 M02 of U62: the shipped roles migration gives draqen_app EXECUTE on ops.next_sync_id with no owner step in the test.
+func TestAppRoleHasTheRolesMigrationGrant(t *testing.T) {
 	d := testkit.NewDB(t)
 	var v int64
-	if err := begin(t, d, ws).QueryRow(context.Background(), "SELECT ops.next_sync_id(1)").Scan(&v); sqlState(err) != "42501" {
-		t.Fatalf("expected permission denied without the grant, got %v", err)
+	if err := begin(t, d, ws).QueryRow(context.Background(), "SELECT ops.next_sync_id(1)").Scan(&v); err != nil || v != 1 {
+		t.Fatalf("the app role must allocate with the shipped grants: %d %v", v, err)
 	}
 }
 

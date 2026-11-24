@@ -24,30 +24,25 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
-// standIn is the test-only stand-in for the tenant roles and app.set_context (the real ones are U58 and F27-I02, not merged) and the
-// effects table of the fence tests. idempotency_keys is NOT created here: the real platform migrations (U81, db/migrations/platform) are applied
+// standIn is the effects table of the fence tests. idempotency_keys is NOT created here: the real platform migrations (U81, db/migrations/platform) are applied
 // first, so these tests run against the production table, its RLS and its policy.
 const standIn = `
-CREATE ROLE draqen_app LOGIN PASSWORD 'apppw' NOSUPERUSER NOBYPASSRLS;
-CREATE SCHEMA app;
-CREATE TABLE ws (id uuid PRIMARY KEY, roles_epoch bigint NOT NULL DEFAULT 1);
-CREATE TABLE members (ws uuid, uid uuid, authz_epoch bigint NOT NULL DEFAULT 1, PRIMARY KEY (ws, uid));
-GRANT SELECT ON ws, members TO draqen_app;
-CREATE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text, p_view uuid DEFAULT NULL, p_admin boolean DEFAULT false) RETURNS TABLE (roles_epoch bigint, authz_epoch bigint)
-LANGUAGE plpgsql AS $f$ BEGIN
-  PERFORM set_config('app.workspace_id', coalesce(p_ws::text, ''), true), set_config('app.user_id', coalesce(p_user::text, ''), true);
-  RETURN QUERY SELECT (SELECT w.roles_epoch FROM public.ws w WHERE w.id = p_ws), (SELECT m.authz_epoch FROM public.members m WHERE m.ws = p_ws AND m.uid = p_user);
-END $f$;
-GRANT USAGE ON SCHEMA app TO draqen_app; GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) TO draqen_app;
 CREATE TABLE effects (workspace_id uuid NOT NULL, chunk int NOT NULL, who text NOT NULL);
 ALTER TABLE effects ENABLE ROW LEVEL SECURITY; ALTER TABLE effects FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant ON effects USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);
-GRANT SELECT, INSERT, UPDATE, DELETE ON effects, idempotency_keys TO draqen_app;`
+GRANT SELECT, INSERT, UPDATE, DELETE ON effects TO draqen_app;`
 
 // migrateReal applies every migration of db/migrations with the U06 runner as a test-only draqen_migrate (the runner refuses any other identity).
 func migrateReal(t *testing.T, admin *pgx.Conn, base string) {
 	t.Helper()
 	ctx := context.Background()
+	roles, err := os.ReadFile("../../../deploy/sql/draqen_roles.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, string(roles)+"\nALTER ROLE draqen_app PASSWORD 'apppw';"); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := admin.Exec(ctx, "CREATE ROLE draqen_migrate LOGIN PASSWORD 'migpw' SUPERUSER"); err != nil {
 		t.Fatal(err)
 	}

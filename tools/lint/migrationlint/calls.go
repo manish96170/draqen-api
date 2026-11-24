@@ -66,6 +66,7 @@ func bodies(t []sqlscan.Token) []string {
 // badBody reports the first banned word or unsafe call inside the bodies of a function statement; a body that does not
 // tokenize is refused too.
 func badBody(t []sqlscan.Token) string {
+	setCtx := createsSetContext(t)
 	for _, b := range bodies(t) {
 		res, err := sqlscan.Scan(b)
 		if err != nil {
@@ -76,7 +77,7 @@ func badBody(t []sqlscan.Token) string {
 				if k.Kind == sqlscan.Word && inList(bodyBanned, k.Text) {
 					return "body uses " + strings.ToUpper(k.Text)
 				}
-				if isName(k) && inList(unsafeCalls, k.Text) {
+				if isName(k) && inList(unsafeCalls, k.Text) && !(setCtx && k.Text == "set_config") {
 					return "body calls " + k.Text
 				}
 			}
@@ -94,4 +95,16 @@ func definedFuncs(t []sqlscan.Token, out map[string]bool) {
 			return
 		}
 	}
+}
+
+// createsSetContext reports whether t is CREATE [OR REPLACE] FUNCTION app.set_context: the one function allowed to call set_config
+// (F00 U58, data-model/01 3.0.1), because it is the single place that sets the transaction GUCs. Any other body refuses the call.
+func createsSetContext(t []sqlscan.Token) bool {
+	for i := 1; i+1 < len(t); i++ {
+		if t[i].Is("function") && t[0].Is("create") {
+			n, _ := qname(t, i+1)
+			return n == "app.set_context"
+		}
+	}
+	return false
 }

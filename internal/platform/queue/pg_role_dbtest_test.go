@@ -79,7 +79,7 @@ func TestRoleContractConformanceAndMutations(t *testing.T) {
 		{"REVOKE UPDATE (state) ON jobs FROM draqen_app", "GRANT UPDATE (state) ON jobs TO draqen_app", "draqen_app lacks UPDATE"},
 		{"REVOKE SELECT ON job_kinds FROM draqen_app", "GRANT SELECT ON job_kinds TO draqen_app", "draqen_app lacks SELECT on job_kinds"},
 		{"ALTER TABLE jobs NO FORCE ROW LEVEL SECURITY", "ALTER TABLE jobs FORCE ROW LEVEL SECURITY", "ENABLE and FORCE"},
-		{"DROP POLICY system_jobs ON jobs", "CREATE POLICY system_jobs ON jobs TO draqen_system USING (true) WITH CHECK (true)", "no SELECT policy"},
+		{"DROP POLICY system_claim_read ON jobs", "CREATE POLICY system_claim_read ON jobs FOR SELECT TO draqen_system USING (true)", "no SELECT policy"},
 		{"GRANT draqen_app TO draqen_system", "REVOKE draqen_app FROM draqen_system", "member of draqen_app"},
 		{"REVOKE EXECUTE ON FUNCTION ops.system_job_payload(uuid, text) FROM draqen_system", "GRANT EXECUTE ON FUNCTION ops.system_job_payload(uuid, text) TO draqen_system", "system_job_payload"},
 		{"ALTER FUNCTION ops.system_job_payload(uuid, text) SECURITY INVOKER", "ALTER FUNCTION ops.system_job_payload(uuid, text) SECURITY DEFINER", "SECURITY DEFINER"},
