@@ -59,7 +59,7 @@ func startBouncer(t *testing.T, appDSN string) string {
 	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
 		unavailable(t, "cannot start pgbouncer container (%s)", strings.TrimSpace(string(out[:min(len(out), 200)])))
 	}
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
 	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
 	if err != nil {
 		unavailable(t, "no pgbouncer port mapping")

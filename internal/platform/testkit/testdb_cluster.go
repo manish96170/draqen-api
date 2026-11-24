@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,13 +16,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
 const (
-	pgImage     = "postgres:16-alpine"
-	labelKey    = "draqen-testkit"
-	labelPID    = "draqen-testkit-pid"
-	labelHost   = "draqen-testkit-host"
+	pgImage     = dockerargs.Image
+	labelKey    = dockerargs.LabelKey
+	labelPID    = dockerargs.LabelPID
+	labelHost   = dockerargs.LabelHost
 	templateDB  = "draqen_tpl"
 	roleMigrate = "draqen_migrate"
 	roleApp     = "draqen_app"
@@ -94,7 +93,7 @@ func StopCluster() {
 	sharedUp = false
 }
 
-func removeContainer(name string) { _ = exec.Command("docker", "rm", "-f", name).Run() }
+func removeContainer(name string) { _ = exec.Command("docker", "rm", "-fv", name).Run() }
 
 func startCluster(ctx context.Context) (*cluster, error) {
 	if _, err := exec.LookPath("docker"); err != nil {
@@ -105,10 +104,8 @@ func startCluster(ctx context.Context) (*cluster, error) {
 	}
 	reapStale()
 	c := &cluster{name: "dq-testkit-" + randHex(6), rootPW: randHex(16), migPW: randHex(16), appPW: randHex(16)}
-	args := []string{"run", "-d", "--rm", "--name", c.name, "-p", "127.0.0.1::5432",
-		"--label", labelKey + "=1", "--label", labelPID + "=" + strconv.Itoa(os.Getpid()), "--label", labelHost + "=" + hostID(),
-		"--tmpfs", "/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD=" + c.rootPW, pgImage,
-		"-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=300"}
+	args := dockerargs.PGRun(c.name, c.rootPW,
+		"-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=300")
 	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("testkit: cannot start %s: %s", pgImage, firstLine(out))
 	}

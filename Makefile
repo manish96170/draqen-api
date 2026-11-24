@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-lines lint-platform lint-fixtures catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed
+.PHONY: help lint lint-lines lint-platform lint-fixtures catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -83,3 +83,13 @@ migrate: ## apply migrations
 
 seed: ## deterministic seed (PROFILE=tiny|small|large)
 	go run ./cmd/dq seed --profile $(or $(PROFILE),tiny)
+
+# Removes ONLY dangling anonymous volumes (64-hex names, attached to no container). It never touches containers or named volumes,
+# and never runs `docker volume prune` / `system prune`. Safe to run any time; prints the counts.
+docker-clean-volumes: ## remove dangling anonymous Docker volumes (leftovers of old test runs) and print counts
+	@before=$$(docker volume ls -q | wc -l | tr -d ' '); \
+	ids=$$(docker volume ls -q -f dangling=true | grep -E '^[0-9a-f]{64}$$' || true); \
+	n=$$(printf '%s' "$$ids" | grep -c . || true); \
+	if [ "$$n" -gt 0 ]; then printf '%s\n' "$$ids" | xargs docker volume rm >/dev/null 2>&1 || true; fi; \
+	after=$$(docker volume ls -q | wc -l | tr -d ' '); \
+	echo "volumes before=$$before dangling-anonymous=$$n after=$$after"
