@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
@@ -102,13 +103,15 @@ func TestLoadStartedBeforeInvalidateIsNotCached(t *testing.T) {
 	clk := clock.Fake(t0)
 	ov := &fakeOv{mult: 1, rows: map[uuid.UUID][]Override{wsA: {{Kind: "user", Subject: userU.String(), Requests: i64(10)}}}}
 	e := newEngine(t, clk, newMem(clk), func(c *Config) { c.Plans, c.Overrides = ov, ov })
-	ov.hook = func() { e.Invalidate(wsA); ov.hook = nil }
-	_ = limitOf(t, e, wsA)
-	ov.mu.Lock()
-	ov.rows[wsA] = nil
-	ov.mu.Unlock()
+	ov.hook = func() {
+		ov.hook = nil
+		ov.mu.Lock()
+		ov.rows[wsA] = nil
+		ov.mu.Unlock()
+		e.Invalidate(wsA)
+	}
 	if got := limitOf(t, e, wsA); got != 2500 {
-		t.Fatalf("a stale load survived the invalidation: %d", got)
+		t.Fatalf("a stale load was used after the invalidation: %d", got)
 	}
 }
 
@@ -117,8 +120,8 @@ func TestOverrideReadErrorNeverLoosensAndIsNotCached(t *testing.T) {
 	ov := &fakeOv{mult: 1, err: errors.New("boom"), rows: map[uuid.UUID][]Override{wsA: {{Kind: "user", Subject: userU.String(), Requests: i64(99999)}}}}
 	m := &counter{}
 	e := newEngine(t, clk, newMem(clk), func(c *Config) { c.Plans, c.Overrides, c.Metrics = ov, ov, m })
-	if got := limitOf(t, e, wsA); got != 2500 || m.get("ratelimit.override_read_failed") == 0 {
-		t.Fatalf("%d", got)
+	if _, err := e.Admit(context.Background(), sub(wsA), getRoute, 1); code(err) != apperr.CodeServiceUnavailable || m.get("ratelimit.override_read_failed") == 0 {
+		t.Fatalf("a failed restriction read must deny: %v", err)
 	}
 	ov.err = nil
 	if got := limitOf(t, e, wsA); got != 99999 {

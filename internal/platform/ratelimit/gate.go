@@ -3,7 +3,9 @@ package ratelimit
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
+	"reflect"
 
 	"github.com/google/uuid"
 
@@ -28,7 +30,7 @@ type Gate struct {
 var _ router.RateGate = (*Gate)(nil)
 
 func NewGate(l Limiter, o GateOptions) (*Gate, error) {
-	if l == nil {
+	if v := reflect.ValueOf(l); l == nil || v.Kind() == reflect.Pointer && v.IsNil() {
 		return nil, errors.New("ratelimit: Gate needs a Limiter")
 	}
 	g := &Gate{l: l, o: o}
@@ -50,19 +52,27 @@ func SubjectOf(r *router.Request) Subject {
 	switch {
 	case a.UserID == uuid.Nil && a.ActorID == uuid.Nil:
 	case a.Credential.Kind == "session":
-		return Subject{"ui", a.UserID.String(), ws}
+		return Subject{Kind: "ui", ID: a.UserID.String(), Workspace: ws}
 	case a.Credential.Kind == "oauth":
-		return Subject{"oauth_app", a.Credential.ID + ":" + a.UserID.String(), ws}
+		return Subject{Kind: "oauth_app", ID: a.Credential.ID + ":" + a.UserID.String(), Workspace: ws}
 	case a.Credential.Kind == "app_user" || (a.Credential.Kind == "api_key" && a.ActorType == "app"):
-		return Subject{"app_user", a.ActorID.String(), ws}
+		return Subject{Kind: "app_user", ID: a.ActorID.String(), Workspace: ws, KeyID: keyID(a)}
 	case a.Credential.Kind == "api_key":
-		return Subject{"user", a.UserID.String(), ws}
+		return Subject{Kind: "user", ID: a.UserID.String(), Workspace: ws, KeyID: keyID(a)}
 	}
 	ip := "unknown"
 	if r.Meta != nil && r.Meta.IP != "" {
 		ip = r.Meta.IP
 	}
-	return Subject{"ip", ip, uuid.Nil}
+	return Subject{Kind: "ip", ID: ip}
+}
+
+// keyID is the API key id of the credential; an app user without a key has none.
+func keyID(a reqctx.Actor) string {
+	if a.Credential.Kind == "api_key" && a.ActorID != uuid.Nil {
+		return a.ActorID.String()
+	}
+	return ""
 }
 
 func (g *Gate) Admit(ctx context.Context, r *router.Request) (router.Admission, error) {
@@ -89,7 +99,7 @@ func (g *Gate) Settle(ctx context.Context, r *router.Request, a router.Admission
 	}
 	actual := st.estimate
 	if !st.denied && len(r.Route.Cost.Includes) > 0 && !g.o.DeclaredOnly[r.Route.OperationID] && r.Query.Get("count") != "true" {
-		if c := costOf(r.Meta); c > 0 {
+		if c := costOf(r.Meta); c > 0 && c <= MaxRequestCost {
 			actual = c
 		}
 		g.l.Settle(ctx, st.s, actual, st.estimate)
@@ -106,11 +116,16 @@ func (g *Gate) Settle(ctx context.Context, r *router.Request, a router.Admission
 	return http.Header{"X-Complexity": Headers(res)["X-Complexity"]}
 }
 
+// costOf is the handler's actual cost; a non-finite or negative total (a bug upstream) counts as unreported, so it can neither refund nor
+// poison the bucket, and the usage row (M07).
 func costOf(m *reqctx.Meta) float64 {
 	if m == nil || m.Cost == nil {
 		return 0
 	}
-	return m.Cost.Total()
+	if t := m.Cost.Total(); t >= 0 && !math.IsInf(t, 0) && !math.IsNaN(t) {
+		return t
+	}
+	return 0
 }
 
 func credKind(k SubjectKind) string {

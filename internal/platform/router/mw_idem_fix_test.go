@@ -85,7 +85,7 @@ func (f *idemFix) build(t *testing.T, handlers map[string]router.Handler) http.H
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Middleware = []router.Middleware{am, tm, im}
+	d.Middleware = []router.Middleware{am, tm, rateMW(t, d), im}
 	s, err := router.NewRegistry(idemRoutes, d)
 	if err != nil {
 		t.Fatal(err)

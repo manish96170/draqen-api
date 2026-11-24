@@ -33,7 +33,10 @@ func (e *Engine) Record(ev UsageEvent) {
 	}
 	hour := e.clk.Now().Truncate(time.Hour)
 	k := usageKey{ev.Workspace, hour, ev.CredKind, ev.CredID, ev.Endpoint, ev.UserID}
-	cost := int64(math.Max(0, math.Round(ev.Cost)))
+	cost := int64(0)
+	if c := math.Round(ev.Cost); c > 0 && !math.IsNaN(c) {
+		cost = int64(math.Min(c, MaxRequestCost))
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	r, ok := e.usage[k]
@@ -47,7 +50,7 @@ func (e *Engine) Record(ev UsageEvent) {
 		e.usage[k] = r
 	}
 	r.Requests++
-	r.Cost += cost
+	r.Cost = satAdd(r.Cost, cost)
 	r.MaxCost = max(r.MaxCost, cost)
 	if ev.Status == 429 {
 		r.Throttled++
@@ -55,4 +58,12 @@ func (e *Engine) Record(ev UsageEvent) {
 	if ev.Status >= 500 {
 		r.Errors++
 	}
+}
+
+// satAdd adds without wrapping: a total that would overflow stays at the maximum (usage is a report, never a gate).
+func satAdd(a, b int64) int64 {
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
 }

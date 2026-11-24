@@ -53,12 +53,12 @@ func TestSubjectOf(t *testing.T) {
 		a    reqctx.Actor
 		want Subject
 	}{
-		{"key", keyActor, Subject{"user", userU.String(), wsA}},
-		{"app user", reqctx.Actor{WorkspaceID: wsA, ActorID: app, UserID: userU, ActorType: "app", Credential: reqctx.Credential{Kind: "api_key"}}, Subject{"app_user", app.String(), wsA}},
-		{"oauth", reqctx.Actor{WorkspaceID: wsA, UserID: userU, Credential: reqctx.Credential{Kind: "oauth", ID: grant.String()}}, Subject{"oauth_app", grant.String() + ":" + userU.String(), wsA}},
-		{"session", reqctx.Actor{WorkspaceID: wsA, UserID: userU, Credential: reqctx.Credential{Kind: "session"}}, Subject{"ui", userU.String(), wsA}},
-		{"anonymous", reqctx.Actor{}, Subject{"ip", "203.0.113.7", uuid.Nil}},
-		{"share link without user", reqctx.Actor{WorkspaceID: wsA, Credential: reqctx.Credential{Kind: "share_link"}}, Subject{"ip", "203.0.113.7", uuid.Nil}},
+		{"key", keyActor, Subject{"user", userU.String(), wsA, keyActor.ActorID.String()}},
+		{"app user", reqctx.Actor{WorkspaceID: wsA, ActorID: app, UserID: userU, ActorType: "app", Credential: reqctx.Credential{Kind: "api_key"}}, Subject{"app_user", app.String(), wsA, app.String()}},
+		{"oauth", reqctx.Actor{WorkspaceID: wsA, UserID: userU, Credential: reqctx.Credential{Kind: "oauth", ID: grant.String()}}, Subject{"oauth_app", grant.String() + ":" + userU.String(), wsA, ""}},
+		{"session", reqctx.Actor{WorkspaceID: wsA, UserID: userU, Credential: reqctx.Credential{Kind: "session"}}, Subject{"ui", userU.String(), wsA, ""}},
+		{"anonymous", reqctx.Actor{}, Subject{"ip", "203.0.113.7", uuid.Nil, ""}},
+		{"share link without user", reqctx.Actor{WorkspaceID: wsA, Credential: reqctx.Credential{Kind: "share_link"}}, Subject{"ip", "203.0.113.7", uuid.Nil, ""}},
 	}
 	for _, c := range cases {
 		if got := SubjectOf(&router.Request{Actor: c.a, Meta: &reqctx.Meta{IP: "203.0.113.7"}}); got != c.want {

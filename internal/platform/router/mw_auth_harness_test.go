@@ -99,7 +99,7 @@ func (f *fix) handler(t testing.TB) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Middleware = []router.Middleware{am, tm}
+	d.Middleware = []router.Middleware{am, tm, rateMW(t, d)}
 	return f.mount(t, d)
 }
 

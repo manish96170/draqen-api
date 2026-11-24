@@ -2,7 +2,6 @@ package ratelimit
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,8 +14,9 @@ import (
 
 // Engine is the tiered limiter (F19 8.4, R2-X6): authenticated traffic is admitted against an in-container view of each leaky bucket
 // (the lease), whose deltas are merged into the persisted bucket by Flush (every FlushEvery or FlushAfter admits) for API-key and OAuth
-// subjects only; unauthenticated IP and first-party UI buckets stay local because the edge limits cover them. The request path never
-// touches the Store. Accuracy bound between instances: instances x FlushAfter admits. Engine implements Limiter.
+// subjects only; unauthenticated IP and first-party UI buckets stay local because the edge limits cover them. A persisted bucket is read
+// from the Store once, on first use in this instance (lease acquisition, a bounded call); after that the request path never touches the
+// Store. Accuracy bound between instances: instances x FlushAfter admits. Engine implements Limiter.
 type Engine struct {
 	cfg  Config
 	clk  clock.Clock
@@ -28,7 +28,10 @@ type Engine struct {
 	buckets map[string]*bucket
 	usage   map[usageKey]*UsageRow
 	since   int
-	failAt  time.Time // first failed flush of the current outage; zero while healthy
+	failAt  time.Time // first failed store call of the current outage; zero while healthy
+	retry   *batch    // the flush attempt the store has not acknowledged; resent with the same id (M04)
+	loading time.Time // last failed lease read, throttles further reads during an outage
+	loadMu  sync.Mutex
 
 	dropped atomic.Int64
 	stop    chan struct{}
@@ -38,12 +41,12 @@ type Engine struct {
 var _ Limiter = (*Engine)(nil)
 
 func New(c Config) (*Engine, error) {
-	if c.Store == nil {
-		return nil, errors.New("ratelimit: Config needs a Store")
-	}
 	c = c.withDefaults()
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
 	return &Engine{cfg: c, clk: c.Clock, kick: make(chan struct{}, 1), buckets: map[string]*bucket{}, usage: map[usageKey]*UsageRow{},
-		oc: ovCache{m: map[string]cached{}, gen: map[uuid.UUID]uint64{}}}, nil
+		oc: ovCache{m: map[uuid.UUID]cached{}, loads: map[uuid.UUID]*loadState{}}}, nil
 }
 
 // Dropped counts usage rows dropped because the buffer was full (also the metric ratelimit.usage_dropped).
@@ -59,7 +62,7 @@ func persistedKind(k SubjectKind) bool {
 	return k == "user" || k == "app_user" || k == "oauth_app" || k == KindAggregate
 }
 
-// getLocked returns the local bucket, creating it; nil means the table is full and the caller must deny. Idle buckets are purged first.
+// getLocked returns the local bucket, creating it; nil means the table is full and the caller must deny. Idle buckets (empty, nothing pending or in flight) are purged first; a purged persisted bucket is read again on its next use.
 func (e *Engine) getLocked(k BucketKey, capacity float64, now time.Time) *bucket {
 	lk := k.local()
 	if b, ok := e.buckets[lk]; ok {
@@ -67,7 +70,7 @@ func (e *Engine) getLocked(k BucketKey, capacity float64, now time.Time) *bucket
 	}
 	if len(e.buckets) >= e.cfg.MaxBuckets {
 		for key, b := range e.buckets {
-			if !b.persisted && b.leaked(now, b.cap) == 0 {
+			if b.idle(now) {
 				delete(e.buckets, key)
 			}
 		}
@@ -75,7 +78,7 @@ func (e *Engine) getLocked(k BucketKey, capacity float64, now time.Time) *bucket
 			return nil
 		}
 	}
-	b := &bucket{key: k, at: now, cap: capacity, persisted: persistedKind(k.Kind)}
+	b := &bucket{key: k, at: now, cap: capacity, persisted: persistedKind(k.Kind), loaded: !persistedKind(k.Kind)}
 	e.buckets[lk] = b
 	return b
 }

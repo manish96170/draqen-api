@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -15,7 +16,8 @@ import (
 )
 
 // ServerOptions: Routes and Handlers as router.NewRegistry and Registry.Handle; Auth and Tenancy as AuthMW and TenancyMW; Middleware runs after
-// tenancy (idempotency, rate limit) through Deps.Middleware, so the auth proofs of guardMW are always in place.
+// tenancy (idempotency, entitlement, a real rate limit) through Deps.Middleware; the auth proofs of guardMW are always in place, and the
+// rate-limit proof comes from an OpenGate that admits everything (the guard now needs a metered route, B08).
 type ServerOptions struct {
 	Routes     []router.Route
 	Handlers   map[string]router.Handler
@@ -55,7 +57,11 @@ func NewServer(t testing.TB, o ServerOptions) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Middleware = append([]router.Middleware{am, tm}, o.Middleware...)
+	rm, err := router.RateLimitMW(d, OpenGate{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Middleware = append([]router.Middleware{am, tm, rm}, o.Middleware...)
 	reg, err := router.NewRegistry(o.Routes, d)
 	if err != nil {
 		t.Fatal(err)
@@ -153,4 +159,15 @@ func assertProblem(t testing.TB, r Result) {
 	if p.Type == "" || p.Code == "" || p.Message == "" || p.RequestID == "" || p.Status != r.Status {
 		t.Errorf("testkit: problem document incomplete or status mismatch (http %d): %+v", r.Status, p)
 	}
+}
+
+// OpenGate is a router.RateGate that admits every request and adds no header.
+type OpenGate struct{}
+
+func (OpenGate) Admit(context.Context, *router.Request) (router.Admission, error) {
+	return router.Admission{}, nil
+}
+
+func (OpenGate) Settle(context.Context, *router.Request, router.Admission, int) http.Header {
+	return nil
 }

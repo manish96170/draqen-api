@@ -29,6 +29,21 @@ type bucket struct {
 	cap       float64
 	pending   float64 // cost added locally and not yet merged
 	persisted bool
+	loaded    bool // the shared level was read or merged at least once (always true for local-only kinds)
+	touched   bool // used since the last flush: its shared level is refreshed by the next one
+	inflight  bool // its delta sits in the unacknowledged batch
+}
+
+// idle reports a bucket that can be dropped without losing accounting: empty, nothing pending or in flight.
+func (b *bucket) idle(now time.Time) bool {
+	return b.pending == 0 && !b.inflight && b.leaked(now, b.cap) == 0
+}
+
+// advance moves the accounted time forward only: a clock that steps back never leaks the same interval twice (M03).
+func (b *bucket) advance(now time.Time) {
+	if now.After(b.at) {
+		b.at = now
+	}
 }
 
 func (b *bucket) leaked(now time.Time, capacity float64) float64 {

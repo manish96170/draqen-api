@@ -27,13 +27,16 @@ type Config struct {
 	Overrides         OverrideSource // nil: no overrides
 	Metrics           obs.Metrics
 	Defaults          map[SubjectKind]Limits // nil: DefaultLimits()
-	Aggregate         Limits                 // workspace aggregate; Requests 0 = off (the number is an open owner question)
+	Aggregate         Limits                 // workspace aggregate; Requests 0 = DefaultAggregateRequests, negative = off
+	EndpointLimits    map[string]int64       // "METHOD /pattern" -> requests per hour (api.endpoint_limits); nil: DefaultEndpointLimits()
 	EnforceComplexity bool                   // false = shadow mode (F19c launch): counted and reported, never denies
 	FlushEvery        time.Duration          // 1s
 	FlushAfter        int                    // 25 admits
 	MaxBuckets        int                    // 100000 local buckets; a new key beyond it is denied (fail closed)
 	MaxUsageRows      int                    // 10000 pending usage rows; beyond it rows are dropped and counted
-	FailOpenFor       time.Duration          // 60s of store failure before authenticated traffic drops to 50 % of limits
+	FailOpenFor       time.Duration          // 60s (the maximum) of store failure before authenticated traffic drops to 50 % of limits
+	StoreTimeout      time.Duration          // 2s deadline of every store call
+	MaxOverrideCache  int                    // 10000 workspaces in the override cache
 	OverrideTTL       time.Duration          // 30s
 }
 
@@ -58,6 +61,18 @@ func (c Config) withDefaults() Config {
 	}
 	if c.FailOpenFor <= 0 {
 		c.FailOpenFor = 60 * time.Second
+	}
+	if c.StoreTimeout <= 0 {
+		c.StoreTimeout = 2 * time.Second
+	}
+	if c.MaxOverrideCache <= 0 {
+		c.MaxOverrideCache = 10_000
+	}
+	if c.Aggregate.Requests == 0 {
+		c.Aggregate.Requests = DefaultAggregateRequests
+	}
+	if c.EndpointLimits == nil {
+		c.EndpointLimits = DefaultEndpointLimits()
 	}
 	if c.OverrideTTL <= 0 {
 		c.OverrideTTL = 30 * time.Second

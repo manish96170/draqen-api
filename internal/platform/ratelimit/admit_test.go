@@ -105,7 +105,7 @@ func TestComplexityShadowThenEnforced(t *testing.T) {
 		})
 		_, err := e.Admit(context.Background(), sub(wsA), getRoute, 90)
 		_, err2 := e.Admit(context.Background(), sub(wsA), getRoute, 90)
-		if err != nil || (code(err2) == apperr.CodeCostExceeded) != enforce {
+		if err != nil || (code(err2) == apperr.CodeRateLimited) != enforce {
 			t.Fatalf("enforce=%v: %v %v", enforce, err, err2)
 		}
 	}
@@ -119,7 +119,7 @@ func TestDeniedRequestChargesNothing(t *testing.T) {
 	})
 	ctx := context.Background()
 	_, _ = e.Admit(ctx, sub(wsA), getRoute, 60)
-	if _, err := e.Admit(ctx, sub(wsA), getRoute, 60); code(err) != apperr.CodeCostExceeded {
+	if _, err := e.Admit(ctx, sub(wsA), getRoute, 60); code(err) != apperr.CodeRateLimited {
 		t.Fatal(err)
 	}
 	res, err := e.Admit(ctx, sub(wsA), getRoute, 10)

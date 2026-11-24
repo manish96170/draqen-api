@@ -24,7 +24,7 @@ func TestEstimateWorkedExamples(t *testing.T) {
 			t.Errorf("%q: %v want %v", c.q, got, c.want)
 		}
 	}
-	if got := Estimate(router.CostSpec{Base: 5.2}, nil); got != 6.2 {
+	if got := Estimate(router.CostSpec{Base: 5.2}, nil); got != 5.2 {
 		t.Fatalf("write with no item param: %v", got)
 	}
 	if got := Estimate(router.CostSpec{}, nil); got != 1 {

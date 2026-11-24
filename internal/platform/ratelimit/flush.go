@@ -5,7 +5,18 @@ import (
 	"errors"
 	"math"
 	"time"
+
+	"github.com/manish96170/draqen-api/internal/platform/ids"
 )
+
+// batch is one flush attempt. It keeps its id until the store acknowledges it, so a commit whose reply was lost is never charged twice (M04).
+type batch struct {
+	id      string
+	deltas  []Delta
+	rows    []UsageRow
+	merged  []Merged
+	applied bool // the merge was acknowledged and applied locally
+}
 
 // Settle corrects the complexity bucket by actual - estimate after the handler (refunds allowed, floor 0). It never blocks on the store.
 func (e *Engine) Settle(ctx context.Context, s Subject, actual, estimate float64) {
@@ -14,103 +25,104 @@ func (e *Engine) Settle(ctx context.Context, s Subject, actual, estimate float64
 		return
 	}
 	now := e.clk.Now()
-	k := BucketKey{s.Workspace, s.Kind, s.ID, "complexity"}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	b, ok := e.buckets[k.local()]
+	b, ok := e.buckets[BucketKey{s.Workspace, s.Kind, s.ID, keyDim("complexity", s.KeyID)}.local()]
+	if !ok {
+		b, ok = e.buckets[BucketKey{s.Workspace, s.Kind, s.ID, "complexity"}.local()]
+	}
 	if !ok {
 		return
 	}
-	b.level, b.at = math.Max(0, b.leaked(now, b.cap)+diff), now
+	b.level, b.touched = math.Max(0, b.leaked(now, b.cap)+diff), true
+	b.advance(now)
 	if b.persisted {
 		b.pending += diff
 	}
 }
 
-// Flush merges the local deltas and usage rows into the store and refreshes the local levels from the merged ones. Failed work is put
-// back (bounded by the same limits) and the outage clock starts; a success clears it. One flush runs at a time.
+func (e *Engine) collect() *batch {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	b := &batch{id: ids.New().String()}
+	for _, lb := range e.buckets {
+		if lb.persisted && (lb.pending != 0 || lb.touched || !lb.loaded) {
+			b.deltas = append(b.deltas, Delta{Key: lb.key, Cost: lb.pending, Capacity: lb.cap, Batch: b.id})
+			lb.pending, lb.touched, lb.inflight = 0, false, true
+		}
+	}
+	for _, r := range e.usage {
+		r := *r
+		r.Batch = b.id
+		b.rows = append(b.rows, r)
+	}
+	e.usage = map[usageKey]*UsageRow{}
+	if len(b.deltas) == 0 && len(b.rows) == 0 && e.failAt.IsZero() {
+		return nil
+	}
+	return b
+}
+
+// Flush merges the local deltas and usage rows into the store and refreshes the local levels from the merged ones. A batch the store has
+// not acknowledged is resent unchanged (same id) before any new work is taken, and its outcome is returned: a failed usage write is an error
+// and a metric as well, never hidden. A merge success clears the outage clock. One flush runs at a time; every store call has a deadline.
 func (e *Engine) Flush(ctx context.Context) error {
 	e.flushMu.Lock()
 	defer e.flushMu.Unlock()
-	e.mu.Lock()
-	var deltas []Delta
-	taken := map[string]float64{}
-	for lk, b := range e.buckets {
-		if b.persisted && b.pending != 0 {
-			deltas = append(deltas, Delta{b.key, b.pending, b.cap})
-			taken[lk], b.pending = b.pending, 0
-		}
+	if e.retry == nil {
+		e.retry = e.collect()
 	}
-	rows := make([]UsageRow, 0, len(e.usage))
-	for _, r := range e.usage {
-		rows = append(rows, *r)
-	}
-	e.usage = map[usageKey]*UsageRow{}
-	probe := !e.failAt.IsZero()
-	e.mu.Unlock()
-	if len(deltas) == 0 && len(rows) == 0 && !probe {
+	b := e.retry
+	if b == nil {
 		return nil
 	}
-	merged, err := e.cfg.Store.Merge(ctx, deltas)
-	if err == nil && len(merged) != len(deltas) {
-		err = errors.New("ratelimit: store returned a short merge")
-	}
-	if err == nil && len(rows) > 0 {
-		if uerr := e.cfg.Store.AddUsage(ctx, rows); uerr != nil {
-			e.requeueUsage(rows)
-			e.count(ctx, "ratelimit.usage_flush_failed")
+	if !b.applied {
+		sctx, cancel := context.WithTimeout(ctx, e.cfg.StoreTimeout)
+		merged, err := e.cfg.Store.Merge(sctx, b.deltas)
+		cancel()
+		if err == nil && len(merged) != len(b.deltas) {
+			err = errors.New("ratelimit: store returned a short merge")
 		}
-	} else if err != nil {
-		e.requeueUsage(rows)
+		if err != nil {
+			e.noteFailure()
+			return err
+		}
+		e.applyMerged(merged)
+		b.applied = true
 	}
-	e.settleFlush(merged, taken, err)
-	return err
+	if len(b.rows) > 0 {
+		sctx, cancel := context.WithTimeout(ctx, e.cfg.StoreTimeout)
+		err := e.cfg.Store.AddUsage(sctx, b.rows)
+		cancel()
+		if err != nil {
+			e.count(ctx, "ratelimit.usage_flush_failed")
+			return err
+		}
+	}
+	e.retry = nil
+	return nil
 }
 
-func (e *Engine) settleFlush(merged []Merged, taken map[string]float64, err error) {
+func (e *Engine) noteFailure() {
 	now := e.clk.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if err != nil {
-		for lk, v := range taken {
-			if b, ok := e.buckets[lk]; ok {
-				b.pending += v
-			}
-		}
-		if e.failAt.IsZero() {
-			e.failAt = now
-		}
-		return
-	}
-	e.failAt = time.Time{}
-	for _, m := range merged {
-		if b, ok := e.buckets[m.Key.local()]; ok {
-			b.level, b.at = m.Level+b.pending, m.At
-			if m.At.IsZero() {
-				b.at = now
-			}
-		}
-	}
-	for lk, b := range e.buckets {
-		if b.pending == 0 && b.leaked(now, b.cap) == 0 {
-			delete(e.buckets, lk)
-		}
+	if e.failAt.IsZero() {
+		e.failAt = now
 	}
 }
 
-func (e *Engine) requeueUsage(rows []UsageRow) {
+func (e *Engine) applyMerged(merged []Merged) {
+	now := e.clk.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	for _, r := range rows {
-		k := usageKey{r.Workspace, r.Hour, r.CredKind, r.CredID, r.Endpoint, r.UserID}
-		if cur, ok := e.usage[k]; ok {
-			cur.Requests, cur.Cost, cur.Throttled, cur.Errors = cur.Requests+r.Requests, cur.Cost+r.Cost, cur.Throttled+r.Throttled, cur.Errors+r.Errors
-			cur.MaxCost = max(cur.MaxCost, r.MaxCost)
-		} else if len(e.usage) < e.cfg.MaxUsageRows {
-			r := r
-			e.usage[k] = &r
-		} else {
-			e.dropped.Add(1)
+	e.failAt = time.Time{}
+	for _, m := range merged {
+		if b, ok := e.buckets[m.Key.local()]; ok {
+			b.level, b.at, b.loaded, b.inflight = m.Level+b.pending, m.At, true, false
+			if m.At.IsZero() {
+				b.at = now
+			}
 		}
 	}
 }

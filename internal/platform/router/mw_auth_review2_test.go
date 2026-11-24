@@ -24,7 +24,7 @@ func TestBoundaryRechecksMember(t *testing.T) {
 		d.Clock = f.clk
 		am, _ := router.AuthMW(d, f.authn, router.AuthOptions{})
 		tm, _ := router.TenancyMW(d, lyingResolver{tenancy.Resolution{Workspace: identity.Workspace{ID: wsA, Status: "active"}, Member: m}}, router.TenancyOptions{})
-		d.Middleware = []router.Middleware{am, tm}
+		d.Middleware = []router.Middleware{am, tm, rateMW(t, d)}
 		if w := call(f.mount(t, d), "GET", "/v1/things", "key-a", ""); w.Code != 403 {
 			t.Errorf("%s: %d", name, w.Code)
 		}

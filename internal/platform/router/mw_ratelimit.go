@@ -33,6 +33,7 @@ func RateLimitMW(d Deps, g RateGate) (Middleware, error) {
 			if r.Route == nil || r.Route.Auth == "signed" {
 				return next(ctx, r)
 			}
+			ctx = context.WithValue(ctx, rateKey{}, true)
 			adm, err := g.Admit(ctx, r)
 			var resp *Response
 			if err != nil {

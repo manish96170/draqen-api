@@ -25,14 +25,26 @@ type memStore struct {
 	rows  []UsageRow
 	down  bool
 	calls int
+	seen  map[string]bool // applied batch ids (M04)
+	// ackLost: the next write commits and then reports an error, as a dropped connection after COMMIT does.
+	ackLost bool
+	hang    bool // block until the caller's deadline
 }
 
-func newMem(c clock.Clock) *memStore { return &memStore{clk: c, lvl: map[BucketKey]Merged{}} }
+func newMem(c clock.Clock) *memStore {
+	return &memStore{clk: c, lvl: map[BucketKey]Merged{}, seen: map[string]bool{}}
+}
 
-func (m *memStore) Merge(_ context.Context, ds []Delta) ([]Merged, error) {
+func (m *memStore) Merge(ctx context.Context, ds []Delta) ([]Merged, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls++
+	if m.hang {
+		m.mu.Unlock()
+		<-ctx.Done()
+		m.mu.Lock()
+		return nil, ctx.Err()
+	}
 	if m.down {
 		return nil, errors.New("store down")
 	}
@@ -43,9 +55,17 @@ func (m *memStore) Merge(_ context.Context, ds []Delta) ([]Merged, error) {
 		if !cur.At.IsZero() {
 			l = math.Max(0, l-d.Capacity/3600*now.Sub(cur.At).Seconds())
 		}
+		if d.Batch != "" && m.seen[d.Batch+d.Key.local()] {
+			d.Cost = 0
+		}
+		m.seen[d.Batch+d.Key.local()] = d.Batch != ""
 		cur = Merged{d.Key, math.Max(0, l+d.Cost), now}
 		m.lvl[d.Key] = cur
 		out = append(out, cur)
+	}
+	if m.ackLost && len(ds) > 0 && ds[0].Batch != "" {
+		m.ackLost = false
+		return nil, errors.New("connection lost after commit")
 	}
 	return out, nil
 }
@@ -53,7 +73,17 @@ func (m *memStore) Merge(_ context.Context, ds []Delta) ([]Merged, error) {
 func (m *memStore) AddUsage(_ context.Context, r []UsageRow) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if len(r) > 0 && m.seen["usage"+r[0].Batch] {
+		return nil
+	}
+	if len(r) > 0 {
+		m.seen["usage"+r[0].Batch] = true
+	}
 	m.rows = append(m.rows, r...)
+	if m.ackLost {
+		m.ackLost = false
+		return errors.New("connection lost after commit")
+	}
 	return nil
 }
 
@@ -78,6 +108,9 @@ func newEngine(t testing.TB, clk clock.Clock, st Store, mod func(*Config)) *Engi
 	c := Config{Clock: clk, Store: st, FlushAfter: 1 << 30}
 	if mod != nil {
 		mod(&c)
+	}
+	if c.Metrics == nil {
+		c.Metrics = &counter{}
 	}
 	e, err := New(c)
 	if err != nil {

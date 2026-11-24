@@ -41,7 +41,7 @@ func TestStoreOutageFailOpenThenHalfLimits(t *testing.T) {
 	}
 }
 
-func TestStoreOutageFailsClosedForUnauthenticatedWrites(t *testing.T) {
+func TestStoreOutageFailsClosedForAllUnauthenticatedTraffic(t *testing.T) {
 	clk := clock.Fake(t0)
 	st := newMem(clk)
 	e := newEngine(t, clk, st, nil)
@@ -54,12 +54,12 @@ func TestStoreOutageFailsClosedForUnauthenticatedWrites(t *testing.T) {
 	if _, err := e.Admit(ctx, ip, post, 1); err == nil {
 		t.Fatal("unauthenticated write must fail closed during the outage")
 	}
-	if _, err := e.Admit(ctx, ip, getRoute, 1); err != nil {
-		t.Fatalf("unauthenticated read stays on its local bucket: %v", err)
+	if _, err := e.Admit(ctx, ip, getRoute, 1); err == nil {
+		t.Fatal("RULE-47: all unauthenticated traffic, reads included, fails closed during the outage")
 	}
 }
 
-func TestAdmitNeverCallsTheStore(t *testing.T) {
+func TestAdmitReadsTheStoreOnlyOnFirstUse(t *testing.T) {
 	clk := clock.Fake(t0)
 	st := newMem(clk)
 	e := newEngine(t, clk, st, func(c *Config) { c.FlushAfter = 1 })
@@ -67,8 +67,8 @@ func TestAdmitNeverCallsTheStore(t *testing.T) {
 		_, _ = e.Admit(context.Background(), sub(wsA), getRoute, 1)
 	}
 	e.Settle(context.Background(), sub(wsA), 5, 1)
-	if st.calls != 0 {
-		t.Fatalf("the request path called the store %d times", st.calls)
+	if st.calls != 1 {
+		t.Fatalf("the request path called the store %d times; want the single lease read", st.calls)
 	}
 }
 
