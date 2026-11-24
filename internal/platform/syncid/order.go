@@ -1,26 +1,26 @@
 package syncid
 
-import (
-	"regexp"
-	"strings"
-)
-
-// Class is the lock-order step of a statement (data-model/02 3.1, DEC-2). Steps only go up inside one transaction; ClassSync is last.
+// Class is the lock-order class of a statement (data-model/02 3.1, DEC-2). Classes 1 to 8 are the ordered steps of the table; steps only
+// go up inside one transaction and ClassSync is last. ClassNone is a read or a statement that takes none of the locks.
 type Class int
 
 const (
-	ClassNone        Class = iota // reads and plain inserts that take no lock of steps 1 to 8
-	ClassConfig                   // step 1: config_drafts, config_epochs
-	ClassStatus                   // step 2: statuses and workflows, FOR KEY SHARE or stronger
-	ClassTeamCounter              // step 3: team_counters
-	ClassIssueRow                 // step 4: issues rows locked or written
-	ClassDomain                   // step 5: other domain rows; not recognisable from SQL text, kept so Step matches the table
-	ClassAudit                    // step 6: audit.write
-	ClassEpoch                    // step 7: roles_epoch and authz_epoch bumps
-	ClassSync                     // step 8: ops.next_sync_id, last statement of the transaction
+	ClassNone        Class = iota
+	ClassConfig            // step 1: config_drafts, config_epochs
+	ClassStatus            // step 2: statuses and workflows, FOR KEY SHARE or stronger
+	ClassTeamCounter       // step 3: team_counters
+	ClassIssueRow          // step 4: issues rows locked or written
+	ClassDomain            // step 5: other domain rows
+	ClassAudit             // step 6: audit.write and audit_chain_heads
+	ClassEpoch             // step 7: roles_epoch, authz_epoch and authz_version bumps
+	ClassSync              // step 8: ops.next_sync_id, last locking statement of the transaction
+	ClassInsertAfter       // inserts into history, outbox and change_log: the only statements allowed after step 8
+	ClassConsumer          // usage_counters, consumer_inbox: their own transactions, never combined with steps 3 to 8
+	ClassPrivate           // user-private state (read, unread, snooze): per-user cursor, never combined with the workspace sync id
 )
 
-var names = [...]string{"none", "config", "status", "team_counters", "issue-row", "domain", "audit.write", "epoch-bump", "next_sync_id"}
+var names = [...]string{"none", "config", "status", "team_counters", "issue-row", "domain", "audit.write", "epoch-bump", "next_sync_id",
+	"history-outbox-change_log insert", "consumer", "private-state"}
 
 func (c Class) String() string {
 	if c < 0 || int(c) >= len(names) {
@@ -29,44 +29,28 @@ func (c Class) String() string {
 	return names[c]
 }
 
-// Step is the row of the lock-order table (0 for ClassNone).
-func (c Class) Step() int { return int(c) }
-
-// AllowedAfterSync: after the allocation only inserts into history, outbox and change_log may follow (02 3.1 step 8).
-func AllowedAfterSync(c Class) bool { return c == ClassNone }
-
-// Violates reports whether a statement of class next may not follow a statement of class prev in one transaction.
-func Violates(prev, next Class) bool { return prev == ClassSync && !AllowedAfterSync(next) }
-
-var (
-	spaceRE  = regexp.MustCompile(`\s+`)
-	lockRE   = regexp.MustCompile(`\b(insert into|update|delete from|for (no key )?update|for (key )?share)\b`)
-	strongRE = regexp.MustCompile(`\bfor (no key )?update\b|\b(insert into|update|delete from)\b`)
-	issueRE  = regexp.MustCompile(`\b(from|join|into|update|only)\s+(public\.)?issues\b`)
-	statusRE = regexp.MustCompile(`\b(from|join|into|update)\s+(public\.)?(statuses|workflows)\b`)
-	epochRE  = regexp.MustCompile(`\b(roles_epoch|authz_epoch)\b`)
-)
-
-// Classify returns the highest lock-order class a SQL text can reach. It is a conservative text classifier for constant statements;
-// a statement the caller cannot make constant is the lint's problem (it is refused after the allocation), not Classify's.
-func Classify(sql string) Class {
-	s := spaceRE.ReplaceAllString(strings.ToLower(sql), " ")
-	locks := lockRE.MatchString(s)
-	switch {
-	case strings.Contains(s, "next_sync_id"):
-		return ClassSync
-	case epochRE.MatchString(s) && strongRE.MatchString(s):
-		return ClassEpoch
-	case strings.Contains(s, "audit.write"):
-		return ClassAudit
-	case issueRE.MatchString(s) && locks:
-		return ClassIssueRow
-	case strings.Contains(s, "team_counters"):
-		return ClassTeamCounter
-	case statusRE.MatchString(s) && locks:
-		return ClassStatus
-	case strings.Contains(s, "config_drafts") || strings.Contains(s, "config_epochs"):
-		return ClassConfig
+// Step is the row of the lock-order table (0 for a class outside it).
+func (c Class) Step() int {
+	if c >= ClassConfig && c <= ClassSync {
+		return int(c)
 	}
-	return ClassNone
+	return 0
+}
+
+// Violates reports whether a statement of class next may not follow one of class prev in the same transaction.
+func Violates(prev, next Class) bool {
+	ps, ns := prev.Step(), next.Step()
+	switch {
+	case prev == ClassSync:
+		return next != ClassInsertAfter
+	case ps > 0 && ns > 0 && ns < ps:
+		return true
+	case (prev == ClassConfig && (ns == 3 || ns == 4)) || (next == ClassConfig && (ps == 3 || ps == 4)):
+		return true
+	case prev == ClassConsumer || next == ClassConsumer:
+		return ps >= 3 || ns >= 3
+	case prev == ClassPrivate || next == ClassPrivate:
+		return ps == 8 || ns == 8
+	}
+	return false
 }

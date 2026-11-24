@@ -10,86 +10,131 @@ import (
 const (
 	modSync   = "/internal/platform/syncid"
 	modDB     = "/internal/platform/db"
-	modEvents = "/internal/platform/events"
 	pgxPath   = "github.com/jackc/pgx/v5"
 	poolPath  = "github.com/jackc/pgx/v5/pgxpool"
+	maxDepth  = 24
+	maxBudget = 3_000_000
 )
 
-// index collects the declared functions and, for every local variable of function type, what is assigned to it.
+type decl struct {
+	p  *typedkit.Pkg
+	f  *ast.File
+	fd *ast.FuncDecl
+}
+
+// target is what a function-typed variable or field may hold: a literal (with its package and file) or a declared function.
+type target struct {
+	lit *ast.FuncLit
+	fn  *types.Func
+	in  *types.Func // the declared function a literal appears in
+	p   *typedkit.Pkg
+	f   *ast.File
+}
+
+type world struct {
+	tw      *typedkit.World
+	root    string
+	funcs   map[*types.Func]decl
+	targets map[types.Object][]target
+	opaque  map[types.Object]bool
+	alias   map[types.Object][]types.Object
+	named   []*types.Named
+	impls   map[string][]*types.Func
+	rel     map[*types.Func]bool
+	syncSig *types.Signature
+	out     []finding
+}
+
 func (w *world) index() {
 	for _, p := range w.tw.Pkgs {
 		for _, f := range p.Files {
 			for _, dc := range f.Decls {
+				if gd, ok := dc.(*ast.GenDecl); ok {
+					ast.Inspect(gd, func(n ast.Node) bool { w.assign(p, f, nil, n); return true })
+					continue
+				}
 				fd, ok := dc.(*ast.FuncDecl)
 				if !ok || fd.Body == nil {
 					continue
 				}
-				if fn, ok := p.Info.Defs[fd.Name].(*types.Func); ok {
+				fn, _ := p.Info.Defs[fd.Name].(*types.Func)
+				if fn != nil {
 					w.funcs[fn] = decl{p, f, fd}
 					if fn.Name() == "NextSyncID" && fn.Pkg() != nil && fn.Pkg().Path() == w.tw.Mod+modSync {
 						w.syncSig = fn.Type().(*types.Signature)
 					}
 				}
-				ast.Inspect(fd.Body, func(n ast.Node) bool { w.assign(p, n); return true })
+				ast.Inspect(fd.Body, func(n ast.Node) bool { w.assign(p, f, fn, n); return true })
 			}
+		}
+		if p.Types == nil {
+			continue
+		}
+		for _, n := range p.Types.Scope().Names() {
+			if tn, ok := p.Types.Scope().Lookup(n).(*types.TypeName); ok {
+				if nt, ok := tn.Type().(*types.Named); ok && !types.IsInterface(nt) && nt.TypeParams().Len() == 0 {
+					w.named = append(w.named, nt)
+				}
+			}
+		}
+	}
+	w.relevance()
+}
+
+// funcVar returns the variable or struct field an expression names when it has a function type.
+func funcVar(p *typedkit.Pkg, e ast.Expr) types.Object {
+	var obj types.Object
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		obj = p.Info.ObjectOf(x)
+	case *ast.SelectorExpr:
+		obj = p.Info.ObjectOf(x.Sel)
+	}
+	if v, ok := obj.(*types.Var); ok {
+		if _, isFn := v.Type().Underlying().(*types.Signature); isFn {
+			return v
+		}
+	}
+	return nil
+}
+
+func (w *world) bind(p *typedkit.Pkg, f *ast.File, in *types.Func, obj types.Object, rhs ast.Expr) {
+	switch r := ast.Unparen(rhs).(type) {
+	case *ast.FuncLit:
+		w.targets[obj] = append(w.targets[obj], target{lit: r, in: in, p: p, f: f})
+	default:
+		if src := funcVar(p, r); src != nil {
+			w.alias[obj] = append(w.alias[obj], src)
+		} else if fn := callee(p.Info, r); fn != nil && w.funcs[fn.Origin()].fd != nil {
+			w.targets[obj] = append(w.targets[obj], target{fn: fn.Origin()})
+		} else {
+			w.opaque[obj] = true
 		}
 	}
 }
 
-func (w *world) assign(p *typedkit.Pkg, n ast.Node) {
-	var lhs, rhs []ast.Expr
+// assign records, for every variable and struct field of function type, what is assigned to it anywhere in the module.
+func (w *world) assign(p *typedkit.Pkg, f *ast.File, in *types.Func, n ast.Node) {
 	switch x := n.(type) {
 	case *ast.AssignStmt:
-		lhs, rhs = x.Lhs, x.Rhs
-	case *ast.ValueSpec:
-		for _, id := range x.Names {
-			lhs = append(lhs, id)
-		}
-		rhs = x.Values
-	default:
-		return
-	}
-	for i, l := range lhs {
-		id, ok := ast.Unparen(l).(*ast.Ident)
-		if !ok {
-			continue
-		}
-		obj, _ := p.Info.ObjectOf(id).(*types.Var)
-		if obj == nil {
-			continue
-		}
-		if _, isFn := obj.Type().Underlying().(*types.Signature); !isFn {
-			continue
-		}
-		if len(rhs) != len(lhs) {
-			w.opaque[obj] = true
-			continue
-		}
-		switch r := ast.Unparen(rhs[i]).(type) {
-		case *ast.FuncLit:
-			w.targets[obj] = append(w.targets[obj], r)
-		default:
-			if fn := typedkit.CalleeOf(p.Info, r); fn != nil && w.funcs[fn.Origin()].fd != nil {
-				w.targets[obj] = append(w.targets[obj], fn.Origin())
-			} else {
-				w.opaque[obj] = true
+		for i, l := range x.Lhs {
+			if obj := funcVar(p, l); obj != nil {
+				if len(x.Rhs) != len(x.Lhs) {
+					w.opaque[obj] = true
+				} else {
+					w.bind(p, f, in, obj, x.Rhs[i])
+				}
 			}
 		}
+	case *ast.ValueSpec:
+		for i, id := range x.Names {
+			if obj := funcVar(p, id); obj != nil && i < len(x.Values) {
+				w.bind(p, f, in, obj, x.Values[i])
+			}
+		}
+	case *ast.KeyValueExpr:
+		if obj := funcVar(p, x.Key); obj != nil {
+			w.bind(p, f, in, obj, x.Value)
+		}
 	}
-}
-
-// recvOf returns the package path and type name of the receiver of a method, or "".
-func recvOf(fn *types.Func) (path, name string) {
-	sig, _ := fn.Type().(*types.Signature)
-	if sig == nil || sig.Recv() == nil {
-		return "", ""
-	}
-	t := sig.Recv().Type()
-	if p, ok := t.(*types.Pointer); ok {
-		t = p.Elem()
-	}
-	if n, ok := t.(*types.Named); ok && n.Obj().Pkg() != nil {
-		return n.Obj().Pkg().Path(), n.Obj().Name()
-	}
-	return "", ""
 }

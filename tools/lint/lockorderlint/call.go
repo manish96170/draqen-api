@@ -3,124 +3,121 @@ package main
 import (
 	"go/ast"
 	"go/types"
-
-	"github.com/manish96170/draqen-api/tools/lint/typedkit"
 )
 
-// node walks the expressions below n in evaluation order (operands before the call that uses them).
-func (k *walker) node(n ast.Node) {
-	switch x := n.(type) {
-	case nil:
-		return
-	case *ast.FuncLit:
-		k.lit(x, false)
-		return
-	case *ast.CallExpr:
-		k.argsOf(x)
-		k.dispatch(x)
-		return
-	case *ast.SelectorExpr:
-		k.node(x.X)
-		k.ref(x, x.Sel)
-		return
-	case *ast.Ident:
-		k.ref(x, x)
-		return
-	}
-	ast.Inspect(n, func(m ast.Node) bool {
-		if m != n && m != nil {
-			k.node(m)
-			return false
-		}
-		return m != nil
-	})
-}
-
-// argsOf evaluates the receiver and arguments of a call; a closure given to the transaction wrapper of the db package is a new
-// transaction and starts clean.
-func (k *walker) argsOf(x *ast.CallExpr) {
+// call resolves one call and applies its effect to s. eval is false for a deferred or goroutine call whose operands were evaluated already.
+func (k *walker) call(fr *frame, s *st, x *ast.CallExpr, eval bool) {
+	k.step()
 	fun := ast.Unparen(x.Fun)
-	k.funOf[fun] = true
-	switch f := fun.(type) {
-	case *ast.SelectorExpr:
-		k.funOf[f.Sel] = true
-		k.node(f.X)
-	case *ast.FuncLit, *ast.Ident:
-	default:
-		k.node(f)
+	info := fr.p.Info
+	var bs []bind
+	if eval {
+		bs = k.evalArgs(fr, s, x)
+	} else {
+		bs = k.bindsOf(fr, x)
 	}
-	fn := typedkit.CalleeOf(k.p.Info, x.Fun)
-	fresh := fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == k.w.tw.Mod+modDB && fn.Name() == "WithTx"
-	for _, a := range x.Args {
-		if l, ok := ast.Unparen(a).(*ast.FuncLit); ok && fresh {
-			k.fresh(l)
-			continue
+	if tv, has := info.Types[fun]; has && (tv.IsType() || tv.IsBuiltin()) {
+		return
+	}
+	if lit, ok := fun.(*ast.FuncLit); ok {
+		k.invoke(fr, s, target{lit: lit, in: fr.fn, p: fr.p, f: fr.f}, bs)
+		return
+	}
+	fn := callee(info, fun)
+	switch {
+	case fn != nil && k.w.isSync(fn), fn == nil && k.w.syncRef(fr.p, fr.f, fun):
+		k.allocation(fr, s, x)
+	case fn != nil && fn.Name() == "SendBatch" && k.w.stmtRecv(fn):
+	case fn != nil && k.w.stmtMethod(fn):
+		k.statement(fr, s, x, fn)
+	case fn != nil && fn.Name() == "WithTx" && fn.Pkg() != nil && fn.Pkg().Path() == k.w.tw.Mod+modDB:
+		before, rep := k.touched, k.report
+		k.report = true
+		for _, b := range bs {
+			k.runAll(fr, &st{}, b.ts, nil)
 		}
-		k.node(a)
+		k.touched, k.report = before, rep
+	case fn != nil && k.isIfaceCall(fr, fun):
+		k.dispatch(fr, s, x, fun, fn, bs)
+	case fn != nil && k.w.funcs[fn.Origin()].fd != nil:
+		if k.w.rel[fn.Origin()] {
+			k.invoke(fr, s, target{fn: fn.Origin()}, bs)
+		}
+	case fn != nil:
+		for _, b := range bs {
+			k.runAll(fr, s, b.ts, nil)
+		}
+	default:
+		k.funcValue(fr, s, x, fun, bs)
 	}
 }
 
-func (k *walker) fresh(l *ast.FuncLit) {
-	sub := *k
-	sub.synced, sub.ret, sub.acc, sub.defers = false, false, fx{}, nil
-	sub.stmt(l.Body)
-	sub.runDefers()
-	k.w.litSum[l] = sub.acc
-}
-
-// lit walks a closure in place and caches what it can do (for calls through the variable that holds it).
-func (k *walker) lit(l *ast.FuncLit, invoked bool) {
-	sub := *k
-	sub.acc, sub.ret, sub.defers = fx{}, false, nil
-	sub.stmt(l.Body)
-	sub.runDefers()
-	k.w.litSum[l] = sub.acc
-	k.acc = k.acc.join(sub.acc)
-	k.synced = k.synced || sub.synced || sub.ret
-}
-
-func (k *walker) litEffect(l *ast.FuncLit) fx {
-	if e, ok := k.w.litSum[l]; ok {
-		return e
+func (k *walker) isIfaceCall(fr *frame, fun ast.Expr) bool {
+	sel, ok := fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
 	}
-	sub := *k
-	sub.report, sub.synced, sub.ret, sub.acc, sub.defers = false, false, false, fx{}, nil
-	sub.stmt(l.Body)
-	sub.runDefers()
-	k.w.litSum[l] = sub.acc
-	return sub.acc
+	s := fr.p.Info.Selections[sel]
+	return s != nil && types.IsInterface(s.Recv())
 }
 
-// ref flags NextSyncID, and after the allocation a statement method, used as a value.
-func (k *walker) ref(e ast.Expr, id *ast.Ident) {
-	if k.funOf[e] || k.funOf[id] {
+// dispatch follows an interface method to the declared methods of every module type that implements the interface.
+func (k *walker) dispatch(fr *frame, s *st, x *ast.CallExpr, fun ast.Expr, fn *types.Func, bs []bind) {
+	recv := fr.p.Info.Selections[fun.(*ast.SelectorExpr)].Recv()
+	impls := k.w.implementers(recv, fn)
+	if len(impls) == 0 {
+		k.unresolved(fr, s, x, fun, fn.Type(), bs)
 		return
 	}
-	if fn, _ := k.p.Info.Uses[id].(*types.Func); fn != nil && k.isSync(fn) || k.syncRef(e) {
-		k.flag(e.Pos(), "func-value", "NextSyncID used as a value: the order cannot be proven")
+	var ts []target
+	for _, m := range impls {
+		if k.w.rel[m] {
+			ts = append(ts, target{fn: m})
+		}
+	}
+	k.runAll(fr, s, ts, bs)
+}
+
+// funcValue calls a function variable, parameter or field: what is known to be stored in it is followed, anything else is unresolved.
+func (k *walker) funcValue(fr *frame, s *st, x *ast.CallExpr, fun ast.Expr, bs []bind) {
+	if obj := funcVar(fr.p, fun); obj != nil {
+		if ts := k.targetsOf(fr, obj); len(ts) > 0 {
+			k.runAll(fr, s, ts, bs)
+			return
+		}
+	}
+	k.unresolved(fr, s, x, fun, fr.p.Info.TypeOf(fun), bs)
+}
+
+func (k *walker) unresolved(fr *frame, s *st, x *ast.CallExpr, fun ast.Expr, t types.Type, bs []bind) {
+	for _, b := range bs {
+		k.runAll(fr, s, b.ts, nil)
+	}
+	if sig, _ := t.(*types.Signature); sig != nil && k.w.syncSig != nil && types.Identical(sig, k.w.syncSig) {
+		k.flag(fr, x.Pos(), "sync-alias", "a call with the signature of NextSyncID through an interface or function value: the allocation cannot be located")
+	} else if k.w.touchesEmitter(fr.p, x) {
+		k.touched++
+		k.flag(fr, x.Pos(), "unprovable-call", "a call that passes an event unit to code the tool cannot resolve (interface or function value): it may allocate the sync id")
+	} else if s.syncs > 0 && k.w.touchesTx(fr.p, x) {
+		k.touched++
+		k.flag(fr, x.Pos(), "unprovable-call", "a call that passes a transaction to code the tool cannot resolve (interface or function value), after the sync id allocation")
+	}
+}
+
+// runAll runs every target from the same entry state and joins what each one leaves.
+func (k *walker) runAll(fr *frame, s *st, ts []target, bs []bind) {
+	if len(ts) == 0 {
 		return
 	}
-	if fn, _ := k.p.Info.Uses[id].(*types.Func); fn != nil && k.synced && k.stmtMethod(fn) {
-		k.flag(e.Pos(), "func-value", "statement method used as a value after the sync id allocation")
+	var out *st
+	for _, t := range ts {
+		c := s.clone()
+		k.invoke(fr, c, t, bs)
+		if out == nil {
+			out = c
+		} else {
+			out.join(c)
+		}
 	}
-}
-
-// dispatch resolves one call and applies its effect.
-func (k *walker) dispatch(x *ast.CallExpr) {
-	if e, ok, what := k.effect(x); ok {
-		k.apply(e, x.Pos(), what)
-	}
-}
-
-func (k *walker) goStmt(x *ast.CallExpr) {
-	k.argsOf(x)
-	var e fx
-	if l, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
-		e = k.litEffect(l)
-	} else if r, ok, _ := k.effect(x); ok {
-		e = r
-	}
-	if e.any() {
-		k.flag(x.Pos(), "goroutine", "a goroutine reaches the lock-order statements ("+e.names()+") or the allocation: its order cannot be proven")
-	}
+	*s = *out
 }

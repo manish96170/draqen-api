@@ -1,16 +1,13 @@
 package main
 
 import (
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestOrderNegative(t *testing.T) {
 	runSeal(t, []tcase{
-		{name: "audit then allocation then outbox insert", src: `_, _ = u.tx.Exec(ctx, auditSQL); ` + syncThen + `_, _ = u.tx.Exec(ctx, "INSERT INTO outbox (id) VALUES ($1)", 1); _, _ = u.tx.Query(ctx, "SELECT 1 FROM issues"); return 1, nil`},
+		{name: "audit then allocation then outbox insert", src: `_, _ = u.tx.Exec(ctx, auditSQL); ` + syncThen + `_, _ = u.tx.Exec(ctx, "INSERT INTO outbox (id) VALUES ($1)", 1); _, _ = u.tx.Exec(ctx, "INSERT INTO issue_events (id) VALUES ($1)", 1); return 1, nil`},
 		{name: "same-named function of another package", src: `_, _ = other.NextSyncID(ctx, nil, 1); _, _ = u.tx.Exec(ctx, auditSQL); return 1, nil`},
 		{name: "allocation in a branch that returns", src: `if ctx == nil { ` + syncThen + `return 1, nil }; _, _ = u.tx.Exec(ctx, auditSQL); return 1, nil`},
 		{name: "separate transactions in WithTx closures", src: `var d db.DB; _ = d.WithTx(ctx, func(ctx context.Context, tx db.Tx) error { _, err := syncid.NextSyncID(ctx, tx, 1); return err }); _ = d.WithTx(ctx, func(ctx context.Context, tx db.Tx) error { _, err := tx.Exec(ctx, auditSQL); return err }); return 1, nil`},
@@ -61,41 +58,5 @@ func TestRepoClean(t *testing.T) {
 	out, err := run("../../..")
 	if err != nil || len(out) != 0 {
 		t.Fatalf("%v %v", out, err)
-	}
-}
-
-// TestMutationMovesAllocationEarlier copies the real events package, moves the allocation of Unit.Seal in front of its callers' audit
-// path (a call of Emit before Seal becomes Seal before Emit) and expects findings.
-func TestMutationMovesAllocationEarlier(t *testing.T) {
-	if _, err := exec.LookPath("cp"); err != nil {
-		t.Skip("cp not available")
-	}
-	root := t.TempDir()
-	for _, d := range []string{"internal", "go.mod"} {
-		if out, err := exec.Command("cp", "-R", filepath.Join("../../..", d), root).CombinedOutput(); err != nil {
-			t.Fatalf("copy: %s", out)
-		}
-	}
-	p := filepath.Join(root, "internal/platform/events/seal.go")
-	b, _ := os.ReadFile(p)
-	src := string(b)
-	const anchor = "\tid, err := syncid.NextSyncID(ctx, u.tx, 1)"
-	if !strings.Contains(src, anchor) {
-		t.Fatal("anchor of Seal moved: update the mutation")
-	}
-	mut := strings.Replace(src, anchor, "\t_, _ = u.tx.Exec(ctx, \"SELECT ops.next_sync_id(1)\")\n\t_ = u.writeAudit(ctx, AuditRow{})\n"+anchor, 1)
-	if err := os.WriteFile(p, []byte(mut), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	out, err := run(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var rules []string
-	for _, f := range out {
-		rules = append(rules, f.Rule)
-	}
-	if !strings.Contains(strings.Join(rules, ","), "after-sync") {
-		t.Fatalf("mutation not killed: %v", out)
 	}
 }

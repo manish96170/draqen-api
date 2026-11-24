@@ -1,22 +1,25 @@
-// Command lockorderlint enforces the lock order of data-model/02 3.1 (DEC-2) from type information, not from names: inside one function or
-// one call chain of the same transaction, nothing but inserts into history, outbox and change_log may follow the sync id allocation
-// (syncid.NextSyncID or a SELECT of ops.next_sync_id). After it a statement of audit.write, config, status, team_counters, issue-row or
-// epoch-bump class is a finding. The classes live in internal/platform/syncid/order.go (syncid.Classify).
+// Command lockorderlint enforces the lock order of data-model/02 3.1 (DEC-2) from type information, not from names. Each function is walked
+// with its callees, closures, interface implementers (every module type that implements the interface) and function values inlined in
+// execution order; deferred calls run last-in, first-out on every exit path. The SQL of a statement is tokenized (comments, literals,
+// quoted identifiers and qualification are read, not matched as text) and classified by syncid.Class: the ordered steps 1 to 8, the inserts
+// into history, outbox and change_log that alone may follow step 8, consumer tables and user-private state.
 //
-// Recognition is by resolved objects and exact import paths: aliased, dot-imported, method-value, helper, closure, deferred and goroutine
-// forms resolve; a same-named function in another package does not match. A statement is a call of Exec, Query, QueryRow, Queue or CopyFrom
-// on a type of the module's db package, pgx or pgxpool; its SQL must be a constant. Rules:
+// Rules:
 //
-//	after-sync       a classified statement or a call that reaches one, after the allocation
-//	sql-unprovable   SQL that is not a constant, executed after the allocation
-//	unprovable-call  a call through an interface or function value the tool cannot resolve, after the allocation
-//	sync-alias       a call through an interface or function value with the signature of NextSyncID
-//	func-value       NextSyncID or a statement method used as a value instead of a call, after the allocation for statements
-//	goroutine        a goroutine that reaches a classified statement or the allocation
-//	sync-caller      NextSyncID or SQL calling ops.next_sync_id outside events.Unit.Seal
+//	after-sync          anything but a history, outbox or change_log insert after the sync id allocation (reads included)
+//	lock-order          a step below one already reached, config with team_counters or issues, consumer with steps 3 to 8, private state with step 8
+//	second-allocation   a second allocation on a path, including one per loop iteration
+//	sql-unprovable      a statement kind the tool cannot classify, or non-constant SQL after the allocation
+//	unprovable-call     an interface or function value it cannot resolve that receives an event unit (or, after the allocation, a transaction)
+//	sync-alias          a call with the signature of NextSyncID through an interface or function value
+//	func-value          NextSyncID, or after the allocation a statement method, used as a value
+//	goroutine           a goroutine that reaches a statement or the allocation
+//	sync-caller         NextSyncID or SQL calling ops.next_sync_id outside events.Unit.Seal
 //
-// Residual (listed, not proven): a *pgx.Batch handed to a function value whose body is unknown, and one allocation per row in a loop
-// (one id per chunk is a review rule). Branches merge conservatively; break and continue do not end a path. No exception list.
+// Types load once: module packages from source, everything else from the export data of one `go list -deps -export` call (an error inside
+// a module). Residual (listed, not proven): one transaction is assumed per function (a parameter may alias the unit's transaction, so it is
+// not provably independent; db.WithTx closures are fresh), a *pgx.Batch given to a function value is not followed, non-constant SQL before
+// the allocation is not classified, recursion is walked once, sorted multi-row locking is not checked.
 //
 // Usage: lockorderlint [-root DIR]. Output file:line: lockorder: rule: message; exit 1 on findings, 2 on a tool error.
 package main

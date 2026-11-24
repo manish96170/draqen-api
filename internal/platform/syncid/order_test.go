@@ -7,43 +7,23 @@ import (
 	"testing"
 )
 
-func TestClassify(t *testing.T) {
-	for sql, want := range map[string]Class{
-		"SELECT ops.next_sync_id($1::int)":                           ClassSync,
-		"select  OPS.NEXT_SYNC_ID(1)":                                ClassSync,
-		"SELECT audit.write($1, $2)":                                 ClassAudit,
-		"UPDATE team_counters SET next_number = next_number + $2":    ClassTeamCounter,
-		"UPDATE issues SET title = $1 WHERE id = $2":                 ClassIssueRow,
-		"SELECT id FROM issues WHERE id = $1 FOR UPDATE":             ClassIssueRow,
-		"INSERT INTO issues (id) VALUES ($1)":                        ClassIssueRow,
-		"UPDATE workspaces SET roles_epoch = roles_epoch + 1":        ClassEpoch,
-		"UPDATE workspace_members SET authz_epoch = authz_epoch + 1": ClassEpoch,
-		"SELECT s.roles_epoch, s.authz_epoch FROM workspaces s":      ClassNone,
-		"SELECT 1 FROM statuses WHERE id = $1 FOR KEY SHARE":         ClassStatus,
-		"SELECT 1 FROM statuses WHERE id = $1":                       ClassNone,
-		"SELECT * FROM config_drafts WHERE id = $1 FOR UPDATE":       ClassConfig,
-		"INSERT INTO outbox (id) VALUES ($1)":                        ClassNone,
-		"INSERT INTO change_log (id) VALUES ($1)":                    ClassNone,
-		"SELECT * FROM issues":                                       ClassNone,
-		"UPDATE issue_stats SET n = 1":                               ClassNone,
-		"SELECT audit.write($1)\n,\tops.next_sync_id(1)":             ClassSync,
-	} {
-		if got := Classify(sql); got != want {
-			t.Errorf("%q: got %v want %v", sql, got, want)
-		}
-	}
-}
-
 func TestViolates(t *testing.T) {
-	for c := ClassNone; c <= ClassSync; c++ {
-		if got, want := Violates(ClassSync, c), c != ClassNone; got != want {
-			t.Errorf("after sync, %v: %v", c, got)
-		}
-		if Violates(ClassAudit, c) || Violates(ClassNone, c) {
-			t.Errorf("only the allocation constrains what follows (%v)", c)
+	for _, c := range []struct {
+		prev, next Class
+		want       bool
+	}{
+		{ClassSync, ClassNone, true}, {ClassSync, ClassAudit, true}, {ClassSync, ClassSync, true}, {ClassSync, ClassInsertAfter, false},
+		{ClassAudit, ClassSync, false}, {ClassAudit, ClassIssueRow, true}, {ClassIssueRow, ClassTeamCounter, true},
+		{ClassTeamCounter, ClassIssueRow, false}, {ClassIssueRow, ClassIssueRow, false}, {ClassEpoch, ClassAudit, true},
+		{ClassConfig, ClassTeamCounter, true}, {ClassIssueRow, ClassConfig, true}, {ClassConfig, ClassStatus, false},
+		{ClassConsumer, ClassSync, true}, {ClassIssueRow, ClassConsumer, true}, {ClassConsumer, ClassConfig, false},
+		{ClassPrivate, ClassSync, true}, {ClassSync, ClassPrivate, true}, {ClassPrivate, ClassAudit, false}, {ClassNone, ClassSync, false},
+	} {
+		if got := Violates(c.prev, c.next); got != c.want {
+			t.Errorf("%v then %v: got %v want %v", c.prev, c.next, got, c.want)
 		}
 	}
-	if ClassAudit.Step() != 6 || ClassSync.Step() != 8 || ClassTeamCounter.Step() != 3 {
+	if ClassAudit.Step() != 6 || ClassSync.Step() != 8 || ClassTeamCounter.Step() != 3 || ClassConsumer.Step() != 0 {
 		t.Error("steps differ from the data-model/02 3.1 table")
 	}
 }

@@ -9,8 +9,6 @@ import (
 	"runtime/debug"
 	"sort"
 	"strings"
-
-	"github.com/manish96170/draqen-api/tools/lint/typedkit"
 )
 
 func inScope(rel string) bool {
@@ -23,24 +21,6 @@ func inScope(rel string) bool {
 	return strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "cmd/")
 }
 
-type decl struct {
-	p  *typedkit.Pkg
-	f  *ast.File
-	fd *ast.FuncDecl
-}
-
-type world struct {
-	tw      *typedkit.World
-	root    string
-	funcs   map[*types.Func]decl
-	sum     map[*types.Func]fx
-	litSum  map[*ast.FuncLit]fx
-	targets map[types.Object][]any // *ast.FuncLit or *types.Func
-	opaque  map[types.Object]bool  // a variable that is also assigned something the tool cannot resolve
-	syncSig *types.Signature
-	out     []finding
-}
-
 func run(root string) (out []finding, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -50,33 +30,33 @@ func run(root string) (out []finding, err error) {
 			out, err = nil, fmt.Errorf("internal error, refusing to pass: %v", r)
 		}
 	}()
-	tw, err := typedkit.Load(root, inScope)
+	tw, err := load(root)
 	if err != nil {
 		return nil, err
 	}
 	abs, _ := filepath.Abs(root)
-	w := &world{tw: tw, root: abs, funcs: map[*types.Func]decl{}, sum: map[*types.Func]fx{}, targets: map[types.Object][]any{}, opaque: map[types.Object]bool{}}
+	w := &world{tw: tw, root: abs, funcs: map[*types.Func]decl{}, targets: map[types.Object][]target{}, opaque: map[types.Object]bool{},
+		alias: map[types.Object][]types.Object{}, impls: map[string][]*types.Func{}, rel: map[*types.Func]bool{}}
 	w.index()
-	for changed, n := true, 0; changed && n < 50; n++ {
-		changed, w.litSum = false, map[*ast.FuncLit]fx{}
-		for fn, d := range w.funcs {
-			if e := w.walkDecl(d, false); e != w.sum[fn] {
-				w.sum[fn], changed = e, true
-			}
-		}
-	}
-	w.litSum = map[*ast.FuncLit]fx{}
+	k := &walker{w: w, report: true, stack: map[any]bool{}, memo: map[memoKey]*st{}}
 	for _, p := range tw.Pkgs {
 		for _, f := range p.Files {
 			for _, dc := range f.Decls {
 				switch d := dc.(type) {
 				case *ast.FuncDecl:
-					if fn, _ := p.Info.Defs[d.Name].(*types.Func); fn != nil && d.Body != nil {
-						w.walkDecl(w.funcs[fn], true)
+					if fn, _ := p.Info.Defs[d.Name].(*types.Func); fn != nil && d.Body != nil && w.rel[fn] && p.Path != tw.Mod+modSync {
+						k.root(&frame{p: p, f: f, fn: fn, env: map[types.Object][]target{}}, d.Body)
 					}
 				case *ast.GenDecl:
-					w.walkVars(p, f, d)
+					k.root(&frame{p: p, f: f, env: map[types.Object][]target{}}, d)
 				}
+			}
+		}
+	}
+	for _, ts := range w.targets {
+		for _, t := range ts {
+			if t.lit != nil {
+				k.root(&frame{p: t.p, f: t.f, fn: t.in, env: map[types.Object][]target{}}, t.lit.Body)
 			}
 		}
 	}
@@ -91,6 +71,20 @@ func run(root string) (out []finding, err error) {
 		return a.Rule+a.Msg < b.Rule+b.Msg
 	})
 	return dedupe(w.out), nil
+}
+
+// root walks one declaration or literal from a clean state, as an entry point nothing else calls.
+func (k *walker) root(fr *frame, n ast.Node) {
+	s := &st{}
+	switch x := n.(type) {
+	case *ast.BlockStmt:
+		k.block(fr, s, x.List)
+		if !s.dead {
+			k.exit(fr, s, false)
+		}
+	case *ast.GenDecl:
+		k.genDecl(fr, s, x)
+	}
 }
 
 func dedupe(in []finding) []finding {

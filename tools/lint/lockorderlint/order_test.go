@@ -23,7 +23,7 @@ func TestOrderPositive(t *testing.T) {
 		{name: "closure allocates", src: `func() { _, _ = syncid.NextSyncID(ctx, u.tx, 1) }(); _, _ = u.tx.Exec(ctx, auditSQL); return 1, nil`, want: af},
 		{name: "deferred audit", src: syncThen + `defer func() { _, _ = u.tx.Exec(ctx, auditSQL) }(); return 1, nil`, want: af},
 		{name: "branch then audit", src: `if ctx == nil { ` + syncThen + `}; _, _ = u.tx.Exec(ctx, auditSQL); return 1, nil`, want: af},
-		{name: "loop second iteration", src: `for i := 0; i < 2; i++ { _, _ = u.tx.Exec(ctx, auditSQL); ` + syncThen + `}; return 1, nil`, want: af},
+		{name: "loop second iteration", src: `for i := 0; i < 2; i++ { _, _ = u.tx.Exec(ctx, auditSQL); ` + syncThen + `}; return 1, nil`, want: []string{"after-sync", "second-allocation"}},
 		{name: "switch case", src: `switch ctx { case nil: ` + syncThen + `}; _, _ = u.tx.Exec(ctx, auditSQL); return 1, nil`, want: af},
 		{name: "SQL that is not constant", src: syncThen + `q := "x"; q += ctx.Err().Error(); _, _ = u.tx.Exec(ctx, q); return 1, nil`, want: []string{"sql-unprovable"}},
 		{name: "concatenated constant is readable", src: syncThen + `_, _ = u.tx.Exec(ctx, "SELECT audit."+"write($1)"); return 1, nil`, want: af},

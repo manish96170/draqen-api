@@ -2,151 +2,144 @@ package main
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
-	"path/filepath"
-	"strings"
-
-	"github.com/manish96170/draqen-api/internal/platform/syncid"
-	"github.com/manish96170/draqen-api/tools/lint/typedkit"
 )
 
-// fx is what a function, closure or statement can do: the lock-order classes it reaches (bit per syncid.Class), whether it allocates
-// the sync id, and whether it runs SQL the tool cannot read.
-type fx struct {
-	classes uint16
-	sync    bool
-	unk     bool
-}
-
-func (e fx) any() bool { return e.classes != 0 || e.sync || e.unk }
-
-func (e fx) join(o fx) fx { return fx{e.classes | o.classes, e.sync || o.sync, e.unk || o.unk} }
-
-func (e fx) names() string {
-	var s []string
-	for c := syncid.ClassConfig; c < syncid.ClassSync; c++ {
-		if e.classes&(1<<c) != 0 {
-			s = append(s, c.String())
-		}
-	}
-	if e.unk {
-		s = append(s, "unreadable SQL")
-	}
-	return strings.Join(s, ", ")
-}
-
 type walker struct {
-	w      *world
-	p      *typedkit.Pkg
-	f      *ast.File
-	fn     *types.Func
-	report bool
-	acc    fx
-	synced bool // the allocation has happened on this path
-	ret    bool // synced at some return
-	funOf  map[ast.Node]bool
-	defers []*ast.CallExpr
+	w       *world
+	report  bool
+	depth   int
+	stack   map[any]bool
+	touched int
+	steps   int
+	memo    map[memoKey]*st
 }
 
-func (w *world) walkDecl(d decl, report bool) fx {
-	k := &walker{w: w, p: d.p, f: d.f, report: report, funOf: map[ast.Node]bool{}}
-	k.fn, _ = d.p.Info.Defs[d.fd.Name].(*types.Func)
-	k.stmt(d.fd.Body)
-	k.runDefers()
-	return k.acc
-}
+type budgetError struct{}
 
-func (w *world) walkVars(p *typedkit.Pkg, f *ast.File, gd *ast.GenDecl) {
-	k := &walker{w: w, p: p, f: f, report: true, funOf: map[ast.Node]bool{}}
-	k.node(gd)
-}
-
-func (k *walker) flag(pos token.Pos, rule, msg string) {
-	if !k.report {
-		return
+func (k *walker) step() {
+	if k.steps++; k.steps > maxBudget {
+		panic(budgetError{})
 	}
-	ps := k.w.tw.Fset.Position(pos)
-	rel, err := filepath.Rel(k.w.root, ps.Filename)
-	if err != nil {
-		rel = ps.Filename
-	}
-	k.w.out = append(k.w.out, finding{filepath.ToSlash(rel), ps.Line, rule, msg})
 }
 
-// apply records effect e of what at pos: after the allocation only ClassNone statements may run.
-func (k *walker) apply(e fx, pos token.Pos, what string) {
-	if k.synced && (e.classes != 0 || e.unk) {
-		rule, msg := "after-sync", what+" reaches "+e.names()+" after the sync id allocation (lock order step 8 is last)"
-		if e.classes == 0 {
-			rule, msg = "sql-unprovable", what+" runs SQL that is not a constant after the sync id allocation"
+func (k *walker) block(fr *frame, s *st, list []ast.Stmt) {
+	for _, c := range list {
+		if s.dead {
+			return
 		}
-		k.flag(pos, rule, msg)
-	}
-	k.acc = k.acc.join(e)
-	if e.sync {
-		k.synced = true
+		k.stmt(fr, s, c)
 	}
 }
 
-func (k *walker) runDefers() {
-	k.synced = k.synced || k.ret
-	for _, d := range k.defers {
-		k.dispatch(d)
+// branches runs each alternative from the entry state and joins the ones that fall through; an exhaustive set has no fall-through of its own.
+func (k *walker) branches(s *st, exhaustive bool, alts ...func(*st)) {
+	var out *st
+	if !exhaustive {
+		out = s.clone()
 	}
+	for _, a := range alts {
+		c := s.clone()
+		a(c)
+		if out == nil {
+			out = c
+		} else {
+			out.join(c)
+		}
+	}
+	*s = *out
 }
 
-// stmt walks a statement and reports whether control cannot continue past it.
-func (k *walker) stmt(s ast.Stmt) bool {
-	switch x := s.(type) {
+func (k *walker) loop(fr *frame, s *st, cond ast.Expr, body *ast.BlockStmt, post ast.Stmt) {
+	entry := s.clone()
+	for i := 0; i < 2 && !s.dead; i++ {
+		k.expr(fr, s, cond)
+		k.stmt(fr, s, body)
+		if !s.dead {
+			k.stmt(fr, s, post)
+		}
+	}
+	s.join(entry)
+}
+
+func (k *walker) stmt(fr *frame, s *st, n ast.Stmt) {
+	k.step()
+	switch x := n.(type) {
 	case nil:
 	case *ast.BlockStmt:
-		for _, c := range x.List {
-			if k.stmt(c) {
-				return true
-			}
+		if x != nil {
+			k.block(fr, s, x.List)
 		}
 	case *ast.LabeledStmt:
-		return k.stmt(x.Stmt)
+		k.stmt(fr, s, x.Stmt)
 	case *ast.ReturnStmt:
 		for _, r := range x.Results {
-			k.node(r)
+			k.expr(fr, s, r)
 		}
-		k.ret = k.ret || k.synced
-		return true
+		k.exit(fr, s, true)
 	case *ast.ExprStmt:
-		k.node(x.X)
+		k.expr(fr, s, x.X)
 		if c, ok := ast.Unparen(x.X).(*ast.CallExpr); ok {
-			_, isB := k.p.Info.Uses[identOf(c.Fun)].(*types.Builtin)
-			return isB && identOf(c.Fun).Name == "panic"
+			if id, ok := ast.Unparen(c.Fun).(*ast.Ident); ok && id.Name == "panic" {
+				if _, bi := fr.p.Info.Uses[id].(*types.Builtin); bi {
+					k.exit(fr, s, false)
+				}
+			}
 		}
 	case *ast.IfStmt:
-		k.stmt(x.Init)
-		k.node(x.Cond)
-		return k.branches([]ast.Stmt{x.Body, x.Else}, x.Else != nil)
+		k.stmt(fr, s, x.Init)
+		k.expr(fr, s, x.Cond)
+		k.branches(s, false, func(c *st) { k.stmt(fr, c, x.Body) }, func(c *st) { k.stmt(fr, c, x.Else) })
 	case *ast.ForStmt:
-		k.stmt(x.Init)
-		k.loop(x.Cond, x.Body, x.Post)
+		k.stmt(fr, s, x.Init)
+		k.loop(fr, s, x.Cond, x.Body, x.Post)
 	case *ast.RangeStmt:
-		k.node(x.X)
-		k.loop(nil, x.Body, nil)
+		k.expr(fr, s, x.X)
+		k.loop(fr, s, nil, x.Body, nil)
 	case *ast.SwitchStmt:
-		k.stmt(x.Init)
-		k.node(x.Tag)
-		return k.clauses(x.Body)
+		k.stmt(fr, s, x.Init)
+		k.expr(fr, s, x.Tag)
+		k.clauses(fr, s, x.Body)
 	case *ast.TypeSwitchStmt:
-		k.stmt(x.Init)
-		k.stmt(x.Assign)
-		return k.clauses(x.Body)
+		k.stmt(fr, s, x.Init)
+		k.stmt(fr, s, x.Assign)
+		k.clauses(fr, s, x.Body)
 	case *ast.SelectStmt:
-		return k.clauses(x.Body)
+		k.clauses(fr, s, x.Body)
 	case *ast.GoStmt:
-		k.goStmt(x.Call)
+		k.goStmt(fr, s, x.Call)
 	case *ast.DeferStmt:
-		k.argsOf(x.Call)
-		k.defers = append(k.defers, x.Call)
+		k.evalArgs(fr, s, x.Call)
+		s.defers = append(s.defers[:len(s.defers):len(s.defers)], dfr{x.Call, fr})
+	case *ast.AssignStmt:
+		k.assignStmt(fr, s, x)
+	case *ast.DeclStmt:
+		if gd, ok := x.Decl.(*ast.GenDecl); ok {
+			k.genDecl(fr, s, gd)
+		}
 	default:
-		k.node(s)
+		k.children(fr, s, n)
 	}
-	return false
+}
+
+func (k *walker) clauses(fr *frame, s *st, body *ast.BlockStmt) {
+	var alts []func(*st)
+	exhaustive := false
+	for _, c := range body.List {
+		switch cc := c.(type) {
+		case *ast.CaseClause:
+			exhaustive = exhaustive || cc.List == nil
+			for _, e := range cc.List {
+				k.expr(fr, s, e)
+			}
+			alts = append(alts, func(c *st) { k.block(fr, c, cc.Body) })
+		case *ast.CommClause:
+			exhaustive = true
+			alts = append(alts, func(c *st) { k.stmt(fr, c, cc.Comm); k.block(fr, c, cc.Body) })
+		}
+	}
+	if len(alts) == 0 {
+		return
+	}
+	k.branches(s, exhaustive, alts...)
 }
