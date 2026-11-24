@@ -16,11 +16,12 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
 const root = "../.."
 
-// env is one throwaway container (prefix dq-u58-, labelled, --rm, tmpfs data dir, removed with docker rm -fv) with the real roles script and
+// env is one throwaway container (prefix dq-u58-, started with the shared dockerargs.PGRun, removed with docker rm -fv) with the real roles script and
 // the real platform migrations applied as draqen_migrate, a role that cannot create roles.
 type env struct {
 	addr, super, pw string
@@ -67,11 +68,14 @@ func (e *env) conn(t testing.TB, user, db string) *pgx.Conn {
 func startContainer(t *testing.T) *env {
 	t.Helper()
 	need(t)
-	name := "dq-u58-" + randHex(5)
+	prefix := os.Getenv("DRAQEN_TEST_CONTAINER_PREFIX")
+	if prefix == "" {
+		prefix = "dq-u58-"
+	}
+	name := prefix + randHex(5)
 	e := &env{pw: randHex(12)}
-	args := []string{"run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "--label", "draqen-u58=1", "--tmpfs", "/var/lib/postgresql/data",
-		"-e", "POSTGRES_PASSWORD=" + e.pw, "postgres:16-alpine", "-c", "fsync=off", "-c", "max_connections=200"}
-	if out, err := exec.Command("docker", append([]string{}, args...)...).CombinedOutput(); err != nil {
+	args := dockerargs.PGRun(name, e.pw, "-c", "fsync=off", "-c", "max_connections=200")
+	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
 		t.Fatalf("cannot start postgres: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
@@ -115,7 +119,6 @@ func setup(t *testing.T) *env {
 		fmt.Sprintf(`CREATE ROLE draqen_migrate LOGIN PASSWORD '%s' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, e.pw),
 		`CREATE DATABASE draqen OWNER draqen_migrate`,
 		e.rolesScript(t),
-		`GRANT draqen_definer TO draqen_migrate`,
 	}
 	for _, l := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"} {
 		steps = append(steps, fmt.Sprintf(`ALTER ROLE %s PASSWORD '%s'`, l, e.pw))

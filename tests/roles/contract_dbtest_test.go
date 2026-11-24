@@ -108,5 +108,8 @@ func TestMigrationRefusesMissingOrWrongRoles(t *testing.T) {
 	if _, err := su.Exec(ctx, e.rolesScript(t), pgx.QueryExecModeSimpleProtocol); err != nil {
 		t.Fatal(err)
 	}
-	e.expectMigrationFailure(t, "42501")
+	// the script itself provisions the migration role's draqen_definer membership: the documented sequence works with no manual GRANT
+	if n := e.migrateUp(t); n == 0 {
+		t.Fatal("the documented bootstrap sequence (script, then migrations) applied nothing")
+	}
 }

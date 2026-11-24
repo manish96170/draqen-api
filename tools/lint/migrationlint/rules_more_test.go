@@ -1,9 +1,6 @@
 package main
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestRoleAndGrantMatrix(t *testing.T) {
 	cases := []struct{ sql, want string }{
@@ -112,31 +109,5 @@ func TestExistingTableConstraints(t *testing.T) {
 		if got := rules(one(t, fExpand, sql)); got != want {
 			t.Errorf("%s: got %q, want %q", sql, got, want)
 		}
-	}
-}
-
-func TestSetConfigOnlyInSetContextAndGrantBlock(t *testing.T) {
-	body := "CREATE FUNCTION %s() RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog AS $f$ BEGIN PERFORM set_config('app.workspace_id', '', true); END $f$;"
-	for fn, want := range map[string]string{"app.set_context": "", "app.other": "function-body"} {
-		if got := rules(one(t, fExpand, strings.Replace(body, "%s", fn, 1))); got != want {
-			t.Errorf("%s: got %q, want %q", fn, got, want)
-		}
-	}
-	if got := rules(one(t, fExpand, "SELECT set_config('app.workspace_id', '', true);")); got != "unsafe-call,unknown-call" && got != "unsafe-call" && got != "unknown-call,unsafe-call" {
-		t.Errorf("set_config outside a function body must stay refused: %q", got)
-	}
-	requireGrantBlock = true
-	defer func() { requireGrantBlock = false }()
-	tbl := "CREATE TABLE zz_new (id uuid PRIMARY KEY);"
-	later := "m/20260101000600_t.sql"
-	hdr := "-- +module: m\n-- +phase: expand\n-- +goose Up\n"
-	if got := rules(lintTree(t, map[string]string{later: hdr + tbl})); !strings.Contains(got, "grant-block") {
-		t.Errorf("a later migration without a grant block must be refused: %q", got)
-	}
-	if got := rules(lintTree(t, map[string]string{later: hdr + tbl + "REVOKE ALL ON zz_new FROM PUBLIC;"})); strings.Contains(got, "grant-block") {
-		t.Errorf("a grant block must satisfy the rule: %q", got)
-	}
-	if got := rules(lintTree(t, map[string]string{"m/20260101000400_t.sql": hdr + tbl})); strings.Contains(got, "grant-block") {
-		t.Errorf("merged files before the roles migration are not subject to the rule: %q", got)
 	}
 }

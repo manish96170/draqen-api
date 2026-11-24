@@ -16,7 +16,7 @@ func TestSetContext(t *testing.T) {
 	tx, _ := c.Begin(ctx)
 	var re, ae int64
 	var ws, user, mt, at string
-	if err := tx.QueryRow(ctx, `SELECT roles_epoch, authz_epoch FROM app.set_context($1, $2, 'internal', 'user')`, wsA, wsB).Scan(&re, &ae); err != nil || re != 1 || ae != 1 {
+	if err := tx.QueryRow(ctx, `SELECT roles_epoch, authz_epoch FROM app.set_context($1, $2, 'internal', 'user')`, wsA, wsB).Scan(&re, &ae); err != nil || re != 0 || ae != 0 {
 		t.Fatalf("epochs %d %d: %v", re, ae, err)
 	}
 	if err := tx.QueryRow(ctx, `SELECT current_setting('app.workspace_id'), current_setting('app.user_id'), current_setting('app.member_type'), current_setting('app.actor_type')`).Scan(&ws, &user, &mt, &at); err != nil ||

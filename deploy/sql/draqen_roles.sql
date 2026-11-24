@@ -2,12 +2,19 @@
 -- Run by the privileged bootstrap role (CREATEROLE, for example the F27-I02 bootstrap action or a Neon project owner), NOT by the migration
 -- role: roles are cluster objects and a managed Postgres may refuse CREATE ROLE to the role that runs migrations. The schema migration
 -- 20260101000500_roles_and_grants.sql only needs these roles to exist and refuses to run (ops.check_roles) when one has the wrong shape.
--- Idempotent: a role that exists is left alone (never altered, so an operator's credentials and settings survive); a second run changes nothing.
+-- Idempotent: a role that exists is never altered (an operator's credentials and settings survive) but it is VERIFIED: wrong attributes, a
+-- membership outside the closed set below, wrong SET/INHERIT/ADMIN options, or membership of any role outside the draqen set (pg_* predefined
+-- roles, a superuser, a provider admin role) make the script fail closed; nothing unsafe is silently kept and nothing is revoked on the operator's behalf.
+-- Also grants draqen_definer to the migration role when a role named draqen_migrate or draqen_owner exists (SET TRUE, INHERIT FALSE, ADMIN FALSE). A managed project
+-- whose migration/owner role is neither runs that single GRANT itself (the roles migration prints it); it is verified by ops.check_roles.
 -- No passwords, no secrets: login roles are created without a password and the bootstrap action sets credentials afterwards.
 -- No role gets SUPERUSER, BYPASSRLS, CREATEROLE, CREATEDB or REPLICATION. Memberships are the closed set of the DEC-1 matrix.
 DO $roles$
 DECLARE
   r record;
+  v_bad text;
+  v_roles text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_definer',
+    'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access'];
 BEGIN
   FOR r IN SELECT * FROM (VALUES
     ('draqen_app',               'LOGIN INHERIT'),
@@ -27,20 +34,42 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- draqen_worker may SET ROLE into draqen_app and the privileged modes, never inherit them; draqen_security_assign is entered from draqen_app
-  PERFORM 1 FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE g.rolname = 'draqen_app' AND u.rolname = 'draqen_worker';
-  IF NOT FOUND THEN
-    EXECUTE 'GRANT draqen_app TO draqen_worker WITH SET TRUE, INHERIT FALSE';
+  SELECT string_agg(x.rolname, ', ') INTO v_bad FROM pg_roles x WHERE x.rolname = ANY (v_roles)
+    AND (x.rolsuper OR x.rolbypassrls OR x.rolcreaterole OR x.rolcreatedb OR x.rolreplication
+      OR (x.rolname IN ('draqen_definer', 'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access') AND x.rolcanlogin)
+      OR (x.rolname IN ('draqen_worker', 'draqen_system') AND x.rolinherit)
+      OR (x.rolname IN ('draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting') AND NOT x.rolcanlogin));
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'draqen_roles: existing roles with the wrong attributes: %; fix or drop them deliberately, this script never alters a role', v_bad USING ERRCODE = '42501';
   END IF;
+
+  -- draqen_worker may SET ROLE into draqen_app and the privileged modes, never inherit them; draqen_security_assign is entered from draqen_app;
+  -- draqen_migrate and draqen_owner (the two migration identities the runner accepts; each only when it exists) may SET ROLE draqen_definer to hand it the ownership of definer functions and views
   FOR r IN SELECT * FROM (VALUES
-    ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
-    ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app')
+    ('draqen_app', 'draqen_worker'), ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
+    ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app'), ('draqen_definer', 'draqen_migrate'), ('draqen_definer', 'draqen_owner')
   ) AS t (g, m) LOOP
-    PERFORM 1 FROM pg_auth_members x JOIN pg_roles a ON a.oid = x.roleid JOIN pg_roles b ON b.oid = x.member WHERE a.rolname = r.g AND b.rolname = r.m;
-    IF NOT FOUND THEN
-      EXECUTE format('GRANT %I TO %I WITH SET TRUE, INHERIT FALSE', r.g, r.m);
+    CONTINUE WHEN NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.m);
+    IF NOT EXISTS (SELECT 1 FROM pg_auth_members x JOIN pg_roles a ON a.oid = x.roleid JOIN pg_roles b ON b.oid = x.member WHERE a.rolname = r.g AND b.rolname = r.m) THEN
+      EXECUTE format('GRANT %I TO %I WITH SET TRUE, INHERIT FALSE, ADMIN FALSE', r.g, r.m);
     END IF;
   END LOOP;
+
+  -- closed membership set: every edge touching a draqen role is one of the above with exactly SET TRUE, INHERIT FALSE, ADMIN FALSE
+  SELECT string_agg(g.rolname || ' -> ' || u.rolname, ', ') INTO v_bad
+    FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+    WHERE (g.rolname = ANY (v_roles) OR u.rolname = ANY (v_roles))
+      AND NOT ((m.set_option AND NOT m.inherit_option AND NOT m.admin_option) AND (
+        (g.rolname, u.rolname) IN (('draqen_app', 'draqen_worker'), ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
+          ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app'))
+        OR (g.rolname = 'draqen_definer' AND NOT (u.rolname = ANY (v_roles)))));
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'draqen_roles: unexpected role memberships or membership options (granted role -> member): %', v_bad USING ERRCODE = '42501';
+  END IF;
+  SELECT string_agg(x || ' is a member of ' || o.rolname, ', ') INTO v_bad FROM unnest(v_roles) AS x, pg_roles o WHERE o.rolname <> ALL (v_roles) AND pg_has_role(x::name, o.oid, 'MEMBER');
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'draqen_roles: roles reach privileges outside the draqen set: %', v_bad USING ERRCODE = '42501';
+  END IF;
   -- draqen_system is deliberately in no group: queue.CheckRoleContract refuses a system role that is a member of draqen_app, and tenant work
   -- of a claimed job runs on the draqen_app pool under the workspace context
 END

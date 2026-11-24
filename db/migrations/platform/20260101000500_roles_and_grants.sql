@@ -3,17 +3,23 @@
 -- Owner: F00 (U58, DEC-1, data-model/01 4.5 and 3.0.3). Grants, system-role policies, the app.set_context function and the definer inventory.
 -- The roles themselves are cluster objects: deploy/sql/draqen_roles.sql creates them (idempotent, run by the privileged bootstrap role, not by
 -- the migration role, because a managed Postgres may refuse CREATE ROLE here and migrationlint refuses DO blocks). This file only needs them
--- to exist; ops.check_roles() fails the migration with a clear message when one is missing or has the wrong shape. The migration role must be
--- able to SET ROLE draqen_definer (the script grants it to draqen_migrate; a managed project grants it to its owner role).
+-- to exist; ops.check_roles() fails the migration with a clear message when one is missing, has the wrong shape, has any membership outside
+-- the DEC-1 edge set (recursively, with exact SET/INHERIT/ADMIN options), or when schema, database, default-privilege or ownership state is unsafe.
+-- The migration role must be a member of draqen_definer WITH SET TRUE, INHERIT FALSE, ADMIN FALSE: the script grants it to a role named
+-- draqen_migrate; a managed project whose owner role has another name runs that one GRANT itself (the failure message prints it).
 -- Grant policy: every grant is explicit and lives in the migration that creates the object (no ALTER DEFAULT PRIVILEGES; every later
 -- migration that creates a table or function carries its own grant block). Partitions are granted exactly like their parent.
 -- +goose Up
 CREATE SCHEMA IF NOT EXISTS app;
 
+-- PG16 is the floor (pg_auth_members.set_option and inherit_option). The public schema is hardened first so the check below can verify it.
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION ops.check_roles() RETURNS void LANGUAGE plpgsql STABLE SET search_path = pg_catalog AS $f$
 DECLARE
   v_all text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_definer',
     'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access'];
+  v_runtime text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting'];
   v_missing text;
   v_bad text;
 BEGIN
@@ -29,11 +35,58 @@ BEGIN
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION 'ops.check_roles: roles with the wrong attributes: %', v_bad USING ERRCODE = '42501';
   END IF;
-  IF pg_has_role('draqen_system', 'draqen_app', 'MEMBER') OR pg_has_role('draqen_app', 'draqen_system', 'MEMBER') OR pg_has_role('draqen_app', 'draqen_definer', 'MEMBER') THEN
-    RAISE EXCEPTION 'ops.check_roles: draqen_system, draqen_app and draqen_definer must not be members of each other' USING ERRCODE = '42501';
+  -- every membership edge that touches a draqen role must be one of the closed DEC-1 set, with exactly SET TRUE, INHERIT FALSE, ADMIN FALSE;
+  -- the only other edge is draqen_definer for the migration role itself
+  SELECT string_agg(g.rolname || ' -> ' || u.rolname, ', ') INTO v_bad
+    FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
+    WHERE (g.rolname = ANY (v_all) OR u.rolname = ANY (v_all))
+      AND NOT ((m.set_option AND NOT m.inherit_option AND NOT m.admin_option) AND (
+        (g.rolname, u.rolname) IN (('draqen_app', 'draqen_worker'), ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
+          ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app'))
+        OR (g.rolname = 'draqen_definer' AND u.rolname = current_user)));
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: unexpected role memberships or membership options (granted role -> member): %', v_bad USING ERRCODE = '42501';
+  END IF;
+  -- recursively: a draqen role is a member of no role outside the draqen set (predefined pg_* roles, a superuser, a provider admin role)
+  SELECT string_agg(r || ' is a member of ' || x.rolname, ', ') INTO v_bad FROM unnest(v_all) AS r, pg_roles x WHERE x.rolname <> ALL (v_all) AND pg_has_role(r::name, x.oid, 'MEMBER');
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: roles reach privileges outside the draqen set: %', v_bad USING ERRCODE = '42501';
   END IF;
   IF NOT pg_has_role(current_user, 'draqen_definer', 'SET') THEN
-    RAISE EXCEPTION 'ops.check_roles: the migration role cannot SET ROLE draqen_definer (grant it in the roles script)' USING ERRCODE = '42501';
+    RAISE EXCEPTION 'ops.check_roles: the migration role % cannot SET ROLE draqen_definer; run GRANT draqen_definer TO % WITH SET TRUE, INHERIT FALSE, ADMIN FALSE', current_user, current_user USING ERRCODE = '42501';
+  END IF;
+  SELECT string_agg(r.rolname || ' ' || c, ', ') INTO v_bad FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole, unnest(s.setconfig) AS c
+    WHERE r.rolname = ANY (v_all) AND split_part(c, '=', 1) IN ('role', 'session_authorization', 'row_security');
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: role-level settings that switch role or row security: %', v_bad USING ERRCODE = '42501';
+  END IF;
+  -- no runtime role (directly, through PUBLIC or through a membership) may create objects in a draqen schema or in the database
+  SELECT string_agg(n.nspname || ' (' || r || ')', ', ') INTO v_bad FROM pg_namespace n, unnest(v_runtime) AS r
+    WHERE n.nspname IN ('public', 'platform', 'app', 'ops', 'audit') AND has_schema_privilege(r::name, n.oid, 'CREATE');
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: CREATE on a schema for a runtime role or PUBLIC: %', v_bad USING ERRCODE = '42501';
+  END IF;
+  SELECT string_agg(r, ', ') INTO v_bad FROM unnest(v_all) AS r WHERE has_database_privilege(r::name, current_database(), 'CREATE');
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: CREATE on the database for: %', v_bad USING ERRCODE = '42501';
+  END IF;
+  -- grants are explicit per migration: a default privilege that names PUBLIC or a draqen role would grant on every later object (entries of the runtime
+  -- roles themselves are ignored: they own nothing, see below, and any role may set its own)
+  SELECT string_agg(d.defaclnamespace::regnamespace::text || ' ' || d.defaclobjtype::text, ', ') INTO v_bad
+    FROM pg_default_acl d, aclexplode(d.defaclacl) AS a
+    WHERE (a.grantee = 0 OR a.grantee IN (SELECT oid FROM pg_roles WHERE rolname = ANY (v_all))) AND d.defaclrole NOT IN (SELECT oid FROM pg_roles WHERE rolname = ANY (v_runtime));
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: default privileges granting to PUBLIC or a draqen role: %', v_bad USING ERRCODE = '42501';
+  END IF;
+  -- runtime roles own nothing; the definer owns only functions and views (a table owner could change its own grants)
+  SELECT string_agg(o, ', ') INTO v_bad FROM (
+    SELECT 'relation ' || c.oid::regclass::text AS o FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner
+      WHERE r.rolname = ANY (v_all) AND NOT (r.rolname = 'draqen_definer' AND c.relkind = 'v')
+    UNION ALL SELECT 'function ' || p.oid::regprocedure::text FROM pg_proc p JOIN pg_roles r ON r.oid = p.proowner WHERE r.rolname = ANY (v_runtime)
+    UNION ALL SELECT 'schema ' || n.nspname FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE r.rolname = ANY (v_all)
+    UNION ALL SELECT 'database ' || d.datname FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba WHERE r.rolname = ANY (v_all)) AS x;
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION 'ops.check_roles: draqen roles own objects they must not own: %', v_bad USING ERRCODE = '42501';
   END IF;
 END
 $f$;
@@ -41,8 +94,10 @@ REVOKE ALL ON FUNCTION ops.check_roles() FROM PUBLIC;
 SELECT ops.check_roles();
 
 -- app.set_context: first statement of every tenant transaction. Validates the arguments, sets the GUCs transaction-locally and returns the epoch pair.
--- The epochs are the constant pair (1, 1) until F00-U66 (0009 authz epochs) replaces this body with reads of workspaces.roles_epoch and
--- workspace_members.authz_epoch; no identity table exists yet, so there is nothing to revoke before then.
+-- Epochs (DEC-2, 01 3.1.2): workspaces.roles_epoch and workspace_members.authz_epoch do not exist yet (identity tables arrive with F01 and U66),
+-- so there is nothing real to read. A constant positive pair would let a cache serve a revoked allow, so this interim returns (0, 0): zero is
+-- the documented "not loaded" value of reqctx.Epochs, every authorization and visibility cache refuses to store or serve under a zero pair
+-- (authz load.go and plan.go, visibility memo.go) and reads fresh state in the same transaction. F00-U66 replaces the body with the real reads.
 CREATE OR REPLACE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_member_type text, p_actor_type text, p_view_as uuid DEFAULT NULL, p_is_admin boolean DEFAULT false)
 RETURNS TABLE (roles_epoch bigint, authz_epoch bigint) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog AS $f$
 BEGIN
@@ -58,7 +113,7 @@ BEGIN
   PERFORM set_config('app.workspace_id', coalesce(p_ws::text, ''), true), set_config('app.user_id', coalesce(p_user::text, ''), true),
     set_config('app.member_type', p_member_type, true), set_config('app.actor_type', p_actor_type, true),
     set_config('app.view_as_session_id', coalesce(p_view_as::text, ''), true), set_config('app.is_admin', CASE WHEN p_is_admin THEN '1' ELSE '' END, true);
-  RETURN QUERY SELECT 1::bigint, 1::bigint;
+  RETURN QUERY SELECT 0::bigint, 0::bigint;
 END
 $f$;
 
@@ -68,41 +123,48 @@ CREATE OR REPLACE FUNCTION ops.system_job_payload(p_id uuid, p_token text) RETUR
 $f$;
 
 -- instance defaults of feature flags (workspace_id IS NULL) with tenant precedence, as a barrier view over rows the definer role may read;
--- draqen_app has no privilege on feature_flags itself
+-- draqen_app has no privilege on feature_flags itself. Both views are OWNED by draqen_definer (NOBYPASSRLS, verified by ops.check_roles), because
+-- a view runs with its owner's identity: owned by the migration role, a superuser or BYPASSRLS owner would show every workspace's flags and a
+-- non-inheriting membership would hide the defaults. The ownership change is the LAST statement block of this file (after it the migration role can no longer GRANT or
+-- REVOKE on the views); CREATE on public is lent to draqen_definer for it only, inside this transaction.
 CREATE POLICY instance_defaults ON feature_flags FOR SELECT TO draqen_definer USING (workspace_id IS NULL);
 CREATE POLICY definer_system_payload ON jobs FOR SELECT TO draqen_definer USING (workspace_id IS NULL);
 CREATE VIEW feature_flags_effective WITH (security_barrier = true) AS
   SELECT DISTINCT ON (f.key) f.key, f.is_enabled, f.rollout_percent, f.payload, f.expires_at, f.updated_at, (f.workspace_id IS NULL) AS instance_default
   FROM feature_flags f ORDER BY f.key, f.workspace_id NULLS LAST;
-CREATE VIEW instance_config_public AS
+CREATE VIEW instance_config_public WITH (security_barrier = true) AS
   SELECT c.key, c.value, c.description, c.version, c.updated_at FROM instance_config c WHERE c.is_public AND NOT c.is_secret;
 
--- system-role policies (explicit, TO draqen_system): the only cross-tenant paths, each limited by column grants below
+-- system-role policies (explicit, TO draqen_system): the only cross-tenant paths, each limited by column grants below. Tables that carry tenant
+-- data beyond claim or relay metadata (consumer_inbox, daily_job_runs) are reachable by the system role only for the nil-workspace rows (instance
+-- events and the scheduler ledger); tenant rows of those tables are read and written on the draqen_app pool under the workspace context.
 CREATE POLICY system_claim_read ON jobs FOR SELECT TO draqen_system USING (true);
 CREATE POLICY system_claim_write ON jobs FOR UPDATE TO draqen_system USING (true) WITH CHECK (true);
 CREATE POLICY system_claim_insert ON jobs FOR INSERT TO draqen_system WITH CHECK (true);
 CREATE POLICY system_relay_read ON outbox FOR SELECT TO draqen_system USING (true);
 CREATE POLICY system_relay_write ON outbox FOR UPDATE TO draqen_system USING (true) WITH CHECK (true);
-CREATE POLICY system_inbox_read ON consumer_inbox FOR SELECT TO draqen_system USING (true);
-CREATE POLICY system_inbox_insert ON consumer_inbox FOR INSERT TO draqen_system WITH CHECK (true);
+CREATE POLICY system_inbox_read ON consumer_inbox FOR SELECT TO draqen_system USING (workspace_id IS NULL);
+CREATE POLICY system_inbox_insert ON consumer_inbox FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL);
 CREATE POLICY system_seal_read ON audit_log FOR SELECT TO draqen_system USING (true);
 CREATE POLICY system_seal_write ON audit_log FOR UPDATE TO draqen_system USING (true) WITH CHECK (true);
-CREATE POLICY system_runs ON daily_job_runs TO draqen_system USING (true) WITH CHECK (true);
+CREATE POLICY system_runs ON daily_job_runs TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000') WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000');
 CREATE POLICY system_buckets ON rate_limit_buckets TO draqen_system USING (true) WITH CHECK (true);
 
--- definer functions: owner draqen_definer, explicit EXECUTE, nothing for PUBLIC
-GRANT CREATE ON SCHEMA ops, audit, app TO draqen_definer;
-ALTER FUNCTION ops.next_sync_id(int) OWNER TO draqen_definer;
-ALTER FUNCTION audit.write(text, text, text, text, uuid, jsonb) OWNER TO draqen_definer;
-ALTER FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) OWNER TO draqen_definer;
-ALTER FUNCTION ops.system_job_payload(uuid, text) OWNER TO draqen_definer;
-REVOKE CREATE ON SCHEMA ops, audit, app FROM draqen_definer;
+-- definer functions: owner draqen_definer, explicit EXECUTE, nothing for PUBLIC. The privileges are set BEFORE the ownership change: the migration
+-- role is a member of draqen_definer WITHOUT inheriting it, so after the transfer it may no longer GRANT or REVOKE on these functions (PostgreSQL
+-- would only warn "no privileges could be revoked" and leave PUBLIC with EXECUTE). The final ACLs are asserted by tests/roles.
 REVOKE ALL ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.system_job_payload(uuid, text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION ops.next_sync_id(int), audit.write(text, text, text, text, uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.next_sync_id(int) TO draqen_app, draqen_worker;
 GRANT EXECUTE ON FUNCTION audit.write(text, text, text, text, uuid, jsonb) TO draqen_app;
 GRANT EXECUTE ON FUNCTION ops.system_job_payload(uuid, text) TO draqen_system;
 GRANT EXECUTE ON FUNCTION audit.check_metadata(jsonb), audit.payload_canonical(public.audit_payloads) TO draqen_definer;
+GRANT CREATE ON SCHEMA ops, audit, app TO draqen_definer;
+ALTER FUNCTION ops.next_sync_id(int) OWNER TO draqen_definer;
+ALTER FUNCTION audit.write(text, text, text, text, uuid, jsonb) OWNER TO draqen_definer;
+ALTER FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) OWNER TO draqen_definer;
+ALTER FUNCTION ops.system_job_payload(uuid, text) OWNER TO draqen_definer;
+REVOKE CREATE ON SCHEMA ops, audit, app FROM draqen_definer;
 GRANT USAGE ON SCHEMA app, ops, audit TO draqen_definer;
 GRANT USAGE ON SCHEMA app, ops TO draqen_app, draqen_worker;
 GRANT USAGE ON SCHEMA audit TO draqen_app;
@@ -113,7 +175,8 @@ GRANT USAGE ON SCHEMA platform TO draqen_app, draqen_system;
 GRANT SELECT, INSERT, UPDATE (last_sync_id, updated_at) ON workspace_sync TO draqen_definer;
 GRANT SELECT, INSERT ON audit_log, audit_log_default, audit_log_2026_11, audit_log_2026_12, audit_log_2027_01, audit_log_2027_02, audit_payloads, audit_payloads_default, audit_payloads_2026_11, audit_payloads_2026_12, audit_payloads_2027_01, audit_payloads_2027_02 TO draqen_definer;
 GRANT SELECT (id, workspace_id, locked_by, state, payload) ON jobs TO draqen_definer;
-GRANT SELECT ON feature_flags TO draqen_definer;
+GRANT SELECT (key, workspace_id, is_enabled, rollout_percent, payload, expires_at, updated_at) ON feature_flags TO draqen_definer;
+GRANT SELECT (key, value, description, version, updated_at, is_public, is_secret) ON instance_config TO draqen_definer;
 
 -- draqen_app: tenant tables under RLS
 GRANT SELECT ON workspace_sync TO draqen_app;
@@ -133,8 +196,8 @@ GRANT SELECT (id, workspace_id, queue, kind, group_key, priority, state, run_at,
 GRANT UPDATE (state, run_at, attempts, locked_by, locked_until, heartbeat_at, started_at, finished_at, last_error) ON jobs TO draqen_system;
 GRANT INSERT ON jobs TO draqen_system;
 GRANT SELECT ON job_kinds TO draqen_system;
-GRANT SELECT (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, payload_ref, idempotency_key,
-  relayed_at, attempts, next_attempt_at), UPDATE (relayed_at, attempts, next_attempt_at) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_11_23, outbox_2026_11_24, outbox_2026_11_25, outbox_2026_11_26, outbox_2026_11_27, outbox_2026_11_28, outbox_2026_11_29, outbox_2026_11_30, outbox_2026_12_01, outbox_2026_12_02, outbox_2026_12_03, outbox_2026_12_04, outbox_2026_12_05, outbox_2026_12_06, outbox_2026_12_07, outbox_2026_12_08, outbox_2026_12_09, outbox_2026_12_10, outbox_2026_12_11, outbox_2026_12_12, outbox_2026_12_13, outbox_2026_12_14, outbox_2026_12_15, outbox_2026_12_16, outbox_2026_12_17, outbox_2026_12_18, outbox_2026_12_19, outbox_2026_12_20, outbox_2026_12_21, outbox_2026_12_22, outbox_2026_12_23 TO draqen_system;
+GRANT SELECT (id, created_at, workspace_id, sync_id, seq, type, ordering_key, topics, relayed_at, attempts, next_attempt_at),
+  UPDATE (relayed_at, attempts, next_attempt_at) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_11_23, outbox_2026_11_24, outbox_2026_11_25, outbox_2026_11_26, outbox_2026_11_27, outbox_2026_11_28, outbox_2026_11_29, outbox_2026_11_30, outbox_2026_12_01, outbox_2026_12_02, outbox_2026_12_03, outbox_2026_12_04, outbox_2026_12_05, outbox_2026_12_06, outbox_2026_12_07, outbox_2026_12_08, outbox_2026_12_09, outbox_2026_12_10, outbox_2026_12_11, outbox_2026_12_12, outbox_2026_12_13, outbox_2026_12_14, outbox_2026_12_15, outbox_2026_12_16, outbox_2026_12_17, outbox_2026_12_18, outbox_2026_12_19, outbox_2026_12_20, outbox_2026_12_21, outbox_2026_12_22, outbox_2026_12_23 TO draqen_system;
 GRANT SELECT, INSERT, UPDATE ON outbox_relay_state TO draqen_system;
 GRANT SELECT, INSERT ON consumer_inbox, consumer_inbox_default, consumer_inbox_2026_11_22, consumer_inbox_2026_11_23, consumer_inbox_2026_11_24, consumer_inbox_2026_11_25, consumer_inbox_2026_11_26, consumer_inbox_2026_11_27, consumer_inbox_2026_11_28, consumer_inbox_2026_11_29, consumer_inbox_2026_11_30, consumer_inbox_2026_12_01, consumer_inbox_2026_12_02, consumer_inbox_2026_12_03, consumer_inbox_2026_12_04, consumer_inbox_2026_12_05, consumer_inbox_2026_12_06, consumer_inbox_2026_12_07, consumer_inbox_2026_12_08, consumer_inbox_2026_12_09, consumer_inbox_2026_12_10, consumer_inbox_2026_12_11, consumer_inbox_2026_12_12, consumer_inbox_2026_12_13, consumer_inbox_2026_12_14, consumer_inbox_2026_12_15, consumer_inbox_2026_12_16, consumer_inbox_2026_12_17, consumer_inbox_2026_12_18, consumer_inbox_2026_12_19, consumer_inbox_2026_12_20, consumer_inbox_2026_12_21, consumer_inbox_2026_12_22, consumer_inbox_2026_12_23 TO draqen_system;
 GRANT SELECT (id, created_at, workspace_id, workspace_seq, prev_hash, row_hash, sealed_at), UPDATE (workspace_seq, prev_hash, row_hash, sealed_at) ON audit_log, audit_log_default, audit_log_2026_11, audit_log_2026_12, audit_log_2027_01, audit_log_2027_02 TO draqen_system;
@@ -145,3 +208,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON rate_limit_buckets TO draqen_system;
 -- explicit denials: nothing for PUBLIC, and no runtime role reads credentials, instance_config or the registries
 REVOKE ALL ON feature_flags_effective, instance_config_public, workspace_sync, outbox_relay_state, partition_registry, job_kinds, jobs FROM PUBLIC;
 REVOKE ALL ON SCHEMA app FROM PUBLIC;
+
+-- the views change owner last, after every privilege on them is set
+GRANT CREATE ON SCHEMA public TO draqen_definer;
+ALTER VIEW feature_flags_effective OWNER TO draqen_definer;
+ALTER VIEW instance_config_public OWNER TO draqen_definer;
+REVOKE CREATE ON SCHEMA public FROM draqen_definer;

@@ -19,9 +19,6 @@ const (
 	ws2 = "22222222-2222-4222-8222-222222222222"
 )
 
-// ownerGrant repeats the EXECUTE grant that the roles migration (U58) now ships; it is a no-op kept so the Options use below stays valid.
-const ownerGrant = "GRANT EXECUTE ON FUNCTION ops.next_sync_id(int) TO draqen_app"
-
 func begin(t *testing.T, d *testkit.TestDB, workspace string) pgx.Tx {
 	t.Helper()
 	tx, err := d.Pool().Begin(context.Background())
@@ -55,7 +52,7 @@ func TestAppRoleHasTheRolesMigrationGrant(t *testing.T) {
 // Allocation reads the workspace from the GUC (two workspaces do not share a counter), reserves one range per call, and holds the
 // workspace_sync row lock until commit: the same waiting backend is observed blocked, then resumes and gets the next id.
 func TestAllocationHoldsWorkspaceSyncLockUntilCommit(t *testing.T) {
-	d := testkit.NewDBWith(t, testkit.Options{OwnerSQL: ownerGrant})
+	d := testkit.NewDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	a, b := begin(t, d, ws), begin(t, d, ws)
@@ -129,7 +126,7 @@ func waitUntilBlocked(t *testing.T, ctx context.Context, d *testkit.TestDB, w pg
 
 // The SQL function enforces the same bounds as MaxRange (22023 above it).
 func TestSQLBoundsMatchMaxRange(t *testing.T) {
-	d := testkit.NewDBWith(t, testkit.Options{OwnerSQL: ownerGrant})
+	d := testkit.NewDB(t)
 	var v int64
 	if err := begin(t, d, ws2).QueryRow(context.Background(), "SELECT ops.next_sync_id(100000)").Scan(&v); err != nil || v != 100000 {
 		t.Fatalf("the maximum range: %d %v", v, err)

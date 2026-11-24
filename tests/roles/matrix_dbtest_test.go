@@ -23,7 +23,8 @@ var matrix = []want{
 	{"draqen_system", "jobs", "SELECT", "state", true}, {"draqen_system", "jobs", "SELECT", "payload", false}, {"draqen_system", "jobs", "SELECT", "result", false},
 	{"draqen_system", "jobs", "UPDATE", "state", true}, {"draqen_system", "jobs", "UPDATE", "payload", false}, {"draqen_system", "jobs", "UPDATE", "workspace_id", false},
 	{"draqen_system", "jobs", "INSERT", "", true}, {"draqen_system", "jobs", "DELETE", "", false}, {"draqen_system", "job_kinds", "SELECT", "key", true},
-	{"draqen_system", "outbox", "SELECT", "envelope", true}, {"draqen_system", "outbox", "UPDATE", "relayed_at", true}, {"draqen_system", "outbox", "UPDATE", "envelope", false},
+	{"draqen_system", "outbox", "SELECT", "envelope", false}, {"draqen_system", "outbox", "SELECT", "payload_ref", false}, {"draqen_system", "outbox", "SELECT", "entity_id", false},
+	{"draqen_system", "outbox", "SELECT", "idempotency_key", false}, {"draqen_system", "outbox", "SELECT", "relayed_at", true}, {"draqen_system", "outbox", "SELECT", "ordering_key", true}, {"draqen_system", "outbox", "UPDATE", "relayed_at", true}, {"draqen_system", "outbox", "UPDATE", "envelope", false},
 	{"draqen_system", "outbox", "INSERT", "", false}, {"draqen_system", "outbox", "DELETE", "", false},
 	{"draqen_system", "outbox_relay_state", "UPDATE", "paused", true}, {"draqen_system", "consumer_inbox", "INSERT", "", true}, {"draqen_system", "consumer_inbox", "UPDATE", "event_id", false},
 	{"draqen_system", "audit_log", "UPDATE", "sealed_at", true}, {"draqen_system", "audit_log", "UPDATE", "action", false}, {"draqen_system", "audit_log", "SELECT", "metadata", false},
@@ -39,5 +40,6 @@ var matrix = []want{
 	{"draqen_definer", "jobs", "SELECT", "payload", true}, {"draqen_definer", "jobs", "SELECT", "result", false}, {"draqen_definer", "jobs", "INSERT", "", false},
 	{"draqen_definer", "workspace_sync", "UPDATE", "last_sync_id", true}, {"draqen_definer", "workspace_sync", "UPDATE", "workspace_id", false},
 	{"draqen_definer", "audit_log", "INSERT", "", true}, {"draqen_definer", "audit_log", "UPDATE", "action", false}, {"draqen_definer", "audit_log", "DELETE", "", false},
-	{"draqen_definer", "instance_config", "SELECT", "value", false},
+	{"draqen_definer", "instance_config", "SELECT", "value", true}, {"draqen_definer", "instance_config", "SELECT", "value_enc", false},
+	{"draqen_definer", "instance_config", "SELECT", "value_dek_wrapped", false}, {"draqen_definer", "feature_flags", "SELECT", "description", false}, {"draqen_definer", "feature_flags", "UPDATE", "is_enabled", false},
 }
