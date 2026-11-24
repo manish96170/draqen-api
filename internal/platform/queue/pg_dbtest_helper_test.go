@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"os"
 	"os/exec"
 	"strings"
@@ -100,8 +101,7 @@ func startPG(t *testing.T) (admin *pgx.Conn, appDSN, sysDSN string) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name, pw := "dq-u14f2-"+hex.EncodeToString(b), hex.EncodeToString(b)
-	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw,
-		"postgres:16-alpine", "-c", "fsync=off", "-c", "max_connections=300").CombinedOutput(); err != nil {
+	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw, "-c", "fsync=off", "-c", "max_connections=300")...).CombinedOutput(); err != nil {
 		t.Skipf("cannot start postgres container: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })

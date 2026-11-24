@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 	"os"
 	"os/exec"
@@ -19,7 +20,7 @@ func TestReaperKeepsLiveOwnerAndRemovesDeadOwner(t *testing.T) {
 		name := "dq-reap-" + randHex(4)
 		out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "--label", labelKey+"=1",
 			"--label", labelPID+"="+strconv.Itoa(pid), "--label", labelHost+"="+hostID(),
-			"--entrypoint", "sleep", pgImage, "300").CombinedOutput()
+			"--tmpfs", dockerargs.DataDir, "--entrypoint", "sleep", pgImage, "300").CombinedOutput()
 		if err != nil {
 			dockerreq.Unavailable(t, "cannot start: %s", firstLine(out))
 		}
@@ -27,7 +28,11 @@ func TestReaperKeepsLiveOwnerAndRemovesDeadOwner(t *testing.T) {
 		return name
 	}
 	live := start(os.Getpid())
-	dead := start(1<<22 + 12345)
+	c := exec.Command("true")
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	dead := start(c.Process.Pid)
 	reapStale()
 	if !containerExists(live) {
 		t.Error("a container of a live owner was reaped")

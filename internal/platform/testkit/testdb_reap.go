@@ -2,18 +2,16 @@ package testkit
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
-func hostID() string {
-	h, _ := os.Hostname()
-	return strings.ReplaceAll(h, " ", "_")
-}
+func hostID() string { return dockerargs.HostID() }
 
 func firstLine(b []byte) string {
 	s := strings.TrimSpace(string(b))

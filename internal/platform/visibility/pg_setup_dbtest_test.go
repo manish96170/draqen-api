@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 	"os/exec"
 	"strings"
@@ -40,10 +41,10 @@ func startPG(t *testing.T) *pgx.Conn {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name, pw := "dq-u11-"+hex.EncodeToString(b), hex.EncodeToString(b)
-	if out, err := exec.Command("docker", "run", "-d", "--rm", "--label", "draqen-testkit-pkg=1", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
+	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw)...).CombinedOutput(); err != nil {
 		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
 	}
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
 	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
 	if err != nil {
 		dockerreq.Unavailable(t, "no port mapping")
