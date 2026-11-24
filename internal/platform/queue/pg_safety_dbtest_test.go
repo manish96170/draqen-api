@@ -39,7 +39,7 @@ func TestPayloadMarkerNeverLeaks(t *testing.T) {
 	m := &rec{}
 	var mu sync.Mutex
 	var lives []queue.Life
-	cfg := queue.PGConfig{Metrics: m, ReapEvery: -1, OnLife: func(_ context.Context, l queue.Life) error {
+	cfg := queue.PGConfig{Metrics: m, ReapEvery: -1, OnLife: func(_ context.Context, _ db.Tx, l queue.Life) error {
 		mu.Lock()
 		lives = append(lives, l)
 		mu.Unlock()

@@ -1,14 +1,21 @@
 package jobs
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 )
 
-// Reg is the handler registry; Register panics on an empty kind, a nil handler or a second handler for a kind (a start-up mistake).
+// ErrRegistryOpen: the Runner refuses a registry that was not sealed, so a handler can never be added while jobs run.
+var ErrRegistryOpen = errors.New("jobs: registry is not sealed; call Seal at the end of start-up")
+
+// Reg is the handler registry of one process: an explicit value built at start-up, filled, then sealed. There is no package-level
+// registry (a mutable package variable is tenant-global state the lints forbid). Register panics on an empty kind, a nil handler, a second
+// handler for a kind or a sealed registry (all start-up mistakes).
 type Reg struct {
-	mu sync.RWMutex
-	m  map[string]Func
+	mu     sync.RWMutex
+	m      map[string]Func
+	sealed bool
 }
 
 var _ Registry = (*Reg)(nil)
@@ -21,10 +28,27 @@ func (r *Reg) Register(kind string, h Func) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.sealed {
+		panic(fmt.Sprintf("jobs: Register(%q) on a sealed registry", kind))
+	}
 	if _, dup := r.m[kind]; dup {
 		panic(fmt.Sprintf("jobs: handler for %q registered twice", kind))
 	}
 	r.m[kind] = h
+}
+
+// Seal ends registration; bootstrap calls it once all modules registered. Idempotent.
+func (r *Reg) Seal() {
+	r.mu.Lock()
+	r.sealed = true
+	r.mu.Unlock()
+}
+
+// Sealed reports whether Seal was called.
+func (r *Reg) Sealed() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.sealed
 }
 
 // Lookup returns the handler of kind.
@@ -34,11 +58,3 @@ func (r *Reg) Lookup(kind string) (Func, bool) {
 	h, ok := r.m[kind]
 	return h, ok
 }
-
-var std = NewRegistry()
-
-// Default is the process-wide registry behind the package-level Register.
-func Default() *Reg { return std }
-
-// Register adds a job kind handler to the default registry.
-func Register(kind string, h Func) { std.Register(kind, h) }

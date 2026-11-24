@@ -6,13 +6,13 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/events"
-	"github.com/manish96170/draqen-api/internal/platform/jobs"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
 
@@ -23,7 +23,7 @@ func TestJobEventsFollowEventKind(t *testing.T) {
 	d := openDB(t, app, sys)
 	ws := uuid.New()
 	clk := newClock()
-	q := queue.NewPostgresWith(d, clk, queue.PGOpts{IdleBackoff: 5 * time.Millisecond}, queue.PGConfig{ReapEvery: -1, OnLife: jobs.Lifecycle(d, clk)})
+	q := queue.NewPostgresWith(d, clk, queue.PGOpts{IdleBackoff: 5 * time.Millisecond}, queue.PGConfig{ReapEvery: -1})
 	ctx := events.WithDeps(context.Background(), events.Deps{Catalogue: jobCatalogue})
 	for _, kind := range []string{"test.loud", "test.noop"} {
 		if err := q.Publish(ctx, msg("jobs-bulk", kind, ws, `{}`)); err != nil {
@@ -61,19 +61,30 @@ func TestJobEventsFollowEventKind(t *testing.T) {
 	}
 }
 
-func TestRolledBackEmitLeavesNoEvent(t *testing.T) {
+// An event the catalogue refuses rolls the transition back: the row stays running and no event is written (state and event are atomic).
+func TestRefusedEventRollsTheTransitionBack(t *testing.T) {
 	admin, app, sys := startPG(t)
 	d := openDB(t, app, sys)
-	clk := newClock()
-	hook := jobs.Lifecycle(d, clk)
-	ctx := events.WithDeps(context.Background(), events.Deps{Catalogue: func(string) (events.CatEvent, bool) { return events.CatEvent{}, false }})
-	err := hook(ctx, queue.Life{Event: "dead", ID: uuid.New(), Queue: "jobs-bulk", Kind: "test.loud", Workspace: uuid.New()})
-	if err == nil {
-		t.Fatal("an emit refused by the catalogue must be reported, not swallowed")
+	q := queue.NewPostgresWith(d, newClock(), queue.PGOpts{IdleBackoff: 5 * time.Millisecond}, queue.PGConfig{ReapEvery: -1})
+	ws := uuid.New()
+	if err := q.Publish(context.Background(), msg("jobs-bulk", "test.noop", ws, `{}`)); err != nil {
+		t.Fatal(err)
 	}
+	ctx := events.WithDeps(context.Background(), events.Deps{Catalogue: func(string) (events.CatEvent, bool) { return events.CatEvent{}, false }})
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var finishErr atomic.Value
+	go q.Subscribe(ctx, "jobs-bulk", func(_ context.Context, dl queue.Delivery) error {
+		finishErr.Store(errors.New("seen"))
+		_ = dl.Nack(0)
+		return queue.Permanent(errors.New("dead please"))
+	}, queue.SubOpts{})
+	eventually(t, "handler ran", func() bool { return finishErr.Load() != nil })
+	time.Sleep(300 * time.Millisecond)
+	cancel()
 	var n int
 	_ = admin.QueryRow(context.Background(), `SELECT count(*) FROM outbox`).Scan(&n)
-	if n != 0 {
-		t.Fatalf("%d outbox rows after a failed emit", n)
+	if n != 0 || count(t, admin, "state = 'dead'") != 0 {
+		t.Fatalf("%d outbox rows, %d dead rows after a refused event; the transition must not commit alone", n, count(t, admin, "state = 'dead'"))
 	}
 }

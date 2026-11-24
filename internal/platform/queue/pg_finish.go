@@ -24,84 +24,95 @@ const (
 	extendSQL = `UPDATE jobs SET locked_until = $3, heartbeat_at = $4 WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 )
 
-func (p *PG) acker(ctx context.Context, d Delivery, c claim, ri rowInfo) (ack func() error, nack func(time.Duration) error, ext func(time.Duration) error) {
+const ioTimeout = 10 * time.Second
+
+// txFor is the transaction of everything that happens to a claimed row after the claim: draqen_app under the workspace context for a
+// tenant row (R2-O7), the narrow system transaction only for a system job (no workspace).
+func (p *PG) txFor(c claim) db.TxOptions {
+	if c.ws != uuid.Nil {
+		return p.tenant(c.ws)
+	}
+	return p.system()
+}
+
+func (p *PG) acker(ctx context.Context, d Delivery, c claim) (ack func() error, nack func(time.Duration) error, ext func(time.Duration) error) {
 	ctx = context.WithoutCancel(ctx)
-	ack = func() error { return p.finish(ctx, d, c, ri, "ack", 0, "") }
-	nack = func(delay time.Duration) error { return p.finish(ctx, d, c, ri, "nack", delay, "nack") }
-	ext = func(x time.Duration) error { return p.extend(ctx, d, c, x) }
+	ack = func() error { return p.finish(ctx, d, c, "ack", 0, "") }
+	nack = func(delay time.Duration) error { return p.finish(ctx, d, c, "nack", delay, "nack") }
+	ext = func(x time.Duration) error { return p.extend(ctx, c, x) }
 	return
 }
 
-// finish runs one fenced transition and reports it through OnLife after commit.
-func (p *PG) finish(ctx context.Context, d Delivery, c claim, ri rowInfo, mode string, delay time.Duration, reason string) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+func (p *PG) transition(ctx context.Context, tx db.Tx, c claim, mode string, delay time.Duration, reason string, now time.Time) (state string, err error) {
+	var n int64
+	switch mode {
+	case "ack":
+		tag, e := execSQL(ctx, tx, ackSQL, c.id, c.token, now)
+		n, state, err = tag.RowsAffected(), "succeeded", e
+	case "dead":
+		tag, e := execSQL(ctx, tx, deadSQL, c.id, c.token, now, reason)
+		n, state, err = tag.RowsAffected(), "dead", e
+	default:
+		e := rowSQL(ctx, tx, nackSQL, c.id, c.token, now.Add(delay), now, reason).Scan(&state)
+		if e == nil {
+			n = 1
+		} else if !noRows(e) {
+			err = e
+		}
+	}
+	if err == nil && n == 0 {
+		err = ErrLeaseLost
+	}
+	return state, err
+}
+
+// finish runs one fenced transition and, in the same transaction, stages its events (pg_life.go): both commit or neither does.
+func (p *PG) finish(ctx context.Context, d Delivery, c claim, mode string, delay time.Duration, reason string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ioTimeout)
 	defer cancel()
 	now := p.clk.Now().UTC()
-	state := "succeeded"
-	err := p.db.WithTx(ctx, p.system(), func(ctx context.Context, tx db.Tx) error {
-		var n int64
-		switch mode {
-		case "ack":
-			tag, e := execSQL(ctx, tx, ackSQL, c.id, c.token, now)
-			n, state = tag.RowsAffected(), "succeeded"
-			if e != nil {
-				return e
-			}
-		case "dead":
-			tag, e := execSQL(ctx, tx, deadSQL, c.id, c.token, now, reason)
-			n, state = tag.RowsAffected(), "dead"
-			if e != nil {
-				return e
-			}
-		default:
-			e := rowSQL(ctx, tx, nackSQL, c.id, c.token, now.Add(delay), now, reason).Scan(&state)
-			if e == nil {
-				n = 1
-			} else if !noRows(e) {
-				return e
-			}
+	ctx = p.lifeCtx(ctx, p.lifeOf(d, c, "", reason, now))
+	var ev string
+	err := p.db.WithTx(ctx, p.txFor(c), func(ctx context.Context, tx db.Tx) error {
+		state, err := p.transition(ctx, tx, c, mode, delay, reason, now)
+		if err != nil {
+			return err
 		}
-		if n == 0 {
-			return ErrLeaseLost
-		}
-		return nil
+		ev = map[string]string{"succeeded": "completed", "dead": "dead", "queued": "failed"}[state]
+		return p.lifeTx(ctx, tx, p.lifeOf(d, c, ev, reason, now))
 	})
+	if err == nil && ev == "dead" {
+		p.count(ctx, "job_dead_total", d.Queue)
+	}
+	if err == ErrLeaseLost {
+		p.count(ctx, "queue_lease_lost_total", d.Queue)
+	}
 	if err != nil {
-		if err == ErrLeaseLost {
-			p.count(ctx, "queue_lease_lost_total", d.Queue)
+		if err != ErrLeaseLost {
+			p.count(ctx, "queue_life_errors_total", d.Queue)
 		}
 		return err
 	}
-	ev := map[string]string{"succeeded": "completed", "dead": "dead", "queued": "failed"}[state]
-	p.life(ctx, d, ri, ev, reason, now)
 	return nil
 }
 
-func (p *PG) extend(ctx context.Context, d Delivery, c claim, x time.Duration) error {
+func (p *PG) lifeOf(d Delivery, c claim, ev, reason string, now time.Time) Life {
+	return Life{Event: ev, ID: c.id, Queue: d.Queue, Kind: c.kind, Workspace: c.ws, Attempt: c.attempts, MaxAttempts: c.max,
+		Meta: c.trace, Err: reason, Duration: now.Sub(d.ReceivedAt)}
+}
+
+func (p *PG) extend(ctx context.Context, c claim, x time.Duration) error {
 	if x <= 0 {
 		return fmt.Errorf("%w: extension must be positive", ErrBadMessage)
 	}
+	ctx, cancel := context.WithTimeout(ctx, ioTimeout)
+	defer cancel()
 	now := p.clk.Now().UTC()
-	return p.db.WithTx(ctx, p.system(), func(ctx context.Context, tx db.Tx) error {
+	return p.db.WithTx(ctx, p.txFor(c), func(ctx context.Context, tx db.Tx) error {
 		tag, err := execSQL(ctx, tx, extendSQL, c.id, c.token, now.Add(x), now)
 		if err == nil && tag.RowsAffected() == 0 {
 			return ErrLeaseLost
 		}
 		return err
 	})
-}
-
-func (p *PG) life(ctx context.Context, d Delivery, ri rowInfo, ev, reason string, now time.Time) {
-	if ev == "dead" {
-		p.count(ctx, "job_dead_total", d.Queue)
-	}
-	if p.cfg.OnLife == nil {
-		return
-	}
-	id, _ := uuid.Parse(d.ID)
-	l := Life{Event: ev, ID: id, Queue: d.Queue, Kind: d.Kind, Workspace: d.WorkspaceID, Attempt: d.Attempt, MaxAttempts: ri.max,
-		Meta: d.Meta, Err: reason, Duration: now.Sub(d.ReceivedAt)}
-	if err := safeLife(ctx, p.cfg.OnLife, l); err != nil {
-		p.count(ctx, "queue_life_hook_errors_total", d.Queue)
-	}
 }

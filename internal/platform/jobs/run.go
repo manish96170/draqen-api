@@ -14,6 +14,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/ids"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
+	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
 var ErrNoHandler = errors.New("jobs: no handler registered for this kind")
@@ -23,6 +24,8 @@ type Runner struct {
 	Reg   *Reg
 	DB    db.DB
 	Clock clock.Clock
+	// Placement is the database this runner serves (multi_db; nil for single_db); it rides on every transaction the runner opens.
+	Placement *tenancy.Placement
 	// Lease is how far Heartbeat and Progress push the claim out (default 5 min).
 	Lease time.Duration
 }
@@ -43,12 +46,15 @@ func origin(kind string, id uuid.UUID) reqctx.Origin {
 // delivery is retried and finally dead), never a silent ack. The handler's context carries the ForJob actor (member type internal, the
 // requester as run-as, never the original member type) and a chain whose depth is the enqueuer's plus one (RULE-23).
 func (r *Runner) Handle(ctx context.Context, d queue.Delivery) error {
+	if !r.Reg.Sealed() {
+		return ErrRegistryOpen
+	}
 	h, ok := r.Reg.Lookup(d.Kind)
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrNoHandler, d.Kind)
 	}
 	var k Kind
-	if err := r.DB.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true}, func(ctx context.Context, tx db.Tx) (err error) {
+	if err := r.DB.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true, Placement: r.Placement}, func(ctx context.Context, tx db.Tx) (err error) {
 		k, err = LoadKind(ctx, tx, d.Kind)
 		return err
 	}); err != nil {

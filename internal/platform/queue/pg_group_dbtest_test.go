@@ -75,7 +75,7 @@ func TestGroupSerialUnderConcurrentEnqueueAndClaim(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	const producers, per = 12, 25
-	probe := &groupProbe{running: map[string]int{}}
+	probe, wss := &groupProbe{running: map[string]int{}}, []uuid.UUID{uuid.New(), uuid.New()}
 	subDone := make(chan struct{})
 	go func() {
 		defer close(subDone)
@@ -84,10 +84,11 @@ func TestGroupSerialUnderConcurrentEnqueueAndClaim(t *testing.T) {
 	var wg sync.WaitGroup
 	for p := 0; p < producers; p++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); produce(ctx, t, sys, per, []uuid.UUID{uuid.New(), uuid.New()}) }()
+		go func() { defer wg.Done(); produce(ctx, t, sys, per, wss) }()
 	}
 	worst := make(chan int, 1)
-	go func() { worst <- sampleWorst(ctx, admin) }()
+	sc := connect(t, sys)
+	go func() { worst <- sampleWorst(ctx, sc) }()
 	wg.Wait()
 	eventually(t, "all jobs ran", func() bool { return probe.done.Load() == producers*per })
 	cancel()
@@ -97,6 +98,9 @@ func TestGroupSerialUnderConcurrentEnqueueAndClaim(t *testing.T) {
 	}
 	if w := <-worst; w > 1 {
 		t.Fatalf("table showed %d running rows of one group", w)
+	}
+	if n := count(t, admin, "state <> 'succeeded'"); n != 0 {
+		t.Fatalf("%d rows not succeeded", n)
 	}
 }
 

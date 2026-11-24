@@ -100,6 +100,7 @@ func TestRunnerForJobContext(t *testing.T) {
 		r.Progress(1, 2)
 		return nil
 	})
+	reg.Seal()
 	clk := newClock()
 	clk.Advance(time.Minute) // Enqueue stamps run_at from the system clock
 	run := &jobs.Runner{Reg: reg, DB: d, Clock: clk}
@@ -126,6 +127,11 @@ func TestRunnerFailsClosedOnDisabledAndUnregistered(t *testing.T) {
 	reg := jobs.NewRegistry()
 	called := false
 	reg.Register("test.off", func(context.Context, jobs.Run) error { called = true; return nil })
+	open := &jobs.Runner{Reg: reg, DB: d, Clock: newClock()}
+	if err := open.Handle(context.Background(), queue.Delivery{Message: queue.Message{Kind: "test.off"}, ID: uuid.NewString()}); !errors.Is(err, jobs.ErrRegistryOpen) {
+		t.Fatalf("an unsealed registry served a job: %v", err)
+	}
+	reg.Seal()
 	run := &jobs.Runner{Reg: reg, DB: d, Clock: newClock()}
 	if err := run.Handle(context.Background(), queue.Delivery{Message: queue.Message{Kind: "test.off"}, ID: uuid.NewString()}); !errors.Is(err, jobs.ErrKindDisabled) || called {
 		t.Fatalf("disabled kind ran: %v", err)

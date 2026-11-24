@@ -45,7 +45,9 @@ func (p *PG) validate(m Message) error {
 }
 
 // Publish inserts one jobs row per message. Inside a db.WithTx callback (the relay) the rows join that transaction, so publish and
-// mark are atomic and a rollback leaves nothing; outside one a System transaction writes them together (all or nothing).
+// mark are atomic and a rollback leaves nothing. Outside one, each workspace's rows are written by draqen_app in a transaction with that
+// workspace's context (all or nothing per workspace; a batch spanning workspaces is one transaction each); messages without a workspace
+// (system jobs) use a System transaction. The activation gate (role contract) must pass first.
 func (p *PG) Publish(ctx context.Context, msgs ...Message) error {
 	for _, m := range msgs {
 		if err := p.validate(m); err != nil {
@@ -55,7 +57,38 @@ func (p *PG) Publish(ctx context.Context, msgs ...Message) error {
 	if ti, ok := db.TxInfoFrom(ctx); ok && ti.Q != nil {
 		return p.insert(ctx, ti.Q, ti.Workspace, msgs)
 	}
-	return p.db.WithTx(ctx, p.system(), func(ctx context.Context, tx db.Tx) error { return p.insert(ctx, tx, uuid.Nil, msgs) })
+	if err := p.admit(ctx); err != nil {
+		return err
+	}
+	var order []uuid.UUID
+	by := map[uuid.UUID][]Message{}
+	for _, m := range msgs {
+		if _, seen := by[m.WorkspaceID]; !seen {
+			order = append(order, m.WorkspaceID)
+		}
+		by[m.WorkspaceID] = append(by[m.WorkspaceID], m)
+	}
+	for _, ws := range order {
+		if err := p.publishWorkspace(ctx, ws, by[ws]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (p *PG) publishWorkspace(ctx context.Context, ws uuid.UUID, msgs []Message) error {
+	opts := p.system()
+	if ws != uuid.Nil {
+		opts = p.tenant(ws)
+		if p.cfg.Placements != nil {
+			pl, err := p.cfg.Placements.Resolve(ctx, ws)
+			if err != nil {
+				return fmt.Errorf("queue: publish: %w", err)
+			}
+			opts.Placement = &pl
+		}
+	}
+	return p.db.WithTx(ctx, opts, func(ctx context.Context, tx db.Tx) error { return p.insert(ctx, tx, uuid.Nil, msgs) })
 }
 
 func (p *PG) insert(ctx context.Context, q db.Querier, txWS uuid.UUID, msgs []Message) error {

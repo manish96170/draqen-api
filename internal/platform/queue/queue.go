@@ -9,6 +9,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/obs"
+	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
 // Life is a state transition of a claimed row, reported after it committed. Event is "started", "completed", "failed" (will retry)
@@ -33,16 +34,25 @@ type PGConfig struct {
 	Metrics   obs.Metrics   // nil discards
 	// Skip is the fairness hook (U47): workspaces whose rows are not claimed in this round. An error means nothing is claimed.
 	Skip func(ctx context.Context, queue string) ([]uuid.UUID, error)
-	// OnLife receives every committed transition; its error is counted, never retried.
-	OnLife func(ctx context.Context, l Life) error
+	// OnLife runs INSIDE the transaction of a state transition, after the job.* and DLQ events were staged, with the same tx: an error
+	// rolls the transition back. It is an extension point for tests and extra bookkeeping; the events themselves are never optional.
+	OnLife func(ctx context.Context, tx db.Tx, l Life) error
+	// Placement binds the adapter to one database (F00 16.1 rule 5, ADR-013): every transaction it opens carries it. Nil is right for
+	// tenancy.mode = single_db; a routed DB without it makes Subscribe, Reap and Publish fail with db.ErrNoPlacement at the first call.
+	Placement *tenancy.Placement
+	// Placements resolves the placement of a message's workspace for an out-of-transaction Publish; it falls back to Placement.
+	Placements tenancy.Resolver
+
+	allowBroadSystemRole bool // set only by the dbtest-tagged TestModeBroadSystemRole
 }
 
 // PG is the Postgres queue adapter over the jobs table (data-model 06 9.1).
 type PG struct {
-	db   db.DB
-	clk  clock.Clock
-	opts PGOpts
-	cfg  PGConfig
+	db    db.DB
+	clk   clock.Clock
+	opts  PGOpts
+	cfg   PGConfig
+	ready roleGate
 }
 
 var _ Queue = (*PG)(nil)
@@ -69,7 +79,14 @@ func NewPostgresWith(d db.DB, clk clock.Clock, opts PGOpts, cfg PGConfig) *PG {
 	return &PG{db: d, clk: clk, opts: opts, cfg: cfg}
 }
 
-func (p *PG) system() db.TxOptions { return db.TxOptions{System: true, Retry: 0} }
+func (p *PG) system() db.TxOptions {
+	return db.TxOptions{System: true, Retry: 0, Placement: p.cfg.Placement}
+}
+
+// tenant is a transaction of the app role with the workspace context of ws (SET via app.set_context by db.WithTx).
+func (p *PG) tenant(ws uuid.UUID) db.TxOptions {
+	return db.TxOptions{Workspace: ws, Placement: p.cfg.Placement}
+}
 
 func (p *PG) count(ctx context.Context, name, queue string) {
 	if p.cfg.Metrics != nil {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
 )
 
@@ -37,14 +38,24 @@ LANGUAGE plpgsql AS $f$ BEGIN
   RETURN QUERY SELECT 1::bigint, 1::bigint;
 END $f$;`
 
+// grants implements queue.RoleContract: the system role reads lifecycle columns only (never payload or result) and loads a system job's
+// payload through ops.system_job_payload; draqen_app reads and finishes tenant rows under ws_isolation.
 const grants = `
 GRANT USAGE ON SCHEMA app, ops, audit TO draqen_app;
+GRANT USAGE ON SCHEMA ops TO draqen_system;
 GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.next_sync_id(int), audit.write(text, text, text, text, uuid, jsonb) TO draqen_app;
 GRANT INSERT ON outbox, change_log TO draqen_app;
 GRANT SELECT, INSERT ON jobs TO draqen_app;
+GRANT UPDATE (state, run_at, attempts, locked_by, locked_until, heartbeat_at, started_at, finished_at, last_error) ON jobs TO draqen_app, draqen_system;
 GRANT SELECT ON job_kinds TO draqen_app, draqen_system;
-GRANT SELECT, INSERT, UPDATE ON jobs TO draqen_system;
+GRANT SELECT (id, workspace_id, queue, kind, group_key, priority, state, run_at, attempts, max_attempts, backoff_s, locked_by, locked_until, started_at,
+  idempotency_key, chain_id, chain_depth, request_id, requested_by_id) ON jobs TO draqen_system;
+GRANT INSERT ON jobs TO draqen_system;
 CREATE POLICY system_jobs ON jobs TO draqen_system USING (true) WITH CHECK (true);
+CREATE FUNCTION ops.system_job_payload(p_id uuid, p_token text) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
+  AS $f$ SELECT payload FROM jobs WHERE id = p_id AND locked_by = p_token AND state = 'running' AND workspace_id IS NULL $f$;
+REVOKE ALL ON FUNCTION ops.system_job_payload(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ops.system_job_payload(uuid, text) TO draqen_system;
 INSERT INTO job_kinds (key, queue, owner_domain, max_attempts, timeout_s, description, event_kind) VALUES
  ('test.noop', 'jobs-bulk', '06', 5, 60, 't', NULL), ('test.loud', 'jobs-bulk', '06', 3, 60, 't', 'bulk_batch'),
  ('test.two', 'jobs-bulk', '06', 2, 60, 't', NULL), ('rules.run', 'jobs-bulk', '06', 5, 60, 't', NULL), ('test.off', 'jobs-bulk', '06', 5, 60, 't', NULL)
@@ -88,7 +99,7 @@ func startPG(t *testing.T) (admin *pgx.Conn, appDSN, sysDSN string) {
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	name, pw := "dq-u14f-"+hex.EncodeToString(b), hex.EncodeToString(b)
+	name, pw := "dq-u14f2-"+hex.EncodeToString(b), hex.EncodeToString(b)
 	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw,
 		"postgres:16-alpine", "-c", "fsync=off", "-c", "max_connections=300").CombinedOutput(); err != nil {
 		t.Skipf("cannot start postgres container: %s", out)
@@ -110,6 +121,7 @@ func startPG(t *testing.T) (admin *pgx.Conn, appDSN, sysDSN string) {
 		}
 	}
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+	events.Configure(events.Deps{Catalogue: jobCatalogue})
 	if err := loadSchema(context.Background(), admin); err != nil {
 		t.Fatal(err)
 	}

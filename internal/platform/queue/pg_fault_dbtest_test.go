@@ -4,86 +4,14 @@ package queue_test
 
 import (
 	"context"
-	"errors"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
-
-var errInjected = errors.New("injected read failure")
-
-// faultDB fails every statement whose text contains on, in any transaction it opens (a read error injected into the claim or the load).
-type faultDB struct {
-	db.DB
-	on   string
-	hits atomic.Int64
-}
-
-type errRow struct{ err error }
-
-func (e errRow) Scan(...any) error { return e.err }
-
-type faultTx struct {
-	db.Tx
-	f *faultDB
-}
-
-func (f *faultDB) WithTx(ctx context.Context, o db.TxOptions, fn func(context.Context, db.Tx) error) error {
-	return f.DB.WithTx(ctx, o, func(ctx context.Context, tx db.Tx) error { return fn(ctx, faultTx{tx, f}) })
-}
-
-func (t faultTx) hit(sql string) bool {
-	if strings.Contains(sql, t.f.on) {
-		t.f.hits.Add(1)
-		return true
-	}
-	return false
-}
-
-type errBatch struct{ pgx.BatchResults }
-
-func (errBatch) Exec() (pgconn.CommandTag, error) { return pgconn.CommandTag{}, errInjected }
-func (errBatch) Query() (pgx.Rows, error)         { return nil, errInjected }
-func (errBatch) QueryRow() pgx.Row                { return errRow{errInjected} }
-func (errBatch) Close() error                     { return nil }
-
-func (t faultTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
-	for _, it := range b.QueuedQueries {
-		if t.hit(it.SQL) {
-			return errBatch{}
-		}
-	}
-	return t.Tx.SendBatch(ctx, b)
-}
-
-func (t faultTx) QueryRow(ctx context.Context, sql string, a ...any) pgx.Row {
-	if t.hit(sql) {
-		return errRow{errInjected}
-	}
-	return t.Tx.QueryRow(ctx, sql, a...)
-}
-
-func (t faultTx) Query(ctx context.Context, sql string, a ...any) (pgx.Rows, error) {
-	if t.hit(sql) {
-		return nil, errInjected
-	}
-	return t.Tx.Query(ctx, sql, a...)
-}
-
-func (t faultTx) Exec(ctx context.Context, sql string, a ...any) (pgconn.CommandTag, error) {
-	if t.hit(sql) {
-		return pgconn.CommandTag{}, errInjected
-	}
-	return t.Tx.Exec(ctx, sql, a...)
-}
 
 // A read error in the claim statement or in the payload load never claims or delivers: the row stays queued, with its attempt returned.
 func TestReadErrorsNeverClaimAndNeverLookEmpty(t *testing.T) {
@@ -99,10 +27,18 @@ func TestReadErrorsNeverClaimAndNeverLookEmpty(t *testing.T) {
 		var called atomic.Int64
 		ctx, cancel := context.WithCancel(context.Background())
 		go q.Subscribe(ctx, "jobs-bulk", func(context.Context, queue.Delivery) error { called.Add(1); return nil }, queue.SubOpts{})
-		eventually(t, "claim errors counted for "+on, func() bool { return m.get("queue_claim_errors_total") >= 3 })
+		want := 3.0
+		if on != "FOR UPDATE SKIP LOCKED" {
+			want = 1 // a failed payload read is charged to the row (back-off), so it is not retried at once
+		}
+		eventually(t, "claim errors counted for "+on, func() bool { return m.get("queue_claim_errors_total") >= want })
 		cancel()
 		time.Sleep(50 * time.Millisecond)
-		if called.Load() != 0 || count(t, admin, "state <> 'queued' OR attempts <> 0") != 0 {
+		clean := "state <> 'queued' OR attempts <> 0"
+		if on != "FOR UPDATE SKIP LOCKED" {
+			clean = "state <> 'queued' OR attempts <> 1 OR last_error <> 'load_failed'"
+		}
+		if called.Load() != 0 || count(t, admin, clean) != 0 {
 			t.Fatalf("%s: handler called %d times or row left claimed", on, called.Load())
 		}
 		if f.hits.Load() == 0 {

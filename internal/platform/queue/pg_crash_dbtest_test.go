@@ -5,6 +5,7 @@ package queue_test
 import (
 	"context"
 	"errors"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"testing"
 	"time"
 
@@ -98,7 +99,7 @@ func TestBackoffThenDeadAfterMaxAttempts(t *testing.T) {
 	clk := newClock()
 	m := &rec{}
 	var lives []queue.Life
-	cfg := queue.PGConfig{ReapEvery: -1, Metrics: m, OnLife: func(_ context.Context, l queue.Life) error { lives = append(lives, l); return nil }}
+	cfg := queue.PGConfig{ReapEvery: -1, Metrics: m, OnLife: func(_ context.Context, _ db.Tx, l queue.Life) error { lives = append(lives, l); return nil }}
 	q := queue.NewPostgresWith(openDB(t, app, sys), clk, queue.PGOpts{IdleBackoff: 5 * time.Millisecond}, cfg)
 	_ = q.Publish(context.Background(), msg("jobs-bulk", "test.two", uuid.New(), `{}`))
 	ctx, cancel := context.WithCancel(context.Background())

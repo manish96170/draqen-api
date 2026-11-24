@@ -4,6 +4,7 @@ package queue_test
 
 import (
 	"context"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestReaperKillsAfterMaxAttempts(t *testing.T) {
 	clk := newClock()
 	var dead []queue.Life
 	q := queue.NewPostgresWith(openDB(t, app, sys), clk, queue.PGOpts{IdleBackoff: 5 * time.Millisecond}, queue.PGConfig{Lease: time.Minute, ReapEvery: -1,
-		OnLife: func(_ context.Context, l queue.Life) error {
+		OnLife: func(_ context.Context, _ db.Tx, l queue.Life) error {
 			if l.Event == "dead" {
 				dead = append(dead, l)
 			}
