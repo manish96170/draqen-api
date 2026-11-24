@@ -87,8 +87,8 @@ func TestFailedFlushKeepsRowsAndDoesNotDoubleCount(t *testing.T) {
 	if v, _ := r.s.Total(bg, ws, t0, "emails_sent", ""); v != 7 {
 		t.Fatalf("total = %d, want 7 (no loss, no double count)", v)
 	}
-	if err := r.m.Flush(bg); err != nil || r.s.batchCount() != 1 {
-		t.Fatalf("second flush must be empty: %v %d", err, r.s.batchCount())
+	if err := r.m.Flush(bg); err != nil || r.s.batchCount() != 2 { // the failed rows are resent alone under their Batch, then the new ones
+		t.Fatalf("third flush must be empty: %v %d", err, r.s.batchCount())
 	}
 }
 

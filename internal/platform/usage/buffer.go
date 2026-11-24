@@ -90,7 +90,7 @@ func (b *buffer) drain() []Row {
 	rows := make([]Row, 0, len(b.pend))
 	for k, c := range b.pend {
 		b.inflight[k] = c
-		rows = append(rows, Row{k.ws, k.metric, k.period, k.dim, kindOf(c.gauge), c.v})
+		rows = append(rows, Row{Workspace: k.ws, Metric: k.metric, Period: k.period, Dimension: k.dim, Kind: kindOf(c.gauge), Value: c.v})
 	}
 	b.pend, b.incs = map[cellKey]cell{}, 0
 	sort.Slice(rows, func(i, j int) bool { return rows[i].less(rows[j]) })

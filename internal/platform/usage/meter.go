@@ -47,6 +47,7 @@ type Buffered struct {
 	reads   *readCache
 	th      *thresholds
 	flushMu sync.Mutex
+	failed  []Row // the last failed attempt, resent first under the same Batch (guarded by flushMu)
 	kick    chan struct{}
 	stop    chan struct{}
 	wg      sync.WaitGroup

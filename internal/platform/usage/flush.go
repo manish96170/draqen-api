@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/ids"
 	"github.com/manish96170/draqen-api/internal/platform/obs"
 )
 
@@ -18,6 +19,9 @@ type Row struct {
 	Dimension string
 	Kind      string
 	Value     int64
+	// Batch identifies one flush attempt (UNAPPROVED additive field, U18 B05). A retry after a failed or ambiguous commit resends the
+	// same rows under the same Batch, so a Sink that already applied it must not apply it again.
+	Batch string
 }
 
 // Sink is the usage_counters store. Upsert runs ONE multi-row statement in its own transaction (rows arrive sorted by primary key,
@@ -32,20 +36,40 @@ type Sink interface {
 func (m *Buffered) Flush(ctx context.Context) error {
 	m.flushMu.Lock()
 	defer m.flushMu.Unlock()
+	if m.failed != nil { // the exact rows and Batch of the failed attempt go first, so an ambiguous commit is counted once
+		if err := m.upsert(ctx, m.failed); err != nil {
+			return err
+		}
+		rows := m.failed
+		m.failed = nil
+		m.th.evaluate(ctx, rows)
+	}
 	rows := m.buf.drain()
 	if len(rows) == 0 {
 		m.th.retry(ctx)
 		return nil
 	}
+	id := ids.New().String()
+	for i := range rows {
+		rows[i].Batch = id
+	}
+	if err := m.upsert(ctx, rows); err != nil {
+		m.failed = rows
+		return err
+	}
+	m.th.evaluate(ctx, rows)
+	return nil
+}
+
+// upsert sends rows; the cells stay in flight (visible to Used, counted against the bound) until it succeeds.
+func (m *Buffered) upsert(ctx context.Context, rows []Row) error {
 	if err := m.d.Sink.Upsert(ctx, rows); err != nil {
-		m.buf.done(false)
 		m.count(ctx, "usage_flush_failed", 1)
 		return err
 	}
 	m.buf.done(true)
 	m.reads.clear()
 	m.count(ctx, "usage_flush_rows", float64(len(rows)))
-	m.th.evaluate(ctx, rows)
 	return nil
 }
 
