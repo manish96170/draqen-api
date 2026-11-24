@@ -28,7 +28,7 @@ func TestSinkNonConstantSQLIsFlagged(t *testing.T) {
 		"helper caller SET":    w + `func run(d DB) { w(d, "SET search_path = x") }`,
 		"var holding SET":      `func run(d DB) { q := "SET search_path = x"; d.Exec(q) }`,
 	} {
-		expect(t, name, goSrc(dbDecl+body), true)
+		expect(t, name, goSrc("import \"strings\"\n"+dbDecl+"var _ = strings.ToLower\n"+body), true)
 	}
 	for name, body := range map[string]string{
 		"helper constant":   w + `func run(d DB) { w(d, "SELECT 1") }`,
