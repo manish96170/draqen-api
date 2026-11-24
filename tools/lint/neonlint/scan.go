@@ -2,7 +2,6 @@ package main
 
 import (
 	"go/ast"
-	"go/constant"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -14,7 +13,7 @@ import (
 const pgxPrefix = "github.com/jackc/pgx/v5"
 
 var pgxBanned = map[string]string{
-	"Prepare":             "pgx Prepare creates a named prepared statement (breaks transaction pooling)",
+	"Prepare":             "pgx Prepare creates a named prepared statement (breaks transaction pooling and pins rds-proxy connections)",
 	"Deallocate":          "pgx Deallocate manages named prepared statements",
 	"DeallocateAll":       "pgx DeallocateAll manages named prepared statements",
 	"WaitForNotification": "WaitForNotification needs a LISTEN session",
@@ -37,35 +36,17 @@ func (r *run) goFiles() error {
 	if err != nil {
 		return err
 	}
+	r.wrappers(tw)
 	for _, p := range tw.Pkgs {
 		for i, f := range p.Files {
-			rel := p.Rels[i]
-			ast.Inspect(f, func(n ast.Node) bool {
-				e, ok := n.(ast.Expr)
-				if !ok {
-					return true
-				}
-				if tv, ok := p.Info.Types[e]; ok && tv.Value != nil && tv.Value.Kind() == constant.String {
-					for _, st := range statements(constant.StringVal(tv.Value)) {
-						for _, m := range requestPathIssues(st) {
-							r.add(rel, tw.Fset.Position(e.Pos()).Line, m)
-						}
-					}
-					return false
-				}
-				if sel, ok := e.(*ast.SelectorExpr); ok {
-					if m := pgxMisuse(p, f, sel); m != "" {
-						r.add(rel, tw.Fset.Position(sel.Pos()).Line, m)
-					}
-				}
-				return true
-			})
+			r.files++
+			r.scanFile(tw.Fset, p, f, p.Rels[i])
 		}
 	}
 	return nil
 }
 
-func pgxMisuse(p *typedkit.Pkg, _ *ast.File, sel *ast.SelectorExpr) string {
+func pgxMisuse(p *typedkit.Pkg, sel *ast.SelectorExpr) string {
 	msg := pgxBanned[sel.Sel.Name]
 	if msg == "" {
 		return ""
@@ -79,22 +60,54 @@ func pgxMisuse(p *typedkit.Pkg, _ *ast.File, sel *ast.SelectorExpr) string {
 	return ""
 }
 
-func (r *run) migrations() error {
-	dir := filepath.Join(r.root, "db", "migrations")
+// dirs lists the source directories a production run needs; strict runs fail when one is missing or unreadable.
+func (r *run) need(rel string) (string, error) {
+	dir := filepath.Join(r.root, rel)
 	if _, err := os.Stat(dir); err != nil {
-		return nil
+		if !r.strict && os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	return dir, nil
+}
+
+// sqlFiles scans .sql files below rel: migrations (Neon-only SQL) or sqlc request queries (request-path rules). Any other file in the
+// query tree is unclassified and a finding.
+func (r *run) sqlFiles(rel string, request bool) error {
+	dir, err := r.need(rel)
+	if err != nil || dir == "" {
+		return err
 	}
 	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".sql") {
+		if err != nil || d.IsDir() {
 			return err
+		}
+		rp, _ := filepath.Rel(r.root, p)
+		rp = filepath.ToSlash(rp)
+		if !strings.HasSuffix(p, ".sql") {
+			if request && !strings.HasSuffix(p, ".gitkeep") && !strings.HasSuffix(p, ".md") {
+				r.add(rp, 1, "unclassified file in the sqlc query tree (only .sql is scanned); move it or add a rule")
+			}
+			return nil
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
 			return err
 		}
-		rel, _ := filepath.Rel(r.root, p)
-		for _, h := range migrationIssues(string(b)) {
-			r.add(filepath.ToSlash(rel), h.line, h.msg)
+		r.sql++
+		if !request {
+			for _, h := range migrationIssues(string(b)) {
+				r.add(rp, h.line, h.msg)
+			}
+			return nil
+		}
+		is, ok := analyze(string(b))
+		for _, m := range is {
+			r.add(rp, m.line, m.msg)
+		}
+		if !ok {
+			r.add(rp, 1, "query SQL cannot be tokenized; refusing to pass")
 		}
 		return nil
 	})

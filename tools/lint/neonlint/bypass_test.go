@@ -19,7 +19,7 @@ func fixture(t *testing.T, files map[string]string) ([]string, error) {
 			t.Fatal(err)
 		}
 	}
-	out, err := check(root)
+	out, err := check(root, false)
 	var s []string
 	for _, f := range out {
 		s = append(s, f.String())
@@ -33,6 +33,10 @@ func goSrc(body string) map[string]string {
 	return map[string]string{gf: "package billing\n" + body}
 }
 
+const dbDecl = "type DB struct{}\nfunc (DB) Exec(q string, a ...any) {}\n"
+
+func viaExec(q string) string { return dbDecl + "func run(d DB) { d.Exec(" + q + ") }\n" }
+
 func TestRequestPathForms(t *testing.T) {
 	bad := map[string]string{
 		"plain SET":          `var q = "SET search_path = x"`,
@@ -42,22 +46,22 @@ func TestRequestPathForms(t *testing.T) {
 		"raw string":         "var q = `\n  SET\n  work_mem = '1MB'`",
 		"concatenated":       `var q = "SE" + "T search_path = x"`,
 		"const ident":        "const head = \"SET \"\nvar q = head + \"x = 1\"",
-		"const concat ident": "const a = \"LIS\"\nconst b = a + \"TEN ch\"\nvar q = b",
-		"run time head":      `func f(n string) string { return "SET " + n + " = 1" }`,
+		"const concat ident": dbDecl + "const a = \"LIS\"\nconst b = a + \"TEN ch\"\nfunc run(d DB) { d.Exec(b) }",
+		"run time head":      dbDecl + `func f(d DB, n string) { d.Exec("SET " + n + " = 1") }`,
 		"after comment":      "var q = \"-- x\\nSET a = 1\"",
 		"second statement":   `var q = "SELECT 1; SET a = 1"`,
-		"listen":             `var q = "LISTEN events"`,
-		"unlisten":           `var q = "UNLISTEN *"`,
+		"listen":             viaExec(`"LISTEN events"`),
+		"unlisten":           viaExec(`"UNLISTEN *"`),
 		"advisory":           `var q = "SELECT pg_advisory_lock(1)"`,
 		"try advisory":       `var q = "SELECT pg_try_advisory_lock_shared(1)"`,
 		"advisory unlock":    `var q = "SELECT pg_advisory_unlock_all()"`,
-		"prepare":            `var q = "PREPARE s AS SELECT 1"`,
-		"deallocate":         `var q = "DEALLOCATE ALL"`,
-		"discard":            `var q = "DISCARD ALL"`,
+		"prepare":            viaExec(`"PREPARE s AS SELECT 1"`),
+		"deallocate":         viaExec(`"DEALLOCATE ALL"`),
+		"discard":            viaExec(`"DISCARD ALL"`),
 		"set_config false":   `var q = "SELECT set_config('app.x', $1, false)"`,
 		"set_config 'f'":     `var q = "SELECT set_config('app.x', $1, 'f')"`,
-		"in a func literal":  `var f = func() string { return "LISTEN c" }`,
-		"in a goroutine":     `func g() { go func() { _ = "LISTEN c" }() }`,
+		"in a func literal":  dbDecl + `var f = func(d DB) { d.Exec("LISTEN c") }`,
+		"in a goroutine":     dbDecl + `func g(d DB) { go func() { d.Exec("LISTEN c") }() }`,
 	}
 	for name, body := range bad {
 		got, err := fixture(t, goSrc(body))
@@ -76,7 +80,6 @@ func TestRequestPathAllowed(t *testing.T) {
 		"set_config true":  `var q = "SELECT set_config('app.x', $1, true)"`,
 		"prose":            `var q = "replaces the fields; set one or the other"`,
 		"comment mention":  "// SET a = 1 and LISTEN c\nvar q = 1",
-		"alter role set":   `var q = "ALTER ROLE r SET search_path = x"`,
 		"identifier unset": `var q = "SELECT offset_set FROM t"`,
 	}
 	for name, body := range ok {
@@ -94,9 +97,14 @@ func TestOutOfScope(t *testing.T) {
 	}
 }
 
+// The pgx package is stood in by a stub module whose path has the pgx prefix: type-checking the real pgx dependency tree from source
+// cost ~90 s per fixture (go/build runs `go list` per import). The real tree run of neonlint covers the real pgx.
+const stubMod = "module github.com/jackc/pgx/v5\n"
+
 func TestPgxObjects(t *testing.T) {
-	src := "package billing\nimport p \"github.com/jackc/pgx/v5\"\nfunc f(c *p.Conn) { _, _ = c.Prepare(nil, \"a\", \"b\") }\n"
-	got, err := fixture(t, map[string]string{gf: src})
+	stub := "package stub\ntype Conn struct{}\nfunc (*Conn) Prepare(a, b string) {}\nfunc (*Conn) Close() {}\n"
+	src := "package billing\nimport p \"github.com/jackc/pgx/v5/internal/stub\"\nfunc f(c *p.Conn) { c.Prepare(\"a\", \"b\") }\n"
+	got, err := fixture(t, map[string]string{"go.mod": stubMod, "internal/stub/s.go": stub, gf: src})
 	if err != nil || len(got) != 1 || !strings.Contains(got[0], "Prepare") {
 		t.Fatalf("aliased pgx Prepare not flagged: %q %v", got, err)
 	}

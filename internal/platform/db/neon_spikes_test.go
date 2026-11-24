@@ -6,12 +6,15 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // Opt-in Neon smoke (F00 U55): `DRAQEN_NEON_SMOKE=1 go test -tags spikes -run TestNeonSmoke ./internal/platform/db`. The owner exports
@@ -24,7 +27,33 @@ func smokeEnv(t *testing.T) (pooled, direct string) {
 	if os.Getenv("DRAQEN_NEON_SMOKE") != "1" || pooled == "" || direct == "" {
 		t.Skip("DRAQEN_NEON_SMOKE, DATABASE_URL or DATABASE_URL_UNPOOLED not set: skipped, not passed")
 	}
+	checkTarget(t, pooled, direct)
 	return pooled, direct
+}
+
+// checkTarget refuses any write unless both URLs point at the reviewed spikes endpoint: the owner sets DRAQEN_NEON_SMOKE_ENDPOINT to the
+// endpoint id (ep-...) of the spikes branch; the pooled host must be that endpoint plus -pooler, the direct host exactly that endpoint,
+// and both must name the same database. A mismatch fails with no host, user or password in the message.
+func checkTarget(t *testing.T, pooled, direct string) {
+	t.Helper()
+	ep := os.Getenv("DRAQEN_NEON_SMOKE_ENDPOINT")
+	if !strings.HasPrefix(ep, "ep-") || strings.ContainsAny(ep, "./: ") {
+		t.Skip("DRAQEN_NEON_SMOKE_ENDPOINT (the reviewed spikes endpoint id, ep-...) not set: skipped, not passed")
+	}
+	p, perr := url.Parse(pooled)
+	d, derr := url.Parse(direct)
+	if perr != nil || derr != nil {
+		t.Fatal("step check-target: invalid connection string (value withheld)")
+	}
+	if !strings.HasPrefix(p.Hostname(), ep+"-pooler.") || !strings.HasPrefix(d.Hostname(), ep+".") || p.Path != d.Path {
+		t.Fatal("step check-target: DATABASE_URL and DATABASE_URL_UNPOOLED do not both match DRAQEN_NEON_SMOKE_ENDPOINT and one database; refusing to write")
+	}
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func asRole(t *testing.T, raw, role, pw string) string {
@@ -45,7 +74,8 @@ func connectWake(ctx context.Context, dsn string) (*pgx.Conn, int, error) {
 		if c, err = pgx.Connect(ctx, dsn); err == nil {
 			return c, attempt, nil
 		}
-		if !isWake(err) {
+		var pce *pgconn.ConnectError
+		if !isWake(err) && !errors.As(err, &pce) {
 			return nil, attempt, err
 		}
 		time.Sleep(time.Duration(attempt) * 300 * time.Millisecond)
@@ -62,10 +92,8 @@ func TestNeonSmoke(t *testing.T) {
 		t.Fatalf("step connect-direct: sqlstate %q", sqlState(err))
 	}
 	defer owner.Close(context.Background())
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	sfx := hex.EncodeToString(b)
-	role, schema, pw := "draqen_smoke_"+sfx, "draqen_smoke_"+sfx, hex.EncodeToString(b)+hex.EncodeToString(b)+"Aa1"
+	sfx := randHex(6)
+	role, schema, pw := "draqen_smoke_"+sfx, "draqen_smoke_"+sfx, randHex(24)+"Aa1"
 	step := func(name, sql string, args ...any) {
 		t.Helper()
 		if _, err := owner.Exec(ctx, sql, args...); err != nil {
@@ -73,10 +101,13 @@ func TestNeonSmoke(t *testing.T) {
 		}
 	}
 	defer func() {
-		bg := context.Background()
-		_, _ = owner.Exec(bg, "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
-		_, _ = owner.Exec(bg, "DROP OWNED BY "+role)
-		_, _ = owner.Exec(bg, "DROP ROLE IF EXISTS "+role)
+		bg, stop := context.WithTimeout(context.Background(), 30*time.Second)
+		defer stop()
+		for _, q := range []string{"DROP SCHEMA IF EXISTS " + schema + " CASCADE", "DROP OWNED BY " + role, "DROP ROLE IF EXISTS " + role} {
+			if _, err := owner.Exec(bg, q); err != nil {
+				t.Errorf("cleanup step failed (sqlstate %q): drop schema and role %q by hand on the spikes branch", sqlState(err), schema)
+			}
+		}
 	}()
 	seedSmoke(step, role, schema, pw)
 
