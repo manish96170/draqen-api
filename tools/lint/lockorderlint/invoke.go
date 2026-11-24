@@ -14,13 +14,16 @@ func (k *walker) invoke(fr *frame, s *st, t target, bs []bind) {
 	if memo {
 		key = memoKey{t.fn, s.seen, s.syncs}
 		if r, ok := k.memo[key]; ok {
+			for _, f := range k.rec {
+				f.out = append(f.out, r)
+			}
 			saved := s.defers
 			*s = *r
 			s.defers = saved
 			return
 		}
 	}
-	nf, body := k.enter(fr, t, bs)
+	nf, body := k.enter(fr, s, t, bs)
 	if nf == nil {
 		return
 	}
@@ -30,35 +33,55 @@ func (k *walker) invoke(fr *frame, s *st, t target, bs []bind) {
 		defer delete(k.stack, t.fn)
 	}
 	if k.depth >= maxDepth {
-		k.flag(fr, body.Pos(), "unprovable-call", "the call chain is deeper than the tool follows")
+		k.cut(fr, t, "the call chain is deeper than the tool follows")
 		return
 	}
+	var id any = t.fn
+	if t.lit != nil {
+		id = t.lit
+	}
+	nrec, logAt := len(k.rec), len(k.hitLog)
+	defer func() { k.rec = k.rec[:nrec]; delete(k.sum, id) }()
 	entry := s.clone()
 	saved := s.defers
-	s.defers, s.dead = nil, false
-	k.depth++
-	k.block(nf, s, body.List)
-	if !s.dead {
-		k.exit(nf, s, true)
-	}
-	k.depth--
-	var res *st
-	for _, o := range nf.out {
-		if res == nil {
-			res = o
-		} else {
-			res.join(o)
-		}
-	}
-	if res == nil {
-		res = entry
-	}
+	res := k.passes(fr, s, entry, nf, body, id, t, nrec)
 	*s = *res
 	s.defers, s.dead = saved, false
-	if memo {
+	if memo && !k.incomplete(id, logAt) {
 		r := s.clone()
 		r.defers = nil
 		k.memo[key] = r
+	}
+}
+
+// passes walks the body from the entry state; a function that meets its own recursion is walked again with the summary of the previous
+// pass until the summary stops growing.
+func (k *walker) passes(fr *frame, s, entry *st, nf *frame, body *ast.BlockStmt, id any, t target, nrec int) *st {
+	var res *st
+	for pass := 0; ; pass++ {
+		hitAt := len(k.hitLog)
+		nf.out, nf.pan, nf.recovers = nil, nil, false
+		k.rec = k.rec[:nrec]
+		*s = *entry
+		s.defers, s.dead = nil, false
+		k.depth++
+		k.block(nf, s, body.List)
+		if !s.dead {
+			k.exit(nf, s, true)
+		}
+		k.depth--
+		if res = joinExits(nf); res == nil {
+			res = entry.clone()
+		}
+		prev := k.sum[id]
+		if !k.hitSelf(id, hitAt) || prev != nil && prev.seen == res.seen && prev.syncs == res.syncs {
+			return res
+		}
+		if pass >= 4 {
+			k.cut(fr, t, "a recursive call did not reach a fixed point")
+			return res
+		}
+		k.sum[id] = res
 	}
 }
 
@@ -68,29 +91,15 @@ type memoKey struct {
 	syncs uint8
 }
 
-// exit leaves the function on this path: its deferred calls run last-in, first-out on the state of the path. A normal exit records the
-// state for the caller; a panic only checks the deferred calls.
-func (k *walker) exit(fr *frame, s *st, normal bool) {
-	c := s.clone()
-	for i := len(c.defers) - 1; i >= 0; i-- {
-		d := c.defers[i]
-		c.defers = c.defers[:i:i]
-		k.call(d.fr, c, d.call, false)
-	}
-	if normal {
-		fr.out = append(fr.out, c)
-	}
-	s.dead = true
-}
-
 // enter builds the frame of a call: the literal's captured bindings or the declared function's own, plus the function-value arguments
 // bound to the parameters. It returns nil for a call it must not follow (a recursion, a function without a body).
-func (k *walker) enter(fr *frame, t target, bs []bind) (*frame, *ast.BlockStmt) {
+func (k *walker) enter(fr *frame, s *st, t target, bs []bind) (*frame, *ast.BlockStmt) {
 	nf := &frame{env: map[types.Object][]target{}}
 	var body *ast.BlockStmt
 	var sig *types.Signature
 	if t.lit != nil {
 		if k.stack[t.lit] {
+			k.recursed(s, t.lit, true)
 			return nil, nil
 		}
 		k.stack[t.lit] = true
@@ -102,7 +111,11 @@ func (k *walker) enter(fr *frame, t target, bs []bind) (*frame, *ast.BlockStmt) 
 		}
 	} else {
 		d := k.w.funcs[t.fn]
-		if d.fd == nil || k.stack[t.fn] {
+		if d.fd == nil {
+			return nil, nil
+		}
+		if k.stack[t.fn] {
+			k.recursed(s, t.fn, k.w.strict[t.fn])
 			return nil, nil
 		}
 		k.stack[t.fn] = true

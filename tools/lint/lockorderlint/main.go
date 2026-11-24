@@ -44,15 +44,20 @@ func (f finding) String() string {
 func main() {
 	root := flag.String("root", ".", "repository root")
 	flag.Parse()
-	out, err := run(*root)
+	res, err := analyse(*root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "lockorderlint:", err)
 		os.Exit(2)
 	}
-	for _, f := range out {
+	for _, f := range res.Findings {
 		fmt.Println(f)
 	}
-	if len(out) > 0 {
+	fmt.Fprintf(os.Stderr, "lockorderlint: analysed %d packages, %d files, %d functions in %d distinct build configurations; unanalysed %d (%d acknowledged in %s)\n",
+		res.Packages, res.Files, res.Functions, res.Configs, res.Unanalysed, len(res.Acknowledged), allowFile)
+	for _, u := range res.Acknowledged {
+		fmt.Fprintf(os.Stderr, "lockorderlint: acknowledged %s %s: %s\n", u.Kind, u.Name, u.Why)
+	}
+	if len(res.Findings) > 0 {
 		os.Exit(1)
 	}
 }

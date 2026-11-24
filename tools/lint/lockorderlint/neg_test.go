@@ -40,7 +40,6 @@ func TestMalformedInput(t *testing.T) {
 		t.Error("an unparseable file must be an error, not a pass")
 	}
 	for name, src := range map[string]string{
-		"unknown types":  "package svc\n\nimport \"nowhere/pkg\"\n\nfunc F() { pkg.X(1); var a undefined; a.B() }\n",
 		"empty function": "package svc\n\nfunc F() {}\n",
 		"only a type":    "package svc\n\ntype T struct{ f func() }\n\nfunc (t T) G() { t.f() }\n",
 		"label and goto": "package svc\n\nfunc F() {\nL:\n\tfor {\n\t\tbreak L\n\t}\n}\n",

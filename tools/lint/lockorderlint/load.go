@@ -19,70 +19,87 @@ import (
 
 var modRE = regexp.MustCompile(`(?m)^module\s+(\S+)`)
 
-// loader type-checks the in-scope packages from source and resolves every other import from the compiler's export data, obtained with
-// one `go list -deps -export` call: one package load per run, no source importer.
-type loader struct {
+// source is every in-scope file of the repository, parsed once; each build configuration selects a subset of it.
+type source struct {
 	root, mod string
 	hasMod    bool
 	fset      *token.FileSet
-	byPath    map[string]*typedkit.Pkg
-	busy      map[string]bool
-	export    map[string]string
-	gc        types.ImporterFrom
+	rels      []string
+	files     map[string]*ast.File
+	cache     map[string]map[string]string // export data by (GOOS, imports)
 }
 
-func load(root string) (*typedkit.World, error) {
+func readSources(root string) (*source, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
-	l := &loader{root: abs, mod: typedkit.DefaultModule, fset: token.NewFileSet(), byPath: map[string]*typedkit.Pkg{}, busy: map[string]bool{}, export: map[string]string{}}
+	src := &source{root: abs, mod: typedkit.DefaultModule, fset: token.NewFileSet(), files: map[string]*ast.File{}, cache: map[string]map[string]string{}}
 	if b, err := os.ReadFile(filepath.Join(abs, "go.mod")); err == nil {
-		l.hasMod = true
+		src.hasMod = true
 		if m := modRE.FindSubmatch(b); m != nil {
-			l.mod = string(m[1])
+			src.mod = string(m[1])
 		}
 	}
-	w := &typedkit.World{Fset: l.fset, Mod: l.mod}
-	if err := l.parse(w); err != nil {
-		return nil, err
+	err = filepath.WalkDir(abs, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(abs, p)
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() || !inScope(rel) {
+			return nil
+		}
+		f, perr := parser.ParseFile(src.fset, p, nil, parser.SkipObjectResolution|parser.ParseComments)
+		if perr != nil || f == nil {
+			return fmt.Errorf("%s: unparseable, refusing to pass it: %v", rel, perr)
+		}
+		src.rels, src.files[rel] = append(src.rels, rel), f
+		return nil
+	})
+	sort.Strings(src.rels)
+	return src, err
+}
+
+// loader type-checks the selected files of one configuration from source and resolves every other import from the compiler's export
+// data; every type error is kept, because an incomplete types.Info hides calls.
+type loader struct {
+	src    *source
+	goos   string
+	fset   *token.FileSet
+	byPath map[string]*typedkit.Pkg
+	busy   map[string]bool
+	export map[string]string
+	gc     types.ImporterFrom
+	errs   map[string][]string
+}
+
+func (src *source) world(rels []string, goos string) (*typedkit.World, map[string][]string, error) {
+	l := &loader{src: src, goos: goos, fset: src.fset, byPath: map[string]*typedkit.Pkg{}, busy: map[string]bool{}, errs: map[string][]string{}}
+	for _, rel := range rels {
+		f := src.files[rel]
+		dir := filepath.ToSlash(filepath.Dir(rel))
+		ip := src.mod + "/" + dir + "#" + f.Name.Name
+		pk := l.byPath[ip]
+		if pk == nil {
+			pk = &typedkit.Pkg{Dir: dir, Path: src.mod + "/" + dir}
+			l.byPath[ip] = pk
+		}
+		pk.Rels, pk.Files = append(pk.Rels, rel), append(pk.Files, f)
 	}
-	if err := l.listExports(); err != nil && l.hasMod {
-		return nil, err
+	exp, err := src.exports(l.byPath, goos)
+	if err != nil && src.hasMod {
+		return nil, nil, err
 	}
+	l.export = exp
 	l.gc = importer.ForCompiler(l.fset, "gc", l.lookup).(types.ImporterFrom)
+	w := &typedkit.World{Fset: l.fset, Mod: src.mod}
 	for _, pk := range l.byPath {
 		l.check(pk)
 		w.Pkgs = append(w.Pkgs, pk)
 	}
 	sort.Slice(w.Pkgs, func(i, j int) bool { return w.Pkgs[i].Rels[0] < w.Pkgs[j].Rels[0] })
-	return w, nil
-}
-
-func (l *loader) parse(w *typedkit.World) error {
-	return filepath.WalkDir(l.root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, _ := filepath.Rel(l.root, p)
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() || !inScope(rel) {
-			return nil
-		}
-		f, perr := parser.ParseFile(l.fset, p, nil, parser.SkipObjectResolution|parser.ParseComments)
-		if perr != nil || f == nil {
-			return fmt.Errorf("%s: unparseable, refusing to pass it: %v", rel, perr)
-		}
-		dir := filepath.ToSlash(filepath.Dir(rel))
-		ip := l.mod + "/" + dir + "#" + f.Name.Name
-		pk := l.byPath[ip]
-		if pk == nil {
-			pk = &typedkit.Pkg{Dir: dir, Path: l.mod + "/" + dir}
-			l.byPath[ip] = pk
-		}
-		pk.Rels, pk.Files = append(pk.Rels, rel), append(pk.Files, f)
-		return nil
-	})
+	return w, l.errs, nil
 }
 
 func (l *loader) check(pk *typedkit.Pkg) {
@@ -92,15 +109,17 @@ func (l *loader) check(pk *typedkit.Pkg) {
 	l.busy[pk.Path] = true
 	pk.Info = &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}}
-	cfg := types.Config{Importer: l, Error: func(error) {}, FakeImportC: true}
+	cfg := types.Config{Importer: l, FakeImportC: true, Error: func(err error) { l.errs[pk.Dir] = append(l.errs[pk.Dir], err.Error()) }}
 	pk.Types, _ = cfg.Check(pk.Path, l.fset, pk.Files, pk.Info)
 	delete(l.busy, pk.Path)
 }
 
-func (l *loader) Import(path string) (*types.Package, error) { return l.ImportFrom(path, l.root, 0) }
+func (l *loader) Import(path string) (*types.Package, error) {
+	return l.ImportFrom(path, l.src.root, 0)
+}
 
 func (l *loader) ImportFrom(path, dir string, mode types.ImportMode) (*types.Package, error) {
-	if strings.HasPrefix(path, l.mod+"/") {
+	if strings.HasPrefix(path, l.src.mod+"/") {
 		for _, pk := range l.byPath {
 			if pk.Path == path {
 				l.check(pk)

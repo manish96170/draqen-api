@@ -41,6 +41,7 @@ type world struct {
 	named   []*types.Named
 	impls   map[string][]*types.Func
 	rel     map[*types.Func]bool
+	strict  map[*types.Func]bool
 	syncSig *types.Signature
 	out     []finding
 }

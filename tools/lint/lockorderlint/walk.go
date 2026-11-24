@@ -13,6 +13,10 @@ type walker struct {
 	touched int
 	steps   int
 	memo    map[memoKey]*st
+	un      []unan
+	sum     map[any]*st
+	hitLog  []any    // the functions whose recursion was cut, in order
+	rec     []*frame // active frames with a deferred recover()
 }
 
 type budgetError struct{}
@@ -79,13 +83,7 @@ func (k *walker) stmt(fr *frame, s *st, n ast.Stmt) {
 		k.exit(fr, s, true)
 	case *ast.ExprStmt:
 		k.expr(fr, s, x.X)
-		if c, ok := ast.Unparen(x.X).(*ast.CallExpr); ok {
-			if id, ok := ast.Unparen(c.Fun).(*ast.Ident); ok && id.Name == "panic" {
-				if _, bi := fr.p.Info.Uses[id].(*types.Builtin); bi {
-					k.exit(fr, s, false)
-				}
-			}
-		}
+		k.panics(fr, s, x.X)
 	case *ast.IfStmt:
 		k.stmt(fr, s, x.Init)
 		k.expr(fr, s, x.Cond)
@@ -110,7 +108,11 @@ func (k *walker) stmt(fr *frame, s *st, n ast.Stmt) {
 		k.goStmt(fr, s, x.Call)
 	case *ast.DeferStmt:
 		k.evalArgs(fr, s, x.Call)
-		s.defers = append(s.defers[:len(s.defers):len(s.defers)], dfr{x.Call, fr})
+		s.addDefer(dfr{x.Call, fr})
+		if !fr.recovers && k.deferRecovers(fr, x.Call) {
+			fr.recovers = true
+			k.rec = append(k.rec, fr)
+		}
 	case *ast.AssignStmt:
 		k.assignStmt(fr, s, x)
 	case *ast.DeclStmt:
@@ -142,4 +144,15 @@ func (k *walker) clauses(fr *frame, s *st, body *ast.BlockStmt) {
 		return
 	}
 	k.branches(s, exhaustive, alts...)
+}
+
+// panics ends the path when the expression statement is a call of the builtin panic.
+func (k *walker) panics(fr *frame, s *st, e ast.Expr) {
+	if c, ok := ast.Unparen(e).(*ast.CallExpr); ok {
+		if id, ok := ast.Unparen(c.Fun).(*ast.Ident); ok && id.Name == "panic" {
+			if _, bi := fr.p.Info.Uses[id].(*types.Builtin); bi {
+				k.exit(fr, s, false)
+			}
+		}
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/manish96170/draqen-api/tools/lint/typedkit"
 	"io"
 	"os"
 	"os/exec"
@@ -12,33 +13,38 @@ import (
 	"strings"
 )
 
-// listExports asks the go command for the export data of every import that is not a module package. In a module a failure is an error
-// (an unresolved pgx import would hide every statement); without go.mod, as in the fixtures, the import stays unresolved.
-func (l *loader) listExports() error {
+// exports asks the go command for the export data of every import of the selected files that is not a module package. In a module a
+// failure is an error (an unresolved pgx import would hide every statement); without go.mod, as in the fixtures, the import stays
+// unresolved and the type error that follows is reported as unanalysed.
+func (src *source) exports(pkgs map[string]*typedkit.Pkg, goos string) (map[string]string, error) {
 	seen := map[string]bool{}
-	for _, pk := range l.byPath {
+	for _, pk := range pkgs {
 		for _, f := range pk.Files {
 			for _, im := range f.Imports {
-				if p, err := strconv.Unquote(im.Path.Value); err == nil && !strings.HasPrefix(p, l.mod+"/") {
+				if p, err := strconv.Unquote(im.Path.Value); err == nil && !strings.HasPrefix(p, src.mod+"/") {
 					seen[p] = true
 				}
 			}
 		}
 	}
 	if len(seen) == 0 {
-		return nil
+		return map[string]string{}, nil
 	}
-	args := []string{"list", "-e", "-deps", "-export", "-json=ImportPath,Export,Error"}
+	var paths []string
 	for p := range seen {
-		args = append(args, p)
+		paths = append(paths, p)
 	}
-	sort.Strings(args[5:])
-	cmd := exec.Command("go", args...)
-	cmd.Dir = l.root
+	sort.Strings(paths)
+	key := goos + "|" + strings.Join(paths, ",")
+	if got, ok := src.cache[key]; ok {
+		return got, nil
+	}
+	cmd := exec.Command("go", append([]string{"list", "-e", "-deps", "-export", "-json=ImportPath,Export,Error"}, paths...)...)
+	cmd.Dir, cmd.Env = src.root, append(os.Environ(), "GOOS="+goos)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	runErr := cmd.Run()
-	var first error
+	exp, first := map[string]string{}, error(nil)
 	for dec := json.NewDecoder(&out); ; {
 		var e struct {
 			ImportPath, Export string
@@ -51,16 +57,17 @@ func (l *loader) listExports() error {
 			break
 		}
 		if e.Export != "" {
-			l.export[e.ImportPath] = e.Export
+			exp[e.ImportPath] = e.Export
 		}
 		if e.Error != nil && first == nil {
 			first = fmt.Errorf("go list: %s: %s", e.ImportPath, e.Error.Err)
 		}
 	}
-	if first == nil && runErr != nil && out.Len() == 0 {
+	if first == nil && runErr != nil {
 		first = runErr
 	}
-	return first
+	src.cache[key] = exp
+	return exp, first
 }
 
 func (l *loader) lookup(path string) (io.ReadCloser, error) {

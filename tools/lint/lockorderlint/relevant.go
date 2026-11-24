@@ -15,7 +15,7 @@ func (w *world) relevance() {
 		ast.Inspect(d.fd.Body, func(n ast.Node) bool {
 			if id, isID := n.(*ast.Ident); isID {
 				if o, _ := d.p.Info.Uses[id].(*types.Func); o != nil && (w.isSync(o) || w.stmtMethod(o)) {
-					w.rel[fn] = true
+					w.mark(fn, true)
 				}
 				return true
 			}
@@ -30,17 +30,19 @@ func (w *world) relevance() {
 			c := callee(d.p.Info, fun)
 			switch {
 			case c == nil:
-				if w.syncRef(d.p, d.f, fun) || w.funcValueCall(d.p, fun, x) {
+				if w.syncRef(d.p, d.f, fun) || w.touchesTx(d.p, x) {
+					w.mark(fn, true)
+				} else if w.funcValueCall(d.p, fun) {
 					w.rel[fn] = true
 				}
 			case w.isSync(c) || w.stmtMethod(c) || c.Name() == "WithTx" && c.Pkg() != nil && c.Pkg().Path() == w.tw.Mod+modDB:
-				w.rel[fn] = true
+				w.mark(fn, true)
 			default:
 				if sel, isSel := fun.(*ast.SelectorExpr); isSel {
 					if s := d.p.Info.Selections[sel]; s != nil && types.IsInterface(s.Recv()) {
 						impls := w.implementers(s.Recv(), c)
 						if len(impls) == 0 && w.touchesTx(d.p, x) {
-							w.rel[fn] = true
+							w.mark(fn, true)
 						}
 						edges[fn] = append(edges[fn], impls...)
 						return true
@@ -60,21 +62,30 @@ func (w *world) relevance() {
 				if w.rel[e] && !w.rel[fn] {
 					w.rel[fn], changed = true, true
 				}
+				if w.strict[e] && !w.strict[fn] {
+					w.strict[fn], changed = true, true
+				}
 			}
 		}
 	}
 }
 
-// funcValueCall: a call of a function value is relevant when it receives the transaction, when something is known to be assigned to
+// funcValueCall: a call of a function value that does not receive the transaction is relevant when something is known to be assigned to
 // the value, or when the value is a local or parameter (the caller may bind a closure to it).
-func (w *world) funcValueCall(p *typedkit.Pkg, fun ast.Expr, x *ast.CallExpr) bool {
-	if w.touchesTx(p, x) {
-		return true
-	}
+func (w *world) funcValueCall(p *typedkit.Pkg, fun ast.Expr) bool {
 	obj := funcVar(p, fun)
 	if obj == nil {
 		return false
 	}
 	v, _ := obj.(*types.Var)
 	return len(w.targets[obj]) > 0 || v != nil && !v.IsField()
+}
+
+// mark records that fn is followed during the walk; strict means it reaches a statement, the allocation or a call that receives the
+// transaction (a recursion through it is repeated until stable; through any other function it has no effect).
+func (w *world) mark(fn *types.Func, strict bool) {
+	w.rel[fn] = true
+	if strict {
+		w.strict[fn] = true
+	}
 }

@@ -16,7 +16,7 @@ type st struct {
 	seen   uint16
 	syncs  uint8
 	dead   bool
-	defers []dfr
+	defers [][]dfr // the possible deferred stacks of the current function, one per way the path got here (nil: none registered)
 }
 
 type dfr struct {
@@ -37,9 +37,70 @@ func (s *st) join(o *st) {
 	}
 	s.seen |= o.seen
 	s.syncs = max(s.syncs, o.syncs)
-	if len(o.defers) > len(s.defers) {
-		s.defers = o.defers
+	s.defers = joinStacks(s.defers, o.defers)
+}
+
+const maxStacks = 8
+
+func sameStack(a, b []dfr) bool {
+	if len(a) != len(b) {
+		return false
 	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// joinStacks keeps every distinct deferred stack of the joined paths, so a defer registered on one branch only is not lost. Beyond
+// maxStacks alternatives they collapse into one stack holding every deferred call, which runs more than any one path would.
+func joinStacks(a, b [][]dfr) [][]dfr {
+	out := append([][]dfr{}, a...)
+	if len(a) == 0 {
+		out = append(out, nil)
+	}
+	for _, x := range b {
+		dup := false
+		for _, y := range out {
+			dup = dup || sameStack(x, y)
+		}
+		if !dup {
+			out = append(out, x)
+		}
+	}
+	if len(out) == 1 && len(out[0]) == 0 {
+		return nil
+	}
+	if len(out) <= maxStacks {
+		return out
+	}
+	var all []dfr
+	for _, x := range out {
+		for _, d := range x {
+			dup := false
+			for _, y := range all {
+				dup = dup || y == d
+			}
+			if !dup {
+				all = append(all, d)
+			}
+		}
+	}
+	return [][]dfr{all}
+}
+
+func (s *st) addDefer(d dfr) {
+	if len(s.defers) == 0 {
+		s.defers = [][]dfr{{d}}
+		return
+	}
+	next := make([][]dfr, len(s.defers))
+	for i, x := range s.defers {
+		next[i] = append(x[:len(x):len(x)], d)
+	}
+	s.defers = next
 }
 
 func (k *walker) flag(fr *frame, pos token.Pos, rule, msg string) {
@@ -72,6 +133,11 @@ func (k *walker) apply(fr *frame, s *st, pos token.Pos, c syncid.Class, what str
 		}
 	}
 	s.seen |= 1 << c
+	for _, f := range k.rec {
+		r := s.clone()
+		r.defers, r.dead = nil, false
+		f.out = append(f.out, r)
+	}
 	if c == syncid.ClassSync {
 		s.syncs++
 	}
@@ -85,9 +151,11 @@ func (k *walker) opaqueSQL(fr *frame, s *st, pos token.Pos, what, why string) {
 }
 
 type frame struct {
-	p   *typedkit.Pkg
-	f   *ast.File
-	fn  *types.Func
-	env map[types.Object][]target
-	out []*st
+	p        *typedkit.Pkg
+	f        *ast.File
+	fn       *types.Func
+	env      map[types.Object][]target
+	out      []*st // the states the caller may see: normal exits, and any point a recovered panic may have left from
+	pan      []*st // states at panics
+	recovers bool
 }
