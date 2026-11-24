@@ -4,8 +4,10 @@ import "testing"
 
 func TestConstructorIdentity(t *testing.T) {
 	fake := map[string]string{
-		"go.mod":                           "module github.com/manish96170/draqen-api\n\ngo 1.24\n",
-		"internal/fake/tenantcache/key.go": "package tenantcache\n\nimport \"github.com/google/uuid\"\n\nfunc Key(ws uuid.UUID, kind string, p ...string) string { return kind }\nfunc MustKey(ws uuid.UUID, kind string, p ...string) string { return kind }\n",
+		"go.mod":         "module github.com/manish96170/draqen-api\n\ngo 1.24\n\nrequire example.test/m v0.0.0\n\nreplace example.test/m => ./foreign\n",
+		"foreign/go.mod": "module example.test/m\n\ngo 1.24\n",
+		"foreign/internal/platform/tenantcache/key.go": "package tenantcache\n\nimport \"github.com/google/uuid\"\n\nfunc MustKey(ws uuid.UUID, kind string, p ...string) string { return kind }\n",
+		"internal/fake/tenantcache/key.go":             "package tenantcache\n\nimport \"github.com/google/uuid\"\n\nfunc Key(ws uuid.UUID, kind string, p ...string) string { return kind }\nfunc MustKey(ws uuid.UUID, kind string, p ...string) string { return kind }\n",
 	}
 	runWith(t, fake, []tcase{
 		{"B07 a package that only ends in tenantcache is not the constructor", "package svc\n\nimport (\n\tfake \"github.com/manish96170/draqen-api/internal/fake/tenantcache\"\n\t\"github.com/google/uuid\"\n)\n\nvar cache = map[string]string{}\n\nfunc F(ws uuid.UUID) { cache[fake.MustKey(ws, \"a\")] = \"x\" }\n", []string{"10:key-not-tenantcache"}},

@@ -1,5 +1,5 @@
-// Package typedkit loads the in-scope Go files of a repository with full type information for the tenancy lints. Type errors are
-// tolerated (an import that cannot be resolved becomes an empty package that still carries its path), unparseable files are an error.
+// Package typedkit loads the in-scope Go files of a repository with full type information for the tenancy lints. It fails closed:
+// an unparseable file, a failed go list, an unresolved import or any type error is an error, never a partial result.
 package typedkit
 
 import (
@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 )
 
 // DefaultModule is the module path used when the root has no go.mod.
@@ -41,14 +40,6 @@ type World struct {
 	Pkgs []*Pkg
 }
 
-var shared = struct {
-	sync.Mutex
-	fset *token.FileSet
-	src  types.ImporterFrom
-	exp  map[string]string // import path -> export data file, from go list -export
-	gc   types.Importer
-}{fset: token.NewFileSet(), exp: map[string]string{}}
-
 var modRE = regexp.MustCompile(`(?m)^module\s+(\S+)`)
 
 func modulePath(root string) string {
@@ -65,21 +56,25 @@ type loader struct {
 	byPath    map[string]*Pkg
 	byImport  map[string]*Pkg
 	busy      map[string]bool
+	fset      *token.FileSet
+	exp       map[string]string // import path -> export data file, from go list -export (this load only)
+	gc        types.Importer
+	src       types.ImporterFrom
+	errs      []string
+	pending   map[string]bool // not-yet-generated packages (see pending.go)
+	tolerated map[string]bool // files whose type errors are ignored for that reason
 }
 
-// Load parses and type-checks every file for which inScope(rel) holds. The lock is held for the whole run (the importer is shared).
+// Load parses and type-checks every file for which inScope(rel) holds. All state (file set, export map, importers) belongs to this
+// one call, so nothing leaks between module roots, build flags or environments in the same process.
 func Load(root string, inScope func(rel string) bool) (*World, error) {
-	shared.Lock()
-	defer shared.Unlock()
-	if shared.src == nil {
-		shared.src = importer.ForCompiler(shared.fset, "source", nil).(types.ImporterFrom)
-	}
+	fset := token.NewFileSet()
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
 	}
-	l := &loader{root: abs, mod: modulePath(root), byPath: map[string]*Pkg{}, byImport: map[string]*Pkg{}, busy: map[string]bool{}}
-	w := &World{Fset: shared.fset, Mod: l.mod}
+	l := &loader{root: abs, mod: modulePath(root), byPath: map[string]*Pkg{}, byImport: map[string]*Pkg{}, busy: map[string]bool{}, fset: fset, exp: map[string]string{}, pending: map[string]bool{}, tolerated: map[string]bool{}}
+	w := &World{Fset: fset, Mod: l.mod}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -109,10 +104,20 @@ func Load(root string, inScope func(rel string) bool) (*World, error) {
 	for _, pk := range l.byPath {
 		l.byImport[pk.Path] = pk
 	}
-	l.resolveExports()
+	l.markPending(fset)
+	if err := l.resolveExports(); err != nil {
+		return nil, err
+	}
 	for _, pk := range l.byPath {
 		l.check(pk, w.Fset)
 		w.Pkgs = append(w.Pkgs, pk)
+	}
+	if len(l.errs) > 0 {
+		sort.Strings(l.errs)
+		if len(l.errs) > 10 {
+			l.errs = append(l.errs[:10], fmt.Sprintf("... and %d more", len(l.errs)-10))
+		}
+		return nil, fmt.Errorf("type-check failed, refusing to pass an unanalysed tree:\n\t%s", strings.Join(l.errs, "\n\t"))
 	}
 	sort.Slice(w.Pkgs, func(i, j int) bool { return w.Pkgs[i].Rels[0] < w.Pkgs[j].Rels[0] })
 	return w, nil
@@ -125,28 +130,32 @@ func (l *loader) check(pk *Pkg, fset *token.FileSet) {
 	l.busy[pk.Path] = true
 	pk.Info = &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}}
-	cfg := types.Config{Importer: l, Error: func(error) {}, FakeImportC: true}
+	cfg := types.Config{Importer: l, Error: l.record, FakeImportC: true}
 	pk.Types, _ = cfg.Check(pk.Path, fset, pk.Files, pk.Info)
 	delete(l.busy, pk.Path)
 }
 
-// Import resolves a module package from the loaded files and anything else from compiler export data, falling back to the source
-// importer for a path that go list cannot export.
+// Import resolves a loaded package from its files and everything else from compiler export data. A failure is returned, which
+// the type-check turns into a load error. Only the LINT_SOURCE_IMPORTER reference mode uses the source importer.
 func (l *loader) Import(path string) (*types.Package, error) {
-	if strings.HasPrefix(path, l.mod+"/") {
-		if pk := l.byImport[path]; pk != nil {
-			l.check(pk, shared.fset)
-			if pk.Types != nil {
-				return pk.Types, nil
-			}
+	if pk := l.byImport[path]; pk != nil {
+		l.check(pk, l.fset)
+		if pk.Types != nil {
+			return pk.Types, nil
 		}
+		return nil, fmt.Errorf("package %s did not type-check", path)
 	}
-	if shared.gc != nil && os.Getenv("LINT_SOURCE_IMPORTER") == "" {
-		if _, ok := shared.exp[path]; ok {
-			if p, err := shared.gc.Import(path); err == nil {
-				return p, nil
-			}
+	if l.pending[path] {
+		return types.NewPackage(path, filepath.Base(path)), nil
+	}
+	if l.gc != nil {
+		if _, ok := l.exp[path]; !ok {
+			return nil, fmt.Errorf("no export data for %s", path)
 		}
+		return l.gc.Import(path)
 	}
-	return shared.src.ImportFrom(path, l.root, 0)
+	if l.src == nil {
+		l.src = importer.ForCompiler(l.fset, "source", nil).(types.ImporterFrom)
+	}
+	return l.src.ImportFrom(path, l.root, 0)
 }

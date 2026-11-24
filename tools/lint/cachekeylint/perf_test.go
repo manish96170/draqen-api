@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -19,17 +21,23 @@ func TestImporterEquivalence(t *testing.T) {
 	}
 }
 
-// TestRepoBudget keeps the lint fast on the real repository: it was once minutes because every import ran a go list subprocess.
+// TestRepoBudget is opt-in (LINT_PERF_BUDGET=<seconds>): wall-clock limits depend on load and cache state, so they run in the
+// dedicated performance job, not in the ordinary test run. Correctness on the repository is covered by the repo-clean test.
 func TestRepoBudget(t *testing.T) {
-	if testing.Short() {
-		t.Skip("scans the whole repository")
+	v := os.Getenv("LINT_PERF_BUDGET")
+	if v == "" {
+		t.Skip("set LINT_PERF_BUDGET=<seconds> in the performance job")
+	}
+	limit, err := strconv.Atoi(v)
+	if err != nil {
+		t.Fatal(err)
 	}
 	start := time.Now()
 	got := lines(t, "../../..")
 	if len(got) != 0 {
 		t.Fatalf("repository has findings: %q", got)
 	}
-	if d := time.Since(start); d > 60*time.Second {
-		t.Fatalf("lint took %s, budget 60s", d)
+	if d := time.Since(start); d > time.Duration(limit)*time.Second {
+		t.Fatalf("lint took %s, budget %ds", d, limit)
 	}
 }

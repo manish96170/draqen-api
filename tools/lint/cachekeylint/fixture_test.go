@@ -18,6 +18,7 @@ var lineRE = regexp.MustCompile(`^[^:]+:(\d+): cachekey: ([a-z-]+):`)
 func scan(t *testing.T, files map[string]string) ([]string, error) {
 	t.Helper()
 	root := t.TempDir()
+	seedModule(t, root, files)
 	for rel, src := range files {
 		p := filepath.Join(root, rel)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -33,6 +34,30 @@ func scan(t *testing.T, files map[string]string) ([]string, error) {
 		s = append(s, f.String())
 	}
 	return s, err
+}
+
+// seedModule makes a fixture root a real module so every import resolves (the lint refuses to pass an unresolved import): a
+// go.mod requiring uuid, the repository's go.sum and a copy of the real tenantcache package, unless the fixture supplies its own.
+func seedModule(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	if _, ok := files["go.mod"]; !ok {
+		files["go.mod"] = "module github.com/manish96170/draqen-api" + "\n\ngo 1.24\n"
+	}
+	files["go.mod"] += "\nrequire github.com/google/uuid v1.6.0\n"
+	sum, err := os.ReadFile("../../../go.sum")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["go.sum"] = string(sum)
+	for _, n := range []string{"api.go", "doc.go", "key.go"} {
+		b, err := os.ReadFile("../../../internal/platform/tenantcache/" + n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := files["internal/platform/tenantcache/"+n]; !ok {
+			files["internal/platform/tenantcache/"+n] = string(b)
+		}
+	}
 }
 
 type tcase struct {
