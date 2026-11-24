@@ -8,22 +8,51 @@ import (
 	"testing"
 	"time"
 
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
 func TestOwnerAliveDetectsPidReuse(t *testing.T) {
-	start, ok := processStart(os.Getpid())
+	start, ok := dockerargs.ProcStart(os.Getpid())
 	if !ok {
 		t.Skip("ps start time unavailable on this platform")
 	}
-	if !ownerAlive(os.Getpid(), start.Add(-time.Second)) {
-		t.Error("a live owner that started before its container must be alive")
+	label := func(v int64) string { return strconv.FormatInt(v, 10) }
+	if !ownerAlive(os.Getpid(), label(start)) {
+		t.Error("a live owner whose start matches its label must be alive")
 	}
-	if ownerAlive(os.Getpid(), start.Add(-time.Hour)) {
-		t.Error("a live pid that started after the container was created is a reused pid")
+	if !ownerAlive(os.Getpid(), label(start+1)) {
+		t.Error("1 s ps rounding must not count as reuse")
 	}
-	if ownerAlive(1<<22+777, time.Now()) {
+	if ownerAlive(os.Getpid(), label(start-3600)) {
+		t.Error("a live pid with a different start than recorded is a reused pid")
+	}
+	if !ownerAlive(os.Getpid(), "") || !ownerAlive(os.Getpid(), "garbage") {
+		t.Error("an unknown recorded start must count as alive")
+	}
+	if ownerAlive(1<<22+777, label(start)) {
 		t.Error("a dead pid must not be alive")
+	}
+}
+
+// A daemon whose clock is hours behind or ahead must not make a live owner look dead: the check uses no daemon timestamp.
+func TestLiveOwnerSurvivesDaemonClockSkew(t *testing.T) {
+	if _, err := exec.LookPath("docker"); err != nil {
+		dockerreq.Unavailable(t, "no docker")
+	}
+	st, ok := dockerargs.ProcStart(os.Getpid())
+	if !ok {
+		t.Skip("ps start time unavailable")
+	}
+	name := "dq-f42-skew-" + randHex(4)
+	startOwned(t, name, append(ownerLabels(os.Getpid()), dockerargs.LabelStart+"="+strconv.FormatInt(st, 10)), "--entrypoint", "sleep", pgImage, "300")
+	out := mustOut(t, "docker", "inspect", "-f", "{{.Created}}", name)
+	if created, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(out)); err != nil || created.IsZero() {
+		t.Fatalf("created %q: %v", out, err)
+	}
+	reapStale()
+	if !containerExists(name) {
+		t.Error("live owner reaped")
 	}
 }
 

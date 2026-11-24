@@ -1,6 +1,8 @@
 package testkit
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"os/exec"
 	"strconv"
@@ -9,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
@@ -21,75 +22,89 @@ func firstLine(b []byte) string {
 	return line
 }
 
-// startSlack tolerates clock rounding between a process start time (1 s resolution) and a container creation time.
-const startSlack = 3 * time.Second
+// startSlack tolerates 1 s rounding between two `ps` readings of the same process.
+const startSlack = 2
 
-// ownerAlive reports whether the process that owns a container is still that process: a live pid that started after the container was
-// created is a reused pid (the owner died). When the start time cannot be read the owner counts as alive, so a live run is never killed.
-func ownerAlive(pid int, created time.Time) bool {
+// reapTimeout bounds every docker and ps subprocess of the reaper so a hung daemon cannot stall test startup.
+var reapTimeout = 20 * time.Second
+
+func reapOut(args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), reapTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.WaitDelay = time.Second
+	return cmd.Output()
+}
+
+// ownerAlive reports whether the process that owns a container is still that process. The start time recorded in the container label
+// and the current one both come from this host's `ps`, so no daemon clock is involved; a live pid whose start differs is a reused pid.
+// When either start time is unknown the owner counts as alive, so a live run is never killed.
+func ownerAlive(pid int, startLabel string) bool {
 	if !processAlive(pid) {
 		return false
 	}
-	if start, ok := processStart(pid); ok && start.After(created.Add(startSlack)) {
+	want, err := strconv.ParseInt(startLabel, 10, 64)
+	if err != nil {
+		return true
+	}
+	if got, ok := dockerargs.ProcStart(pid); ok && (got-want > startSlack || want-got > startSlack) {
 		return false
 	}
 	return true
 }
 
-func processStart(pid int) (time.Time, bool) {
-	cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
-	cmd.Env = append(cmd.Environ(), "LC_ALL=C", "TZ=UTC")
-	out, err := cmd.Output()
-	if err != nil {
-		return time.Time{}, false
-	}
-	t, err := time.ParseInLocation("Mon Jan _2 15:04:05 2006", strings.Join(strings.Fields(string(out)), " "), time.UTC)
-	return t, err == nil
-}
-
-func containerCreated(id string) (time.Time, bool) {
-	out, err := exec.Command("docker", "inspect", "-f", "{{.Created}}", id).Output()
-	if err != nil {
-		return time.Time{}, false
-	}
-	t, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(string(out)))
-	return t, err == nil
-}
-
-// removeWithVolumes removes one container by its full id together with its anonymous volumes. Only the volumes this container mounts are
-// touched (never a prune), and a volume still in use by another container makes `docker volume rm` fail harmlessly.
+// removeWithVolumes removes one testkit container by its full id together with its own anonymous volumes. A volume is removed only when
+// it is mounted by this container, the container carries the testkit label, and Docker marks the volume anonymous
+// (com.docker.volume.anonymous); a named volume is never removed, whatever its name looks like. No prune.
 func removeWithVolumes(id string) {
-	out, _ := exec.Command("docker", "inspect", "-f", `{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}`, id).Output()
-	_ = exec.Command("docker", "rm", "-fv", id).Run()
-	for _, v := range strings.Fields(string(out)) {
-		if len(v) == 64 {
-			_ = exec.Command("docker", "volume", "rm", v).Run()
+	out, err := reapOut("inspect", "-f", `{{index .Config.Labels "`+labelKey+`"}} {{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}`, id)
+	f := strings.Fields(string(out))
+	_, _ = reapOut("rm", "-fv", id)
+	if err != nil || len(f) < 2 || f[0] != "1" {
+		return
+	}
+	for _, v := range f[1:] {
+		if anonymousVolume(v) {
+			_, _ = reapOut("volume", "rm", v)
 		}
 	}
+}
+
+func anonymousVolume(name string) bool {
+	out, err := reapOut("volume", "inspect", "-f", "{{json .Labels}}", name)
+	if err != nil {
+		return false
+	}
+	var labels map[string]string
+	if json.Unmarshal(out, &labels) != nil {
+		return false
+	}
+	_, ok := labels["com.docker.volume.anonymous"]
+	return ok
 }
 
 // reapStale removes containers that carry the testkit label and whose owner process is verifiably dead on this host (including a reused
 // pid). A live owner is never reaped, however old; unlabelled containers are never touched.
 func reapStale() {
-	out, err := exec.Command("docker", "ps", "-a", "--no-trunc", "--filter", "label="+labelKey+"=1", "--format",
-		`{{.ID}} {{.Label "`+labelPID+`"}} {{.Label "`+labelHost+`"}}`).Output()
+	out, err := reapOut("ps", "-a", "--no-trunc", "--filter", "label="+labelKey+"=1", "--format",
+		`{{.ID}} {{.Label "`+labelPID+`"}} {{.Label "`+labelHost+`"}} {{.Label "`+dockerargs.LabelStart+`"}}`)
 	if err != nil {
 		return
 	}
 	for _, ln := range strings.Split(string(out), "\n") {
 		f := strings.Fields(ln)
-		if len(f) != 3 || f[2] != hostID() {
+		if len(f) < 3 || f[2] != hostID() {
 			continue // another host (shared or remote daemon): its owner cannot be verified here
 		}
 		pid, err := strconv.Atoi(f[1])
 		if err != nil {
 			continue
 		}
-		created, ok := containerCreated(f[0])
-		if !ok {
-			created = clock.System().Now()
+		start := ""
+		if len(f) > 3 {
+			start = f[3]
 		}
-		if !ownerAlive(pid, created) {
+		if !ownerAlive(pid, start) {
 			removeWithVolumes(f[0])
 		}
 	}
