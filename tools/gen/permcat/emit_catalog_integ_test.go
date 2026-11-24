@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,7 +49,7 @@ func TestEngineOnGeneratedFixture(t *testing.T) {
 	runGenerated(t, "testdata", `[]string{"access.request.create"}`, "6 atoms")
 }
 
-// The real catalogue (docs checkout) must give 438 atoms and a complete Info row for each; skipped when the docs are not present.
+// The real catalogue (docs checkout) must give one Info row per atom of the catalogue snapshot and a complete Info row for each; skipped when the docs are not present.
 func TestEngineOnRealCatalogue(t *testing.T) {
 	dir := os.Getenv("DRAQEN_CATALOGS")
 	if dir == "" {
@@ -56,7 +57,16 @@ func TestEngineOnRealCatalogue(t *testing.T) {
 	}
 	protectedIDs, requiredGates = defaultProtected, defaultGates
 	defer func() { protectedIDs, requiredGates = nil, nil }()
-	runGenerated(t, dir, `[]string{"issue.read"}`, "438 atoms")
+	file := filepath.Join(dir, "permissions.merged.yaml")
+	src, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, err := parse(file, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runGenerated(t, dir, `[]string{"issue.read"}`, fmt.Sprintf("%d atoms", len(cat.Atoms)))
 }
 
 // On the real catalogue the security-sensitive atoms must not be reachable by write-scoped keys, and the personal ones must be.

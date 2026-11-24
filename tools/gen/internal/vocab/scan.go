@@ -39,7 +39,10 @@ func Scan(file string, src []byte, sp Spec) (Scanned, error) {
 				if !contains(sp.Inline, key) || !strings.Contains(ln, ": ") {
 					return out, &ParseError{file, n, "unknown top-level section: " + ln}
 				}
-				section = ""
+				if first, dup := seen[key]; dup {
+					return out, &ParseError{file, n, fmt.Sprintf("duplicate %s (first at line %d)", key, first)}
+				}
+				seen[key], section = n, ""
 				continue
 			}
 			if !contains(sp.Blocks, name) {

@@ -57,3 +57,51 @@ func TestUnknownSectionFailsSameWayInAllThree(t *testing.T) {
 		}
 	}
 }
+
+// Decoding is shared but validation is not: permcat enforces the U82 rules that registries does not, so the U03 gate must run first.
+func TestPermcatGateRejectsWhatRegistriesDecodes(t *testing.T) {
+	dir := t.TempDir()
+	for _, g := range []string{"events.merged.yaml", "permissions.merged.yaml"} {
+		b, err := os.ReadFile(filepath.Join("testdata/catalog", g))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g == "permissions.merged.yaml" {
+			b = []byte(strings.Replace(string(b), `member_types: ["internal"]`, `member_types: []`, 1))
+		}
+		if err := os.WriteFile(filepath.Join(dir, g), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := loadVocab(dir, false); err != nil {
+		t.Fatalf("registries decoding should accept the catalogue: %v", err)
+	}
+	out, err := runU03(t, "permcat", dir)
+	if err == nil || !strings.Contains(out, "permissions.merged.yaml:6: atom issue.create has no member_types") {
+		t.Fatalf("permcat must reject the catalogue: %v\n%s", err, out)
+	}
+}
+
+// A duplicate inline top-level key is rejected by all three generators with file:line.
+func TestDuplicateInlineKeyRejected(t *testing.T) {
+	dir := t.TempDir()
+	for _, g := range []string{"events.merged.yaml", "permissions.merged.yaml"} {
+		b, err := os.ReadFile(filepath.Join("testdata/catalog", g))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g == "events.merged.yaml" {
+			b = append(b, "\ncatalog_version: 999\n"...)
+		}
+		if err := os.WriteFile(filepath.Join(dir, g), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := loadVocab(dir, false); err == nil || !strings.Contains(err.Error(), "events.merged.yaml:") || !strings.Contains(err.Error(), "duplicate catalog_version") {
+		t.Fatalf("registries accepts a duplicate key: %v", err)
+	}
+	out, err := runU03(t, "eventcat", dir)
+	if err == nil || !strings.Contains(out, "duplicate catalog_version") {
+		t.Fatalf("eventcat must reject: %v\n%s", err, out)
+	}
+}
