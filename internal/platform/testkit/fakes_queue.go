@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
 
@@ -74,7 +75,21 @@ func (q *Queue) Published() []queue.Message {
 	return out
 }
 
-func (q *Queue) Acks() int  { q.mu.Lock(); defer q.mu.Unlock(); return q.acks }
+func (q *Queue) Acks() int { q.mu.Lock(); defer q.mu.Unlock(); return q.acks }
+
+// WaitAcks blocks until at least n deliveries were settled as acked (a handler returning is not yet an ack: settle runs after it) and
+// reports whether that happened within d.
+func (q *Queue) WaitAcks(n int, d time.Duration) bool {
+	for deadline := clock.System().Now().Add(d); ; time.Sleep(time.Millisecond) {
+		if q.Acks() >= n {
+			return true
+		}
+		if !clock.System().Now().Before(deadline) {
+			return false
+		}
+	}
+}
+
 func (q *Queue) Nacks() int { q.mu.Lock(); defer q.mu.Unlock(); return q.nacks }
 
 // DeadLettered returns a copy of the messages that were dead-lettered.
