@@ -45,7 +45,9 @@ var shared = struct {
 	sync.Mutex
 	fset *token.FileSet
 	src  types.ImporterFrom
-}{fset: token.NewFileSet()}
+	exp  map[string]string // import path -> export data file, from go list -export
+	gc   types.Importer
+}{fset: token.NewFileSet(), exp: map[string]string{}}
 
 var modRE = regexp.MustCompile(`(?m)^module\s+(\S+)`)
 
@@ -61,6 +63,7 @@ func modulePath(root string) string {
 type loader struct {
 	root, mod string
 	byPath    map[string]*Pkg
+	byImport  map[string]*Pkg
 	busy      map[string]bool
 }
 
@@ -75,7 +78,7 @@ func Load(root string, inScope func(rel string) bool) (*World, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &loader{root: abs, mod: modulePath(root), byPath: map[string]*Pkg{}, busy: map[string]bool{}}
+	l := &loader{root: abs, mod: modulePath(root), byPath: map[string]*Pkg{}, byImport: map[string]*Pkg{}, busy: map[string]bool{}}
 	w := &World{Fset: shared.fset, Mod: l.mod}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -104,6 +107,10 @@ func Load(root string, inScope func(rel string) bool) (*World, error) {
 		return nil, err
 	}
 	for _, pk := range l.byPath {
+		l.byImport[pk.Path] = pk
+	}
+	l.resolveExports()
+	for _, pk := range l.byPath {
 		l.check(pk, w.Fset)
 		w.Pkgs = append(w.Pkgs, pk)
 	}
@@ -123,15 +130,21 @@ func (l *loader) check(pk *Pkg, fset *token.FileSet) {
 	delete(l.busy, pk.Path)
 }
 
-// Import resolves a module package from the loaded files and anything else through the source importer.
+// Import resolves a module package from the loaded files and anything else from compiler export data, falling back to the source
+// importer for a path that go list cannot export.
 func (l *loader) Import(path string) (*types.Package, error) {
 	if strings.HasPrefix(path, l.mod+"/") {
-		for _, pk := range l.byPath {
-			if pk.Path == path {
-				l.check(pk, shared.fset)
-				if pk.Types != nil {
-					return pk.Types, nil
-				}
+		if pk := l.byImport[path]; pk != nil {
+			l.check(pk, shared.fset)
+			if pk.Types != nil {
+				return pk.Types, nil
+			}
+		}
+	}
+	if shared.gc != nil && os.Getenv("LINT_SOURCE_IMPORTER") == "" {
+		if _, ok := shared.exp[path]; ok {
+			if p, err := shared.gc.Import(path); err == nil {
+				return p, nil
 			}
 		}
 	}
