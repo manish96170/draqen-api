@@ -14,3 +14,4 @@ tmp/
 .env*
 *.log
 .opencode/
+/tools/lint/neonlint/neonlint

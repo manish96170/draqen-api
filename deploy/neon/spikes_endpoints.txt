@@ -1,0 +1,3 @@
+# Reviewed Neon endpoint ids of the throwaway `spikes` branch, one per line (ep-...). The opt-in smoke (internal/platform/db, -tags spikes)
+# refuses to write unless its endpoint is listed here, so adding a line is a reviewed change by the owner. Empty by design until then.
+# Never put a host, user, password or connection string in this file.
