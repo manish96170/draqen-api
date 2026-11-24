@@ -19,6 +19,11 @@ import (
 
 var slot = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 
+func lead(t *testing.T, ctx context.Context, d db.DB, tk scheduler.Tick, sl time.Time) (bool, error) {
+	t.Helper()
+	return sched(t, d, tk).Lead(ctx, tk, sl)
+}
+
 func counting(n *atomic.Int64, hold time.Duration, err error) scheduler.Tick {
 	return scheduler.Tick{Name: "tick-t", Cadence: time.Minute, Run: func(context.Context, time.Time) error {
 		n.Add(1)
@@ -48,7 +53,7 @@ func TestTwoInstancesOneRuns(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ok, err := scheduler.Lead(context.Background(), d, tk, slot)
+			ok, err := sched(t, d, tk).Lead(context.Background(), tk, slot)
 			if err != nil {
 				t.Error(err)
 			}
@@ -62,11 +67,11 @@ func TestTwoInstancesOneRuns(t *testing.T) {
 		t.Fatalf("runs=%d ran=%d ledger=%d, want 1 each", n.Load(), ran.Load(), ledger(t, admin))
 	}
 	for _, d := range []db.DB{a, b} {
-		if ok, err := scheduler.Lead(context.Background(), d, tk, slot); ok || err != nil {
+		if ok, err := sched(t, d, tk).Lead(context.Background(), tk, slot); ok || err != nil {
 			t.Fatalf("second delivery of the same slot: ran=%v err=%v", ok, err)
 		}
 	}
-	if ok, err := scheduler.Lead(context.Background(), a, tk, slot.Add(time.Minute)); !ok || err != nil || n.Load() != 2 {
+	if ok, err := lead(t, context.Background(), a, tk, slot.Add(time.Minute)); !ok || err != nil || n.Load() != 2 {
 		t.Fatalf("next slot must run: ran=%v err=%v runs=%d", ok, err, n.Load())
 	}
 }
@@ -76,17 +81,17 @@ func TestFailedSlotCanBeRetried(t *testing.T) {
 	admin, sys := startPG(t)
 	d := openDB(t, sys)
 	var n atomic.Int64
-	if ok, err := scheduler.Lead(context.Background(), d, counting(&n, 0, errors.New("injected")), slot); ok || err == nil {
+	if ok, err := lead(t, context.Background(), d, counting(&n, 0, errors.New("injected")), slot); ok || err == nil {
 		t.Fatalf("ran=%v err=%v", ok, err)
 	}
 	pan := scheduler.Tick{Name: "tick-t", Cadence: time.Minute, Run: func(context.Context, time.Time) error { panic("boom") }}
-	if ok, err := scheduler.Lead(context.Background(), d, pan, slot); ok || err == nil {
+	if ok, err := lead(t, context.Background(), d, pan, slot); ok || err == nil {
 		t.Fatalf("panic: ran=%v err=%v", ok, err)
 	}
 	if ledger(t, admin) != 0 {
 		t.Fatal("a failed slot left a ledger row")
 	}
-	if ok, err := scheduler.Lead(context.Background(), d, counting(&n, 0, nil), slot); !ok || err != nil {
+	if ok, err := lead(t, context.Background(), d, counting(&n, 0, nil), slot); !ok || err != nil {
 		t.Fatalf("retry: ran=%v err=%v", ok, err)
 	}
 }
@@ -109,11 +114,11 @@ func TestStaleLeaderDoesNotRunTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n atomic.Int64
-	if ok, err := scheduler.Lead(ctx, d, counting(&n, 0, nil), slot); ok || err != nil || n.Load() != 0 {
+	if ok, err := lead(t, ctx, d, counting(&n, 0, nil), slot); ok || err != nil || n.Load() != 0 {
 		t.Fatalf("a live lock holder must keep others out: ran=%v err=%v runs=%d", ok, err, n.Load())
 	}
 	_ = stale.Close(ctx)
-	if ok, err := scheduler.Lead(ctx, d, counting(&n, 0, nil), slot); !ok || err != nil || n.Load() != 1 || ledger(t, admin) != 1 {
+	if ok, err := lead(t, ctx, d, counting(&n, 0, nil), slot); !ok || err != nil || n.Load() != 1 || ledger(t, admin) != 1 {
 		t.Fatalf("after the holder died: ran=%v err=%v runs=%d ledger=%d", ok, err, n.Load(), ledger(t, admin))
 	}
 }
@@ -122,7 +127,7 @@ func TestStaleLeaderDoesNotRunTwice(t *testing.T) {
 func TestLedgerRowIsNilWorkspace(t *testing.T) {
 	admin, sys := startPG(t)
 	var n atomic.Int64
-	if _, err := scheduler.Lead(context.Background(), openDB(t, sys), counting(&n, 0, nil), slot); err != nil {
+	if _, err := lead(t, context.Background(), openDB(t, sys), counting(&n, 0, nil), slot); err != nil {
 		t.Fatal(err)
 	}
 	var ws uuid.UUID

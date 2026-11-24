@@ -8,14 +8,10 @@ import (
 )
 
 // Lead exposes the leader step to the external dbtest package.
-func Lead(ctx context.Context, q db.DB, t Tick, slot time.Time) (bool, error) {
-	return lead(ctx, q, t, slot)
+func (s *Scheduler) Lead(ctx context.Context, t Tick, slot time.Time) (bool, error) {
+	return s.leadSlot(ctx, t, slot)
 }
 
-func ResetForTest() {
-	reg.mu.Lock()
-	reg.ticks = map[string]Tick{}
-	reg.mu.Unlock()
+func Republish(ctx context.Context, q db.DB, send Dispatcher) error {
+	return q.WithTx(ctx, db.TxOptions{System: true}, func(ctx context.Context, tx db.Tx) error { return republish(ctx, tx, send) })
 }
-
-func Republish(ctx context.Context, q db.DB, send Dispatcher) error { return republish(ctx, q, send) }

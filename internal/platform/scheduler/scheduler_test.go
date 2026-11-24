@@ -3,7 +3,6 @@ package scheduler
 import (
 	"context"
 	"errors"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -12,126 +11,113 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-func reset(t *testing.T) {
-	t.Helper()
-	ResetForTest()
-	t.Cleanup(func() { Bind(nil); leadFn = lead; pollEvery = time.Second })
-}
-
 func noop(context.Context, time.Time) error { return nil }
 
-func TestRegisterRejectsBadAndDuplicateTicks(t *testing.T) {
-	reset(t)
-	for _, bad := range []Tick{{}, {Name: "Tick", Cadence: time.Minute, Run: noop}, {Name: "tick-a", Cadence: time.Millisecond, Run: noop}, {Name: "tick-a", Cadence: time.Minute}} {
-		func() {
-			defer func() {
-				if r := recover(); r == nil {
-					t.Errorf("Register(%+v) did not panic", bad)
-				}
-			}()
-			Register(bad)
-		}()
+func build(t *testing.T, ts ...Tick) *Scheduler {
+	t.Helper()
+	s, err := New(fakeDB{}, ts...)
+	if err != nil {
+		t.Fatal(err)
 	}
-	Register(Tick{Name: "tick-a", Cadence: time.Minute, Run: noop})
-	defer func() {
-		if recover() == nil {
-			t.Fatal("duplicate did not panic")
+	s.gate = func(context.Context, db.DB, bool) error { return nil }
+	return s
+}
+
+func TestNewRejectsBadDuplicateAndEmpty(t *testing.T) {
+	for _, bad := range []Tick{{}, {Name: "Tick", Cadence: time.Minute, Run: noop}, {Name: "tick-a", Cadence: time.Millisecond, Run: noop}, {Name: "tick-a", Cadence: time.Minute}} {
+		if _, err := New(fakeDB{}, bad); !errors.Is(err, ErrBadTick) {
+			t.Errorf("New(%+v) = %v", bad, err)
 		}
-	}()
-	Register(Tick{Name: "tick-a", Cadence: time.Minute, Run: noop})
+	}
+	a := Tick{Name: "tick-a", Cadence: time.Minute, Run: noop}
+	if _, err := New(fakeDB{}, a, a); !errors.Is(err, ErrBadTick) {
+		t.Errorf("duplicate: %v", err)
+	}
+	if _, err := New(nil, a); !errors.Is(err, ErrNotBound) {
+		t.Errorf("nil db: %v", err)
+	}
+	if _, err := New(fakeDB{}); !errors.Is(err, ErrNoTicks) {
+		t.Errorf("no ticks: %v", err)
+	}
 }
 
 func TestHandleMapsNamesAndFailsClosed(t *testing.T) {
-	reset(t)
-	Register(Tick{Name: "tick-a", Cadence: time.Minute, Run: noop})
+	s := build(t, Tick{Name: "tick-a", Cadence: time.Minute, Run: noop})
 	now := time.Date(2026, 1, 1, 10, 0, 30, 0, time.UTC)
 	ctx := clock.WithContext(context.Background(), clock.Fake(now))
 	var got []time.Time
-	leadFn = func(_ context.Context, _ db.DB, tk Tick, slot time.Time) (bool, error) {
+	s.lead = func(_ context.Context, _ Tick, slot time.Time) (bool, error) {
 		got = append(got, slot)
 		return true, nil
 	}
-	if err := Handle(ctx, "tick-a", now); !errors.Is(err, ErrNotBound) {
-		t.Fatalf("unbound: %v", err)
-	}
-	Bind(fakeDB{})
-	if err := Handle(ctx, "nope", now); !errors.Is(err, ErrUnknownTick) {
+	if err := s.Handle(ctx, "nope", now); !errors.Is(err, ErrUnknownTick) {
 		t.Fatalf("unknown: %v", err)
 	}
-	for _, due := range []time.Time{{}, now.Add(2 * time.Minute)} {
-		if err := Handle(ctx, "tick-a", due); !errors.Is(err, ErrBadDue) {
+	for _, due := range []time.Time{{}, now.Add(2 * time.Minute), now.Add(-replayHorizon - time.Hour)} {
+		if err := s.Handle(ctx, "tick-a", due); !errors.Is(err, ErrBadDue) {
 			t.Fatalf("due %v: %v", due, err)
 		}
 	}
-	if err := Handle(ctx, "tick-a", now); err != nil || len(got) != 1 || !got[0].Equal(now.Truncate(time.Minute)) {
+	if err := s.Handle(ctx, "tick-a", now); err != nil || len(got) != 1 || !got[0].Equal(now.Truncate(time.Minute)) {
 		t.Fatalf("slot %v err %v", got, err)
 	}
-	if err := Handle(ctx, "tick-a", now.Add(10*time.Second)); err != nil || !got[1].Equal(got[0]) {
+	if err := s.Handle(ctx, "tick-a", now.Add(10*time.Second)); err != nil || !got[1].Equal(got[0]) {
 		t.Fatalf("a jittered redelivery must map to the same slot: %v", got)
 	}
 }
 
-func TestRunNeedsTicksAndDatabase(t *testing.T) {
-	reset(t)
-	if err := Run(context.Background(), nil); !errors.Is(err, ErrNotBound) {
-		t.Fatal(err)
+func TestGateRefusalStopsHandleAndRun(t *testing.T) {
+	s := build(t, Tick{Name: "tick-a", Cadence: time.Minute, Run: noop})
+	s.gate = func(context.Context, db.DB, bool) error { return ErrNotActivated }
+	var led atomic.Int64
+	s.lead = func(context.Context, Tick, time.Time) (bool, error) { led.Add(1); return true, nil }
+	ctx := clock.WithContext(context.Background(), clock.Fake(time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)))
+	if err := s.Handle(ctx, "tick-a", clock.From(ctx).Now()); !errors.Is(err, ErrNotActivated) {
+		t.Fatalf("handle: %v", err)
 	}
-	if err := Run(context.Background(), fakeDB{}); !errors.Is(err, ErrNoTicks) {
-		t.Fatal(err)
+	if err := s.Run(ctx); !errors.Is(err, ErrNotActivated) || led.Load() != 0 {
+		t.Fatalf("run: %v led=%d", err, led.Load())
 	}
 }
 
-// A failing tick does not stop a healthy one, and each slot fires once per instance.
-func TestFailedTickNeverBlocksOthers(t *testing.T) {
-	reset(t)
-	pollEvery = 2 * time.Millisecond
-	fc := clock.Fake(time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC))
-	var mu2 sync.Mutex
-	runs := map[string]int{}
-	leadFn = func(_ context.Context, _ db.DB, tk Tick, _ time.Time) (bool, error) {
-		mu2.Lock()
-		runs[tk.Name]++
-		mu2.Unlock()
-		if tk.Name == "tick-bad" {
-			return false, errors.New("injected")
+func TestSlotWeeklyIsSundayAnchored(t *testing.T) {
+	wk := Tick{Name: "tick-w", Cadence: 7 * 24 * time.Hour}
+	for _, due := range []time.Time{time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC), time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 28, 23, 59, 59, 0, time.UTC)} {
+		if got := slotOf(wk, due); got.Weekday() != time.Sunday || got.Hour() != 0 || got.After(due) || due.Sub(got) >= wk.Cadence {
+			t.Errorf("slot of %v = %v", due, got)
 		}
-		return true, nil
 	}
-	for _, n := range []string{"tick-bad", "tick-good"} {
-		Register(Tick{Name: n, Cadence: time.Minute, Run: noop})
-	}
-	ctx, cancel := context.WithCancel(clock.WithContext(context.Background(), fc))
-	var done atomic.Bool
-	go func() { _ = Run(ctx, fakeDB{}); done.Store(true) }()
-	for i := 0; i < 3; i++ {
-		time.Sleep(60 * time.Millisecond)
-		fc.Advance(time.Minute)
-	}
-	time.Sleep(60 * time.Millisecond)
-	cancel()
-	for i := 0; !done.Load() && i < 200; i++ {
-		time.Sleep(5 * time.Millisecond)
-	}
-	mu2.Lock()
-	defer mu2.Unlock()
-	if !done.Load() || runs["tick-good"] != 4 || runs["tick-bad"] != 4 {
-		t.Fatalf("done=%v runs=%v (want 4 slots each)", done.Load(), runs)
+	if got := slotOf(Tick{Cadence: time.Minute}, time.Date(2026, 1, 1, 10, 0, 59, 0, time.FixedZone("x", 3600))); !got.Equal(time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)) {
+		t.Errorf("minute slot %v", got)
 	}
 }
 
-func TestRegisterPlatformFailsClosed(t *testing.T) {
-	reset(t)
-	if RegisterPlatform(fakeDB{}, PlatformDeps{}) == nil || RegisterPlatform(nil, PlatformDeps{Outbox: func(context.Context) error { return nil }}) == nil {
-		t.Fatal("missing outbox sweep or database must be refused")
+// A tick that returns nil after its budget expired must not be recorded as run.
+func TestLateReturnIsNotSuccess(t *testing.T) {
+	s := build(t, Tick{Name: "tick-a", Cadence: time.Minute, Run: noop})
+	ctx, cancel := context.WithCancel(context.Background())
+	late := Tick{Name: "tick-a", Cadence: time.Minute, Run: func(context.Context, time.Time) error { cancel(); return nil }}
+	if err := s.runBounded(ctx, late, time.Time{}); !errors.Is(err, ErrTickTimeout) {
+		t.Fatalf("err=%v", err)
 	}
-	if err := RegisterPlatform(fakeDB{}, PlatformDeps{Outbox: func(context.Context) error { return nil }}); err != nil {
-		t.Fatal(err)
+	if err := s.runBounded(context.Background(), Tick{Name: "tick-p", Run: func(context.Context, time.Time) error { panic("boom") }}, time.Time{}); err == nil {
+		t.Fatal("a panic must be an error")
 	}
-	if _, ok := lookup(TickJobs); ok {
-		t.Fatal("container mode must not register tick-jobs")
+}
+
+func TestPlatformFailsClosed(t *testing.T) {
+	if _, err := Platform(PlatformDeps{}); err == nil {
+		t.Fatal("missing outbox sweep must be refused")
 	}
-	if _, ok := lookup(TickOutbox); !ok {
-		t.Fatal("tick-outbox missing")
+	ts, err := Platform(PlatformDeps{Outbox: func(context.Context) error { return nil }})
+	if err != nil || len(ts) != 1 || ts[0].Name != TickOutbox {
+		t.Fatalf("container mode must not wire tick-jobs: %v %v", ts, err)
+	}
+	if ts, _ = Platform(PlatformDeps{Outbox: func(context.Context) error { return nil }, Jobs: func(context.Context, PendingJob) error { return nil }}); len(ts) != 2 {
+		t.Fatal("tick-jobs missing")
+	}
+	if err := ts[1].Run(context.Background(), time.Time{}); !errors.Is(err, ErrNoTx) {
+		t.Fatalf("tick-jobs outside the leader transaction: %v", err)
 	}
 }
 

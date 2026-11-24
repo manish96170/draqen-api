@@ -61,26 +61,30 @@ func TestTickJobsRepublishOnce(t *testing.T) {
 	}
 }
 
-// A dispatch error stops the sweep, keeps the marks of the jobs sent before it and returns the error (never "queue empty").
-func TestTickJobsDispatchErrorKeepsEarlierMarks(t *testing.T) {
+// A failing job is skipped, the others are sent and marked, and the run succeeds; when every job fails the error is returned and nothing
+// is marked (never "queue empty").
+func TestTickJobsDispatchErrors(t *testing.T) {
 	admin, sys := startPG(t)
 	ctx := context.Background()
 	if _, err := admin.Exec(ctx, `INSERT INTO jobs (id, queue, kind, created_at) SELECT gen_random_uuid(), 'jobs-bulk', 'system.daily', now() - interval '2 minutes' FROM generate_series(1, 10)`); err != nil {
 		t.Fatal(err)
 	}
+	d := openDB(t, sys)
 	var n atomic.Int64
 	boom := errors.New("injected")
-	err := scheduler.Republish(ctx, openDB(t, sys), func(context.Context, scheduler.PendingJob) error {
+	if err := scheduler.Republish(ctx, d, func(context.Context, scheduler.PendingJob) error {
 		if n.Add(1) == 4 {
 			return boom
 		}
 		return nil
-	})
-	if !errors.Is(err, boom) {
-		t.Fatalf("err=%v", err)
+	}); err != nil {
+		t.Fatal(err)
 	}
 	var marked int
-	if err := admin.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE dispatched_at IS NOT NULL`).Scan(&marked); err != nil || marked != 3 {
-		t.Fatalf("marked=%d err=%v, want the 3 sent before the error", marked, err)
+	if err := admin.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE dispatched_at IS NOT NULL`).Scan(&marked); err != nil || marked != 9 {
+		t.Fatalf("marked=%d err=%v, want 9 (one skipped)", marked, err)
+	}
+	if err := scheduler.Republish(ctx, d, func(context.Context, scheduler.PendingJob) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("all failing: %v", err)
 	}
 }

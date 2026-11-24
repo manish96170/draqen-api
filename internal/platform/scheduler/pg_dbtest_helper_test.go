@@ -18,6 +18,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/scheduler"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
@@ -33,10 +35,9 @@ LANGUAGE plpgsql AS $f$ BEGIN RETURN QUERY SELECT 1::bigint, 1::bigint; END $f$;
 
 const grants = `
 GRANT SELECT, INSERT ON daily_job_runs TO draqen_system;
-CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (true) WITH CHECK (true);
+CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid) WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid);
 GRANT SELECT (id, workspace_id, queue, kind, group_key, state, created_at, dispatched_at) ON jobs TO draqen_system;
 GRANT UPDATE (dispatched_at) ON jobs TO draqen_system;
-GRANT INSERT ON jobs TO draqen_system;
 CREATE POLICY system_jobs ON jobs TO draqen_system USING (true) WITH CHECK (true);`
 
 func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
@@ -46,9 +47,8 @@ func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	name, pw := "dq-u16-"+hex.EncodeToString(b), hex.EncodeToString(b)
-	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "--tmpfs", "/var/lib/postgresql/data", "-p", "127.0.0.1::5432",
-		"-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine", "-c", "fsync=off", "-c", "max_connections=200").CombinedOutput(); err != nil {
+	name, pw := "dq-f43-"+hex.EncodeToString(b), hex.EncodeToString(b)
+	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw, "-c", "fsync=off", "-c", "max_connections=200")...).CombinedOutput(); err != nil {
 		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
@@ -91,13 +91,24 @@ func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
 	return admin, fmt.Sprintf(base, "draqen_system", "syspw")
 }
 
-func openDB(t *testing.T, sys string) db.DB {
+func openDB(t *testing.T, sys string) db.DB { return openPool(t, sys, 20) }
+
+func openPool(t *testing.T, sys string, poolMax int32) db.DB {
 	t.Helper()
-	d, err := db.Open(context.Background(), db.Config{Mode: db.ModePG, Profile: db.ProfileScheduler, AppDSN: strings.Replace(sys, "draqen_system:syspw", "draqen_app:apppw", 1), SystemDSN: sys, PoolMax: 20,
+	d, err := db.Open(context.Background(), db.Config{Mode: db.ModePG, Profile: db.ProfileScheduler, AppDSN: strings.Replace(sys, "draqen_system:syspw", "draqen_app:apppw", 1), SystemDSN: sys, PoolMax: poolMax,
 		ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.Close)
 	return d
+}
+
+func sched(t *testing.T, q db.DB, ts ...scheduler.Tick) *scheduler.Scheduler {
+	t.Helper()
+	s, err := scheduler.New(q, ts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
 }

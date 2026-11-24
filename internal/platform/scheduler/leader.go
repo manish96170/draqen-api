@@ -10,31 +10,43 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// Leader election and idempotency by due time, in one system transaction (pooler-safe: no session advisory lock, nothing outlives the
-// transaction, a dead connection releases it):
+// Leader election, fencing and idempotency by due time, in ONE system transaction (pooler-safe: no session advisory lock):
 //  1. pg_try_advisory_xact_lock on the tick name: one instance runs a tick; the others skip.
-//  2. a ledger row in daily_job_runs (job "name@slot", nil workspace): a slot that already ran is skipped, also by a later leader.
-//  3. the tick runs while the transaction is open; an error or panic rolls the ledger row back, so the slot can be retried.
+//  2. a ledger row in daily_job_runs (job "name@slot", nil workspace, primary key = the unique (slot, job) constraint): a slot that already
+//     ran is skipped, also by a later leader.
+//  3. the tick runs with that transaction in its context (TxFrom). Its database effects are in the same transaction as the marker: they
+//     commit with it or not at all, and a leader that lost the lock (dead connection) is fenced because its transaction can never commit.
 //
-// The tick's own work uses its own transactions; the system pool needs at least two connections.
+// An effect outside the transaction (SQS, the relay's own connections) is not fenced: it is at-least-once and its consumer must dedupe.
 const (
 	lockSQL   = `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`
 	ledgerSQL = `INSERT INTO daily_job_runs (job, day, workspace_id) VALUES ($1, $2::date, '00000000-0000-0000-0000-000000000000') ON CONFLICT DO NOTHING`
 	txSlack   = 5 * time.Second
 )
 
-var leadFn = lead
+type txKey struct{}
+
+// TxFrom returns the leader transaction a running tick must use for its database effects.
+func TxFrom(ctx context.Context) (db.Tx, bool) {
+	tx, ok := ctx.Value(txKey{}).(db.Tx)
+	return tx, ok
+}
 
 func ledgerKey(t Tick, slot time.Time) string {
 	return fmt.Sprintf("%s@%s", t.Name, slot.UTC().Format(time.RFC3339))
 }
 
-// lead reports whether this instance ran the tick for the slot.
-func lead(ctx context.Context, q db.DB, t Tick, slot time.Time) (ran bool, err error) {
+func (s *Scheduler) leadSlot(ctx context.Context, t Tick, slot time.Time) (ran bool, err error) {
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return false, fmt.Errorf("%w: %w", ErrBusy, ctx.Err())
+	}
 	ctx, cancel := context.WithTimeout(ctx, TickTimeout)
 	defer cancel()
 	opts := db.TxOptions{System: true, Timeout: TickTimeout + txSlack}
-	err = q.WithTx(ctx, opts, func(txctx context.Context, tx db.Tx) (ferr error) {
+	err = s.q.WithTx(ctx, opts, func(txctx context.Context, tx db.Tx) error {
 		ran = false
 		var leader bool
 		if err := rowSQL(txctx, tx, lockSQL, "draqen.scheduler."+t.Name).Scan(&leader); err != nil || !leader {
@@ -44,20 +56,32 @@ func lead(ctx context.Context, q db.DB, t Tick, slot time.Time) (ran bool, err e
 		if err != nil || n == 0 {
 			return err
 		}
-		defer func() {
-			if r := recover(); r != nil {
-				ferr = fmt.Errorf("scheduler: tick %s panicked (%T)", t.Name, r)
-			}
-		}()
-		if ferr = t.Run(ctx, slot); ferr == nil {
-			ran = true
+		if err := s.runBounded(context.WithValue(txctx, txKey{}, tx), t, slot); err != nil {
+			return err
 		}
-		return ferr
+		ran = true
+		return nil
 	})
 	if err != nil {
 		ran = false
 	}
 	return ran, err
+}
+
+// runBounded runs the tick on the leader goroutine (the lock-order lint forbids a goroutine that reaches SQL). The wall budget is the context:
+// it cancels the tick's in-flight SQL and the leader transaction, so a tick that does its work through TxFrom is bounded, and a tick that
+// returns after the deadline never commits (nil is turned into an error). A tick must honour ctx; one that blocks outside ctx is not
+// preemptible in Go (owner decision recorded in the PR).
+func (s *Scheduler) runBounded(ctx context.Context, t Tick, slot time.Time) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("scheduler: tick %s panicked (%T)", t.Name, r)
+		}
+	}()
+	if err = t.Run(ctx, slot); err == nil && ctx.Err() != nil {
+		err = fmt.Errorf("%w: %s", ErrTickTimeout, t.Name)
+	}
+	return err
 }
 
 func rowSQL(ctx context.Context, q db.Querier, sql string, args ...any) pgx.Row {
