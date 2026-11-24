@@ -1,0 +1,124 @@
+//go:build spikes
+
+package db
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Opt-in Neon smoke (F00 U55): `DRAQEN_NEON_SMOKE=1 go test -tags spikes -run TestNeonSmoke ./internal/platform/db`. The owner exports
+// DATABASE_URL (pooled) and DATABASE_URL_UNPOOLED of the spikes branch in the PROCESS ENVIRONMENT; the test never reads a file and
+// never prints, logs or returns a URL, host or password: failures carry the step name and SQLSTATE only. It skips (reported as skipped,
+// not passed) when any variable is missing. Everything it creates is a throwaway schema and role with a random name, dropped on exit.
+func smokeEnv(t *testing.T) (pooled, direct string) {
+	t.Helper()
+	pooled, direct = os.Getenv("DATABASE_URL"), os.Getenv("DATABASE_URL_UNPOOLED")
+	if os.Getenv("DRAQEN_NEON_SMOKE") != "1" || pooled == "" || direct == "" {
+		t.Skip("DRAQEN_NEON_SMOKE, DATABASE_URL or DATABASE_URL_UNPOOLED not set: skipped, not passed")
+	}
+	return pooled, direct
+}
+
+func asRole(t *testing.T, raw, role, pw string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal("step parse-url: invalid connection string (value withheld)")
+	}
+	u.User = url.UserPassword(role, pw)
+	return u.String()
+}
+
+// connectWake mirrors the wake retry rule: only a connect-class failure (nothing ran yet) is retried, with a counted attempt.
+func connectWake(ctx context.Context, dsn string) (*pgx.Conn, int, error) {
+	var err error
+	for attempt := 1; attempt <= 4; attempt++ {
+		var c *pgx.Conn
+		if c, err = pgx.Connect(ctx, dsn); err == nil {
+			return c, attempt, nil
+		}
+		if !isWake(err) {
+			return nil, attempt, err
+		}
+		time.Sleep(time.Duration(attempt) * 300 * time.Millisecond)
+	}
+	return nil, 4, err
+}
+
+func TestNeonSmoke(t *testing.T) {
+	pooled, direct := smokeEnv(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	owner, _, err := connectWake(ctx, direct)
+	if err != nil {
+		t.Fatalf("step connect-direct: sqlstate %q", sqlState(err))
+	}
+	defer owner.Close(context.Background())
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	sfx := hex.EncodeToString(b)
+	role, schema, pw := "draqen_smoke_"+sfx, "draqen_smoke_"+sfx, hex.EncodeToString(b)+hex.EncodeToString(b)+"Aa1"
+	step := func(name, sql string, args ...any) {
+		t.Helper()
+		if _, err := owner.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("step %s: sqlstate %q", name, sqlState(err))
+		}
+	}
+	defer func() {
+		bg := context.Background()
+		_, _ = owner.Exec(bg, "DROP SCHEMA IF EXISTS "+schema+" CASCADE")
+		_, _ = owner.Exec(bg, "DROP OWNED BY "+role)
+		_, _ = owner.Exec(bg, "DROP ROLE IF EXISTS "+role)
+	}()
+	seedSmoke(step, role, schema, pw)
+
+	app, attempts, err := connectWake(ctx, asRole(t, pooled, role, pw))
+	if err != nil {
+		t.Fatalf("step connect-pooled: sqlstate %q", sqlState(err))
+	}
+	defer app.Close(context.Background())
+	t.Logf("wake-retry path: connected after %d attempt(s)", attempts)
+	count := func(ws string) int {
+		tx, err := app.Begin(ctx)
+		if err != nil {
+			t.Fatalf("step begin: sqlstate %q", sqlState(err))
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.workspace_id', $1, true)", ws); err != nil {
+			t.Fatalf("step set-context: sqlstate %q", sqlState(err))
+		}
+		var n int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM "+schema+".items").Scan(&n); err != nil {
+			t.Fatalf("step read: sqlstate %q", sqlState(err))
+		}
+		return n
+	}
+	if n := count("00000000-0000-0000-0000-00000000000a"); n != 1 {
+		t.Fatalf("RLS read for workspace a: %d rows, want 1", n)
+	}
+	if n := count(""); n != 0 {
+		t.Fatalf("no tenant context must see zero rows, saw %d", n)
+	}
+	var bypass bool
+	if err := app.QueryRow(ctx, "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user").Scan(&bypass); err != nil || bypass {
+		t.Fatalf("smoke role must be NOBYPASSRLS (sqlstate %q)", sqlState(err))
+	}
+}
+
+func seedSmoke(step func(name, sql string, args ...any), role, schema, pw string) {
+	step("create-role", "CREATE ROLE "+role+" LOGIN PASSWORD '"+pw+"' NOSUPERUSER NOBYPASSRLS NOINHERIT")
+	step("create-schema", "CREATE SCHEMA "+schema)
+	step("create-table", "CREATE TABLE "+schema+".items (workspace_id uuid NOT NULL, v int NOT NULL)")
+	step("rls", "ALTER TABLE "+schema+".items ENABLE ROW LEVEL SECURITY; ALTER TABLE "+schema+".items FORCE ROW LEVEL SECURITY")
+	step("policy", "CREATE POLICY tenant ON "+schema+".items USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)")
+	step("seed", "INSERT INTO "+schema+".items VALUES ('00000000-0000-0000-0000-00000000000a', 1), ('00000000-0000-0000-0000-00000000000b', 2)")
+	step("grant", "GRANT USAGE ON SCHEMA "+schema+" TO "+role+"; GRANT SELECT ON "+schema+".items TO "+role)
+}
