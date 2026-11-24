@@ -59,6 +59,11 @@ func run(root, allowFile string) ([]finding, error) {
 		}
 		return err
 	})
+	if err == nil {
+		for _, rel := range allow.Stale() {
+			out = append(out, finding{File: rel, Rule: "stale-allow", Msg: "allow row in " + allowFile + " hides no finding: remove it"})
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
 	return out, err
 }

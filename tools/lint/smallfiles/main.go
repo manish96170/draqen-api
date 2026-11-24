@@ -33,6 +33,9 @@ func main() {
 	for _, f := range files {
 		out = append(out, checkFile(*root, f, allow)...)
 	}
+	for _, rel := range allow.Stale() {
+		out = append(out, Violation{File: rel, Line: 1, Rule: "stale-allow", Msg: "allow row hides no finding: remove it"})
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
 	failed := false
 	for _, v := range out {

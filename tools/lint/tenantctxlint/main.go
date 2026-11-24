@@ -13,7 +13,7 @@
 //	tier-branch      a comparison or switch on a deployment tier (tenancy.Tier, or the Tier of a Placement) outside internal/platform/db;
 //	                 an admin role tier is not a deployment tier.
 //
-// Unparseable files are an error (exit 2). The only exception is typedkit.ReviewedStartup, a one-row table that needs owner approval.
+// Unparseable files are an error (exit 2). The only exception is typedkit.ReviewedStartup, a table whose rows need reason, owner and expiry.
 //
 // Usage: tenantctxlint [-root DIR]. Output file:line: tenantctx: rule: message; exit 1 on findings.
 package main

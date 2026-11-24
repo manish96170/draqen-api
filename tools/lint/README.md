@@ -13,7 +13,7 @@ CI lints of the platform kit (F00 U25). Each is a `go run` command with `-root` 
 
 `entities.yaml` format (proposal, no registry file exists until U11): `version: 1` and `entities: [{entity, atom, tables}]`; unknown fields, duplicate tables and a non-dotted atom fail with exit 2. A present registry with no entities is an error. A missing file registers nothing until U11 lands; `-require-registry` makes it an error and must be added to the CI command as soon as U11 is merged.
 
-Allow-lists: `smallfiles.allow` (`path | reason: ... | owner: ... | findings: N`) and `lint.allow` (`lint | path | reason: ... | owner: ... | findings: N`). A row needs a non-empty reason and owner, an existing path and no duplicate; it hides at most N findings in that file (more are all reported). Both need CODEOWNERS approval. `tools/lint/allow.baseline` (`<list> <rows>`) holds the approved row counts; every lint that reads a list fails when it has more rows (`smallfiles -baseline N` overrides the number).
+Allow-lists: `smallfiles.allow` (`path | reason: ... | owner: ... | findings: N`) and `lint.allow` (`lint | path | reason: ... | owner: ... | findings: N [| expires: YYYY-MM-DD]`). A stale row (its file has no finding left) fails the lint, and so does a row past its `expires` date. A row needs a non-empty reason and owner, an existing path and no duplicate; it hides at most N findings in that file (more are all reported). Both need CODEOWNERS approval. `tools/lint/allow.baseline` (`<list> <rows>`) holds the approved row counts; every lint that reads a list fails when it has more rows (`smallfiles -baseline N` overrides the number).
 
 ## CI wiring (documented, not applied; Makefile and workflows belong to a later unit)
 

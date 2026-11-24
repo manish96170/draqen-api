@@ -57,3 +57,34 @@ func TestLoadAllowCovers(t *testing.T) {
 		t.Fatalf("err=%v %+v", err, a)
 	}
 }
+
+func TestStaleRowReported(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "a.go", "package a\n")
+	write(t, root, "b.go", "package b\n")
+	write(t, root, "l.allow", "clocklint | a.go | reason: r | owner: o | findings: 1\nclocklint | b.go | reason: r | owner: o | findings: 1\n")
+	a, err := LoadAllow(root, "l.allow", "clocklint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Covers("a.go", 1)
+	a.Covers("b.go", 0)
+	if s := a.Stale(); len(s) != 1 || s[0] != "b.go" {
+		t.Fatalf("stale = %v, want [b.go]", s)
+	}
+}
+
+func TestExpiry(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "a.go", "package a\n")
+	for row, ok := range map[string]bool{
+		"clocklint | a.go | reason: r | owner: o | findings: 1 | expires: 2999-01-01": true,
+		"clocklint | a.go | reason: r | owner: o | findings: 1 | expires: 2020-01-01": false,
+		"clocklint | a.go | reason: r | owner: o | findings: 1 | expires: soon":       false,
+	} {
+		write(t, root, "l.allow", row+"\n")
+		if _, err := LoadAllow(root, "l.allow", "clocklint"); (err == nil) != ok {
+			t.Fatalf("row %q: err=%v, want ok=%v", row, err, ok)
+		}
+	}
+}
