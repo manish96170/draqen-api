@@ -12,77 +12,102 @@ import (
 )
 
 type policy struct {
-	cmd, qual string
-	hasCheck  bool
+	cmd, qual, check string
+	permissive       bool
 }
 
 type table struct {
-	Schema, Name, Parent, Bound, KeyDef string
-	Part, Parted, Tenant                bool
-	RLS, Force                          bool
-	Sel, Ins, Upd, Del                  bool
-	Policies                            []policy
-	key                                 string
+	OID, ParentOID              uint32
+	Schema, Name, Bound, KeyDef string
+	Part, Parted, Tenant        bool
+	RLS, Force                  bool
+	Sel, Ins, Upd, Del, Trunc   bool
+	Policies                    []policy
+	key                         string
 }
 
-func (t table) q() string    { return pgx.Identifier{t.Schema, t.Name}.Sanitize() }
-func (t table) full() string { return t.Schema + "." + t.Name }
+var plainIdent = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
 
-const catalogSQL = `SELECT n.nspname, c.relname, c.relkind = 'p', i.inhrelid IS NOT NULL, coalesce(pn.nspname || '.' || p.relname, ''),
- coalesce(pg_get_expr(c.relpartbound, c.oid), ''), coalesce(pg_get_partkeydef(c.oid), ''), c.relrowsecurity, c.relforcerowsecurity,
+func ident(s string) string {
+	if plainIdent.MatchString(s) {
+		return s
+	}
+	return pgx.Identifier{s}.Sanitize()
+}
+
+func (t table) q() string { return pgx.Identifier{t.Schema, t.Name}.Sanitize() }
+
+// full is the display and allow-list name; a dotted or quoted name is never matched by an allow-list key (the join is ambiguous).
+func (t table) full() string { return ident(t.Schema) + "." + ident(t.Name) }
+
+func (t table) listable() bool { return !strings.ContainsAny(t.Schema+t.Name, `."`) }
+
+const catalogSQL = `SELECT c.oid, n.nspname, c.relname, c.relkind = 'p', coalesce(i.inhparent, 0), coalesce(pg_get_expr(c.relpartbound, c.oid), ''),
+ coalesce(pg_get_partkeydef(c.oid), ''), c.relrowsecurity, c.relforcerowsecurity,
  EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'workspace_id' AND a.attnum > 0 AND NOT a.attisdropped),
  has_any_column_privilege(c.oid, 'SELECT'), has_any_column_privilege(c.oid, 'INSERT'), has_any_column_privilege(c.oid, 'UPDATE'),
- has_table_privilege(c.oid, 'DELETE')
+ has_table_privilege(c.oid, 'DELETE'), has_table_privilege(c.oid, 'TRUNCATE')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_inherits i ON i.inhrelid = c.oid
-LEFT JOIN pg_class p ON p.oid = i.inhparent LEFT JOIN pg_namespace pn ON pn.oid = p.relnamespace
-WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%' ORDER BY 1, 2`
+WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%' ORDER BY 2, 3, 1`
 
-const policySQL = `SELECT schemaname || '.' || tablename, cmd, coalesce(qual, ''), with_check IS NOT NULL FROM pg_policies`
+const policySQL = `SELECT polrelid, polcmd::text, polpermissive, coalesce(pg_get_expr(polqual, polrelid), ''),
+ coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy ORDER BY polrelid, polname`
 
 var keyRe = regexp.MustCompile(`\(([a-z_0-9]+)`)
 
-// loadCatalog reads every ordinary and partitioned relation outside the system schemas through the pool under test.
+// each runs fn per row and reports a cursor error after the loop, so a stream that breaks halfway is an error and never "no more rows".
+func each(rows pgx.Rows, fn func() error) error {
+	defer rows.Close()
+	for rows.Next() {
+		if err := fn(); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// loadCatalog reads every ordinary and partitioned relation outside the system schemas through the pool under test, keyed by OID.
 func loadCatalog(ctx context.Context, e env) ([]table, error) {
 	rows, err := e.pool.Query(ctx, catalogSQL)
 	if err != nil {
 		return nil, fmt.Errorf("catalog query failed (%s)", state(err))
 	}
-	byName := map[string]*table{}
-	var order []string
-	for rows.Next() {
+	var tabs []*table
+	byOID := map[uint32]*table{}
+	if err := each(rows, func() error {
 		var t table
-		if err := rows.Scan(&t.Schema, &t.Name, &t.Parted, &t.Part, &t.Parent, &t.Bound, &t.KeyDef, &t.RLS, &t.Force, &t.Tenant,
-			&t.Sel, &t.Ins, &t.Upd, &t.Del); err != nil {
-			return nil, fmt.Errorf("catalog scan failed")
+		if err := rows.Scan(&t.OID, &t.Schema, &t.Name, &t.Parted, &t.ParentOID, &t.Bound, &t.KeyDef, &t.RLS, &t.Force, &t.Tenant,
+			&t.Sel, &t.Ins, &t.Upd, &t.Del, &t.Trunc); err != nil {
+			return err
 		}
-		byName[t.full()] = &t
-		order = append(order, t.full())
-	}
-	rows.Close()
-	if rows.Err() != nil {
-		return nil, fmt.Errorf("catalog read failed (%s)", state(rows.Err()))
+		t.Part = t.ParentOID != 0
+		tabs, byOID[t.OID] = append(tabs, &t), &t
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("catalog read failed (%s)", state(err))
 	}
 	pr, err := e.pool.Query(ctx, policySQL)
 	if err != nil {
 		return nil, fmt.Errorf("policy query failed (%s)", state(err))
 	}
-	for pr.Next() {
-		var n string
+	if err := each(pr, func() error {
+		var oid uint32
 		var p policy
-		if err := pr.Scan(&n, &p.cmd, &p.qual, &p.hasCheck); err != nil {
-			return nil, fmt.Errorf("policy scan failed")
+		if err := pr.Scan(&oid, &p.cmd, &p.permissive, &p.qual, &p.check); err != nil {
+			return err
 		}
-		if t := byName[n]; t != nil {
+		if t := byOID[oid]; t != nil {
 			t.Policies = append(t.Policies, p)
 		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("policy read failed (%s)", state(err))
 	}
-	pr.Close()
-	out := make([]table, 0, len(order))
-	for _, n := range order {
-		t := byName[n]
+	out := make([]table, 0, len(tabs))
+	for _, t := range tabs {
 		root := t
-		for root.Part && byName[root.Parent] != nil {
-			root = byName[root.Parent]
+		for root.Part && byOID[root.ParentOID] != nil {
+			root = byOID[root.ParentOID]
 		}
 		if m := keyRe.FindStringSubmatch(root.KeyDef); m != nil {
 			t.key = m[1]
@@ -98,28 +123,4 @@ func (t table) tsFor() string {
 		return m[1]
 	}
 	return "2000-01-01 00:00:00+00"
-}
-
-// structure checks the catalog rules of one tenant table: ENABLE and FORCE, and an explicit USING and WITH CHECK on app.workspace_id.
-// A partition may carry no policy (deny by default); one that carries a policy is held to the same rule.
-func (t table) structure() []string {
-	var f []string
-	if !t.RLS {
-		f = append(f, t.full()+": row level security is not enabled")
-	}
-	if !t.Force {
-		f = append(f, t.full()+": FORCE ROW LEVEL SECURITY is missing")
-	}
-	if len(t.Policies) == 0 && !t.Part {
-		f = append(f, t.full()+": tenant table has no policy")
-	}
-	for _, p := range t.Policies {
-		if !strings.Contains(p.qual, "app.workspace_id") {
-			f = append(f, t.full()+": policy USING does not test app.workspace_id")
-		}
-		if (p.cmd == "ALL" || p.cmd == "INSERT" || p.cmd == "UPDATE") && !p.hasCheck {
-			f = append(f, t.full()+": policy has no WITH CHECK")
-		}
-	}
-	return f
 }

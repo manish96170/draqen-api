@@ -16,18 +16,6 @@ var overrides = map[string]map[string]string{
 	"public.audit_log":  {"actor_type": "'system'", "category": "'config'", "payload_hash": "decode('00', 'hex')"},
 }
 
-// exempt lists the relations without a workspace_id column, each with its reason. Any other relation without workspace_id fails the run,
-// because it may be a tenant table keyed in a way the suite cannot see.
-var exempt = map[string]string{
-	"public.outbox_relay_state":  "relay leader and lag state of the process, no tenant data (data-model 06)",
-	"public.partition_registry":  "partition inventory of the platform job, no tenant data (U80)",
-	"platform.schema_migrations": "migration bookkeeping, the app role has no grant",
-	"platform.app_releases":      "release table, read-only for the app role",
-}
-
-// deferred lists tenant tables the app role cannot seed, each with its reason; they are checked in the catalog but not by behaviour.
-var deferred = map[string]string{}
-
 var genByType = map[string]string{
 	"uuid": "gen_random_uuid()", "text": "md5(random()::text)", "varchar": "md5(random()::text)", "int2": "1", "int4": "(random() * 1e9)::int",
 	"int8": "(random() * 1e12)::bigint", "bool": "false", "timestamptz": "now()", "timestamp": "now()", "date": "current_date",
@@ -35,41 +23,68 @@ var genByType = map[string]string{
 	"inet": "'127.0.0.1'::inet", "numeric": "1", "float8": "1", "interval": "'1 second'::interval",
 }
 
-const columnsSQL = `SELECT a.attname, t.typname, a.attnotnull AND NOT a.atthasdef AND a.attgenerated = '' AND a.attidentity = ''
- FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`
+const columnsSQL = `SELECT a.attname, t.typname, a.attnotnull AND NOT a.atthasdef AND a.attgenerated = '' AND a.attidentity = '',
+ NOT a.attnotnull, a.attgenerated = '' AND a.attidentity <> 'a'
+ FROM pg_attribute a JOIN pg_type t ON t.oid = a.atttypid WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`
 
-// insertSQL builds one INSERT for the table: workspace_id is $1, the partition key is the literal ts, other required columns are generated.
-func insertSQL(ctx context.Context, e env, t table, ts string) (string, error) {
-	rows, err := e.pool.Query(ctx, columnsSQL, t.q())
+type column struct {
+	name, typ                  string
+	required, nullable, insert bool
+}
+
+func columnsOf(ctx context.Context, e env, t table) ([]column, error) {
+	rows, err := e.pool.Query(ctx, columnsSQL, t.OID)
 	if err != nil {
-		return "", fmt.Errorf("%s: columns query failed (%s)", t.full(), state(err))
+		return nil, fmt.Errorf("%s: columns query failed (%s)", t.full(), state(err))
 	}
-	defer rows.Close()
-	var cols, vals []string
-	for rows.Next() {
-		var name, typ string
-		var required bool
-		if err := rows.Scan(&name, &typ, &required); err != nil {
-			return "", err
+	var cols []column
+	err = each(rows, func() error {
+		var c column
+		if err := rows.Scan(&c.name, &c.typ, &c.required, &c.nullable, &c.insert); err != nil {
+			return err
 		}
-		v, ov := overrides[t.full()][name]
+		cols = append(cols, c)
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: columns read failed (%s)", t.full(), state(err))
+	}
+	return cols, nil
+}
+
+// row shapes: 0 only the required columns (nullable and defaulted ones left to PostgreSQL), 1 additionally every nullable column
+// explicitly NULL, 2 every insertable column with a generated value. A policy that is safe for one shape can leak another.
+const shapes = 3
+
+// insertSQL builds one INSERT: workspace_id is $1, the partition key is the literal ts, other columns follow the shape.
+func insertSQL(cols []column, t table, ts string, shape int) (string, error) {
+	var names, vals []string
+	for _, c := range cols {
+		v, ov := overrides[t.full()][c.name]
 		switch {
-		case name == "workspace_id":
+		case !c.insert:
+			continue
+		case c.name == "workspace_id":
 			v = "$1::uuid"
-		case name == t.key && ts != "":
+		case c.name == t.key && ts != "":
 			v = "'" + ts + "'::timestamptz"
 		case ov:
-		case !required:
-			continue
-		default:
-			if v = genByType[typ]; v == "" {
-				return "", fmt.Errorf("%s: no generator for column %s of type %s (add an override)", t.full(), name, typ)
+		case shape == 1 && c.nullable:
+			v = "NULL"
+		case c.required || shape == 2:
+			if v = genByType[c.typ]; v == "" {
+				if !c.required {
+					continue
+				}
+				return "", fmt.Errorf("%s: no generator for column %s of type %s (add an override)", t.full(), c.name, c.typ)
 			}
+		default:
+			continue
 		}
-		cols, vals = append(cols, pgx.Identifier{name}.Sanitize()), append(vals, v)
+		names, vals = append(names, pgx.Identifier{c.name}.Sanitize()), append(vals, v)
 	}
-	if len(cols) == 0 {
+	if len(names) == 0 {
 		return "", fmt.Errorf("%s: no insertable column", t.full())
 	}
-	return fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", t.q(), strings.Join(cols, ", "), strings.Join(vals, ", ")), nil
+	return fmt.Sprintf("INSERT INTO %s (%s) VALUES (%s)", t.q(), strings.Join(names, ", "), strings.Join(vals, ", ")), nil
 }
