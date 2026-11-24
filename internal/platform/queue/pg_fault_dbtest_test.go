@@ -144,3 +144,25 @@ func TestFairnessSkipsWorkspace(t *testing.T) {
 		t.Fatal("skipped workspace was claimed")
 	}
 }
+
+// A persistent load failure must back off like a claim failure, not re-claim the same row in a tight loop (review M03).
+func TestLoadFailureBacksOff(t *testing.T) {
+	_, app, sys := startPG(t)
+	f := &faultDB{DB: openDB(t, app, sys), on: "SELECT workspace_id, kind, payload"}
+	q := queue.NewPostgresWith(f, newClock(), queue.PGOpts{IdleBackoff: 100 * time.Millisecond}, queue.PGConfig{ReapEvery: -1})
+	if err := q.Publish(context.Background(), msg("jobs-bulk", "test.noop", uuid.New(), `{}`)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = q.Subscribe(ctx, "jobs-bulk", func(context.Context, queue.Delivery) error { return nil }, queue.SubOpts{})
+	}()
+	time.Sleep(time.Second)
+	cancel()
+	<-done
+	if n := f.hits.Load(); n > 15 {
+		t.Fatalf("load retried %d times in 1 s with a 100 ms back-off", n)
+	}
+}

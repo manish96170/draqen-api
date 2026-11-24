@@ -64,17 +64,20 @@ func (p *PG) loop(ctx context.Context, queue string, h Handler) {
 			p.sleep(ctx, p.opts.IdleBackoff)
 			continue
 		}
-		p.deliver(ctx, queue, c, h)
+		if !p.deliver(ctx, queue, c, h) {
+			p.sleep(ctx, p.opts.IdleBackoff)
+		}
 	}
 }
 
-func (p *PG) deliver(ctx context.Context, queue string, c claim, h Handler) {
+// deliver reports false when the row could not be loaded and was released; the loop then backs off.
+func (p *PG) deliver(ctx context.Context, queue string, c claim, h Handler) bool {
 	now := p.clk.Now().UTC()
 	d, ri, err := p.load(ctx, queue, c, now)
 	if err != nil {
 		p.count(ctx, "queue_claim_errors_total", queue)
 		p.release(c, queue)
-		return
+		return false
 	}
 	p.count(ctx, "queue_claimed_total", queue)
 	p.life(ctx, d, ri, "started", "", now)
@@ -87,6 +90,7 @@ func (p *PG) deliver(ctx context.Context, queue string, c claim, h Handler) {
 	default:
 		_ = p.finish(ctx, d, c, ri, "nack", Backoff(ri.backoff, d.Attempt), fmt.Sprintf("%T", herr))
 	}
+	return true
 }
 
 func (p *PG) run(ctx context.Context, h Handler, d Delivery) (err error) {

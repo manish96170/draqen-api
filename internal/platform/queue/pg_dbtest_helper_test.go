@@ -47,8 +47,8 @@ GRANT SELECT, INSERT, UPDATE ON jobs TO draqen_system;
 CREATE POLICY system_jobs ON jobs TO draqen_system USING (true) WITH CHECK (true);
 INSERT INTO job_kinds (key, queue, owner_domain, max_attempts, timeout_s, description, event_kind) VALUES
  ('test.noop', 'jobs-bulk', '06', 5, 60, 't', NULL), ('test.loud', 'jobs-bulk', '06', 3, 60, 't', 'bulk_batch'),
- ('test.two', 'jobs-bulk', '06', 2, 60, 't', NULL), ('event.dispatch', 'events-webhooks', '06', 5, 60, 't', NULL),
- ('rules.run', 'jobs-bulk', '06', 5, 60, 't', NULL), ('test.off', 'jobs-bulk', '06', 5, 60, 't', NULL);
+ ('test.two', 'jobs-bulk', '06', 2, 60, 't', NULL), ('rules.run', 'jobs-bulk', '06', 5, 60, 't', NULL), ('test.off', 'jobs-bulk', '06', 5, 60, 't', NULL)
+ ON CONFLICT (key) DO NOTHING;
 UPDATE job_kinds SET enabled = false WHERE key = 'test.off';`
 
 func loadSchema(ctx context.Context, admin *pgx.Conn) error {
@@ -88,7 +88,7 @@ func startPG(t *testing.T) (admin *pgx.Conn, appDSN, sysDSN string) {
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	name, pw := "dq-u14-"+hex.EncodeToString(b), hex.EncodeToString(b)
+	name, pw := "dq-u14f-"+hex.EncodeToString(b), hex.EncodeToString(b)
 	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw,
 		"postgres:16-alpine", "-c", "fsync=off", "-c", "max_connections=300").CombinedOutput(); err != nil {
 		t.Skipf("cannot start postgres container: %s", out)
