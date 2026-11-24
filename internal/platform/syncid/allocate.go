@@ -10,8 +10,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// MaxRange bounds n: a chunk reserves one id for its whole transaction, so a larger range is a caller defect (additive, no spec value).
-const MaxRange = 1 << 20
+// MaxRange bounds n and equals the limit inside ops.next_sync_id (n between 1 and 100000, U80 M02): a chunk reserves one id for its whole transaction.
+const MaxRange = 100000
 
 var (
 	ErrBadCount = errors.New("syncid: n must be between 1 and MaxRange")
@@ -23,7 +23,7 @@ const allocSQL = "SELECT ops.next_sync_id($1::int)"
 
 // NextSyncID calls ops.next_sync_id(n) and returns the LAST id of the range; n=1 returns the sync_id; one call per bulk chunk.
 // The workspace is read from the GUC app.workspace_id set by app.set_context and is never passed (data-model 06 9.5, 01 4.5).
-// Callers other than events.Unit.Seal are rejected by the lock-order lint (U62).
+// Callers other than events.Unit.Seal are rejected by the lock-order lint (tools/lint/lockorderlint, U62).
 func NextSyncID(ctx context.Context, tx db.Tx, n int) (last int64, err error) {
 	if tx == nil {
 		return 0, ErrNoTx
