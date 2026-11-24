@@ -1,0 +1,12 @@
+# Addendum Z4: events added by the collaboration-policy conflict resolution (Nov 19)
+
+Source: `data-model/06` 13.5a (`workspace_addons`), `features/F25` 7.12 (add-ons), `features/F12` R-F12-17. Same table format as `Z2-events.md`: internal visibility, no webhook, one outbox row in the business transaction, audit-logged, never carry billing identifiers beyond `billing_ref` presence. The permission side needs **no new atom**: writes use `instance.plan.assign` (instance superadmin only), reads `instance.console.access`, `plan.usage.read`; requests `workspace.settings.edit` or `billing.manage` (see `Z4-permissions.md`).
+
+## Z4.1 Add-on lifecycle (5), emitter `billing`
+| Event | Trigger · emitter | Payload extras · `updated_from` | Vis | WH | NT · RL | Other | Keys |
+|---|---|---|---|---|---|---|---|
+| `workspace.addon_enabled` | instance admin enables an add-on for a workspace (`PUT /v1/instance/workspaces/{id}/addons/{key}`); `billing` | `addon_key str, grants str[], expires_at ts?, billing_ref_present bool, actor_user_id uuid, reason str, version int` | I | — | NT: system_notice (workspace owners and admins) | AU | T · W · OB (IK `workspace.addon_enabled:{workspace_id}:{addon_key}:{version}`) |
+| `workspace.addon_disabled` | instance admin disables it (`DELETE`); `billing` | `addon_key str, grants str[], actor_user_id uuid, reason str, version int` | I | — | NT: system_notice (workspace owners and admins) | AU | T · W · OB (IK `workspace.addon_disabled:{workspace_id}:{addon_key}:{version}`) |
+| `workspace.addon_expiring` | job `addons.expire` finds `expires_at` within 7 days (once per row version); `billing` | `addon_key str, expires_at ts` | I | — | NT: system_notice (workspace owners and admins) | — | T · W · OB (IK `workspace.addon_expiring:{workspace_id}:{addon_key}:{version}`) |
+| `workspace.addon_expired` | job `addons.expire` marks the row `expired`; `billing` | `addon_key str, grants str[], expired_at ts` | I | — | NT: system_notice (workspace owners and admins) | AU | T · W · OB (IK `workspace.addon_expired:{workspace_id}:{addon_key}:{version}`) |
+| `workspace.addon_requested` | workspace admin asks for an add-on (`POST /v1/workspace/addons/{key}/request`); `billing` | `addon_key str, requested_by uuid, note_present bool` | I | — | NT: system_notice (instance admins) | — | T · N · OB (IK `workspace.addon_requested:{workspace_id}:{addon_key}:{requested_by}:{day}`) |

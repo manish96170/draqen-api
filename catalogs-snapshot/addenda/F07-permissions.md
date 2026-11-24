@@ -1,0 +1,5 @@
+# Addendum F07 (filters, search, views): permissions
+
+Source: `features/F07-filters-search-views.md` section 6. **No new atoms.** All operations use existing atoms: `view.read`, `view.create`, `view.create.shared`, `view.edit`, `view.delete`, `view.share`, `view.share.customer`, `view.version.restore`, `view.share_link.manage`, `view.public_snapshot`, `view.pin`, `view.subscribe`, `search.use`, `search.attachments`, `search.semantic`, `search.reindex`, `me.favorites.manage`, `me.layout.edit`, `issue.read`, `project.read`, `doc.read`, `customer.read`, `member.read`, `team.read`, `label.read`, `customer.financial.read`, `comment.read.internal`, `comment.read.external`.
+
+Clarifications (no catalogue change): `view.create` is internal-only in the matrix, so customers/guests cannot create views (D-F07-12); `/v1/views/{id}/pins` for own sidebar needs `me.layout.edit`, for team tabs or other users `view.pin`; filter fields `arr_cents`, `contract_end`, `demand.revenue` additionally require `customer.financial.read`, and `security_level` requires `security.level.read` (S1).

@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 	"os/exec"
 	"strings"
 	"testing"
@@ -34,18 +35,18 @@ CREATE INDEX ix_is ON issue_shares (workspace_id, user_id);`
 func startPG(t *testing.T) *pgx.Conn {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker not available")
+		dockerreq.Unavailable(t, "docker not available")
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name, pw := "dq-u11-"+hex.EncodeToString(b), hex.EncodeToString(b)
-	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
-		t.Skipf("cannot start postgres container: %s", out)
+	if out, err := exec.Command("docker", "run", "-d", "--rm", "--label", "draqen-testkit-pkg=1", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
+		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
 	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
 	if err != nil {
-		t.Skip("no port mapping")
+		dockerreq.Unavailable(t, "no port mapping")
 	}
 	dsn := fmt.Sprintf("postgres://postgres:%s@%s/postgres?sslmode=disable", pw, strings.TrimSpace(strings.Split(string(out), "\n")[0]))
 	var c *pgx.Conn
@@ -56,7 +57,7 @@ func startPG(t *testing.T) *pgx.Conn {
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Skipf("postgres did not become ready: %v", err)
+			dockerreq.Unavailable(t, "postgres did not become ready: %v", err)
 		}
 	}
 	t.Cleanup(func() { _ = c.Close(context.Background()) })

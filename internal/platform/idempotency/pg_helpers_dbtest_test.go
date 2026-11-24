@@ -20,6 +20,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/idempotency"
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
 // standIn is the test-only stand-in for the tenant roles and app.set_context (the real ones are U58 and F27-I02, not merged) and the
@@ -75,18 +76,18 @@ type pgEnv struct {
 func startPG(t *testing.T, lease time.Duration) *pgEnv {
 	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker not available")
+		dockerreq.Unavailable(t, "docker not available")
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name, pw := "dq-u17-"+hex.EncodeToString(b), hex.EncodeToString(b)
-	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
-		t.Skipf("cannot start postgres container: %s", out)
+	if out, err := exec.Command("docker", "run", "-d", "--rm", "--label", "draqen-testkit-pkg=1", "--name", name, "-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
+		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", name).Run() })
 	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
 	if err != nil {
-		t.Skip("no port mapping")
+		dockerreq.Unavailable(t, "no port mapping")
 	}
 	base := fmt.Sprintf("postgres://%%s:%%s@%s/postgres?sslmode=disable", strings.TrimSpace(strings.Split(string(out), "\n")[0]))
 	var admin *pgx.Conn
@@ -97,7 +98,7 @@ func startPG(t *testing.T, lease time.Duration) *pgEnv {
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Skipf("postgres did not become ready: %v", err)
+			dockerreq.Unavailable(t, "postgres did not become ready: %v", err)
 		}
 	}
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
