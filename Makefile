@@ -41,6 +41,8 @@ lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/flaglint
 	$(LINT)/tenantctxlint
 	$(LINT)/cachekeylint
+	$(LINT)/lockorderlint
+	$(LINT)/neonlint
 	$(LINT)/migrationlint -base $(or $(BASE),origin/main)
 
 # Compiled lints must exit 1 with the expected rule on the bad fixtures and 0 on the clean ones; build or tool errors fail.
@@ -57,7 +59,7 @@ catalog-check: ## manifest and files of catalogs-snapshot agree (does not contac
 	go run ./tools/catsnap check
 
 test-db: ## dbtest and eventcat suites (docker required; fails instead of skipping)
-	DRAQEN_CATALOGS=$(CATALOGS) DRAQEN_TEST_REQUIRE_DOCKER=1 go test -race -tags 'dbtest,eventcat' -count=1 -timeout 20m ./...
+	DRAQEN_CATALOGS=$(abspath $(CATALOGS)) DRAQEN_TEST_REQUIRE_DOCKER=1 go test -race -tags 'dbtest,eventcat' -count=1 -p 2 -timeout 20m ./...
 
 build-arm64: ## Lambda zips for provided.al2023 arm64 into bin/
 	@mkdir -p bin

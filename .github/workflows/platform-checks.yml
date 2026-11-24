@@ -11,7 +11,7 @@ permissions: {contents: read}
 
 env:
   CATALOGS: catalogs-snapshot
-  DRAQEN_CATALOGS: catalogs-snapshot
+  DRAQEN_CATALOGS: ${{ github.workspace }}/catalogs-snapshot
 
 jobs:
   generate-and-lint:
@@ -32,7 +32,7 @@ jobs:
           go vet ./...
       - name: line limits
         run: make lint-lines
-      - name: platform lints (smallfiles, authz, visibility, rawsql, clock, flag, tenantctx, cachekey, migration)
+      - name: platform lints (smallfiles, authz, visibility, rawsql, clock, flag, tenantctx, cachekey, lockorder, neon, migration)
         # fetch-depth 0 already holds origin/main (same repository), so migrationlint needs no extra fetch or credential
         run: make lint-platform BASE=origin/main
       - name: bad fixtures must fail (tenantctxlint, cachekeylint)
