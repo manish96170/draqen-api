@@ -41,8 +41,9 @@ func AddInTx(ctx context.Context, tx db.Tx, ws uuid.UUID, n int64) error {
 // AddRulesInTx is the exact path of the events-rules consumer (06 13.7): it adds the evaluations of one batch per rule, and their sum as the
 // workspace total (dimension ”), in the caller's transaction, the one that also records the consumer_inbox rows of that batch. Redelivery
 // of the batch is then refused by the inbox and a rollback removes the counts with it. Rows are written in primary-key order (DEC-2). Counts
-// must be positive and the rule ids non-nil; an invalid input changes nothing. It does not evaluate thresholds (see PgSink).
-func AddRulesInTx(ctx context.Context, tx db.Tx, ws uuid.UUID, perRule map[uuid.UUID]int64) error {
+// must be positive and the rule ids non-nil; an invalid input changes nothing. The crossings of the plan (Buffered.PlanRules, read before
+// the transaction) are evaluated and staged in the same transaction, so the count, usage_events row and event commit or roll back together.
+func AddRulesInTx(ctx context.Context, tx db.Tx, ws uuid.UUID, perRule map[uuid.UUID]int64, plan RulePlan) error {
 	if ws == uuid.Nil || len(perRule) == 0 {
 		return errors.New("usage: AddRulesInTx needs a workspace and at least one rule count")
 	}
@@ -61,9 +62,19 @@ func AddRulesInTx(ctx context.Context, tx db.Tx, ws uuid.UUID, perRule map[uuid.
 		vals = append(vals, perRule[id])
 	}
 	dims, vals = append([]string{""}, dims...), append([]int64{sum}, vals...) // '' sorts before every other dimension
-	return execSQL(ctx, tx, `INSERT INTO usage_counters (workspace_id, metric, period_start, dimension, kind, value)
+	var period time.Time
+	err := scanSQL(ctx, tx, `WITH w AS (INSERT INTO usage_counters (workspace_id, metric, period_start, dimension, kind, value)
 		SELECT $1, 'rule_evaluations', date_trunc('month', now() AT TIME ZONE 'UTC')::date, d, 'counter', v FROM unnest($2::text[], $3::bigint[]) AS t(d, v)
 		ON CONFLICT (workspace_id, metric, period_start, dimension) DO UPDATE SET last_flushed_at = now(), value = CASE
 		  WHEN EXCLUDED.value > 9223372036854775807 - usage_counters.value THEN 9223372036854775807
-		  ELSE usage_counters.value + EXCLUDED.value END`, ws, dims, vals)
+		  ELSE usage_counters.value + EXCLUDED.value END RETURNING period_start)
+		SELECT period_start::timestamptz AT TIME ZONE 'UTC' FROM w LIMIT 1`, []any{ws, dims, vals}, &period)
+	if err != nil {
+		return err
+	}
+	specs := slices.Clone(plan.specs)
+	for i := range specs {
+		specs[i].ws, specs[i].period = ws, period.UTC()
+	}
+	return stageCrossings(ctx, tx, ws, specs)
 }

@@ -21,7 +21,7 @@ func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 	dbh := mustOpen(t, d)
 	boom := errBoom
 	err := dbh.WithTx(bg, db.TxOptions{Workspace: wsA}, func(ctx context.Context, tx db.Tx) error {
-		if err := usage.AddRulesInTx(ctx, tx, wsA, map[uuid.UUID]int64{r1: 3, r2: 4}); err != nil {
+		if err := usage.AddRulesInTx(ctx, tx, wsA, map[uuid.UUID]int64{r1: 3, r2: 4}, usage.RulePlan{}); err != nil {
 			return err
 		}
 		return boom
@@ -34,7 +34,7 @@ func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		if err := dbh.WithTx(bg, db.TxOptions{Workspace: wsA}, func(ctx context.Context, tx db.Tx) error {
-			return usage.AddRulesInTx(ctx, tx, wsA, map[uuid.UUID]int64{r1: 3, r2: 4})
+			return usage.AddRulesInTx(ctx, tx, wsA, map[uuid.UUID]int64{r1: 3, r2: 4}, usage.RulePlan{})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +46,7 @@ func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 		t.Fatalf("rule total %d, want 6", v)
 	}
 	err = dbh.WithTx(bg, db.TxOptions{Workspace: wsA}, func(ctx context.Context, tx db.Tx) error {
-		return usage.AddRulesInTx(ctx, tx, wsA, map[uuid.UUID]int64{r1: 1, r2: 0})
+		return usage.AddRulesInTx(ctx, tx, wsA, map[uuid.UUID]int64{r1: 1, r2: 0}, usage.RulePlan{})
 	})
 	if err == nil {
 		t.Fatal("a zero count must be refused")

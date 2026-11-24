@@ -49,7 +49,8 @@ type Buffered struct {
 	flushMu sync.Mutex
 	failed  []Row // the last failed attempt, resent first under the same Batch (guarded by flushMu)
 
-	unresolved atomic.Bool // failed is set: a read must settle it first (M01)
+	unresolved atomic.Bool   // failed is set: a read must settle it first (M01)
+	flushGen   atomic.Uint64 // bumped when a flush leaves the buffer, so a reader can detect a buffer transition
 	kick       chan struct{}
 	stop       chan struct{}
 	wg         sync.WaitGroup
@@ -70,7 +71,8 @@ func isNil(v any) bool {
 }
 
 func New(d Deps) (*Buffered, error) {
-	_, inTx := d.Sink.(thresholdSink)
+	ts, isTS := d.Sink.(thresholdSink)
+	inTx := isTS && ts.InTxThresholds()
 	if isNil(d.Sink) || isNil(d.Clock) || isNil(d.Limits) || (isNil(d.Notify) && !inTx) {
 		return nil, errors.New("usage: Sink, Clock, Limits and Notify are required (Notify only when the Sink stages crossings itself)")
 	}

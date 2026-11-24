@@ -9,5 +9,10 @@
 // and a replay repeats nothing. The meter buffer itself is in memory: a process death loses the unflushed increments (the exact path,
 // AddInTx and AddRulesInTx, is the crash-durable one). A failed flush keeps its rows and every later increment in order and retries them
 // first under the same Batch; a read after an ambiguous commit asks the Sink (Applied) whether the batch is already stored.
+// Crossings need WithCrossings(events.Deps) (validated at construction, the ticker flush has no request context); an unreadable entitlement
+// limit fails the flush (rows kept) rather than committing counters with no crossing record; flushes of the component metrics of one limit
+// serialise on a transaction-scoped advisory lock per (workspace, resource, period) taken before the totals are read. A batch older than
+// MaxBatchAge (UUIDv7 time) is refused with ErrBatchExpired and discarded by the meter with the metric usage_batch_expired, never counted
+// twice. The exact path (AddRulesInTx with Buffered.PlanRules read before the transaction) stages the same crossings in the caller's tx.
 // Row.Batch and the exact resend of a failed attempt are additive to U18 (unapproved, see the PR).
 package usage

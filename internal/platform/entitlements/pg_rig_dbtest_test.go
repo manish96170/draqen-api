@@ -17,6 +17,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/entitlements"
+	"github.com/manish96170/draqen-api/internal/platform/obs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
@@ -92,7 +93,12 @@ type rig struct {
 
 func newRig(t *testing.T) *rig { return newRigTTL(t, time.Millisecond) }
 
-func newRigTTL(t *testing.T, ttl time.Duration) *rig {
+func newRigTTL(t *testing.T, ttl time.Duration, opts ...entitlements.PgOption) *rig {
+	t.Helper()
+	return newRigM(t, ttl, nil, opts...)
+}
+
+func newRigM(t *testing.T, ttl time.Duration, m obs.Metrics, opts ...entitlements.PgOption) *rig {
 	t.Helper()
 	d := testkit.NewDB(t)
 	d.OwnerExec(t, standIn)
@@ -102,10 +108,10 @@ func newRigTTL(t *testing.T, ttl time.Duration) *rig {
 	}
 	t.Cleanup(dbh.Close)
 	r := &rig{d: d, fp: &faultPool{DB: dbh}, clk: clock.Fake(now0)}
-	if r.ld, err = entitlements.NewPgLoader(r.fp, r.clk); err != nil {
+	if r.ld, err = entitlements.NewPgLoader(r.fp, r.clk, opts...); err != nil {
 		t.Fatal(err)
 	}
-	if r.eng, err = entitlements.New(entitlements.Deps{Source: r.ld, Epochs: fixedEpoch{}, Clock: r.clk, TTL: ttl}); err != nil {
+	if r.eng, err = entitlements.New(entitlements.Deps{Source: r.ld, Epochs: fixedEpoch{}, Clock: r.clk, TTL: ttl, Metrics: m}); err != nil {
 		t.Fatal(err)
 	}
 	return r

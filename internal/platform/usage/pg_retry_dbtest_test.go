@@ -4,8 +4,10 @@ package usage_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/usage"
 )
 
@@ -58,5 +60,34 @@ func TestFailedFlushKeepsLaterIncrementsInOrderAndRetries(t *testing.T) {
 	}
 	if v := total(t, s, wsA, "emails_sent", ""); v != 4 {
 		t.Fatalf("stored %d, want 4", v)
+	}
+}
+
+type handTicker struct{ c chan time.Time }
+
+func (h handTicker) C() <-chan time.Time { return h.c }
+func (handTicker) Stop()                 {}
+
+// R2-M02: the ticker flush runs on a background context; the sink brings its own event dependencies, so a crossing still commits.
+func TestTickerDrivenFlushStagesCrossingsWithoutProcessWideEventDeps(t *testing.T) {
+	s, d, _ := newCrossSink(t)
+	tk := handTicker{make(chan time.Time)}
+	m, err := usage.New(usage.Deps{Sink: s, Clock: clock.Fake(t0), Limits: limit100{}, NewTicker: func(time.Duration) usage.Ticker { return tk }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Start()
+	m.Add(bg, wsA, "rule_evaluations", "", 100)
+	tk.c <- t0
+	if err := m.Close(bg); err != nil { // waits for the loop, then flushes what is left
+		t.Fatal(err)
+	}
+	want(t, d, wsA, "usage_events", 3)
+	want(t, d, wsA, "outbox", 3)
+}
+
+func TestPgSinkWithCrossingsRefusesMissingEventDeps(t *testing.T) {
+	if _, err := usage.NewPgSink(&faultPool{}, usage.WithCrossings(events.Deps{})); err == nil {
+		t.Fatal("a sink that stages events without a catalogue must be refused at construction")
 	}
 }

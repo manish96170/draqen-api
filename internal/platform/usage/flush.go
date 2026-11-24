@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -68,7 +69,17 @@ func (m *Buffered) resolveLocked(ctx context.Context) error {
 		return nil
 	}
 	if err := m.upsert(ctx, m.failed); err != nil {
-		return err
+		if !errors.Is(err, ErrBatchExpired) {
+			return err
+		}
+		// The receipt that would recognise this batch may be purged: counting it again would double count, so it is discarded, loudly.
+		m.count(ctx, "usage_batch_expired", float64(len(m.failed)))
+		m.buf.done(true)
+		m.reads.clear()
+		m.flushGen.Add(1)
+		m.failed = nil
+		m.unresolved.Store(false)
+		return nil
 	}
 	rows := m.failed
 	m.failed = nil
@@ -104,7 +115,12 @@ func (m *Buffered) reconcile(ctx context.Context, ws uuid.UUID) (bool, error) {
 // upsert sends rows; the cells stay in flight (visible to Used, counted against the bound) until it succeeds.
 func (m *Buffered) upsert(ctx context.Context, rows []Row) error {
 	if m.th.inTx {
-		ctx = context.WithValue(ctx, specsKey{}, m.crossSpecs(ctx, rows))
+		specs, err := m.crossSpecs(ctx, rows)
+		if err != nil {
+			m.count(ctx, "usage_flush_failed", 1)
+			return err
+		}
+		ctx = context.WithValue(ctx, specsKey{}, specs)
 	}
 	if err := m.d.Sink.Upsert(ctx, rows); err != nil {
 		m.count(ctx, "usage_flush_failed", 1)
@@ -112,6 +128,7 @@ func (m *Buffered) upsert(ctx context.Context, rows []Row) error {
 	}
 	m.buf.done(true)
 	m.reads.clear()
+	m.flushGen.Add(1)
 	m.count(ctx, "usage_flush_rows", float64(len(rows)))
 	return nil
 }

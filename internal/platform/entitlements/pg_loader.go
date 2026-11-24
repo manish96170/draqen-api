@@ -22,6 +22,9 @@ type PgLoader struct {
 	r     txRunner
 	clk   clock.Clock
 	grace int
+	lic   LicenseSource
+
+	onFall func(ctx context.Context, reason string)
 }
 
 var _ Source = (*PgLoader)(nil)
@@ -53,8 +56,20 @@ func (l *PgLoader) Load(ctx context.Context, ws uuid.UUID) (Snapshot, error) {
 	if ws == uuid.Nil {
 		return Snapshot{}, errors.New("entitlements: workspace required")
 	}
-	var snap Snapshot
 	o := db.TxOptions{Workspace: ws, ReadOnly: true, Isolation: pgx.RepeatableRead}
+	var backed bool
+	var lid *uuid.UUID
+	if err := l.r.WithTx(ctx, o, func(ctx context.Context, tx db.Tx) (err error) {
+		backed, lid, err = licenceRef(ctx, tx, ws)
+		return err
+	}); err != nil {
+		return Snapshot{}, err
+	}
+	var v verdict
+	if backed {
+		v = l.judge(ctx, ws, lid) // outside any tenant transaction: the verifier may use its own
+	}
+	var snap Snapshot
 	err := l.r.WithTx(ctx, o, func(ctx context.Context, tx db.Tx) (err error) {
 		snap = Snapshot{}
 		if snap.Features, err = features(ctx, tx); err != nil {
@@ -64,7 +79,17 @@ func (l *PgLoader) Load(ctx context.Context, ws uuid.UUID) (Snapshot, error) {
 		if err != nil || !found {
 			return err
 		}
+		if v.free {
+			plan = effective{key: FallbackPlan}
+			if l.onFall != nil {
+				l.onFall(ctx, v.reason)
+			}
+		}
 		snap.PlanKey, snap.Expires = plan.key, plan.until
+		if !v.until.IsZero() && (snap.Expires.IsZero() || v.until.Before(snap.Expires)) {
+			snap.Expires = v.until
+		}
+		snap.License = v.features
 		if snap.Plan, err = planValues(ctx, tx, plan.key); err != nil {
 			return err
 		}

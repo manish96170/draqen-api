@@ -28,9 +28,12 @@ var testCat = map[string]events.CatEvent{
 
 const evGrants = `GRANT EXECUTE ON FUNCTION ops.next_sync_id(int), audit.write(text, text, text, text, uuid, jsonb) TO draqen_app;`
 
-func evCtx() context.Context {
-	return events.WithDeps(bg, events.Deps{Catalogue: func(t string) (events.CatEvent, bool) { c, ok := testCat[t]; return c, ok }})
+func evDeps() events.Deps {
+	return events.Deps{Catalogue: func(t string) (events.CatEvent, bool) { c, ok := testCat[t]; return c, ok }}
 }
+
+// evCtx is a context with NO event dependencies on purpose: the sink must bring its own (the ticker flush runs on a background context).
+func evCtx() context.Context { return bg }
 
 func newCrossSink(t *testing.T) (*usage.PgSink, *testkit.TestDB, *faultPool) {
 	t.Helper()
@@ -42,7 +45,7 @@ func newCrossSink(t *testing.T) (*usage.PgSink, *testkit.TestDB, *faultPool) {
 	}
 	t.Cleanup(dbh.Close)
 	fp := &faultPool{DB: dbh}
-	s, err := usage.NewPgSink(fp, usage.WithCrossings())
+	s, err := usage.NewPgSink(fp, usage.WithCrossings(evDeps()))
 	if err != nil {
 		t.Fatal(err)
 	}
