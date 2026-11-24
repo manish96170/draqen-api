@@ -3,6 +3,7 @@
 package testkit
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -14,7 +15,12 @@ func processAlive(pid int) bool {
 		return false
 	}
 	p, err := os.FindProcess(pid)
-	return err == nil && p.Signal(syscall.Signal(0)) == nil
+	if err != nil {
+		return true
+	}
+	// Only ESRCH (Go reports it as ErrProcessDone) proves the process is gone; EPERM means it exists under another user.
+	serr := p.Signal(syscall.Signal(0))
+	return !errors.Is(serr, syscall.ESRCH) && !errors.Is(serr, os.ErrProcessDone)
 }
 
 // watch starts a detached shell that removes the container when this process exits for any reason (kill, Ctrl-C, a missing TestMain).

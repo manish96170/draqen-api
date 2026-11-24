@@ -12,7 +12,7 @@ import (
 // The guard patterns are built from pieces so this file does not match itself.
 var (
 	runRe = regexp.MustCompile(`"run",\s*"-d"`)
-	rmRe  = regexp.MustCompile(`docker"?,?\s*"?rm"?,?\s*"?-f\b`)
+	rmRe  = regexp.MustCompile(`docker"?,?\s*"?rm"?,?\s*"?(-f\b|--force\b)`)
 )
 
 func repoRoot(t *testing.T) string {
@@ -40,12 +40,16 @@ func TestNoPostgresDockerRunWithoutSharedHelperAndNoRmWithoutVolumes(t *testing.
 		if d.IsDir() || !strings.HasSuffix(p, ".go") || filepath.Base(p) == "guard_test.go" {
 			return nil
 		}
-		b, _ := os.ReadFile(p)
+		b, rerr := os.ReadFile(p)
+		if rerr != nil {
+			t.Errorf("%s: unreadable, guard fails closed: %v", p, rerr)
+			return nil
+		}
 		s := string(b)
 		rel, _ := filepath.Rel(root, p)
 		for _, m := range runRe.FindAllStringIndex(s, -1) {
 			win := s[m[0]:min(len(s), m[0]+700)]
-			if (strings.Contains(win, "postgres:") || strings.Contains(win, "pgImage")) && !strings.Contains(win, "--tmpfs") {
+			if (strings.Contains(win, "postgres:") || strings.Contains(win, "pgImage")) && !strings.Contains(win, "--tmpfs\", dockerargs.DataDir") && !strings.Contains(win, "--tmpfs\", DataDir") && !strings.Contains(win, "--tmpfs "+DataDir) {
 				t.Errorf("%s: postgres docker run must use dockerargs.PGRun (tmpfs data dir)", rel)
 			}
 		}

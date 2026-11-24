@@ -28,7 +28,11 @@ func TestReaperKeepsLiveOwnerAndRemovesDeadOwner(t *testing.T) {
 		return name
 	}
 	live := start(os.Getpid())
-	dead := start(1<<22 + 12345)
+	c := exec.Command("true")
+	if err := c.Run(); err != nil {
+		t.Fatal(err)
+	}
+	dead := start(c.Process.Pid)
 	reapStale()
 	if !containerExists(live) {
 		t.Error("a container of a live owner was reaped")
