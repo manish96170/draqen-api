@@ -26,6 +26,7 @@ var (
 	ErrBadDue      = errors.New("scheduler: invalid due time")
 	ErrNotBound    = errors.New("scheduler: no database bound")
 	ErrNoTicks     = errors.New("scheduler: no tick registered")
+	ErrLeaderBusy  = errors.New("scheduler: another instance is leading the slot and has not committed")
 	ErrBusy        = errors.New("scheduler: no leader capacity")
 	ErrTickTimeout = errors.New("scheduler: tick exceeded its budget")
 	ErrNoTx        = errors.New("scheduler: tick needs the leader transaction")

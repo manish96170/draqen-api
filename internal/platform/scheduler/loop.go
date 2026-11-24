@@ -2,6 +2,7 @@ package scheduler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -12,7 +13,7 @@ import (
 const maxTries = 5
 
 // loop fires the current cadence slot of one tick. A slot is complete when the leader step returned without error (it ran, ran before, or
-// another instance leads); an error is retried with a bounded backoff inside the slot. Missed slots of a stopped process are not
+// the slot is committed); an error is retried with a bounded backoff inside the slot. Missed slots of a stopped process are not
 // replayed: ticks sweep due rows.
 func (s *Scheduler) loop(ctx context.Context, t Tick) {
 	var cur, retryAt time.Time
@@ -32,6 +33,8 @@ func (s *Scheduler) loop(ctx context.Context, t Tick) {
 		if pending && !now.Before(retryAt) {
 			if _, err := s.lead(ctx, t, cur); err == nil {
 				pending = false
+			} else if errors.Is(err, ErrLeaderBusy) {
+				retryAt = now.Add(s.poll) // until the leader commits (then the slot is done) or the next slot supersedes it
 			} else if tries++; tries >= maxTries {
 				pending = false
 				slog.ErrorContext(ctx, "scheduler: tick gave up on slot", "tick", t.Name, "err_type", fmt.Sprintf("%T", err))

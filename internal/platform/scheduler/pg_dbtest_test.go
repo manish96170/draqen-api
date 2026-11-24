@@ -54,7 +54,7 @@ func TestTwoInstancesOneRuns(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			ok, err := sched(t, d, tk).Lead(context.Background(), tk, slot)
-			if err != nil {
+			if err != nil && !errors.Is(err, scheduler.ErrLeaderBusy) {
 				t.Error(err)
 			}
 			if ok {
@@ -114,7 +114,7 @@ func TestStaleLeaderDoesNotRunTwice(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n atomic.Int64
-	if ok, err := lead(t, ctx, d, counting(&n, 0, nil), slot); ok || err != nil || n.Load() != 0 {
+	if ok, err := lead(t, ctx, d, counting(&n, 0, nil), slot); ok || !errors.Is(err, scheduler.ErrLeaderBusy) || n.Load() != 0 {
 		t.Fatalf("a live lock holder must keep others out: ran=%v err=%v runs=%d", ok, err, n.Load())
 	}
 	_ = stale.Close(ctx)

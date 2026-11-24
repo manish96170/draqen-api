@@ -47,7 +47,7 @@ func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	name, pw := "dq-f43-"+hex.EncodeToString(b), hex.EncodeToString(b)
+	name, pw := "dq-f43b-"+hex.EncodeToString(b), hex.EncodeToString(b)
 	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw, "-c", "fsync=off", "-c", "max_connections=200")...).CombinedOutput(); err != nil {
 		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
 	}

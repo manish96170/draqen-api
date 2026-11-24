@@ -37,6 +37,16 @@ func TestActivationGateRefusesWeakContracts(t *testing.T) {
 		{"payload readable", `GRANT SELECT (payload) ON jobs TO draqen_system`, `REVOKE SELECT (payload) ON jobs FROM draqen_system`},
 		{"state writable", `GRANT UPDATE (state) ON jobs TO draqen_system`, `REVOKE UPDATE (state) ON jobs FROM draqen_system`},
 		{"no dispatched_at update", `REVOKE UPDATE (dispatched_at) ON jobs FROM draqen_system`, `GRANT UPDATE (dispatched_at) ON jobs TO draqen_system`},
+		{"or true ledger policy", `DROP POLICY system_daily ON daily_job_runs; CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = ` + nil0 + ` OR true) WITH CHECK (workspace_id = ` + nil0 + ` OR true)`,
+			`DROP POLICY system_daily ON daily_job_runs; CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (workspace_id = ` + nil0 + `)`},
+		{"broad check only", `DROP POLICY system_daily ON daily_job_runs; CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (true)`,
+			`DROP POLICY system_daily ON daily_job_runs; CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (workspace_id = ` + nil0 + `)`},
+		{"public ledger policy", `CREATE POLICY wide ON daily_job_runs USING (true)`, `DROP POLICY wide ON daily_job_runs`},
+		{"inherited role policy", `CREATE ROLE grp NOLOGIN; GRANT grp TO draqen_system; CREATE POLICY wide ON daily_job_runs TO grp USING (true) WITH CHECK (true)`, `DROP POLICY wide ON daily_job_runs; REVOKE grp FROM draqen_system; DROP ROLE grp`},
+		{"broadened ws_isolation under its own name", `DROP POLICY ws_isolation ON daily_job_runs; CREATE POLICY ws_isolation ON daily_job_runs USING (true)`,
+			`DROP POLICY ws_isolation ON daily_job_runs; CREATE POLICY ws_isolation ON daily_job_runs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`},
+		{"wide jobs policy beside system", `DROP POLICY ws_isolation ON jobs; CREATE POLICY ws_isolation ON jobs USING (workspace_id IS NOT NULL OR true)`,
+			`DROP POLICY ws_isolation ON jobs; CREATE POLICY ws_isolation ON jobs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`},
 		{"bypassrls", `ALTER ROLE draqen_system BYPASSRLS`, `ALTER ROLE draqen_system NOBYPASSRLS`},
 	} {
 		if _, err := admin.Exec(ctx, m.mut); err != nil {

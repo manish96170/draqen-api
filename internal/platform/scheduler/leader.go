@@ -32,25 +32,40 @@ func TxFrom(ctx context.Context) (db.Tx, bool) {
 	return tx, ok
 }
 
+// Fence fails when the leader transaction is gone (the lock connection died: a stale leader). A tick calls it immediately before an effect
+// outside the transaction (SQS, a relay call): it narrows the window of a stale send to the call in flight, it cannot close it, so such
+// effects stay at-least-once and their consumers dedupe (06b:183: by jobs.id).
+func Fence(ctx context.Context) error {
+	tx, ok := TxFrom(ctx)
+	if !ok {
+		return ErrNoTx
+	}
+	_, err := execSQL(ctx, tx, `SELECT 1`)
+	return err
+}
+
 func ledgerKey(t Tick, slot time.Time) string {
 	return fmt.Sprintf("%s@%s", t.Name, slot.UTC().Format(time.RFC3339))
 }
 
 func (s *Scheduler) leadSlot(ctx context.Context, t Tick, slot time.Time) (ran bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, TickTimeout) // the budget includes the wait for leader capacity
+	defer cancel()
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
 	case <-ctx.Done():
 		return false, fmt.Errorf("%w: %w", ErrBusy, ctx.Err())
 	}
-	ctx, cancel := context.WithTimeout(ctx, TickTimeout)
-	defer cancel()
 	opts := db.TxOptions{System: true, Timeout: TickTimeout + txSlack}
 	err = s.q.WithTx(ctx, opts, func(txctx context.Context, tx db.Tx) error {
 		ran = false
 		var leader bool
-		if err := rowSQL(txctx, tx, lockSQL, "draqen.scheduler."+t.Name).Scan(&leader); err != nil || !leader {
+		if err := rowSQL(txctx, tx, lockSQL, "draqen.scheduler."+t.Name).Scan(&leader); err != nil {
 			return err
+		}
+		if !leader {
+			return ErrLeaderBusy
 		}
 		n, err := execSQL(txctx, tx, ledgerSQL, ledgerKey(t, slot), slot.UTC().Format(time.DateOnly))
 		if err != nil || n == 0 {

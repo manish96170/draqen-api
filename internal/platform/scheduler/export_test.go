@@ -13,5 +13,5 @@ func (s *Scheduler) Lead(ctx context.Context, t Tick, slot time.Time) (bool, err
 }
 
 func Republish(ctx context.Context, q db.DB, send Dispatcher) error {
-	return q.WithTx(ctx, db.TxOptions{System: true}, func(ctx context.Context, tx db.Tx) error { return republish(ctx, tx, send) })
+	return q.WithTx(ctx, db.TxOptions{System: true}, func(ctx context.Context, tx db.Tx) error { return republish(context.WithValue(ctx, txKey{}, tx), tx, send) })
 }

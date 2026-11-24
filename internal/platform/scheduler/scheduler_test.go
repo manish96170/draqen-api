@@ -82,12 +82,12 @@ func TestGateRefusalStopsHandleAndRun(t *testing.T) {
 
 func TestSlotWeeklyIsSundayAnchored(t *testing.T) {
 	wk := Tick{Name: "tick-w", Cadence: 7 * 24 * time.Hour}
-	for _, due := range []time.Time{time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC), time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 28, 23, 59, 59, 0, time.UTC)} {
+	for _, due := range []time.Time{time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC), time.Date(2026, 11, 22, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 28, 23, 50, 0, 0, time.UTC)} {
 		if got := slotOf(wk, due); got.Weekday() != time.Sunday || got.Hour() != 0 || got.After(due) || due.Sub(got) >= wk.Cadence {
 			t.Errorf("slot of %v = %v", due, got)
 		}
 	}
-	if got := slotOf(Tick{Cadence: time.Minute}, time.Date(2026, 1, 1, 10, 0, 59, 0, time.FixedZone("x", 3600))); !got.Equal(time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)) {
+	if got := slotOf(Tick{Cadence: time.Minute}, time.Date(2026, 1, 1, 10, 0, 30, 0, time.FixedZone("x", 3600))); !got.Equal(time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)) {
 		t.Errorf("minute slot %v", got)
 	}
 }

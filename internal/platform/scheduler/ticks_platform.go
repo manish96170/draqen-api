@@ -14,9 +14,9 @@ const (
 	TickJobs   = "tick-jobs"
 
 	jobsBatch   = 200
-	jobsLoops   = 50
+	jobsLoops   = 20 // jobs-and-schedulers.md section 2: at most 20 loops per run
 	jobsFailMax = 5
-	jobsPerWS   = jobsBatch
+	jobsScan    = 2000
 	jobsMinAge  = "30 seconds"
 )
 
