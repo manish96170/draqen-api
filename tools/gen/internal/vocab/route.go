@@ -1,9 +1,12 @@
-package main
+package vocab
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 )
+
+var consumerRe = regexp.MustCompile(`\b(AU|RT|AN|SY|SLA|IX|RU|PS|CI|VM|VZ|SIEM)\b(?: \(([^)]*)\))?`)
 
 // codeTopic maps a consumer code to its queue in events.md 5.1.
 var codeTopic = map[string]string{

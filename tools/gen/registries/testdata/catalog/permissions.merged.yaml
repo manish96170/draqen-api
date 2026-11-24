@@ -4,5 +4,26 @@ entitlement_keys:
   - {"key": "sla", "min_plan": "Pro", "kind": "feature"}
 atoms:
   - id: "issue.create"
+    group: "issue"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "A", "CA": "-", "CU": "-", "GU": "-"}
   - id: "issue.delete"
+    group: "issue"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "A", "CA": "-", "CU": "-", "GU": "-"}
   - id: "billing.manage"
+    group: "billing"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "A", "CA": "-", "CU": "-", "GU": "-"}

@@ -68,17 +68,17 @@ func validateCatalog(file string, c Catalog) error {
 			msg = "instance atom " + a.ID + " must be internal-only"
 		}
 		if msg != "" {
-			return &parseError{file, a.Line, msg}
+			return &parseError{File: file, Line: a.Line, Msg: msg}
 		}
 	}
 	for id := range requiredGates {
 		if !ids[id] {
-			return &parseError{file, 1, "gated atom " + id + " is not in the catalogue"}
+			return &parseError{File: file, Line: 1, Msg: "gated atom " + id + " is not in the catalogue"}
 		}
 	}
 	for _, p := range protectedIDs {
 		if !ids[p] {
-			return &parseError{file, 1, "protected atom " + p + " is not in the catalogue"}
+			return &parseError{File: file, Line: 1, Msg: "protected atom " + p + " is not in the catalogue"}
 		}
 	}
 	return nil

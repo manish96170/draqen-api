@@ -1,37 +1,41 @@
-package main
+package vocab
 
 import (
 	"encoding/json"
 	"regexp"
 )
 
+var auditVals = set("none", "log", "security")
+var scopeVals = set("workspace", "team", "project", "issue_type", "customer", "label", "instance")
+var memberVals = set("internal", "customer", "guest")
+
 var grantRe = regexp.MustCompile(`^(A\*?|-|·|O|D|N/A|C:[ock]{1,3})$`)
 
-func get[T any](file string, r record, k string, req bool) (v T, err error) {
-	f, ok := r.fields[k]
+func get[T any](file string, r Record, k string, req bool) (v T, err error) {
+	f, ok := r.Fields[k]
 	if !ok {
 		if req {
-			return v, &parseError{file, r.line, "atom record is missing column " + k}
+			return v, &ParseError{file, r.Line, "atom record is missing column " + k}
 		}
 		return v, nil
 	}
-	if err := json.Unmarshal([]byte(f.raw), &v); err != nil {
-		return v, &parseError{file, f.line, "column " + k + " has an unexpected format: " + f.raw}
+	if err := json.Unmarshal([]byte(f.Raw), &v); err != nil {
+		return v, &ParseError{file, f.Line, "column " + k + " has an unexpected format: " + f.Raw}
 	}
 	return v, nil
 }
 
-func oneOf(file string, r record, k string, vals []string, set map[string]bool) error {
+func oneOf(file string, r Record, k string, vals []string, set map[string]bool) error {
 	for _, v := range vals {
 		if !set[v] {
-			return &parseError{file, r.fields[k].line, "column " + k + " has unknown value " + v}
+			return &ParseError{file, r.Fields[k].Line, "column " + k + " has unknown value " + v}
 		}
 	}
 	return nil
 }
 
-func decodeAtom(file string, r record) (a Atom, err error) {
-	a.Line = r.line
+func decodeAtom(file string, r Record) (a Atom, err error) {
+	a.Line = r.Line
 	strs := []struct {
 		k   string
 		dst *string
@@ -73,7 +77,7 @@ func decodeAtom(file string, r record) (a Atom, err error) {
 	return a, decodeGrants(file, r, &a)
 }
 
-func decodeGrants(file string, r record, a *Atom) error {
+func decodeGrants(file string, r Record, a *Atom) error {
 	g, err := get[map[string]string](file, r, "grants", false)
 	if err != nil {
 		return err
@@ -84,12 +88,12 @@ func decodeGrants(file string, r record, a *Atom) error {
 			found = found || role == k
 		}
 		if !found {
-			return &parseError{file, r.fields["grants"].line, "grants has unknown role " + k}
+			return &ParseError{file, r.Fields["grants"].Line, "grants has unknown role " + k}
 		}
 	}
 	for k, v := range g {
 		if !grantRe.MatchString(v) {
-			return &parseError{file, r.fields["grants"].line, "grants has unknown value " + v + " for role " + k}
+			return &ParseError{file, r.Fields["grants"].Line, "grants has unknown value " + v + " for role " + k}
 		}
 	}
 	for i, role := range Roles {
