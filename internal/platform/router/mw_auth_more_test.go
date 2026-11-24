@@ -68,7 +68,7 @@ func TestMiddlewareRechecksResolver(t *testing.T) {
 		d := router.Deps{}
 		am, _ := router.AuthMW(d, f.authn, router.AuthOptions{})
 		tm, _ := router.TenancyMW(d, lyingResolver{res}, router.TenancyOptions{})
-		d.Middleware = []router.Middleware{am, tm}
+		d.Middleware = []router.Middleware{am, tm, rateMW(t, d)}
 		if w := call(f.mount(t, d), "GET", "/v1/things", "key-a", ""); w.Code != 403 {
 			t.Errorf("%s: %d", name, w.Code)
 		}

@@ -9,9 +9,11 @@ import (
 type (
 	signedKey struct{}
 	tenantKey struct{}
+	rateKey   struct{}
+	entKey    struct{}
 )
 
-// guardMW sits after Deps.Middleware and before the handler. AuthMW and TenancyMW leave an unexported proof in the context; a protected
+// guardMW sits after Deps.Middleware and before the handler. AuthMW, TenancyMW and RateLimitMW (B08: a bearer or instance route is never served unmetered) leave an unexported proof in the context; a protected
 // route that reaches the guard without it (middleware omitted, mis-ordered or replaced) is denied, so the chain fails closed by construction
 // whatever the boot code wires. public needs nothing; signed needs a passed verifier; bearer and instance need auth and tenancy.
 func guardMW(d Deps) Middleware {
@@ -27,10 +29,11 @@ func guardMW(d Deps) Middleware {
 			case "signed":
 				ok = ctx.Value(signedKey{}) == true
 			case "bearer", "", "instance":
-				ok = hasP && ctx.Value(tenantKey{}) == true
+				ok = hasP && ctx.Value(tenantKey{}) == true && ctx.Value(rateKey{}) == true &&
+					(r.Route.Entitlement == "" || ctx.Value(entKey{}) == true)
 			}
 			if !ok {
-				d.log().ErrorContext(ctx, "router: protected route reached the handler chain without auth and tenancy", "operation", r.Route.OperationID)
+				d.log().ErrorContext(ctx, "router: protected route reached the handler chain without auth, tenancy, rate limiting and (when the route has an entitlement) the entitlement check", "operation", r.Route.OperationID)
 				return problemResponse(d, r, apperr.New(apperr.CodeUnauthenticated, "")), nil
 			}
 			return next(ctx, r)

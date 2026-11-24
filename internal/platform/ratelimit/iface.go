@@ -15,6 +15,10 @@ type Subject struct {
 	Kind      SubjectKind
 	ID        string
 	Workspace uuid.UUID
+	// KeyID is the authenticated API key id (reqctx Actor.ActorID of an api_key credential), "" otherwise. UNAPPROVED additive field (B05):
+	// F19 RULE-43 says rate_limit_overrides of kind api_key win, and 06 13.9 names the key row, but the frozen Subject carried no key id, so
+	// such a row could never match. The user's shared bucket is unchanged; an api_key override moves that key to its own buckets.
+	KeyID string
 }
 
 // EndpointResult backs X-RateLimit-Endpoint-* when an endpoint limit applies.
