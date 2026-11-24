@@ -28,10 +28,11 @@ type Engine struct {
 	buckets map[string]*bucket
 	usage   map[usageKey]*UsageRow
 	since   int
-	failAt  time.Time // first failed store call of the current outage; zero while healthy
-	retry   *batch    // the flush attempt the store has not acknowledged; resent with the same id (M04)
-	loading time.Time // last failed lease read, throttles further reads during an outage
-	loadMu  sync.Mutex
+	failAt  time.Time       // first failed store call of the current outage; zero while healthy
+	retry   *batch          // the flush attempt the store has not acknowledged; resent with the same id (M04)
+	loading time.Time       // last failed lease read, throttles further reads during an outage
+	pinned  map[string]bool // buckets of the admission being assembled: never evicted (R2-B03)
+	unsent  int             // charged admits on persisted buckets since the last flush: the spending fence of FlushAfter (R2-B01)
 
 	dropped atomic.Int64
 	stop    chan struct{}
@@ -45,7 +46,7 @@ func New(c Config) (*Engine, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
-	return &Engine{cfg: c, clk: c.Clock, kick: make(chan struct{}, 1), buckets: map[string]*bucket{}, usage: map[usageKey]*UsageRow{},
+	return &Engine{cfg: c, clk: c.Clock, kick: make(chan struct{}, 1), buckets: map[string]*bucket{}, pinned: map[string]bool{}, usage: map[usageKey]*UsageRow{},
 		oc: ovCache{m: map[uuid.UUID]cached{}, loads: map[uuid.UUID]*loadState{}}}, nil
 }
 
@@ -70,7 +71,7 @@ func (e *Engine) getLocked(k BucketKey, capacity float64, now time.Time) *bucket
 	}
 	if len(e.buckets) >= e.cfg.MaxBuckets {
 		for key, b := range e.buckets {
-			if b.idle(now) {
+			if b.idle(now) && !e.pinned[key] {
 				delete(e.buckets, key)
 			}
 		}
@@ -102,7 +103,8 @@ func (e *Engine) Start() {
 	}()
 }
 
-// Close stops the loop and flushes once (shutdown and the end of a Lambda invocation).
+// Close stops the loop and drains: an unacknowledged batch, then every later snapshot, until nothing is left or ctx ends (shutdown and the
+// end of a Lambda invocation). It returns an error when work remains, never a silent success (R2-B04).
 func (e *Engine) Close(ctx context.Context) error {
 	if e.stop != nil {
 		close(e.stop)

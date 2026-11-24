@@ -34,7 +34,7 @@ func (e *Engine) Record(ev UsageEvent) {
 	hour := e.clk.Now().Truncate(time.Hour)
 	k := usageKey{ev.Workspace, hour, ev.CredKind, ev.CredID, ev.Endpoint, ev.UserID}
 	cost := int64(0)
-	if c := math.Round(ev.Cost); c > 0 && !math.IsNaN(c) {
+	if c := math.Round(ev.Cost); c > 0 && !math.IsInf(c, 0) {
 		cost = int64(math.Min(c, MaxRequestCost))
 	}
 	e.mu.Lock()
@@ -49,14 +49,14 @@ func (e *Engine) Record(ev UsageEvent) {
 		r = &UsageRow{Workspace: ev.Workspace, Hour: hour, CredKind: ev.CredKind, CredID: ev.CredID, UserID: ev.UserID, Endpoint: ev.Endpoint}
 		e.usage[k] = r
 	}
-	r.Requests++
+	r.Requests = satAdd(r.Requests, 1)
 	r.Cost = satAdd(r.Cost, cost)
 	r.MaxCost = max(r.MaxCost, cost)
 	if ev.Status == 429 {
-		r.Throttled++
+		r.Throttled = satAdd(r.Throttled, 1)
 	}
 	if ev.Status >= 500 {
-		r.Errors++
+		r.Errors = satAdd(r.Errors, 1)
 	}
 }
 

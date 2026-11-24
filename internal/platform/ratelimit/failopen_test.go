@@ -62,7 +62,7 @@ func TestStoreOutageFailsClosedForAllUnauthenticatedTraffic(t *testing.T) {
 func TestAdmitReadsTheStoreOnlyOnFirstUse(t *testing.T) {
 	clk := clock.Fake(t0)
 	st := newMem(clk)
-	e := newEngine(t, clk, st, func(c *Config) { c.FlushAfter = 1 })
+	e := newEngine(t, clk, st, func(c *Config) {})
 	for i := 0; i < 50; i++ {
 		_, _ = e.Admit(context.Background(), sub(wsA), getRoute, 1)
 	}

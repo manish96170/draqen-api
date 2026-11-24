@@ -16,6 +16,9 @@ const MaxFailOpen = 60 * time.Second
 const DefaultAggregateRequests = 2500
 
 // maxLimit bounds every capacity and multiplier product so a hostile or malformed policy never reaches a float-to-int conversion out of range.
+// minBuckets is the most dimensions one admission can pin, so one request always fits whatever MaxBuckets says.
+const minBuckets = 8
+
 const (
 	maxLimit      = 1_000_000_000
 	maxMultiplier = 1000

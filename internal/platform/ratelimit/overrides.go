@@ -56,12 +56,12 @@ type cached struct {
 
 // loadState fences the loads of one workspace that are in flight; it exists only while one is, so it adds no standing memory.
 type loadState struct {
-	n     int
-	stale bool
+	n   int
+	gen uint64 // bumped by Invalidate; a load is fresh only if it ends on the generation it began on, whatever other loads did (R2-B02)
 }
 
 // ovCache holds the overrides and the plan multiplier per workspace for OverrideTTL, at most MaxOverrideCache workspaces (expired entries are
-// dropped first). Invalidate drops the entry and marks every load already in flight stale: such a load is retried and, if it cannot finish
+// dropped first). Invalidate drops the entry and advances the generation of every load already in flight: such a load is retried and, if it cannot finish
 // unmarked, the request is denied, so a revoked or downgraded limit is never used after the event (B11). expires_at is judged at read time.
 type ovCache struct {
 	mu    sync.Mutex
@@ -73,7 +73,7 @@ func (e *Engine) Invalidate(ws uuid.UUID) {
 	e.oc.mu.Lock()
 	delete(e.oc.m, ws)
 	if l := e.oc.loads[ws]; l != nil {
-		l.stale = true
+		l.gen++
 	}
 	e.oc.mu.Unlock()
 }
@@ -91,12 +91,12 @@ func (e *Engine) loadOverrides(ctx context.Context, ws uuid.UUID, now time.Time)
 			e.oc.loads[ws] = l
 		}
 		l.n++
-		l.stale = false
+		gen := l.gen
 		e.oc.mu.Unlock()
 		c, err := e.fetch(ctx, ws, now)
 		e.oc.mu.Lock()
 		l.n--
-		fresh := !l.stale
+		fresh := l.gen == gen
 		if l.n == 0 {
 			delete(e.oc.loads, ws)
 		}
@@ -132,6 +132,8 @@ func (e *Engine) storeLocked(ws uuid.UUID, c cached, now time.Time) {
 }
 
 func (e *Engine) fetch(ctx context.Context, ws uuid.UUID, now time.Time) (cached, error) {
+	ctx, cancel := context.WithTimeout(ctx, e.cfg.StoreTimeout)
+	defer cancel()
 	c := cached{mult: 1, at: now}
 	if e.cfg.Plans != nil {
 		m, err := e.cfg.Plans.Multiplier(ctx, ws)

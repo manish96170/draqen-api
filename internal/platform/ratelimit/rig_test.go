@@ -51,15 +51,18 @@ func (m *memStore) Merge(ctx context.Context, ds []Delta) ([]Merged, error) {
 	now, out := m.clk.Now(), []Merged{}
 	for _, d := range ds {
 		cur := m.lvl[d.Key]
-		l := cur.Level
+		l, at := cur.Level, now
 		if !cur.At.IsZero() {
-			l = math.Max(0, l-d.Capacity/3600*now.Sub(cur.At).Seconds())
+			l = math.Max(0, l-d.Capacity/3600*math.Max(0, now.Sub(cur.At).Seconds()))
+			if cur.At.After(now) {
+				at = cur.At
+			}
 		}
 		if d.Batch != "" && m.seen[d.Batch+d.Key.local()] {
 			d.Cost = 0
 		}
 		m.seen[d.Batch+d.Key.local()] = d.Batch != ""
-		cur = Merged{d.Key, math.Max(0, l+d.Cost), now}
+		cur = Merged{d.Key, math.Max(0, l+d.Cost), at}
 		m.lvl[d.Key] = cur
 		out = append(out, cur)
 	}

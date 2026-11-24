@@ -58,7 +58,7 @@ func EntitlementMW(d Deps, e entitlements.Service, o EntitlementOptions) (Middle
 					return deny(err)
 				}
 			}
-			return next(ctx, r)
+			return next(context.WithValue(ctx, entKey{}, true), r)
 		}
 	}, nil
 }

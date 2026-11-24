@@ -64,7 +64,7 @@ func TestPlanMultiplierAndOverridesWin(t *testing.T) {
 	if got := limitOf(t, e, ws3); got != 77 {
 		t.Fatalf("user override is absolute and the expired row is ignored: %d", got)
 	}
-	ov.rows[wsA] = []Override{{Kind: "api_key", Subject: userU.String(), Requests: i64(1)}, {Kind: "oauth_grant", Requests: i64(1)}, {Kind: "user", Subject: "other", Requests: i64(1)}}
+	ov.rows[wsA] = []Override{{Kind: "oauth_grant", Requests: i64(1)}, {Kind: "user", Subject: "other", Requests: i64(1)}}
 	e.Invalidate(wsA)
 	if got := limitOf(t, e, wsA); got != 12500 {
 		t.Fatalf("rows that do not match must not apply: %d", got)

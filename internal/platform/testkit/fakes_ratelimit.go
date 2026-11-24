@@ -19,11 +19,24 @@ var (
 	_ router.RateGate          = (*RLGate)(nil)
 )
 
-// RLStore keeps no levels: Merge echoes each delta as the merged level, AddUsage keeps the rows. Err fails both.
+// RLStore keeps no levels: Merge echoes each delta as the merged level (a batch id seen before echoes zero cost: a replay is not charged
+// twice), AddUsage keeps the rows once per batch id. Err fails both. For real merge semantics use ratelimit/storetest.Mem.
 type RLStore struct {
 	mu   sync.Mutex
 	Err  error
 	Rows []ratelimit.UsageRow
+	seen map[string]bool
+}
+
+func (s *RLStore) replay(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.seen == nil {
+		s.seen = map[string]bool{}
+	}
+	was := s.seen[id]
+	s.seen[id] = id != ""
+	return was
 }
 
 func (s *RLStore) Merge(_ context.Context, ds []ratelimit.Delta) ([]ratelimit.Merged, error) {
@@ -32,12 +45,18 @@ func (s *RLStore) Merge(_ context.Context, ds []ratelimit.Delta) ([]ratelimit.Me
 	}
 	out := make([]ratelimit.Merged, len(ds))
 	for i, d := range ds {
+		if s.replay(d.Batch + "|" + d.Key.ID + "|" + d.Key.Dim) {
+			d.Cost = 0
+		}
 		out[i] = ratelimit.Merged{Key: d.Key, Level: d.Cost}
 	}
 	return out, nil
 }
 
 func (s *RLStore) AddUsage(_ context.Context, r []ratelimit.UsageRow) error {
+	if len(r) > 0 && r[0].Batch != "" && s.replay("u|"+r[0].Batch) {
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Err != nil {

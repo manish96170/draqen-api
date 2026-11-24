@@ -32,7 +32,7 @@ type Config struct {
 	EnforceComplexity bool                   // false = shadow mode (F19c launch): counted and reported, never denies
 	FlushEvery        time.Duration          // 1s
 	FlushAfter        int                    // 25 admits
-	MaxBuckets        int                    // 100000 local buckets; a new key beyond it is denied (fail closed)
+	MaxBuckets        int                    // 100000 local buckets (at least minBuckets); a new key beyond it is denied (fail closed)
 	MaxUsageRows      int                    // 10000 pending usage rows; beyond it rows are dropped and counted
 	FailOpenFor       time.Duration          // 60s (the maximum) of store failure before authenticated traffic drops to 50 % of limits
 	StoreTimeout      time.Duration          // 2s deadline of every store call
@@ -56,6 +56,7 @@ func (c Config) withDefaults() Config {
 	if c.MaxBuckets <= 0 {
 		c.MaxBuckets = 100_000
 	}
+	c.MaxBuckets = max(c.MaxBuckets, minBuckets)
 	if c.MaxUsageRows <= 0 {
 		c.MaxUsageRows = 10_000
 	}

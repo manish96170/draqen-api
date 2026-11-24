@@ -27,17 +27,20 @@ func (e *Engine) Settle(ctx context.Context, s Subject, actual, estimate float64
 	now := e.clk.Now()
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	b, ok := e.buckets[BucketKey{s.Workspace, s.Kind, s.ID, keyDim("complexity", s.KeyID)}.local()]
-	if !ok {
-		b, ok = e.buckets[BucketKey{s.Workspace, s.Kind, s.ID, "complexity"}.local()]
+	kid := s.KeyID
+	if kid == "" {
+		kid = unknownKey
 	}
-	if !ok {
-		return
-	}
-	b.level, b.touched = math.Max(0, b.leaked(now, b.cap)+diff), true
-	b.advance(now)
-	if b.persisted {
-		b.pending += diff
+	for _, name := range []string{"complexity", keyDim("complexity", kid)} {
+		b, ok := e.buckets[BucketKey{s.Workspace, s.Kind, s.ID, name}.local()]
+		if !ok {
+			continue
+		}
+		b.level, b.touched = math.Max(0, b.leaked(now, b.cap)+diff), true
+		b.advance(now)
+		if b.persisted {
+			b.pending += diff
+		}
 	}
 }
 
@@ -45,6 +48,7 @@ func (e *Engine) collect() *batch {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	b := &batch{id: ids.New().String()}
+	e.unsent = 0
 	for _, lb := range e.buckets {
 		if lb.persisted && (lb.pending != 0 || lb.touched || !lb.loaded) {
 			b.deltas = append(b.deltas, Delta{Key: lb.key, Cost: lb.pending, Capacity: lb.cap, Batch: b.id})
@@ -64,17 +68,33 @@ func (e *Engine) collect() *batch {
 }
 
 // Flush merges the local deltas and usage rows into the store and refreshes the local levels from the merged ones. A batch the store has
-// not acknowledged is resent unchanged (same id) before any new work is taken, and its outcome is returned: a failed usage write is an error
-// and a metric as well, never hidden. A merge success clears the outage clock. One flush runs at a time; every store call has a deadline.
+// not acknowledged is resent unchanged (same id) before any new work is taken, and new work is then sent until nothing is pending (bounded
+// by maxDrain rounds and ctx), so a nil return means everything pending when it ended is stored. A failed usage write is an error and a
+// metric, never hidden. A merge success clears the outage clock. One flush runs at a time; every store call has a deadline.
 func (e *Engine) Flush(ctx context.Context) error {
 	e.flushMu.Lock()
 	defer e.flushMu.Unlock()
+	for round := 0; round < maxDrain; round++ {
+		more, err := e.flushOnce(ctx)
+		if err != nil || !more {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+	return errors.New("ratelimit: work kept arriving while draining")
+}
+
+const maxDrain = 16
+
+func (e *Engine) flushOnce(ctx context.Context) (bool, error) {
 	if e.retry == nil {
 		e.retry = e.collect()
 	}
 	b := e.retry
 	if b == nil {
-		return nil
+		return false, nil
 	}
 	if !b.applied {
 		sctx, cancel := context.WithTimeout(ctx, e.cfg.StoreTimeout)
@@ -85,7 +105,7 @@ func (e *Engine) Flush(ctx context.Context) error {
 		}
 		if err != nil {
 			e.noteFailure()
-			return err
+			return false, err
 		}
 		e.applyMerged(merged)
 		b.applied = true
@@ -96,11 +116,11 @@ func (e *Engine) Flush(ctx context.Context) error {
 		cancel()
 		if err != nil {
 			e.count(ctx, "ratelimit.usage_flush_failed")
-			return err
+			return false, err
 		}
 	}
 	e.retry = nil
-	return nil
+	return true, nil
 }
 
 func (e *Engine) noteFailure() {

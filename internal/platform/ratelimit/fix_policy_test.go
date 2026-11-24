@@ -116,8 +116,13 @@ func TestHostileNumbersAreRefused(t *testing.T) {
 		{Kind: "workspace", Multiplier: f64(math.NaN()), Endpoints: map[string]int64{"GET /v1/things": -5}}}
 	ov := &fakeOv{mult: 1, rows: map[uuid.UUID][]Override{wsA: bad}}
 	e := newEngine(t, clk, newMem(clk), func(c *Config) { c.Plans, c.Overrides = ov, ov })
-	if got := limitOf(t, e, wsA); got != 2500 {
-		t.Fatalf("hostile override changed the limit: %d", got)
+	if _, err := e.Admit(context.Background(), sub(wsA), getRoute, 1); code(err) != "service_unavailable" {
+		t.Fatalf("a malformed matching override must deny, not fall back to a larger default: %v", err)
+	}
+	ov.rows[wsA] = []Override{{Kind: "user", Subject: userU.String(), Multiplier: f64(0.0001)}}
+	e.Invalidate(wsA)
+	if _, err := e.Admit(context.Background(), sub(wsA), getRoute, 1); code(err) != "service_unavailable" {
+		t.Fatalf("a multiplier that leaves no whole request must deny: %v", err)
 	}
 	if _, err := newEngine(t, clk, newMem(clk), func(c *Config) { c.Plans = &fakeOv{mult: math.Inf(1)} }).
 		Admit(context.Background(), sub(wsA), getRoute, 1); err == nil {

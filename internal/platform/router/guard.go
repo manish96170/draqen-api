@@ -10,6 +10,7 @@ type (
 	signedKey struct{}
 	tenantKey struct{}
 	rateKey   struct{}
+	entKey    struct{}
 )
 
 // guardMW sits after Deps.Middleware and before the handler. AuthMW, TenancyMW and RateLimitMW (B08: a bearer or instance route is never served unmetered) leave an unexported proof in the context; a protected
@@ -28,10 +29,11 @@ func guardMW(d Deps) Middleware {
 			case "signed":
 				ok = ctx.Value(signedKey{}) == true
 			case "bearer", "", "instance":
-				ok = hasP && ctx.Value(tenantKey{}) == true && ctx.Value(rateKey{}) == true
+				ok = hasP && ctx.Value(tenantKey{}) == true && ctx.Value(rateKey{}) == true &&
+					(r.Route.Entitlement == "" || ctx.Value(entKey{}) == true)
 			}
 			if !ok {
-				d.log().ErrorContext(ctx, "router: protected route reached the handler chain without auth, tenancy and rate limiting", "operation", r.Route.OperationID)
+				d.log().ErrorContext(ctx, "router: protected route reached the handler chain without auth, tenancy, rate limiting and (when the route has an entitlement) the entitlement check", "operation", r.Route.OperationID)
 				return problemResponse(d, r, apperr.New(apperr.CodeUnauthenticated, "")), nil
 			}
 			return next(ctx, r)

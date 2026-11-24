@@ -14,11 +14,6 @@ func (e *Engine) warm(ctx context.Context, dims []dim) {
 	if len(need) == 0 {
 		return
 	}
-	e.loadMu.Lock()
-	defer e.loadMu.Unlock()
-	if need = e.missing(dims); len(need) == 0 {
-		return
-	}
 	now := e.clk.Now()
 	e.mu.Lock()
 	skip := !e.loading.IsZero() && now.Sub(e.loading) < e.cfg.FlushEvery
@@ -39,6 +34,10 @@ func (e *Engine) warm(ctx context.Context, dims []dim) {
 		return
 	}
 	e.loading = time.Time{}
+	for _, d := range need {
+		e.pinned[d.Key.local()] = true
+	}
+	defer clear(e.pinned)
 	for i, m := range merged {
 		if b := e.getLocked(need[i].Key, need[i].Capacity, now); b != nil && !b.loaded {
 			b.level, b.at, b.loaded = m.Level+b.pending, m.At, true

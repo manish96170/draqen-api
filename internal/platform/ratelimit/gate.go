@@ -90,7 +90,8 @@ func (g *Gate) headers(r *router.Request, res Result) http.Header {
 	return h
 }
 
-// Settle charges or refunds actual - declared on include-bearing list routes, and records the request for api_usage_hourly. A handler that
+// Settle reports the handler's actual cost (reqctx Cost.Total, conventions 8) in X-Complexity and the usage row on every route that is not
+// declared-only, and charges or refunds actual - declared only on include-bearing list routes (F19 8.4), and records the request for api_usage_hourly. A handler that
 // reported no cost keeps the declared one: silence never refunds.
 func (g *Gate) Settle(ctx context.Context, r *router.Request, a router.Admission, status int) http.Header {
 	st, ok := a.State.(*state)
@@ -98,11 +99,13 @@ func (g *Gate) Settle(ctx context.Context, r *router.Request, a router.Admission
 		return nil
 	}
 	actual := st.estimate
-	if !st.denied && len(r.Route.Cost.Includes) > 0 && !g.o.DeclaredOnly[r.Route.OperationID] && r.Query.Get("count") != "true" {
+	if !st.denied && !g.o.DeclaredOnly[r.Route.OperationID] && r.Query.Get("count") != "true" {
 		if c := costOf(r.Meta); c > 0 && c <= MaxRequestCost {
 			actual = c
 		}
-		g.l.Settle(ctx, st.s, actual, st.estimate)
+		if len(r.Route.Cost.Includes) > 0 {
+			g.l.Settle(ctx, st.s, actual, st.estimate)
+		}
 	}
 	if st.denied {
 		actual = 0

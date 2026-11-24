@@ -12,6 +12,10 @@ import (
 func (e *Engine) run(s Subject, dims []dim, now time.Time, charge bool) (Result, apperr.Code, time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	for _, d := range dims {
+		e.pinned[d.key.local()] = true
+	}
+	defer clear(e.pinned)
 	bs, lv := make([]*bucket, len(dims)), make([]float64, len(dims))
 	var code apperr.Code
 	var retry time.Duration
@@ -25,8 +29,10 @@ func (e *Engine) run(s Subject, dims []dim, now time.Time, charge bool) (Result,
 		}
 	}
 	res := Result{}
+	persisted := false
 	for i, d := range dims {
 		if charge && code == "" {
+			persisted = persisted || bs[i].persisted
 			lv[i] += d.cost
 			bs[i].level, bs[i].cap = lv[i], d.cap
 			bs[i].advance(now)
@@ -36,6 +42,9 @@ func (e *Engine) run(s Subject, dims []dim, now time.Time, charge bool) (Result,
 		}
 		bs[i].touched = true
 		fill(&res, d, lv[i], now)
+	}
+	if persisted {
+		e.unsent++
 	}
 	if e.since++; e.since >= e.cfg.FlushAfter {
 		e.since = 0
@@ -51,9 +60,13 @@ func fill(r *Result, d dim, level float64, now time.Time) {
 	lim, rem, rst := int64(d.cap), int64(math.Max(0, math.Floor(d.cap-level))), resetMS(now, level, d.cap)
 	switch {
 	case strings.HasPrefix(d.key.Dim, "requests") && d.key.Kind != KindAggregate:
-		r.RequestsLimit, r.RequestsRemaining, r.RequestsResetMS = lim, rem, rst
+		if r.RequestsLimit == 0 || rem < r.RequestsRemaining {
+			r.RequestsLimit, r.RequestsRemaining, r.RequestsResetMS = lim, rem, rst
+		}
 	case strings.HasPrefix(d.key.Dim, "complexity"):
-		r.ComplexityLimit, r.ComplexityRemaining, r.ComplexityResetMS = lim, rem, rst
+		if r.ComplexityLimit == 0 || rem < r.ComplexityRemaining {
+			r.ComplexityLimit, r.ComplexityRemaining, r.ComplexityResetMS = lim, rem, rst
+		}
 	case strings.HasPrefix(d.key.Dim, "endpoint:"):
 		r.Endpoint = &EndpointResult{Limit: lim, Remaining: rem, ResetMS: rst}
 	}

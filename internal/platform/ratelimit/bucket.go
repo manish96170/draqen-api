@@ -64,6 +64,9 @@ func resetMS(now time.Time, level, capacity float64) int64 {
 }
 
 func retryAfter(over, capacity float64) time.Duration {
+	if !(capacity > 0) {
+		return time.Hour
+	}
 	s := math.Ceil(over / leakPerSecond(capacity))
 	if math.IsNaN(s) || s < 1 {
 		s = 1
