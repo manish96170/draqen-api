@@ -2,7 +2,6 @@ package usage
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -31,18 +30,19 @@ type Sink interface {
 	Total(ctx context.Context, ws uuid.UUID, period time.Time, metric, dimension string) (int64, error)
 }
 
+// appliedSink is implemented by a Sink that can tell whether a Batch was already applied for a workspace (receipt lookup).
+type appliedSink interface {
+	Applied(ctx context.Context, ws uuid.UUID, batch string) (bool, error)
+}
+
 // Flush writes the buffered rows. It is called at the end of every invocation, on the size and time triggers and on shutdown;
-// concurrent calls queue behind each other. A failed upsert keeps every row buffered (bounded) for the next attempt.
+// concurrent calls queue behind each other. A failed upsert keeps the failed rows (resent first, under the same Batch) and every later
+// increment buffered in order (bounded) for the next attempt.
 func (m *Buffered) Flush(ctx context.Context) error {
 	m.flushMu.Lock()
 	defer m.flushMu.Unlock()
-	if m.failed != nil { // the exact rows and Batch of the failed attempt go first, so an ambiguous commit is counted once
-		if err := m.upsert(ctx, m.failed); err != nil {
-			return err
-		}
-		rows := m.failed
-		m.failed = nil
-		m.th.evaluate(ctx, rows)
+	if err := m.resolveLocked(ctx); err != nil {
+		return err
 	}
 	rows := m.buf.drain()
 	if len(rows) == 0 {
@@ -55,14 +55,57 @@ func (m *Buffered) Flush(ctx context.Context) error {
 	}
 	if err := m.upsert(ctx, rows); err != nil {
 		m.failed = rows
+		m.unresolved.Store(true)
 		return err
 	}
 	m.th.evaluate(ctx, rows)
 	return nil
 }
 
+// resolveLocked resends the failed attempt (flushMu held): the database either applies it or recognises its Batch, so it counts once.
+func (m *Buffered) resolveLocked(ctx context.Context) error {
+	if m.failed == nil {
+		return nil
+	}
+	if err := m.upsert(ctx, m.failed); err != nil {
+		return err
+	}
+	rows := m.failed
+	m.failed = nil
+	m.unresolved.Store(false)
+	m.th.evaluate(ctx, rows)
+	return nil
+}
+
+// reconcile tells a reader whether the failed attempt's increments for ws are already in the stored total (the commit succeeded but its
+// acknowledgement was lost), in which case the in-flight copy must not be added again. A Sink that cannot be asked keeps the conservative
+// reading (stored plus in flight); an error is returned so the read fails closed.
+func (m *Buffered) reconcile(ctx context.Context, ws uuid.UUID) (bool, error) {
+	m.flushMu.Lock()
+	var batch string
+	for _, r := range m.failed {
+		if r.Workspace == ws {
+			batch = r.Batch
+			break
+		}
+	}
+	m.flushMu.Unlock()
+	a, ok := m.d.Sink.(appliedSink)
+	if batch == "" || !ok {
+		return false, nil
+	}
+	applied, err := a.Applied(ctx, ws, batch)
+	if err == nil && applied {
+		m.reads.clear() // a total cached before the commit does not contain it
+	}
+	return applied, err
+}
+
 // upsert sends rows; the cells stay in flight (visible to Used, counted against the bound) until it succeeds.
 func (m *Buffered) upsert(ctx context.Context, rows []Row) error {
+	if m.th.inTx {
+		ctx = context.WithValue(ctx, specsKey{}, m.crossSpecs(ctx, rows))
+	}
 	if err := m.d.Sink.Upsert(ctx, rows); err != nil {
 		m.count(ctx, "usage_flush_failed", 1)
 		return err
@@ -108,53 +151,4 @@ func (m *Buffered) Close(ctx context.Context) error {
 	m.stopOnce.Do(func() { close(m.stop) })
 	m.wg.Wait()
 	return m.Flush(ctx)
-}
-
-type readEntry struct {
-	v     int64
-	until time.Time
-}
-
-// readCache holds stored totals for ttl and is emptied by every flush; it is bounded.
-type readCache struct {
-	mu  sync.Mutex
-	m   map[cellKey]readEntry
-	max int
-	ttl time.Duration
-	gen uint64
-}
-
-func newReadCache(max int, ttl time.Duration) *readCache {
-	return &readCache{m: map[cellKey]readEntry{}, max: max, ttl: ttl}
-}
-
-func (c *readCache) clear() {
-	c.mu.Lock()
-	c.m = map[cellKey]readEntry{}
-	c.gen++
-	c.mu.Unlock()
-}
-
-func (c *readCache) get(_ context.Context, k cellKey, now time.Time, load func() (int64, error)) (int64, error) {
-	c.mu.Lock()
-	e, ok := c.m[k]
-	gen := c.gen
-	c.mu.Unlock()
-	if ok && now.Before(e.until) {
-		return e.v, nil
-	}
-	v, err := load()
-	if err != nil {
-		return 0, err
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if gen != c.gen {
-		return v, nil // a flush ran meanwhile: do not publish a total read before it
-	}
-	if len(c.m) >= c.max {
-		c.m = map[cellKey]readEntry{}
-	}
-	c.m[k] = readEntry{v, now.Add(c.ttl)}
-	return v, nil
 }

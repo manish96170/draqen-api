@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,3 +31,5 @@ func scanSQL(ctx context.Context, tx db.Tx, sql string, args []any, dest ...any)
 	}
 	return err
 }
+
+func isNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

@@ -90,7 +90,9 @@ type rig struct {
 	ld  *entitlements.PgLoader
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigTTL(t, time.Millisecond) }
+
+func newRigTTL(t *testing.T, ttl time.Duration) *rig {
 	t.Helper()
 	d := testkit.NewDB(t)
 	d.OwnerExec(t, standIn)
@@ -103,7 +105,7 @@ func newRig(t *testing.T) *rig {
 	if r.ld, err = entitlements.NewPgLoader(r.fp, r.clk); err != nil {
 		t.Fatal(err)
 	}
-	if r.eng, err = entitlements.New(entitlements.Deps{Source: r.ld, Epochs: fixedEpoch{}, Clock: r.clk, TTL: time.Millisecond}); err != nil {
+	if r.eng, err = entitlements.New(entitlements.Deps{Source: r.ld, Epochs: fixedEpoch{}, Clock: r.clk, TTL: ttl}); err != nil {
 		t.Fatal(err)
 	}
 	return r

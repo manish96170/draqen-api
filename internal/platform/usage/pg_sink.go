@@ -4,33 +4,58 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// txRunner is the part of db.DB the adapters use: one transaction per workspace through the sanctioned wrapper (tenant context, retries).
-type txRunner interface {
-	WithTx(ctx context.Context, o db.TxOptions, fn func(context.Context, db.Tx) error) error
-}
+// txRunner is db.DB itself (not a narrower interface of this package): db.WithTx is the one call the lockorder lint knows opens a fresh
+// transaction, so its callback is analysed as its own transaction and a background flush is not an unprovable goroutine.
+type txRunner = db.DB
 
 // PgSink is the Postgres Sink over usage_counters. Upsert runs one transaction per workspace (tenant context of that workspace); a receipt
 // row (idempotency_keys, scope usage.flush, key = Batch) commits with the counters, so a retry of a batch whose commit was ambiguous, or
-// that failed after some workspaces committed, counts each workspace once.
-type PgSink struct{ r txRunner }
+// that failed after some workspaces committed, counts each workspace once. With WithThresholds the threshold crossings of the touched rules
+// (usage_events row and the usage.limit_* event of a staged events.Unit) commit in that same transaction: counters, receipt and event
+// land together or not at all, and a replay of an applied batch repeats none of them.
+type PgSink struct {
+	r  txRunner
+	tx bool
+}
 
 var _ Sink = (*PgSink)(nil)
 
-func NewPgSink(r txRunner) (*PgSink, error) {
+// PgOption configures a PgSink.
+type PgOption func(*PgSink)
+
+// WithCrossings makes the sink stage the threshold crossings in the counter transaction. The Buffered meter, which owns the rules and the
+// entitlement limits, reads the limits before the flush and hands the touched rules to the sink through the context (crossSpecs); a
+// limit that cannot be read or is not positive stages nothing, and the next batch touching the rule evaluates again from the stored
+// totals. A Sink used directly (Upsert without that context) stages nothing.
+func WithCrossings() PgOption { return func(s *PgSink) { s.tx = true } }
+
+func NewPgSink(r txRunner, opts ...PgOption) (*PgSink, error) {
 	if isNil(r) {
 		return nil, errors.New("usage: PgSink needs a txRunner")
 	}
-	return &PgSink{r: r}, nil
+	s := &PgSink{r: r}
+	for _, o := range opts {
+		o(s)
+	}
+	return s, nil
 }
+
+// InTxThresholds reports that this sink stages crossings itself (the Buffered meter then needs no Notifier).
+func (s *PgSink) InTxThresholds() bool { return s.tx }
 
 const (
 	receiptScope = "usage.flush"
 	maxBatchLen  = 255
+	// ReceiptRetentionDays is how long a batch receipt outlives its flush: far beyond the 10 minute idempotency purge and any in-process
+	// retry horizon, so a replay of an ambiguous batch is recognised. A batch kept unresolved longer than this (the process holds it in
+	// memory only) would count twice; the guarantee is "replay within the retention".
+	ReceiptRetentionDays = 35
 )
 
 func (s *PgSink) Upsert(ctx context.Context, rows []Row) error {
@@ -41,8 +66,12 @@ func (s *PgSink) Upsert(ctx context.Context, rows []Row) error {
 	if err != nil {
 		return err
 	}
+	// The flush is its own transaction: a request fence on the caller's context (db.WithTxFence) must neither run here nor mark a request
+	// claim applied by a separately committed effect.
+	ctx = db.WithoutTxFence(ctx)
 	for _, g := range groups {
-		err := s.r.WithTx(ctx, db.TxOptions{Workspace: g.ws}, func(ctx context.Context, tx db.Tx) error { return applyGroup(ctx, tx, g) })
+		specs := specsFrom(ctx, g.ws)
+		err := s.r.WithTx(ctx, db.TxOptions{Workspace: g.ws}, func(ctx context.Context, tx db.Tx) error { return s.applyGroup(ctx, tx, g, specs) })
 		if err != nil {
 			return err
 		}
@@ -50,12 +79,22 @@ func (s *PgSink) Upsert(ctx context.Context, rows []Row) error {
 	return nil
 }
 
-func applyGroup(ctx context.Context, tx db.Tx, g wsGroup) error {
+// Applied reports whether the batch has a receipt for ws, i.e. its counters (and crossings) are committed.
+func (s *PgSink) Applied(ctx context.Context, ws uuid.UUID, batch string) (bool, error) {
+	var ok bool
+	err := s.r.WithTx(db.WithoutTxFence(ctx), db.TxOptions{Workspace: ws, ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
+		return scanSQL(ctx, tx, `SELECT EXISTS (SELECT 1 FROM idempotency_keys WHERE workspace_id = $1 AND credential_ref = 'system'
+			AND scope = $2 AND key = $3)`, []any{ws, receiptScope, batch}, &ok)
+	})
+	return ok, err
+}
+
+func (s *PgSink) applyGroup(ctx context.Context, tx db.Tx, g wsGroup, specs []crossSpec) error {
 	h := hashRows(g.rows)
 	var stored []byte
-	err := scanSQL(ctx, tx, `INSERT INTO idempotency_keys (workspace_id, credential_ref, scope, key, request_hash, state, applied)
-		VALUES ($1, 'system', $2, $3, $4, 'completed', true) ON CONFLICT DO NOTHING RETURNING request_hash`,
-		[]any{g.ws, receiptScope, g.batch, h}, &stored)
+	err := scanSQL(ctx, tx, `INSERT INTO idempotency_keys (workspace_id, credential_ref, scope, key, request_hash, state, applied, expires_at)
+		VALUES ($1, 'system', $2, $3, $4, 'completed', true, now() + make_interval(days => $5)) ON CONFLICT DO NOTHING RETURNING request_hash`,
+		[]any{g.ws, receiptScope, g.batch, h, ReceiptRetentionDays}, &stored)
 	if errors.Is(err, pgx.ErrNoRows) { // applied before: the same content is a replay, other content is a reused id (refused)
 		var same bool
 		if err := scanSQL(ctx, tx, `SELECT request_hash = $4 FROM idempotency_keys
@@ -75,7 +114,10 @@ func applyGroup(ctx context.Context, tx db.Tx, g wsGroup) error {
 	for _, r := range g.rows {
 		m, p, d, k, v = append(m, r.Metric), append(p, r.Period.Format("2006-01-02")), append(d, r.Dimension), append(k, r.Kind), append(v, r.Value)
 	}
-	return execSQL(ctx, tx, upsertSQL, g.ws, m, p, d, k, v)
+	if err := execSQL(ctx, tx, upsertSQL, g.ws, m, p, d, k, v); err != nil {
+		return err
+	}
+	return stageCrossings(ctx, tx, g.ws, specs)
 }
 
 const upsertSQL = `INSERT INTO usage_counters (workspace_id, metric, period_start, dimension, kind, value)

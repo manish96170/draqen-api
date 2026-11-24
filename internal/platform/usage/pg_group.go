@@ -2,6 +2,7 @@ package usage
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"sort"
@@ -51,10 +52,24 @@ func check(r Row) error {
 	return nil
 }
 
+// hashRows hashes a canonical, injective encoding: the row count, then every field of every row (all of them, in sort order) as an
+// 8 byte length followed by its bytes, so no delimiter inside a dimension can make two different row sets collide.
 func hashRows(rs []Row) []byte {
 	h := sha256.New()
+	field := func(s string) {
+		var n [8]byte
+		binary.BigEndian.PutUint64(n[:], uint64(len(s)))
+		h.Write(n[:])
+		h.Write([]byte(s))
+	}
+	field(strconv.Itoa(len(rs)))
 	for _, r := range rs {
-		fmt.Fprintf(h, "%s|%s|%s|%s|%s|", r.Metric, r.Period.Format("2006-01-02"), r.Dimension, r.Kind, strconv.FormatInt(r.Value, 10))
+		field(r.Workspace.String())
+		field(r.Metric)
+		field(r.Period.Format("2006-01-02"))
+		field(r.Dimension)
+		field(r.Kind)
+		field(strconv.FormatInt(r.Value, 10))
 	}
 	return h.Sum(nil)
 }

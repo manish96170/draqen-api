@@ -54,11 +54,12 @@ func (b *buffer) add(k cellKey, n int64, gauge bool) (full bool) {
 	return b.incs >= b.at
 }
 
-// put stages c. A new key counts pending plus in-flight cells against max; force (restoring a failed flush) bypasses the bound
+// put stages c. A new key (neither pending nor in flight) counts pending plus in-flight cells against max; force (restoring a failed flush) bypasses the bound
 // because those cells were admitted already, so only newly arriving increments are ever dropped.
 func (b *buffer) put(k cellKey, c cell, force bool) {
 	old, ok := b.pend[k]
-	if !ok && !force {
+	_, admitted := b.inflight[k]
+	if !ok && !force && !admitted { // a key already in flight was admitted: its later increments are never dropped
 		used := len(b.pend)
 		for ik := range b.inflight {
 			if _, p := b.pend[ik]; !p {
@@ -119,12 +120,15 @@ func (b *buffer) done(ok bool) {
 	b.inflight = map[cellKey]cell{}
 }
 
-// read returns the unflushed amount and whether it replaces (gauge) or adds to the stored total.
-func (b *buffer) read(k cellKey) (v int64, gauge, found bool) {
+// read returns the unflushed amount (skipInflight: the in-flight cells are already stored) and whether it replaces (gauge) or adds to the stored total.
+func (b *buffer) read(k cellKey, skipInflight bool) (v int64, gauge, found bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	p, pok := b.pend[k]
 	f, fok := b.inflight[k]
+	if skipInflight { // already in the stored total
+		f, fok = cell{}, false
+	}
 	switch {
 	case pok && p.gauge:
 		return p.v, true, true

@@ -3,7 +3,6 @@ package entitlements
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -12,30 +11,43 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// txRunner is the part of db.DB the loader uses.
-type txRunner interface {
-	WithTx(ctx context.Context, o db.TxOptions, fn func(context.Context, db.Tx) error) error
-}
+// txRunner is db.DB itself: db.WithTx is the call the lockorder lint knows opens a fresh transaction, so the loader (reached from the
+// usage meter's flush goroutine through the entitlement engine) is analysed as its own transaction, not as an unprovable goroutine.
+type txRunner = db.DB
 
 // PgLoader is the Postgres Source: one repeatable-read, read-only tenant transaction reads workspace_plans,
 // feature_registry, plan_entitlements and workspace_entitlement_overrides, so a snapshot is internally consistent. Any read error is
 // returned (the Engine then denies); a workspace without a workspace_plans row yields an empty PlanKey (every key denied).
 type PgLoader struct {
-	r   txRunner
-	clk clock.Clock
+	r     txRunner
+	clk   clock.Clock
+	grace int
 }
 
 var _ Source = (*PgLoader)(nil)
 
-func NewPgLoader(r txRunner, c clock.Clock) (*PgLoader, error) {
+// PgOption configures a PgLoader.
+type PgOption func(*PgLoader)
+
+// WithGraceDays sets the instance default grace window for a workspace_plans row whose grace_days is NULL (06 13.4: 14 hosted, 30 licensed).
+func WithGraceDays(days int) PgOption {
+	return func(l *PgLoader) {
+		if days >= 0 {
+			l.grace = days
+		}
+	}
+}
+
+func NewPgLoader(r txRunner, c clock.Clock, opts ...PgOption) (*PgLoader, error) {
 	if isNil(r) || isNil(c) {
 		return nil, errors.New("entitlements: PgLoader needs a db handle and a clock")
 	}
-	return &PgLoader{r: r, clk: c}, nil
+	l := &PgLoader{r: r, clk: c, grace: DefaultGraceDays}
+	for _, o := range opts {
+		o(l)
+	}
+	return l, nil
 }
-
-// FallbackPlan: the plan after a paid period ends (UNAPPROVED, F25 8.3 leaves it open).
-const FallbackPlan = "free"
 
 func (l *PgLoader) Load(ctx context.Context, ws uuid.UUID) (Snapshot, error) {
 	if ws == uuid.Nil {
@@ -48,12 +60,12 @@ func (l *PgLoader) Load(ctx context.Context, ws uuid.UUID) (Snapshot, error) {
 		if snap.Features, err = features(ctx, tx); err != nil {
 			return err
 		}
-		plan, found, err := effectivePlan(ctx, tx, ws, l.clk.Now())
+		plan, found, err := effectivePlan(ctx, tx, ws, l.clk.Now(), l.grace)
 		if err != nil || !found {
 			return err
 		}
-		snap.PlanKey = plan
-		if snap.Plan, err = planValues(ctx, tx, plan); err != nil {
+		snap.PlanKey, snap.Expires = plan.key, plan.until
+		if snap.Plan, err = planValues(ctx, tx, plan.key); err != nil {
 			return err
 		}
 		snap.Overrides, err = overrides(ctx, tx, ws)
@@ -63,33 +75,4 @@ func (l *PgLoader) Load(ctx context.Context, ws uuid.UUID) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	return snap, nil
-}
-
-// effectivePlan: an ended period or trial falls back to FallbackPlan unless the plan is in its grace window.
-func effectivePlan(ctx context.Context, tx db.Tx, ws uuid.UUID, now time.Time) (string, bool, error) {
-	var plan, status string
-	var until, trialEnd *time.Time
-	b := &pgx.Batch{}
-	b.Queue(`SELECT plan_key, status, valid_until, trial_ends_at FROM workspace_plans WHERE workspace_id = $1`, ws)
-	br := tx.SendBatch(ctx, b)
-	err := br.QueryRow().Scan(&plan, &status, &until, &trialEnd)
-	if cerr := br.Close(); err == nil {
-		err = cerr
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", false, nil
-	}
-	if err != nil {
-		return "", false, err
-	}
-	ended := func(t *time.Time) bool { return t != nil && !t.After(now) }
-	switch {
-	case status == "expired" || status == "canceled":
-		return FallbackPlan, true, nil
-	case status == "trialing" && ended(trialEnd):
-		return FallbackPlan, true, nil
-	case status != "grace" && ended(until):
-		return FallbackPlan, true, nil
-	}
-	return plan, true, nil
 }

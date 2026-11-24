@@ -48,10 +48,12 @@ type Buffered struct {
 	th      *thresholds
 	flushMu sync.Mutex
 	failed  []Row // the last failed attempt, resent first under the same Batch (guarded by flushMu)
-	kick    chan struct{}
-	stop    chan struct{}
-	wg      sync.WaitGroup
-	once    sync.Once
+
+	unresolved atomic.Bool // failed is set: a read must settle it first (M01)
+	kick       chan struct{}
+	stop       chan struct{}
+	wg         sync.WaitGroup
+	once       sync.Once
 
 	stopOnce sync.Once
 	closed   atomic.Bool
@@ -68,8 +70,9 @@ func isNil(v any) bool {
 }
 
 func New(d Deps) (*Buffered, error) {
-	if isNil(d.Sink) || isNil(d.Clock) || isNil(d.Limits) || isNil(d.Notify) {
-		return nil, errors.New("usage: Sink, Clock, Limits and Notify are required")
+	_, inTx := d.Sink.(thresholdSink)
+	if isNil(d.Sink) || isNil(d.Clock) || isNil(d.Limits) || (isNil(d.Notify) && !inTx) {
+		return nil, errors.New("usage: Sink, Clock, Limits and Notify are required (Notify only when the Sink stages crossings itself)")
 	}
 	if d.FlushEvery <= 0 {
 		d.FlushEvery = 5 * time.Second
@@ -92,6 +95,7 @@ func New(d Deps) (*Buffered, error) {
 	m := &Buffered{d: d, buf: newBuffer(d.MaxKeys, d.FlushAt), reads: newReadCache(d.MaxKeys, d.ReadTTL),
 		kick: make(chan struct{}, 1), stop: make(chan struct{})}
 	m.th = newThresholds(m)
+	m.th.inTx = inTx
 	return m, nil
 }
 

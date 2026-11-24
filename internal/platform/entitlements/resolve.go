@@ -23,6 +23,9 @@ type Snapshot struct {
 	License   map[string]json.RawMessage // verified licence payload overrides
 	Addons    map[string]json.RawMessage // active add-ons (06 13.5a); upgrade-only
 	Plan      map[string]json.RawMessage // plan_entitlements of the workspace's plan
+	// Expires is the first instant this snapshot stops being true (period, trial, grace or cancellation end); zero means none. The cache never
+	// holds a snapshot past it, so an expiry reads through without waiting for the TTL or an event (F25 RULE-4).
+	Expires time.Time
 }
 
 type compiled struct {

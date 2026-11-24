@@ -61,7 +61,11 @@ func (e *Engine) snapshot(ctx context.Context, ws uuid.UUID) *compiled {
 		}
 		c := compile(snap)
 		ttl := time.Duration(float64(e.d.TTL) * (0.9 + 0.2*e.d.Jitter(ws)))
-		e.c.put(ws, c, ep, now, now.Add(min(ttl, MaxTTL)), fence)
+		until := now.Add(min(ttl, MaxTTL))
+		if !snap.Expires.IsZero() && snap.Expires.Before(until) {
+			until = snap.Expires
+		}
+		e.c.put(ws, c, ep, now, until, fence)
 		ep2, err := e.d.Epochs.Epoch(ctx, ws)
 		if err == nil && ep2 == ep && e.c.fenceNow() == fence {
 			return c

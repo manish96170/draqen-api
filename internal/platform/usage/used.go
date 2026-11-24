@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"fmt"
 	"math"
 
 	"github.com/google/uuid"
@@ -24,11 +25,18 @@ func (m *Buffered) UsedChecked(ctx context.Context, ws uuid.UUID, metric, dim st
 	if !ok {
 		return 0, nil
 	}
+	settled := false
+	if m.unresolved.Load() {
+		var err error
+		if settled, err = m.reconcile(ctx, ws); err != nil {
+			return 0, fmt.Errorf("usage: a flush is unresolved, the total is unknown: %w", err)
+		}
+	}
 	base, err := m.reads.get(ctx, k, m.d.Clock.Now(), func() (int64, error) { return m.stored(ctx, k) })
 	if err != nil {
 		return 0, err
 	}
-	if v, gauge, found := m.buf.read(k); found {
+	if v, gauge, found := m.buf.read(k, settled); found {
 		if gauge {
 			return v, nil
 		}

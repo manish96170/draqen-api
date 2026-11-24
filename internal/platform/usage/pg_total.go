@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,4 +36,34 @@ func AddInTx(ctx context.Context, tx db.Tx, ws uuid.UUID, n int64) error {
 		ON CONFLICT (workspace_id, metric, period_start, dimension) DO UPDATE SET last_flushed_at = now(), value = CASE
 		  WHEN EXCLUDED.value > 9223372036854775807 - usage_counters.value THEN 9223372036854775807
 		  ELSE usage_counters.value + EXCLUDED.value END`, ws, n)
+}
+
+// AddRulesInTx is the exact path of the events-rules consumer (06 13.7): it adds the evaluations of one batch per rule, and their sum as the
+// workspace total (dimension ”), in the caller's transaction, the one that also records the consumer_inbox rows of that batch. Redelivery
+// of the batch is then refused by the inbox and a rollback removes the counts with it. Rows are written in primary-key order (DEC-2). Counts
+// must be positive and the rule ids non-nil; an invalid input changes nothing. It does not evaluate thresholds (see PgSink).
+func AddRulesInTx(ctx context.Context, tx db.Tx, ws uuid.UUID, perRule map[uuid.UUID]int64) error {
+	if ws == uuid.Nil || len(perRule) == 0 {
+		return errors.New("usage: AddRulesInTx needs a workspace and at least one rule count")
+	}
+	dims, vals := make([]string, 0, len(perRule)+1), make([]int64, 0, len(perRule)+1)
+	var sum int64
+	for id, n := range perRule {
+		if id == uuid.Nil || n <= 0 {
+			return errors.New("usage: AddRulesInTx needs non-nil rule ids and positive counts")
+		}
+		sum = satAdd(sum, n)
+		dims = append(dims, "rule:"+id.String())
+	}
+	slices.Sort(dims)
+	for _, d := range dims {
+		id, _ := uuid.Parse(d[len("rule:"):])
+		vals = append(vals, perRule[id])
+	}
+	dims, vals = append([]string{""}, dims...), append([]int64{sum}, vals...) // '' sorts before every other dimension
+	return execSQL(ctx, tx, `INSERT INTO usage_counters (workspace_id, metric, period_start, dimension, kind, value)
+		SELECT $1, 'rule_evaluations', date_trunc('month', now() AT TIME ZONE 'UTC')::date, d, 'counter', v FROM unnest($2::text[], $3::bigint[]) AS t(d, v)
+		ON CONFLICT (workspace_id, metric, period_start, dimension) DO UPDATE SET last_flushed_at = now(), value = CASE
+		  WHEN EXCLUDED.value > 9223372036854775807 - usage_counters.value THEN 9223372036854775807
+		  ELSE usage_counters.value + EXCLUDED.value END`, ws, dims, vals)
 }
