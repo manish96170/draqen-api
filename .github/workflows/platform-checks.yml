@@ -1,6 +1,6 @@
 name: platform-checks
-# Generators, lints and database suites of the platform kit (F00-U77). The docs revision lives in
-# .github/docs-revision (one place). No pull_request_target: PR code never runs with write access.
+# Generators, lints and database suites of the platform kit (F00-U77). The catalogues come from the vendored snapshot
+# catalogs-snapshot/ (see its README), so no cross-repo credential is needed. No pull_request_target.
 on:
   pull_request:
   merge_group:
@@ -10,7 +10,8 @@ concurrency: {group: "platform-${{ github.ref }}", cancel-in-progress: true}
 permissions: {contents: read}
 
 env:
-  CATALOGS: .docs-src/docs/catalogs
+  CATALOGS: catalogs-snapshot
+  DRAQEN_CATALOGS: catalogs-snapshot
 
 jobs:
   generate-and-lint:
@@ -19,24 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0, persist-credentials: false}
-      - id: pin
-        run: echo "sha=$(tr -d '[:space:]' < .github/docs-revision)" >> "$GITHUB_OUTPUT"
-      - name: require docs read token
-        env: {DOCS_TOKEN: "${{ secrets.DRAQEN_DOCS_READ_TOKEN }}"}
-        run: |
-          test -n "$DOCS_TOKEN" || { echo "::error::secret DRAQEN_DOCS_READ_TOKEN is not set (see .github/workflows/README.md)"; exit 1; }
-      - name: check out the docs repo at the pinned revision
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: manish96170/draqen-docs
-          ref: ${{ steps.pin.outputs.sha }}
-          path: .docs-src
-          token: ${{ secrets.DRAQEN_DOCS_READ_TOKEN }}
-          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
-      - name: fetch the base branch for migrationlint
-        run: git fetch --no-tags origin main:refs/remotes/origin/main
+      - name: snapshot matches its manifest
+        run: make catalog-check
       - name: generate, then check
         run: make gen-platform check-gen
       - name: build, vet
@@ -46,31 +33,24 @@ jobs:
       - name: line limits
         run: make lint-lines
       - name: platform lints (smallfiles, authz, visibility, rawsql, clock, flag, tenantctx, cachekey, migration)
-        run: make lint-platform
+        # fetch-depth 0 already holds origin/main (same repository), so migrationlint needs no extra fetch or credential
+        run: make lint-platform BASE=origin/main
       - name: bad fixtures must fail (tenantctxlint, cachekeylint)
         run: make lint-fixtures
       - name: tests
         run: go test -race -shuffle=on -short ./...
+      - name: tests with the generated event catalogue
+        run: go test -race -tags eventcat -count=1 ./internal/platform/events/...
 
   dbtest:
-    # The testkit starts its own postgres:16-alpine container through docker, so no service container is
-    # declared here. Optional: a failure is reported but does not block (mark required once stable).
+    # The testkit starts its own postgres:16-alpine container through docker, so no service container is declared here.
+    # Blocking: require the check "platform-checks / dbtest" on pull requests and the merge queue.
     needs: generate-and-lint
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
-    continue-on-error: true
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
-      - id: pin
-        run: echo "sha=$(tr -d '[:space:]' < .github/docs-revision)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: manish96170/draqen-docs
-          ref: ${{ steps.pin.outputs.sha }}
-          path: .docs-src
-          token: ${{ secrets.DRAQEN_DOCS_READ_TOKEN }}
-          persist-credentials: false
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: make gen-platform
@@ -78,7 +58,4 @@ jobs:
       - run: make test-db
       - name: remove test containers and dangling volumes
         if: always()
-        run: |
-          docker ps -aq --filter label=draqen-testkit=1 | xargs -r docker rm -fv
-          docker volume prune -f
-          docker system df
+        run: tools/ci/docker-clean.sh

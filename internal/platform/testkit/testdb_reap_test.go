@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 	"os"
 	"os/exec"
 	"strconv"
@@ -12,7 +13,7 @@ import (
 // M04: a live owner's container is never reaped, however old.
 func TestReaperKeepsLiveOwnerAndRemovesDeadOwner(t *testing.T) {
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("no docker")
+		dockerreq.Unavailable(t, "no docker")
 	}
 	start := func(pid int) string {
 		name := "dq-reap-" + randHex(4)
@@ -20,7 +21,7 @@ func TestReaperKeepsLiveOwnerAndRemovesDeadOwner(t *testing.T) {
 			"--label", labelPID+"="+strconv.Itoa(pid), "--label", labelHost+"="+hostID(),
 			"--entrypoint", "sleep", pgImage, "300").CombinedOutput()
 		if err != nil {
-			t.Skipf("cannot start: %s", firstLine(out))
+			dockerreq.Unavailable(t, "cannot start: %s", firstLine(out))
 		}
 		t.Cleanup(func() { removeContainer(name) })
 		return name

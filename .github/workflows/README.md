@@ -2,14 +2,14 @@
 
 ## platform-checks.yml
 
-Generates `eventcat`, `permcat`, `registries` and `routes` first and only then runs `-check` (generated files are not committed), then build, vet, `make lint-lines`, all platform lints (`make lint-platform`, `migrationlint -base origin/main`), the bad-fixture job (`make lint-fixtures`: `tenantctxlint` and `cachekeylint` must fail on `testdata/pos`) and `go test -race`. The `dbtest` job runs `-tags dbtest` and removes test containers and volumes at the end. Run the same locally: `make gen-platform check-gen lint-platform lint-fixtures CATALOGS=<docs checkout>/docs/catalogs`.
+Generates `eventcat`, `permcat`, `registries` and `routes` first and only then runs `-check` (generated files are not committed), then build, vet, `make lint-lines`, all platform lints (`make lint-platform`, `migrationlint -base origin/main`), the bad-fixture job (`make lint-fixtures`: `tenantctxlint` and `cachekeylint` must fail on `testdata/pos`) and `go test -race`. The `dbtest` job runs `-tags dbtest` and removes test containers and volumes at the end. Run the same locally: `make catalog-check gen-platform check-gen lint-platform lint-fixtures`; `make test-db` also runs the `eventcat` tag.
 
-### Docs catalogues (private repo)
+### Docs catalogues (vendored snapshot)
 
-The catalogues live in the private repo `manish96170/draqen-docs`. The pinned revision is the single line in `.github/docs-revision`; bump it in a PR when the catalogues change. Access:
+The generators read `catalogs-snapshot/`, a vendored copy of `docs/catalogs` of the private docs repo with a `MANIFEST.json` (docs commit and file hashes). CI needs no cross-repo token and fork PRs work. `make catalog-check` fails only when manifest and files disagree. Update with `make catalog-sync DOCS=<docs checkout>`; see `tools/catsnap/README.md`.
 
-1. Preferred: repository secret `DRAQEN_DOCS_READ_TOKEN`, a fine-grained personal access token (or GitHub App token) with read-only `Contents` access to `draqen-docs` only. The secret value is never committed or echoed; the job fails closed when it is empty. Secrets are not available to forked PRs, so those runs fail by design.
-2. Alternative if no cross-repo secret is wanted: a read-only deploy key on `draqen-docs`, stored as a secret and passed as `ssh-key:` to `actions/checkout` (same pin, same path).
-3. Alternative without any cross-repo access: vendor a snapshot of `docs/catalogs` (including `tools/merge.py`) into this repo and add a freshness check that fails when the snapshot differs from the pinned revision of the docs repo (run in a docs-side job or nightly with the token). Not applied: it duplicates the source of truth.
+The snapshot sits in the repository, so build caches holding generated catalogue packages expose nothing that the repository does not already hold.
+
+The `dbtest` job is blocking: require the checks `platform-checks / generate-and-lint` and `platform-checks / dbtest` on pull requests and the merge queue (branch protection is not set by this PR). DB helpers fail instead of skipping under `DRAQEN_TEST_REQUIRE_DOCKER=1`. `tools/ci/docker-clean.sh` removes only `dq-*` and labelled test containers, and dangling 64-hex volumes when the disk is above 80 percent.
 
 Actions are pinned by commit SHA (version in the trailing comment). `permissions` is `contents: read`; there is no `pull_request_target`.

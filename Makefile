@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-lines lint-platform lint-fixtures gen-platform check-gen test test-db build-arm64 gen up down migrate seed
+.PHONY: help lint lint-lines lint-platform lint-fixtures catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -16,9 +16,8 @@ lint: lint-lines lint-platform ## gofmt, vet, golangci-lint, small-files rule, p
 lint-lines: ## small-files rule (handlers <= 80, others <= 150)
 	go run ./tools/lint-lines
 
-# Catalogue directory of the docs repo (private). CI checks it out at the revision in
-# .github/docs-revision into .docs-src; locally point it at your docs checkout.
-CATALOGS ?= .docs-src/docs/catalogs
+# Catalogue directory: the vendored snapshot of the docs repo catalogues (see tools/catsnap/README.md).
+CATALOGS ?= catalogs-snapshot
 LINT := go run ./tools/lint
 
 gen-platform: ## generate eventcat, permcat, registries, routes (CATALOGS=<docs>/docs/catalogs)
@@ -44,19 +43,21 @@ lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/cachekeylint
 	$(LINT)/migrationlint -base $(or $(BASE),origin/main)
 
-# Each bad fixture must make its lint fail with exit 1; exit 0 or a tool error (2) fails the target.
+# Compiled lints must exit 1 with the expected rule on the bad fixtures and 0 on the clean ones; build or tool errors fail.
 lint-fixtures: ## tenantctxlint and cachekeylint must fail on their bad fixtures
-	@for l in tenantctxlint cachekeylint; do \
-	  $(LINT)/$$l -root tools/lint/$$l/testdata/pos >/dev/null 2>&1; rc=$$?; \
-	  if [ $$rc -ne 1 ]; then echo "$$l: bad fixture exited $$rc, want 1"; exit 1; fi; \
-	  echo "$$l: bad fixture rejected (exit 1)"; \
-	done
+	tools/ci/lint-fixtures.sh
 
 test: ## unit tests (race, shuffle)
 	go test -race -shuffle=on -short ./...
 
-test-db: ## dbtest suites (docker required; fails instead of skipping)
-	DRAQEN_TEST_REQUIRE_DOCKER=1 go test -race -tags dbtest -count=1 -timeout 20m ./...
+catalog-sync: ## refresh catalogs-snapshot from a docs checkout (DOCS=<docs repo checkout>)
+	go run ./tools/catsnap sync -docs "$(DOCS)"
+
+catalog-check: ## manifest and files of catalogs-snapshot agree (does not contact the docs repo)
+	go run ./tools/catsnap check
+
+test-db: ## dbtest and eventcat suites (docker required; fails instead of skipping)
+	DRAQEN_CATALOGS=$(CATALOGS) DRAQEN_TEST_REQUIRE_DOCKER=1 go test -race -tags 'dbtest,eventcat' -count=1 -timeout 20m ./...
 
 build-arm64: ## Lambda zips for provided.al2023 arm64 into bin/
 	@mkdir -p bin
