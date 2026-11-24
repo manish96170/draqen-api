@@ -26,6 +26,7 @@ var ReviewedStartup = map[string]bool{
 	"internal/platform/obs.Configure":             true, // "Call once at boot"
 	"internal/platform/obs.SetTracerProvider":     true, // bootstrap installs the provider
 	"internal/platform/events.Configure":          true, // "(boot)"
+	"internal/platform/jobs.Register":             true, // job kinds register at start-up (U14, owner approval)
 }
 
 // Funcs lists the declared functions of the world with their packages.
