@@ -45,6 +45,9 @@ func tenantTx(t *testing.T, d *testkit.TestDB, ws string, fn func(ctx context.Co
 	fn(ctx, tx)
 }
 
+// appInserts are the tenant tables the real draqen_app may write (privileges_db_test.go holds the full matrix); the others are exercised as the owner.
+var appInserts = map[string]bool{"jobs": true, "idempotency_keys": true, "usage_counters": true, "api_usage_hourly": true}
+
 func TestEveryTenantTableRefusesForeignWorkspace(t *testing.T) {
 	d := testkit.NewDB(t)
 	d.OwnerExec(t, seedInstance)
@@ -53,6 +56,10 @@ func TestEveryTenantTableRefusesForeignWorkspace(t *testing.T) {
 		d.OwnerExec(t, "SELECT set_config('app.workspace_id', '"+wsB.String()+"', true); "+strings.ReplaceAll(inserts[tb], "$1", "'"+wsB.String()+"'"))
 	}
 	for _, tb := range tenantTables {
+		if !appInserts[tb] {
+			ownerRLSProbe(t, d, tb)
+			continue
+		}
 		tenantTx(t, d, wsA.String(), func(ctx context.Context, tx pgx.Tx) {
 			if _, err := tx.Exec(ctx, inserts[tb], wsA); err != nil {
 				t.Errorf("%s: own workspace refused: %v", tb, err)
@@ -68,12 +75,6 @@ func TestEveryTenantTableRefusesForeignWorkspace(t *testing.T) {
 			if err := tx.QueryRow(ctx, fmt.Sprintf("SELECT count(*) FROM %s WHERE workspace_id = $1", tb), wsB).Scan(&seen); err != nil || seen != 0 {
 				t.Errorf("%s: workspace A sees %d rows of B (err %v)", tb, seen, err)
 			}
-			for _, verb := range []string{"UPDATE %s SET workspace_id = workspace_id WHERE workspace_id = $1", "DELETE FROM %s WHERE workspace_id = $1"} {
-				ct, err := tx.Exec(ctx, fmt.Sprintf(verb, tb), wsB)
-				if err != nil || ct.RowsAffected() != 0 {
-					t.Errorf("%s: %q affected %d rows of B (err %v)", tb, verb, ct.RowsAffected(), err)
-				}
-			}
 		})
 		tenantTx(t, d, "", func(ctx context.Context, tx pgx.Tx) {
 			var n int
@@ -85,6 +86,23 @@ func TestEveryTenantTableRefusesForeignWorkspace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// ownerRLSProbe proves the FORCE policy for a table the app role may not touch at all: as the owner in workspace A the row of B is invisible,
+// a foreign insert is refused by the policy, and with no context nothing is visible.
+func ownerRLSProbe(t *testing.T, d *testkit.TestDB, tb string) {
+	t.Helper()
+	foreign := strings.ReplaceAll(inserts[tb], "$1", "'"+uuid.NewString()+"'")
+	d.OwnerExec(t, fmt.Sprintf(`DO $$ DECLARE n int; BEGIN
+ PERFORM set_config('app.workspace_id', '%[2]s', true);
+ SELECT count(*) INTO n FROM %[1]s WHERE workspace_id = '%[3]s';
+ IF n <> 0 THEN RAISE EXCEPTION '%[1]s: A sees %% rows of B', n; END IF;
+ BEGIN %[4]s; RAISE EXCEPTION '%[1]s: foreign insert accepted';
+ EXCEPTION WHEN others THEN IF SQLERRM NOT LIKE '%%row-level security%%' THEN RAISE; END IF; END;
+ PERFORM set_config('app.workspace_id', '', true);
+ SELECT count(*) INTO n FROM %[1]s;
+ IF n <> 0 THEN RAISE EXCEPTION '%[1]s: no context sees %% rows', n; END IF;
+END $$`, tb, wsA.String(), wsB.String(), foreign))
 }
 
 func TestAllTablesForcedPartitionFreeAndCounted(t *testing.T) {

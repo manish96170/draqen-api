@@ -234,7 +234,7 @@ CREATE UNIQUE INDEX uq_rate_limit_overrides_subject ON rate_limit_overrides
 CREATE TABLE api_usage_hourly (
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   workspace_id uuid NOT NULL,
-  hour timestamptz NOT NULL CHECK (hour = date_trunc('hour', hour)),
+  hour timestamptz NOT NULL CHECK (hour = date_trunc('hour', hour AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'),
   credential_kind text NOT NULL CHECK (credential_kind IN ('api_key', 'oauth', 'app_user', 'anonymous')),
   credential_id uuid NOT NULL,
   user_id uuid,
