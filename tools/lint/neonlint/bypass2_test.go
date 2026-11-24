@@ -17,24 +17,23 @@ func expect(t *testing.T, name string, files map[string]string, wantFinding bool
 func TestSinkNonConstantSQLIsFlagged(t *testing.T) {
 	w := "func w(d DB, q string) { d.Exec(q) }\n"
 	for name, body := range map[string]string{
-		"B01 join":          `func run(d DB) { d.Exec(strings.Join([]string{"SE", "T search_path = evil"}, "")) }`,
-		"dynamic head":      `func run(d DB, n string) { d.Exec(n + " = 1") }`,
-		"split verb":        `func run(d DB, n string) { d.Exec("SE" + n) }`,
-		"dynamic SET":       `func run(d DB, n string) { d.Exec("SET " + n + " = 1") }`,
-		"chain set_config":  `func run(d DB, n string) { d.Exec("SELECT set_config('a', 'b', " + n + ")") }`,
-		"helper caller":     w + `func run(d DB) { w(d, strings.ToLower("A")) }`,
-		"helper chain":      w + `func v(d DB, n string) { w(d, n) }` + "\n" + `func run(d DB) { v(d, strings.ToLower("A")) }`,
-		"helper caller SET": w + `func run(d DB) { w(d, "SET search_path = x") }`,
-		"interface":         `type X interface{ Exec(q string) }` + "\n" + `func w(x X, q string) { x.Exec(q) }` + "\n" + `func run(x X) { w(x, strings.ToLower("A")) }`,
-		"var holding SET":   `func run(d DB) { q := "SET search_path = x"; d.Exec(q) }`,
+		"B01 join":             `func run(d DB) { d.Exec(strings.Join([]string{"SE", "T search_path = evil"}, "")) }`,
+		"plain string operand": `func run(d DB, n string) { d.Exec("SELECT * FROM t WHERE id = " + n) }`,
+		"dynamic head":         `func run(d DB, n string) { d.Exec(n + " = 1") }`,
+		"split verb":           `func run(d DB, n string) { d.Exec("SE" + n) }`,
+		"dynamic SET":          `func run(d DB, n string) { d.Exec("SET " + n + " = 1") }`,
+		"chain set_config":     `func run(d DB, n string) { d.Exec("SELECT set_config('a', 'b', " + n + ")") }`,
+		"helper caller":        w + `func run(d DB) { w(d, strings.ToLower("A")) }`,
+		"helper chain":         w + `func v(d DB, n string) { w(d, n) }` + "\n" + `func run(d DB) { v(d, strings.ToLower("A")) }`,
+		"helper caller SET":    w + `func run(d DB) { w(d, "SET search_path = x") }`,
+		"var holding SET":      `func run(d DB) { q := "SET search_path = x"; d.Exec(q) }`,
 	} {
 		expect(t, name, goSrc(dbDecl+body), true)
 	}
 	for name, body := range map[string]string{
-		"constant-headed chain": `func run(d DB, n string) { d.Exec("SELECT * FROM t WHERE id = " + n) }`,
-		"helper constant":       w + `func run(d DB) { w(d, "SELECT 1") }`,
-		"constant ident":        "const q = \"SELECT 1\"\nfunc run(d DB) { d.Exec(q) }",
-		"single-assign var":     `func run(d DB) { q := "SELECT 1"; d.Exec(q) }`,
+		"helper constant":   w + `func run(d DB) { w(d, "SELECT 1") }`,
+		"constant ident":    "const q = \"SELECT 1\"\nfunc run(d DB) { d.Exec(q) }",
+		"single-assign var": `func run(d DB) { q := "SELECT 1"; d.Exec(q) }`,
 	} {
 		expect(t, name, goSrc(dbDecl+body), false)
 	}

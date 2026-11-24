@@ -5,13 +5,14 @@ import "strings"
 // calls looks at function calls anywhere in the statement: session advisory locks and set_config with an is_local that is not literally true.
 func calls(ts []token) (out []issue) {
 	for i, t := range ts {
-		if t.kind != tWord {
+		if !isIdent(t) || i+1 >= len(ts) || ts[i+1].text != "(" || ts[i+1].kind != tOther {
 			continue
 		}
-		if strings.HasPrefix(t.text, "pg_") && strings.Contains(t.text, "advisory") && strings.Contains(t.text, "lock") && !strings.Contains(t.text, "xact") {
+		name := lname(t) // quoted lower-case names ("pg_advisory_lock") are the same built-ins; schema qualification precedes the name
+		if strings.HasPrefix(name, "pg_") && strings.Contains(name, "advisory") && strings.Contains(name, "lock") && !strings.Contains(name, "xact") {
 			out = append(out, issue{t.line, "session-level advisory lock (use pg_advisory_xact_lock)", false})
 		}
-		if t.text == "set_config" && i+1 < len(ts) && ts[i+1].text == "(" && !localTrue(args(ts[i+2:])) {
+		if name == "set_config" && !localTrue(args(ts[i+2:])) {
 			out = append(out, issue{t.line, "set_config is_local is not literally true (a session-level setting survives into the next pooled client)", false})
 		}
 	}

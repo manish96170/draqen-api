@@ -6,9 +6,13 @@
 // db/migrations/*.sql any neon extension, schema or neon_ identifier.
 //
 // SQL text is tokenized (comments, strings, quoted identifiers and dollar quotes respected) in Go constants, db/queries/**/*.sql (sqlc
-// request SQL) and migrations. A non-constant string passed to an Exec/Query/QueryRow/Queue-style call (resolved by type, through
-// interfaces and wrappers) is itself a finding, because it cannot be proven free of session state. Prose-like prefixes (LISTEN, LOAD,
-// RESET, ...) count only when the text reaches such a call. Residual: a pgx Prepare reached through an unresolved interface. internal/platform/migrate, testkit, gen and cmd/dq are out of scope (owner connection, not requests).
+// request SQL) and migrations. Dollar-quoted text is code only after DO/CREATE; a PL/pgSQL EXECUTE is followed (a constant string is
+// analyzed, anything else is a finding). A sink is a method named Exec/Query/QueryRow/Queue... of pgx, database/sql or the platform db
+// package (or a helper that passes its parameter to one, checked at its call sites). Its SQL argument must be a constant, a
+// single-assignment constant, sqlb.Bind output, or a constant-headed "+" chain whose run-time operands are strconv integers,
+// pgx.Identifier.Sanitize() or sqlb Builder.Arg; anything else, and using such a method as a value, is a finding. SQL that is not a
+// well-formed known statement (shape check, not a parser) is a finding. Prose-like prefixes (LISTEN, LOAD, RESET, ...) count only
+// where the text reaches a sink. Residual: a pgx Prepare reached through an unresolved interface. internal/platform/migrate, testkit, gen and cmd/dq are out of scope (owner connection, not requests).
 //
 // There is no allow-list: the tree has no findings and a finding is fixed, not listed. Usage: neonlint [-root DIR]. Output file:line: neon: message; exit 1 on findings, 2 on an internal error.
 package main

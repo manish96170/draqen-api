@@ -40,7 +40,7 @@ func (r *run) sqlIndex(p *typedkit.Pkg, call *ast.CallExpr) (int, bool) {
 	if i, ok := r.wrap[fn]; ok && i < len(call.Args) {
 		return i, true
 	}
-	if !sinkNames[id.Name] {
+	if !r.isDBSink(fn) {
 		return 0, false
 	}
 	sig := fn.Type().(*types.Signature)
@@ -50,6 +50,16 @@ func (r *run) sqlIndex(p *typedkit.Pkg, call *ast.CallExpr) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// isDBSink: a method named like an execution call that belongs to pgx, database/sql or the platform db package. An unrelated type's
+// Exec (a logger, a shell runner) is not SQL.
+func (r *run) isDBSink(fn *types.Func) bool {
+	if !sinkNames[fn.Name()] || fn.Pkg() == nil {
+		return false
+	}
+	pth := fn.Pkg().Path()
+	return strings.HasPrefix(pth, pgxPrefix) || pth == "database/sql" || strings.HasSuffix(pth, "/internal/platform/db")
 }
 
 // wrappers finds helper functions whose string parameter flows straight into a sink, to a fixpoint (a wrapper of a wrapper counts).
@@ -103,3 +113,5 @@ func paramPos(p *typedkit.Pkg, fd *ast.FuncDecl, id *ast.Ident) int {
 	}
 	return -1
 }
+
+func (r *run) isWrapper(fn *types.Func) bool { _, ok := r.wrap[fn]; return ok }

@@ -70,7 +70,7 @@ func (s *sets) flush(ctx context.Context, q db.Querier, ws uuid.UUID) error {
 	if !s.degraded || len(s.rows) == 0 {
 		return nil
 	}
-	if _, err := q.Exec(ctx, "CREATE TEMP TABLE "+s.name+" (ws uuid NOT NULL, k int NOT NULL, id uuid NOT NULL, PRIMARY KEY (ws, k, id)) ON COMMIT DROP"); err != nil {
+	if _, err := q.Exec(ctx, "CREATE TEMP TABLE "+pgx.Identifier{s.name}.Sanitize()+" (ws uuid NOT NULL, k int NOT NULL, id uuid NOT NULL, PRIMARY KEY (ws, k, id)) ON COMMIT DROP"); err != nil {
 		return fmt.Errorf("visibility: temp table: %w", err)
 	}
 	var data [][]any

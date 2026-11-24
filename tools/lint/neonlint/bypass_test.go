@@ -30,10 +30,12 @@ func fixture(t *testing.T, files map[string]string) ([]string, error) {
 const gf = "internal/billing/store.go"
 
 func goSrc(body string) map[string]string {
-	return map[string]string{gf: "package billing\n" + body}
+	return map[string]string{gf: "package billing\n" + body,
+		"internal/platform/db/db.go": "package db\ntype DB struct{}\nfunc (DB) Exec(q string, a ...any) {}\n"}
 }
 
-const dbDecl = "type DB struct{}\nfunc (DB) Exec(q string, a ...any) {}\n"
+// dbDecl brings in the platform db package (a sink by package identity) as DB.
+const dbDecl = "import db \"github.com/manish96170/draqen-api/internal/platform/db\"\ntype DB = db.DB\n"
 
 func viaExec(q string) string { return dbDecl + "func run(d DB) { d.Exec(" + q + ") }\n" }
 

@@ -16,43 +16,78 @@ func isW(ts []token, i int, w string) bool {
 	return i < len(ts) && ts[i].kind == tWord && ts[i].text == w
 }
 
-// analyze classifies every statement of one SQL text (including dollar-quoted bodies). ok is false when the text cannot be tokenized.
-func analyze(src string) (out []issue, ok bool) {
+// analyze classifies every statement of one SQL text. Dollar-quoted text is code (analyzed as a PL/pgSQL body) only after DO or CREATE
+// (function, procedure, trigger); anywhere else, such as SELECT $$...$$, it is data. ok is false when the text cannot be tokenized.
+func analyze(src string) (out []issue, ok bool) { return analyzeIn(src, false) }
+
+func analyzeIn(src string, body bool) (out []issue, ok bool) {
 	toks, ok := lex(src)
-	var st []token
-	flush := func() {
-		out = append(out, statement(st)...)
-		st = nil
-	}
-	for _, t := range toks {
-		switch {
-		case t.kind == tOther && t.text == ";":
-			flush()
-		case t.kind == tDollar:
-			inner, iok := analyze(t.text)
-			ok = ok && iok
-			for _, is := range inner {
-				is.line += t.line - 1
-				out = append(out, is)
+	for _, st := range splitStatements(toks) {
+		for _, t := range st {
+			if t.kind == tDollar && isWordIn(st[0], "do", "create") {
+				inner, iok := analyzeIn(t.text, true)
+				ok = ok && iok
+				out = append(out, shift(inner, t.line)...)
 			}
-			st = append(st, t)
-		default:
+		}
+		out = append(out, statement(st, body)...)
+	}
+	return out, ok
+}
+
+func splitStatements(toks []token) (out [][]token) {
+	var st []token
+	for _, t := range toks {
+		if t.kind == tOther && t.text == ";" {
+			out, st = append(out, st), nil
+		} else {
 			st = append(st, t)
 		}
 	}
-	flush()
-	return out, ok
+	return append(out, st)
+}
+
+// bodyStart skips what precedes the statement proper inside PL/pgSQL (BEGIN, IF ... THEN, ELSE, LOOP).
+func bodyStart(ts []token) []token {
+	for len(ts) > 1 && ts[0].kind == tWord && leadingNoise[ts[0].text] {
+		ts = ts[1:]
+	}
+	for i := len(ts) - 2; i > 0; i-- {
+		if ts[i].kind == tWord && leadingNoise[ts[i].text] {
+			return ts[i+1:]
+		}
+	}
+	return ts
+}
+
+func shift(is []issue, line int) []issue {
+	for i := range is {
+		is[i].line += line - 1
+	}
+	return is
 }
 
 var leadingNoise = map[string]bool{"begin": true, "then": true, "else": true, "loop": true, "declare": true, "do": true}
 
-func statement(ts []token) []issue {
-	for len(ts) > 1 && ts[0].kind == tWord && leadingNoise[ts[0].text] {
-		ts = ts[1:]
+// statement checks one statement. In a PL/pgSQL body the statement starts after the last THEN/ELSE/LOOP/BEGIN, and EXECUTE is followed:
+// a constant string is analyzed as SQL, anything else is unprovable.
+func statement(ts []token, body bool) []issue {
+	if body {
+		ts = bodyStart(ts)
 	}
 	if len(ts) == 0 {
 		return nil
 	}
+	out := verbs(ts)
+	if isW(ts, 0, "execute") {
+		out = append(out, executeIssues(ts, body)...)
+	} else if !body {
+		out = append(out, shape(ts)...)
+	}
+	return append(out, calls(ts)...)
+}
+
+func verbs(ts []token) []issue {
 	var out []issue
 	add := func(msg string, weak bool) { out = append(out, issue{ts[0].line, msg, weak}) }
 	w := ts[0].text
@@ -77,7 +112,7 @@ func statement(ts []token) []issue {
 	case w == "create" && isTempTable(ts) && !hasSeq(ts, "on", "commit", "drop"):
 		add("temp table without ON COMMIT DROP outlives the transaction", false)
 	}
-	return append(out, calls(ts)...)
+	return out
 }
 
 func isWordIn(t token, ws ...string) bool {
