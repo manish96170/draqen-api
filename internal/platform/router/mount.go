@@ -22,6 +22,7 @@ type Server struct {
 	mu    sync.Mutex
 	hs    map[string]Handler
 	pipes map[*Route]Handler
+	idem  Middleware
 }
 
 // NewRegistry validates routes (generated U04 table) and serves only those whose Pin equals deps.Pin.
@@ -39,8 +40,14 @@ func NewRegistry(routes []Route, deps Deps) (*Server, error) {
 		return nil, err
 	}
 	t, err := newTable(owned)
+	if err != nil {
+		return s, err
+	}
 	s.table = t
-	return s, err
+	if s.idem, err = idempotencyFor(deps, owned); err != nil {
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Server) Handle(operationID string, h Handler) {
@@ -64,7 +71,7 @@ func (s *Server) Mount(mux Mux) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var missing []string
-	pipes, mws := map[*Route]Handler{}, Chain(s.deps)
+	pipes, mws := map[*Route]Handler{}, withIdempotency(Chain(s.deps), s.idem)
 	for id, rt := range s.all {
 		if rt.Pin != s.deps.Pin {
 			continue

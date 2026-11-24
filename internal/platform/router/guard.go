@@ -7,10 +7,11 @@ import (
 )
 
 type (
-	signedKey struct{}
-	tenantKey struct{}
-	rateKey   struct{}
-	entKey    struct{}
+	signedKey    struct{}
+	tenantKey    struct{}
+	rateKey      struct{}
+	entKey       struct{}
+	idemProofKey struct{}
 )
 
 // guardMW sits after Deps.Middleware and before the handler. AuthMW, TenancyMW and RateLimitMW (B08: a bearer or instance route is never served unmetered) leave an unexported proof in the context; a protected
@@ -20,6 +21,10 @@ func guardMW(d Deps) Middleware {
 	return func(next Handler) Handler {
 		return func(ctx context.Context, r *Request) (*Response, error) {
 			if r.Route == nil {
+				return problemResponse(d, r, apperr.New(apperr.CodeInternal, "")), nil
+			}
+			if claims(r.Route) && ctx.Value(idemProofKey{}) != true {
+				d.log().ErrorContext(ctx, "router: idempotent route reached the handler chain without IdempotencyMW", "operation", r.Route.OperationID)
 				return problemResponse(d, r, apperr.New(apperr.CodeInternal, "")), nil
 			}
 			var ok bool

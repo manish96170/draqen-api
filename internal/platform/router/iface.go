@@ -97,6 +97,8 @@ type Deps struct {
 	Pin        string
 	APIVersion string
 	Middleware []Middleware
+	// Idempotency is required when the registry serves an Idempotent route; the registry then installs IdempotencyMW itself (U87).
+	Idempotency *IdempotencyConfig
 }
 
 // OriginPolicy is the per-workspace CORS allow-list (branding or custom domain plus the instance default). workspace is the raw
