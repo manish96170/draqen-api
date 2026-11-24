@@ -171,3 +171,4 @@
 /deploy/ @draqen/f27-owners
 /.github/ @draqen/f27-owners
 /Makefile @draqen/f27-owners
+/internal/platform/testkit/security/allow_test.go @draqen/f00-owners @draqen/security-reviewers

@@ -39,24 +39,17 @@ func tolerated(err error) bool {
 	return strings.HasPrefix(s, "23") || strings.HasPrefix(s, "22")
 }
 
-// probeResult says how a table was covered: behaviourally (rows of both tenants), or default-denied (a policy-less partition).
-type probeResult struct {
-	fails  []string
-	denied bool
-}
-
-// probe runs the behavioural checks of one tenant table: it inserts rows of several shapes for both tenants through the app role, then
-// reads, updates, deletes, truncates and inserts as the other tenant. A seed that fails where it must work is a failure, never a skip.
-func probe(ctx context.Context, e env, t table) (r probeResult) {
+// probe runs the behavioural checks of one tenant table: it inserts rows of several shapes for both tenants through the app role (for a
+// partitioned parent also one row routed into every child), then reads, copies, updates, deletes, truncates and inserts as the other
+// tenant. A seed that fails where it must work is a failure, never a skip; an error is a pass only where the denial is the expectation.
+func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
+	r.ops = map[string]bool{}
 	bad := func(f string, a ...any) { r.fails = append(r.fails, t.full()+": "+fmt.Sprintf(f, a...)) }
-	cols, err := columnsOf(ctx, e, t)
-	var ins []string
-	for s := 0; err == nil && s < shapes; s++ {
-		var q string
-		if q, err = insertSQL(cols, t, t.tsFor(), s); err == nil && (s == 0 || q != ins[0]) {
-			ins = append(ins, q)
-		}
+	var routing []table
+	if t.Parted {
+		routing = kids
 	}
+	ins, err := statements(ctx, e, t, routing)
 	if err != nil {
 		bad("uncovered tenant table (generate failed or list it in deferred with a reason): %v", err)
 		return r
@@ -73,55 +66,55 @@ func probe(ctx context.Context, e env, t table) (r probeResult) {
 	}
 	var seeded []string
 	okA, okB := 0, 0
-	for i, q := range ins {
-		if err := seed(ctx, e, q, wsA); err != nil {
+	for i, s := range ins {
+		r.tried++
+		if err := seed(ctx, e, s.sql, wsA); err != nil {
 			switch {
 			case i == 0 && t.Part && len(t.Policies) == 0 && state(err) == "42501":
 				r.denied = true
-				bad2 := denyProbe(e, t)
-				r.fails = append(r.fails, bad2...)
+				r.fails = append(r.fails, denyChecks(e, t, r.ops)...)
 				return r
-			case i == 0 || !tolerated(err):
-				bad("cannot seed shape %d through the app role (%s): uncovered, fix the fixture or list it in deferred", i, state(err))
+			case s.strict || !tolerated(err):
+				bad("cannot seed statement %d through the app role (%s): uncovered, fix the fixture or list it in deferred", i, state(err))
 			}
 			continue
 		}
 		okA++
-		seeded = append(seeded, q)
-		if err := seed(ctx, e, q, wsB); err == nil {
+		seeded = append(seeded, s.sql)
+		if err := seed(ctx, e, s.sql, wsB); err == nil {
 			okB++
-		} else if i == 0 || !tolerated(err) {
-			bad("tenant B cannot insert its own row of shape %d (%s) although tenant A could", i, state(err))
+			r.ok++
+		} else if s.strict || !tolerated(err) {
+			bad("tenant B cannot insert its own row of statement %d (%s) although tenant A could", i, state(err))
 		}
 	}
-	noContext(e, t, ins[0], bad)
-	attacks(e, t, seeded, a0+okA, b0+okB, bad)
+	r.routed = len(routing)
+	noContext(e, t, ins[0].sql, bad)
+	attacks(e, t, seeded, a0+okA, b0+okB, bad, func(op string) { r.ops[op] = true })
+	for _, k := range routing {
+		if len(k.Policies) == 0 {
+			r.kidsDirect++
+			if !k.Sel {
+				r.kidsNoSelect++
+			}
+			r.fails = append(r.fails, denyChecks(e, k, map[string]bool{})...)
+		}
+	}
 	return r
 }
 
-// denyProbe: a policy-less partition must deny every direct row access.
-func denyProbe(e env, t table) (f []string) {
-	if !t.Sel {
-		return nil
-	}
-	for _, ws := range []string{wsA, wsB} {
-		if n, err := count(e, ws, "SELECT count(*) FROM "+t.q()); (err != nil && state(err) != "42501") || n != 0 {
-			f = append(f, fmt.Sprintf("%s: default-denied partition returned %d rows (%s)", t.full(), n, state(err)))
-		}
-	}
-	return f
-}
-
-// noContext: no, empty or malformed context fails closed.
+// noContext: no, empty or malformed context fails closed. Zero rows or a RLS or uuid refusal is the only accepted outcome; a
+// connection or any other error is a failure, because it proves nothing about isolation.
 func noContext(e env, t table, ins string, bad func(string, ...any)) {
 	for _, ws := range []string{none, "", "not-a-uuid"} {
 		if t.Sel {
-			if n, err := count(e, ws, "SELECT count(*) FROM "+t.q()); err == nil && n != 0 {
-				bad("context %q reads %d rows", ws, n)
+			if n, err := count(e, ws, "SELECT count(*) FROM "+t.q()); (err != nil && !deniedErr(err)) || n != 0 {
+				bad("context %q reads %d rows (%s)", ws, n, state(err))
 			}
 		}
-		if err := inTx(e.pool, ws, false, func(ctx context.Context, tx pgx.Tx) error { _, err := tx.Exec(ctx, ins, wsA); return err }); err == nil {
-			bad("insert without a valid context (%q) succeeded", ws)
+		err := inTx(e.pool, ws, false, func(ctx context.Context, tx pgx.Tx) error { _, err := tx.Exec(ctx, ins, wsA); return err })
+		if !deniedErr(err) {
+			bad("insert without a valid context (%q) was not refused by RLS (%s)", ws, state(err))
 		}
 	}
 }

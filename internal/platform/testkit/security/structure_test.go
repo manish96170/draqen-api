@@ -5,14 +5,14 @@ package security
 import (
 	"context"
 	"fmt"
-	"strings"
 )
 
 const gucName = "app.workspace_id"
 
-// structure is the secondary, conservative catalog check of one tenant table: ENABLE and FORCE, and per command the expression that
-// PostgreSQL really evaluates (USING for SELECT, UPDATE, DELETE and ALL; WITH CHECK for INSERT, UPDATE and ALL). Restrictive policies
-// only narrow access, so they are not held to the rule. The behavioural probes stay the primary check: a policy passing here proves nothing.
+// structure is the secondary check of one tenant table: ENABLE and FORCE, and a conservative policy model. A permissive policy (the
+// restrictive ones only narrow access) must carry, in every expression PostgreSQL evaluates for its command, exactly the reviewed
+// tenant predicate (canonPredicate), and UPDATE and ALL policies must state the check explicitly. An expression the model cannot prove
+// (any OR, any extra condition) fails and needs a reviewed policyAllow entry; the behavioural probes sample row shapes and cannot prove it.
 func (t table) structure() []string {
 	var f []string
 	if !t.RLS {
@@ -25,26 +25,25 @@ func (t table) structure() []string {
 		f = append(f, t.full()+": tenant table has no policy")
 	}
 	for _, p := range t.Policies {
-		if !p.permissive {
+		if !p.permissive || (t.listable() && reviewed("policyAllow", policyAllow, t.full()+"|"+p.cmd)) {
 			continue
 		}
-		usesQual := p.cmd != "a"
-		if usesQual && !strings.Contains(p.qual, gucName) {
-			f = append(f, t.full()+": policy USING does not test "+gucName)
+		if p.cmd != "a" && p.qual != canonPredicate {
+			f = append(f, t.full()+": policy USING does not test "+gucName+" with the reviewed predicate: "+p.qual)
 		}
-		if (p.cmd == "*" || p.cmd == "a") && p.check == "" {
+		if p.cmd != "r" && p.cmd != "d" && p.check == "" {
 			f = append(f, t.full()+": policy has no WITH CHECK")
-		}
-		if p.check != "" && !strings.Contains(p.check, gucName) {
-			f = append(f, t.full()+": policy WITH CHECK does not test "+gucName)
+		} else if p.check != "" && p.check != canonPredicate {
+			f = append(f, t.full()+": policy WITH CHECK does not test "+gucName+" with the reviewed predicate: "+p.check)
 		}
 	}
 	return f
 }
 
 const fkSQL = `SELECT c.conrelid, c.confrelid, n.nspname || '.' || r.relname || '.' || c.conname,
- coalesce((SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = c.conrelid AND a.attname = 'workspace_id') = ANY (c.conkey), false),
- coalesce((SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = c.confrelid AND a.attname = 'workspace_id') = ANY (c.confkey), false)
+ EXISTS (SELECT 1 FROM generate_subscripts(c.conkey, 1) i
+  JOIN pg_attribute x ON x.attrelid = c.conrelid AND x.attnum = c.conkey[i] AND x.attname = 'workspace_id'
+  JOIN pg_attribute y ON y.attrelid = c.confrelid AND y.attnum = c.confkey[i] AND y.attname = 'workspace_id')
 FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid JOIN pg_namespace n ON n.oid = r.relnamespace WHERE c.contype = 'f' AND c.conparentid = 0`
 
 // fkFailures: a foreign key between two tenant tables must carry workspace_id on both sides (a workspace-scoped composite key), or the
@@ -62,12 +61,12 @@ func fkFailures(ctx context.Context, e env, tabs []table) ([]string, error) {
 	err = each(rows, func() error {
 		var from, to uint32
 		var name string
-		var fromWS, toWS bool
-		if err := rows.Scan(&from, &to, &name, &fromWS, &toWS); err != nil {
+		var scoped bool
+		if err := rows.Scan(&from, &to, &name, &scoped); err != nil {
 			return err
 		}
-		if tenant[from] && tenant[to] && !(fromWS && toWS) && !reviewed(fkAllow, name) {
-			f = append(f, name+": foreign key between tenant tables is not workspace-scoped (composite with workspace_id) and not in fkAllow")
+		if tenant[from] && tenant[to] && !scoped && !reviewed("fkAllow", fkAllow, name) {
+			f = append(f, name+": foreign key between tenant tables is not workspace-scoped (workspace_id at the same position on both sides) and not in fkAllow")
 		}
 		return nil
 	})
@@ -98,7 +97,7 @@ func inventoryFailures(ctx context.Context, e env) ([]string, error) {
 		if err := rows.Scan(&n); err != nil {
 			return err
 		}
-		if !reviewed(definerAllow, n) {
+		if !reviewed("definerAllow", definerAllow, n) {
 			f = append(f, n+": SECURITY DEFINER function executable by the app role is not in definerAllow")
 		}
 		return nil
@@ -114,7 +113,7 @@ func inventoryFailures(ctx context.Context, e env) ([]string, error) {
 		if err := vr.Scan(&s, &n, &k); err != nil {
 			return err
 		}
-		if name := ident(s) + "." + ident(n); !reviewed(viewAllow, name) {
+		if name := ident(s) + "." + ident(n); !reviewed("viewAllow", viewAllow, name) {
 			f = append(f, name+": relation of kind "+k+" runs with its owner's rights and is not in viewAllow")
 		}
 		return nil

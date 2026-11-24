@@ -52,12 +52,31 @@ func columnsOf(ctx context.Context, e env, t table) ([]column, error) {
 	return cols, nil
 }
 
-// row shapes: 0 only the required columns (nullable and defaulted ones left to PostgreSQL), 1 additionally every nullable column
-// explicitly NULL, 2 every insertable column with a generated value. A policy that is safe for one shape can leak another.
-const shapes = 3
+// shape is one row layout of the generated fixtures. kind 0: only the required columns (nullable and defaulted ones left to PostgreSQL);
+// 1: every nullable column explicitly NULL; 2: every insertable column filled; 3: all filled except nullable column col; 4: only col
+// filled, the other nullable columns NULL. A policy that is safe for one layout can leak another, and a sample is not a proof: the
+// policy model in structure() is the primary guard, these layouts are what the behaviour adds.
+type shape struct {
+	kind int
+	col  string
+}
+
+const maxNullable = 3
+
+// shapesOf lists the layouts for a table: three general ones and, per nullable column (up to maxNullable), the two mixed ones.
+func shapesOf(cols []column) []shape {
+	out := []shape{{0, ""}, {1, ""}, {2, ""}}
+	n := 0
+	for _, c := range cols {
+		if c.nullable && c.insert && c.name != "workspace_id" && n < maxNullable {
+			out, n = append(out, shape{3, c.name}, shape{4, c.name}), n+1
+		}
+	}
+	return out
+}
 
 // insertSQL builds one INSERT: workspace_id is $1, the partition key is the literal ts, other columns follow the shape.
-func insertSQL(cols []column, t table, ts string, shape int) (string, error) {
+func insertSQL(cols []column, t table, ts string, sh shape) (string, error) {
 	var names, vals []string
 	for _, c := range cols {
 		v, ov := overrides[t.full()][c.name]
@@ -69,9 +88,9 @@ func insertSQL(cols []column, t table, ts string, shape int) (string, error) {
 		case c.name == t.key && ts != "":
 			v = "'" + ts + "'::timestamptz"
 		case ov:
-		case shape == 1 && c.nullable:
+		case c.nullable && (sh.kind == 1 || (sh.kind == 3 && c.name == sh.col) || (sh.kind == 4 && c.name != sh.col)):
 			v = "NULL"
-		case c.required || shape == 2:
+		case c.required || sh.kind >= 2:
 			if v = genByType[c.typ]; v == "" {
 				if !c.required {
 					continue
