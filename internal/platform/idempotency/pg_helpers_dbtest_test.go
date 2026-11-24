@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -18,11 +19,13 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/idempotency"
+	"github.com/manish96170/draqen-api/internal/platform/migrate"
 )
 
-// ddl is the idempotency_keys DDL of data-model 06 9.4 plus a stand-in for the tenant roles and app.set_context (the real ones are U58 and
-// F27-I02, not merged). db/ddl/ does not exist in the repository, so the DDL lives here; U81 (platform runtime tables, proposal) will own it.
-const ddl = `
+// standIn is the test-only stand-in for the tenant roles and app.set_context (the real ones are U58 and F27-I02, not merged) and the
+// effects table of the fence tests. idempotency_keys is NOT created here: the real platform migrations (U81, db/migrations/platform) are applied
+// first, so these tests run against the production table, its RLS and its policy.
+const standIn = `
 CREATE ROLE draqen_app LOGIN PASSWORD 'apppw' NOSUPERUSER NOBYPASSRLS;
 CREATE SCHEMA app;
 CREATE TABLE ws (id uuid PRIMARY KEY, roles_epoch bigint NOT NULL DEFAULT 1);
@@ -34,19 +37,31 @@ LANGUAGE plpgsql AS $f$ BEGIN
   RETURN QUERY SELECT (SELECT w.roles_epoch FROM public.ws w WHERE w.id = p_ws), (SELECT m.authz_epoch FROM public.members m WHERE m.ws = p_ws AND m.uid = p_user);
 END $f$;
 GRANT USAGE ON SCHEMA app TO draqen_app; GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) TO draqen_app;
-CREATE TABLE idempotency_keys (
-  workspace_id uuid NOT NULL, credential_ref text NOT NULL, scope text NOT NULL, key text NOT NULL, request_hash bytea NOT NULL, actor_id uuid,
-  state text NOT NULL DEFAULT 'in_progress' CHECK (state IN ('in_progress','completed')), claimed_until timestamptz, generation bigint NOT NULL DEFAULT 1, applied boolean NOT NULL DEFAULT false,
-  response_status smallint, resource_ref uuid, last_sync_id bigint, change_group_id uuid, etag text, chunk_results jsonb, response_body jsonb, response_headers jsonb,
-  response_withheld boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL DEFAULT now() + interval '24 hours',
-  PRIMARY KEY (workspace_id, credential_ref, scope, key));
-CREATE INDEX ON idempotency_keys (expires_at);
 CREATE TABLE effects (workspace_id uuid NOT NULL, chunk int NOT NULL, who text NOT NULL);
-DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY ARRAY['idempotency_keys', 'effects'] LOOP
-  EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-  EXECUTE format($p$CREATE POLICY tenant ON %I USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)$p$, t);
-  EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO draqen_app', t);
-END LOOP; END $$;`
+ALTER TABLE effects ENABLE ROW LEVEL SECURITY; ALTER TABLE effects FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant ON effects USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);
+GRANT SELECT, INSERT, UPDATE, DELETE ON effects, idempotency_keys TO draqen_app;`
+
+// migrateReal applies every migration of db/migrations with the U06 runner as a test-only draqen_migrate (the runner refuses any other identity).
+func migrateReal(t *testing.T, admin *pgx.Conn, base string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := admin.Exec(ctx, "CREATE ROLE draqen_migrate LOGIN PASSWORD 'migpw' SUPERUSER"); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := migrate.Dial(ctx, fmt.Sprintf(base, "draqen_migrate", "migpw"), time.Minute, 30*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	r, err := migrate.New(migrate.NewPgStore(conn, nil), os.DirFS("../../../db/migrations"), migrate.Options{Release: "0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
 
 type pgEnv struct {
 	admin *pgx.Conn
@@ -86,7 +101,8 @@ func startPG(t *testing.T, lease time.Duration) *pgEnv {
 		}
 	}
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
-	if _, err := admin.Exec(context.Background(), ddl); err != nil {
+	migrateReal(t, admin, base)
+	if _, err := admin.Exec(context.Background(), standIn); err != nil {
 		t.Fatal(err)
 	}
 	fake := clock.Fake(time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC))
