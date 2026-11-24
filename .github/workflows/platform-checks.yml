@@ -1,0 +1,84 @@
+name: platform-checks
+# Generators, lints and database suites of the platform kit (F00-U77). The docs revision lives in
+# .github/docs-revision (one place). No pull_request_target: PR code never runs with write access.
+on:
+  pull_request:
+  merge_group:
+  push: {branches: [main]}
+
+concurrency: {group: "platform-${{ github.ref }}", cancel-in-progress: true}
+permissions: {contents: read}
+
+env:
+  CATALOGS: .docs-src/docs/catalogs
+
+jobs:
+  generate-and-lint:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: pin
+        run: echo "sha=$(tr -d '[:space:]' < .github/docs-revision)" >> "$GITHUB_OUTPUT"
+      - name: require docs read token
+        env: {DOCS_TOKEN: "${{ secrets.DRAQEN_DOCS_READ_TOKEN }}"}
+        run: |
+          test -n "$DOCS_TOKEN" || { echo "::error::secret DRAQEN_DOCS_READ_TOKEN is not set (see .github/workflows/README.md)"; exit 1; }
+      - name: check out the docs repo at the pinned revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: manish96170/draqen-docs
+          ref: ${{ steps.pin.outputs.sha }}
+          path: .docs-src
+          token: ${{ secrets.DRAQEN_DOCS_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with: {go-version-file: go.mod, cache: true}
+      - name: fetch the base branch for migrationlint
+        run: git fetch --no-tags origin main:refs/remotes/origin/main
+      - name: generate, then check
+        run: make gen-platform check-gen
+      - name: build, vet
+        run: |
+          go build ./...
+          go vet ./...
+      - name: line limits
+        run: make lint-lines
+      - name: platform lints (smallfiles, authz, visibility, rawsql, clock, flag, tenantctx, cachekey, migration)
+        run: make lint-platform
+      - name: bad fixtures must fail (tenantctxlint, cachekeylint)
+        run: make lint-fixtures
+      - name: tests
+        run: go test -race -shuffle=on -short ./...
+
+  dbtest:
+    # The testkit starts its own postgres:16-alpine container through docker, so no service container is
+    # declared here. Optional: a failure is reported but does not block (mark required once stable).
+    needs: generate-and-lint
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - id: pin
+        run: echo "sha=$(tr -d '[:space:]' < .github/docs-revision)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: manish96170/draqen-docs
+          ref: ${{ steps.pin.outputs.sha }}
+          path: .docs-src
+          token: ${{ secrets.DRAQEN_DOCS_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with: {go-version-file: go.mod, cache: true}
+      - run: make gen-platform
+      - run: docker system df
+      - run: make test-db
+      - name: remove test containers and dangling volumes
+        if: always()
+        run: |
+          docker ps -aq --filter label=draqen-testkit=1 | xargs -r docker rm -fv
+          docker volume prune -f
+          docker system df
