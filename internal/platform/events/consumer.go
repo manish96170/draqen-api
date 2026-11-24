@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -17,50 +16,22 @@ import (
 // ErrPermanent marks a failure no retry can fix (malformed or forged reference, row gone, no consumer): the adapter acks it as dead (DLQ).
 var ErrPermanent = errors.New("events: permanent dispatch failure")
 
-// regList is the copy-on-write list of registered consumers (no package-level map is ever written).
-var regList atomic.Pointer[[]Consumer]
+// PayloadResolver fetches a spilled payload (Envelope.Meta.PayloadRef) under the tenant authorization of ws. An error that wraps ErrPayloadGone
+// (erased object) is permanent; any other is retried.
+type PayloadResolver func(ctx context.Context, ws uuid.UUID, ref string) (json.RawMessage, error)
 
-// Register adds a consumer; worker boot loads all registered consumers for the queues it serves. It panics (a boot-time programming error) for
-// a nil consumer, an empty or duplicate name, or a queue that is not in the route table.
-func Register(c Consumer) {
-	if c == nil || c.Name() == "" || !knownQueue(c.Queue()) {
-		panic("events: Register needs a consumer with a name and a routed queue")
-	}
-	for {
-		old := regList.Load()
-		var next []Consumer
-		if old != nil {
-			next = append(next, *old...)
-		}
-		for _, x := range next {
-			if x.Name() == c.Name() {
-				panic("events: consumer registered twice: " + c.Name())
-			}
-		}
-		next = append(next, c)
-		if regList.CompareAndSwap(old, &next) {
-			return
-		}
-	}
-}
+// ErrPayloadGone marks a spilled payload that no longer exists.
+var ErrPayloadGone = errors.New("events: spilled payload is gone")
 
-func registered(queue string) (out []Consumer) {
-	if l := regList.Load(); l != nil {
-		for _, c := range *l {
-			if c.Queue() == queue {
-				out = append(out, c)
-			}
-		}
-	}
-	return out
-}
-
-// DispatcherConfig: DB is required. Consumers defaults to the registry of Register.
+// DispatcherConfig: DB is required, and so is one of Registry (sealed) or Consumers. A spilled payload needs Resolve, else its delivery is
+// refused and retried (never delivered with the inline placeholder).
 type DispatcherConfig struct {
 	DB        db.DB
 	Metrics   obs.Metrics
 	Placement *tenancy.Placement
+	Registry  *ConsumerRegistry
 	Consumers func(queue string) []Consumer
+	Resolve   PayloadResolver
 }
 
 // Dispatcher runs the consumers of a queue for one relayed event: per consumer one transaction that claims the inbox, loads the envelope as
@@ -76,7 +47,10 @@ func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
 		return nil, errors.New("events: dispatcher needs a DB")
 	}
 	if c.Consumers == nil {
-		c.Consumers = registered
+		if c.Registry == nil {
+			return nil, errors.New("events: dispatcher needs a Registry or Consumers")
+		}
+		c.Consumers = c.Registry.For
 	}
 	return &Dispatcher{cfg: c}, nil
 }
@@ -100,7 +74,7 @@ func (d *Dispatcher) Deliver(ctx context.Context, queue string, ws uuid.UUID, ki
 	}
 	var transient, final []error
 	for _, c := range cs {
-		err := d.runOne(ctx, c, ws, r)
+		err := d.runOne(ctx, queue, c, ws, r)
 		switch {
 		case err == nil:
 		case errors.Is(err, ErrPermanent):
@@ -113,34 +87,6 @@ func (d *Dispatcher) Deliver(ctx context.Context, queue string, ws uuid.UUID, ki
 		return errors.Join(transient...)
 	}
 	return errors.Join(final...)
-}
-
-func (d *Dispatcher) runOne(ctx context.Context, c Consumer, ws uuid.UUID, r ref) (err error) {
-	opts := db.TxOptions{Workspace: ws, Placement: d.cfg.Placement}
-	if ws == uuid.Nil {
-		opts = db.TxOptions{System: true, Placement: d.cfg.Placement}
-	}
-	outcome := "handled"
-	err = d.cfg.DB.WithTx(ctx, opts, func(ctx context.Context, tx db.Tx) error {
-		outcome = "duplicate"
-		first, err := Inbox(ctx, tx, c.Name(), r.OutboxID)
-		if err != nil || !first {
-			return err
-		}
-		env, err := loadEnvelope(ctx, tx, ws, r)
-		if err != nil {
-			return err
-		}
-		outcome = "handled"
-		return c.Handle(ctx, env)
-	})
-	if err != nil {
-		outcome = "failed"
-	}
-	if d.cfg.Metrics != nil {
-		d.cfg.Metrics.Count(ctx, "consumer_events_total", 1, obs.Dim{Key: "consumer", Value: c.Name()}, obs.Dim{Key: "outcome", Value: outcome})
-	}
-	return err
 }
 
 // IsPermanent reports whether err is a failure of Deliver that no retry can fix.

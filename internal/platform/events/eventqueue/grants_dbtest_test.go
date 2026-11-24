@@ -34,8 +34,8 @@ GRANT SELECT, INSERT, UPDATE ON outbox_relay_state TO draqen_system;
 GRANT SELECT, INSERT ON consumer_inbox TO draqen_app, draqen_system;
 CREATE POLICY system_sel ON consumer_inbox FOR SELECT TO draqen_system USING (workspace_id IS NULL);
 CREATE POLICY system_ins ON consumer_inbox FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL);
-CREATE FUNCTION ops.system_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public
-  AS $f$ SELECT envelope FROM outbox WHERE id = p_id AND created_at = p_at AND workspace_id IS NULL $f$;
+CREATE FUNCTION ops.system_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT envelope FROM public.outbox WHERE id = p_id AND created_at = p_at AND workspace_id IS NULL $f$;
 REVOKE ALL ON FUNCTION ops.system_outbox_envelope(uuid, timestamptz) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION ops.system_outbox_envelope(uuid, timestamptz) TO draqen_system;
 GRANT SELECT, INSERT ON jobs TO draqen_app;

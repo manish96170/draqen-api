@@ -36,28 +36,35 @@ func (f fakeConsumer) Name() string                           { return f.name }
 func (f fakeConsumer) Queue() string                          { return f.queue }
 func (f fakeConsumer) Handle(context.Context, Envelope) error { return nil }
 
-func TestRegisterRefusesUnroutableAndDuplicateConsumers(t *testing.T) {
+func TestRegistryRefusesUnroutableDuplicateAndSealedWrites(t *testing.T) {
+	r := NewConsumerRegistry()
 	for name, c := range map[string]Consumer{"nil": nil, "no name": fakeConsumer{"", "events-rules"}, "bad queue": fakeConsumer{"x", "nope"}} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Fatalf("%s: Register accepted it", name)
-				}
-			}()
-			Register(c)
-		}()
-	}
-	Register(fakeConsumer{"unit-test-consumer", "events-rules"})
-	defer func() {
-		if recover() == nil {
-			t.Fatal("a duplicate name was accepted")
+		if r.Register(c) == nil {
+			t.Fatalf("%s: Register accepted it", name)
 		}
-		regList.Store(nil)
-	}()
-	if got := registered("events-rules"); len(got) != 1 {
+	}
+	if err := r.Register(fakeConsumer{"unit-test-consumer", "events-rules"}); err != nil {
+		t.Fatal(err)
+	}
+	if r.Register(fakeConsumer{"unit-test-consumer", "events-index"}) == nil {
+		t.Fatal("a duplicate name was accepted")
+	}
+	if got := r.For("events-rules"); len(got) != 0 {
+		t.Fatal("an unsealed registry delivered consumers")
+	}
+	r.Seal()
+	if got := r.For("events-rules"); len(got) != 1 {
 		t.Fatalf("registered %d", len(got))
 	}
-	Register(fakeConsumer{"unit-test-consumer", "events-index"})
+	if err := r.Register(fakeConsumer{"late", "events-rules"}); !errors.Is(err, ErrRegistrySealed) {
+		t.Fatalf("a write after Seal was accepted: %v", err)
+	}
+	if got := r.For("events-rules"); len(got) != 1 {
+		t.Fatal("a sealed registry changed")
+	}
+	if _, err := NewDispatcher(DispatcherConfig{DB: nilDB{}}); err == nil {
+		t.Fatal("dispatcher without consumers was accepted")
+	}
 }
 
 func TestDeliverRefusesWhatIsNotADispatchBeforeAnyIO(t *testing.T) {
@@ -88,7 +95,7 @@ func TestContractChecksAreUnique(t *testing.T) {
 		}
 		seen[c.what] = true
 	}
-	if len(contractChecks) != 26 {
+	if len(contractChecks) != 35 {
 		t.Fatalf("%d checks", len(contractChecks))
 	}
 }

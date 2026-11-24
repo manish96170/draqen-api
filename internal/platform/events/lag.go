@@ -47,19 +47,24 @@ func (r *PGRelay) Health(ctx context.Context, relayed int) (lag Lag, err error) 
 			return e
 		}
 		lag.Oldest = time.Duration(secs * float64(time.Second))
-		if _, e := sqlExec(ctx, tx, stateSQL, r.cfg.Name, relayed, int32(min(secs, math.MaxInt32))); e != nil {
-			return e
-		}
-		if lag.Oldest <= r.cfg.LagAlert {
-			return nil
-		}
-		return r.alert(ctx, tx, lag)
+		_, e := sqlExec(ctx, tx, stateSQL, r.cfg.Name, relayed, int32(min(secs, math.MaxInt32)))
+		return e
 	})
 	if err != nil {
 		return Lag{}, failure("health", err)
 	}
 	r.count(ctx, "outbox_lag_seconds", lag.Oldest.Seconds())
 	r.count(ctx, "outbox_unrelayed", float64(lag.Unrelayed))
+	if lag.Oldest <= r.cfg.LagAlert {
+		return lag, nil
+	}
+	// The alert row is written in a transaction of its own: a missing catalogue or a refused insert must not roll back or hide the measured lag.
+	if aerr := r.cfg.DB.WithTx(ctx, db.TxOptions{System: true, Placement: r.cfg.Placement}, func(ctx context.Context, tx db.Tx) error {
+		return r.alert(ctx, tx, lag)
+	}); aerr != nil {
+		r.count(ctx, "outbox_lag_alert_errors_total", 1)
+		return lag, failure("lag alert", aerr)
+	}
 	return lag, nil
 }
 

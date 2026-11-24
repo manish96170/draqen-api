@@ -26,6 +26,12 @@ type Dispatch struct {
 	Payload   json.RawMessage
 	GroupKey  string // outbox ordering key, only for grouped queues
 	DedupeKey string // outbox id and queue: a republish of a still-queued message is a no-op
+	// SyncID and Seq are the position of the event in its workspace (0, 0 for an instance event). The relay lock is a transaction lock: a relay
+	// that lost its connection while a network send was in flight can be overtaken, so an external transport MUST fence per Workspace and accept
+	// only a (SyncID, Seq) greater than the last one it accepted, or the order guarantee does not hold (events.md 1.2; the Postgres adapter is
+	// atomic with the mark and needs no fence).
+	SyncID int64
+	Seq    int
 }
 
 // Publisher sends messages. The Postgres adapter inserts jobs rows into the transaction found in ctx (db.TxInfoFrom), so publish and mark
@@ -132,21 +138,4 @@ func (r *PGRelay) Run(ctx context.Context) error {
 		t.Stop()
 	}
 	return nil
-}
-
-// Sweep relays every row older than olderThan (tick-outbox, 5 s) until none is left or ctx ends, and returns how many were relayed.
-// An error is returned with the count so far, never hidden behind a zero.
-func (r *PGRelay) Sweep(ctx context.Context, olderThan time.Duration) (int, error) {
-	if err := r.gate.admit(ctx, r.cfg.DB, db.TxOptions{Placement: r.cfg.Placement}); err != nil {
-		return 0, err
-	}
-	total := 0
-	for ctx.Err() == nil {
-		n, err := r.pass(ctx, olderThan)
-		total += n
-		if err != nil || n == 0 {
-			return total, err
-		}
-	}
-	return total, ctx.Err()
 }

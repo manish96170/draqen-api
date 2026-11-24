@@ -119,7 +119,7 @@ func TestPayloadNeverReachesLogsMetricsOrErrors(t *testing.T) {
 	_, ref := refOf(t, e, 1, ws)
 	c := &probe{name: "c"}
 	errs = append(errs, dispatcher(t, e, m, c).Deliver(context.Background(), "events-rules", ws, events.DispatchKind, ref))
-	f := newFault(e.open(t), "SELECT envelope FROM outbox")
+	f := newFault(e.open(t), "SELECT envelope, topics FROM outbox")
 	fd, _ := events.NewDispatcher(events.DispatcherConfig{DB: f, Metrics: m, Consumers: func(string) []events.Consumer { return []events.Consumer{&probe{name: "d"}} }})
 	errs = append(errs, fd.Deliver(context.Background(), "events-rules", ws, events.DispatchKind, ref))
 	if f.hits.Load() == 0 || errs[2] == nil || len(c.envs) != 1 {

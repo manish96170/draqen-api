@@ -103,6 +103,7 @@ type Envelope struct {
 	ChainID     uuid.UUID
 	ChainDepth  int
 	Payload     json.RawMessage
+	Meta        EnvelopeMeta // additive: everything else of the stored envelope (F19 line 45, R2-S2), see envelope_meta.go
 }
 
 type Relay interface {

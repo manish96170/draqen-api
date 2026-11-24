@@ -17,10 +17,11 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
-// Integration suite: `go test -tags dbtest ./internal/platform/events/eventqueue`. One postgres:16-alpine container (name prefix dq-u13-, label,
+// Integration suite: `go test -tags dbtest ./internal/platform/events/eventqueue`. One postgres:16-alpine container (name prefix dq-f46-, label,
 // --rm, data directory on tmpfs) is started per test binary and each test clones a database from a template that holds the REAL platform
 // migrations (migrate.Load). Only what no merged migration provides is a stand-in, in grants_dbtest_test.go: the roles, app.set_context and the
 // grants that RelayContract and queue.RoleContract demand of the roles migration (U58). Skipped Docker is a failure under DRAQEN_TEST_REQUIRE_DOCKER=1.
@@ -49,9 +50,8 @@ func start() {
 	}
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	cl.name, cl.pw = "dq-u13-"+hex.EncodeToString(b), hex.EncodeToString(b)
-	out, err := exec.Command("docker", "run", "-d", "--rm", "--label", "draqen-testkit-pkg=1", "--name", cl.name, "--tmpfs", "/var/lib/postgresql/data",
-		"-p", "127.0.0.1::5432", "-e", "POSTGRES_PASSWORD="+cl.pw, "postgres:16-alpine", "-c", "fsync=off", "-c", "max_connections=400").CombinedOutput()
+	cl.name, cl.pw = "dq-f46-"+hex.EncodeToString(b), hex.EncodeToString(b)
+	out, err := exec.Command("docker", append(dockerargs.PGRun(cl.name, cl.pw), "-c", "fsync=off", "-c", "max_connections=400")...).CombinedOutput()
 	if err != nil {
 		cl.err = fmt.Errorf("cannot start postgres container: %s", out)
 		return
