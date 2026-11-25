@@ -2,6 +2,8 @@ package usage
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
 
 	"github.com/google/uuid"
@@ -24,11 +26,34 @@ func (m *Buffered) UsedChecked(ctx context.Context, ws uuid.UUID, metric, dim st
 	if !ok {
 		return 0, nil
 	}
+	// The stored total and the buffer are two reads. A flush that leaves the buffer between them would make the reader combine a total
+	// that predates the commit with a buffer that no longer holds it (an undercount that lets quota through), so the whole read is repeated.
+	for range 4 {
+		gen := m.flushGen.Load()
+		v, err := m.usedOnce(ctx, k)
+		if err != nil {
+			return 0, err
+		}
+		if m.flushGen.Load() == gen {
+			return v, nil
+		}
+	}
+	return 0, errors.New("usage: the total kept changing under concurrent flushes")
+}
+
+func (m *Buffered) usedOnce(ctx context.Context, k cellKey) (int64, error) {
+	settled := false
+	if m.unresolved.Load() {
+		var err error
+		if settled, err = m.reconcile(ctx, k.ws); err != nil {
+			return 0, fmt.Errorf("usage: a flush is unresolved, the total is unknown: %w", err)
+		}
+	}
 	base, err := m.reads.get(ctx, k, m.d.Clock.Now(), func() (int64, error) { return m.stored(ctx, k) })
 	if err != nil {
 		return 0, err
 	}
-	if v, gauge, found := m.buf.read(k); found {
+	if v, gauge, found := m.buf.read(k, settled); found {
 		if gauge {
 			return v, nil
 		}

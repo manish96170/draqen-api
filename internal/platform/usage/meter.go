@@ -47,10 +47,14 @@ type Buffered struct {
 	reads   *readCache
 	th      *thresholds
 	flushMu sync.Mutex
-	kick    chan struct{}
-	stop    chan struct{}
-	wg      sync.WaitGroup
-	once    sync.Once
+	failed  []Row // the last failed attempt, resent first under the same Batch (guarded by flushMu)
+
+	unresolved atomic.Bool   // failed is set: a read must settle it first (M01)
+	flushGen   atomic.Uint64 // bumped when a flush leaves the buffer, so a reader can detect a buffer transition
+	kick       chan struct{}
+	stop       chan struct{}
+	wg         sync.WaitGroup
+	once       sync.Once
 
 	stopOnce sync.Once
 	closed   atomic.Bool
@@ -67,8 +71,10 @@ func isNil(v any) bool {
 }
 
 func New(d Deps) (*Buffered, error) {
-	if isNil(d.Sink) || isNil(d.Clock) || isNil(d.Limits) || isNil(d.Notify) {
-		return nil, errors.New("usage: Sink, Clock, Limits and Notify are required")
+	ts, isTS := d.Sink.(thresholdSink)
+	inTx := isTS && ts.InTxThresholds()
+	if isNil(d.Sink) || isNil(d.Clock) || isNil(d.Limits) || (isNil(d.Notify) && !inTx) {
+		return nil, errors.New("usage: Sink, Clock, Limits and Notify are required (Notify only when the Sink stages crossings itself)")
 	}
 	if d.FlushEvery <= 0 {
 		d.FlushEvery = 5 * time.Second
@@ -91,6 +97,7 @@ func New(d Deps) (*Buffered, error) {
 	m := &Buffered{d: d, buf: newBuffer(d.MaxKeys, d.FlushAt), reads: newReadCache(d.MaxKeys, d.ReadTTL),
 		kick: make(chan struct{}, 1), stop: make(chan struct{})}
 	m.th = newThresholds(m)
+	m.th.inTx = inTx
 	return m, nil
 }
 

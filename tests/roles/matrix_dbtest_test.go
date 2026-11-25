@@ -18,6 +18,8 @@ var matrix = []want{
 	{"draqen_app", "feature_flags_effective", "SELECT", "key", true}, {"draqen_app", "instance_config_public", "SELECT", "key", true},
 	{"draqen_app", "idempotency_keys", "DELETE", "", true}, {"draqen_app", "usage_counters", "UPDATE", "value", true},
 	{"draqen_app", "workspace_plans", "SELECT", "plan_key", true}, {"draqen_app", "workspace_plans", "UPDATE", "plan_key", false},
+	{"draqen_app", "usage_events", "SELECT", "id", true}, {"draqen_app", "usage_events", "INSERT", "", true}, {"draqen_app", "usage_events", "UPDATE", "used", false}, {"draqen_app", "usage_events", "DELETE", "", false},
+	{"draqen_app", "licenses", "SELECT", "id", false}, {"draqen_app", "licenses", "INSERT", "", false}, {"draqen_system", "licenses", "SELECT", "id", false},
 	{"draqen_app", "plans", "SELECT", "key", true}, {"draqen_app", "plans", "INSERT", "", false}, {"draqen_app", "job_kinds", "SELECT", "key", true},
 	{"draqen_app", "platform.app_releases", "SELECT", "release", true}, {"draqen_app", "platform.schema_migrations", "SELECT", "module", false},
 	{"draqen_system", "jobs", "SELECT", "state", true}, {"draqen_system", "jobs", "SELECT", "payload", false}, {"draqen_system", "jobs", "SELECT", "result", false},
