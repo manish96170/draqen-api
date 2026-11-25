@@ -75,7 +75,7 @@ func TestPGCommitOrderProperty50Writers(t *testing.T) {
 // Negative control: with a sequence instead of the counter row the same poller does see holes, so the property above can fail.
 func TestPGPropertyDetectsSequenceAllocation(t *testing.T) {
 	admin, dsn := startPG(t)
-	if _, err := admin.Exec(context.Background(), `CREATE SEQUENCE s; GRANT USAGE ON SEQUENCE s TO draqen_definer; CREATE OR REPLACE FUNCTION ops.next_sync_id(n int DEFAULT 1) RETURNS bigint LANGUAGE sql SECURITY DEFINER AS $f$ SELECT nextval('s') $f$`); err != nil {
+	if _, err := admin.Exec(context.Background(), `CREATE SEQUENCE s; GRANT USAGE ON SEQUENCE s TO draqen_definer; CREATE OR REPLACE FUNCTION ops.next_sync_id(n int DEFAULT 1) RETURNS bigint LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $f$ SELECT nextval('public.s') $f$`); err != nil {
 		t.Fatal(err)
 	}
 	_, gaps := runWriters(t, admin, openDB(t, dsn), func(i int) time.Duration { return time.Duration((50-i)%9) * 4 * time.Millisecond })
