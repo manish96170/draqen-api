@@ -5,8 +5,9 @@
 -- the migration role, because a managed Postgres may refuse CREATE ROLE here and migrationlint refuses DO blocks). This file only needs them
 -- to exist; ops.check_roles() fails the migration with a clear message when one is missing, has the wrong shape, has any membership outside
 -- the DEC-1 edge set (recursively, with exact SET/INHERIT/ADMIN options), or when schema, database, default-privilege or ownership state is unsafe.
--- The migration role must be a member of draqen_definer WITH SET TRUE, INHERIT FALSE, ADMIN FALSE: the script grants it to a role named
--- draqen_migrate; a managed project whose owner role has another name runs that one GRANT itself (the failure message prints it).
+-- The migration role must be a member of draqen_definer WITH SET TRUE, INHERIT FALSE, ADMIN FALSE: the script grants it to draqen_migrate or
+-- draqen_owner; another owner name is declared with ALTER DATABASE ... SET draqen.migration_roles and one GRANT (the failure message prints both).
+-- The role graph is audited by ops.role_report here (start and end) and at every process start (db.AssertRoleGraph): a no-op run executes no SQL.
 -- Grant policy: every grant is explicit and lives in the migration that creates the object (no ALTER DEFAULT PRIVILEGES; every later
 -- migration that creates a table or function carries its own grant block). Partitions are granted exactly like their parent.
 -- +goose Up
@@ -15,71 +16,72 @@ CREATE SCHEMA IF NOT EXISTS app;
 -- PG16 is the floor (pg_auth_members.set_option and inherit_option). The public schema is hardened first so the check below can verify it.
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
-CREATE OR REPLACE FUNCTION ops.check_roles() RETURNS void LANGUAGE plpgsql STABLE SET search_path = pg_catalog AS $f$
+-- ops.role_report is the one catalogue audit of the role graph. It returns '' when clean, else the violations joined by '; ' (a missing role starts the text
+-- with 'missing roles:'). It is read-only and runs in three places: ops.check_roles at the start of this migration (p_final false: the definer functions are
+-- not yet transferred), ops.check_roles(true) at its end, and on EVERY process start through db.AssertRoleGraph (a no-op migration run executes no SQL,
+-- so the migration alone can never be the only guard). Approved migration principals: draqen_migrate, draqen_owner and the comma list in the
+-- database-level setting draqen.migration_roles (ALTER DATABASE ... SET, which a session cannot override). An approved principal may hold SET-only
+-- membership of draqen_definer and, as the creator of the roles, the ADMIN-only edges PostgreSQL 16 grants a CREATEROLE role; nobody else may hold any edge.
+CREATE OR REPLACE FUNCTION ops.role_report(p_final boolean DEFAULT false) RETURNS text LANGUAGE plpgsql STABLE SET search_path = pg_catalog AS $f$
 DECLARE
   v_all text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_definer',
     'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access'];
   v_runtime text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting'];
-  v_missing text;
+  v_mig text[];
+  v_msgs text[] := '{}';
   v_bad text;
 BEGIN
-  SELECT string_agg(n, ', ') INTO v_missing FROM unnest(v_all) AS n WHERE NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = n);
-  IF v_missing IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: missing roles: %; run deploy/sql/draqen_roles.sql with a role that may manage roles first', v_missing USING ERRCODE = '42704';
+  SELECT string_agg(n, ', ') INTO v_bad FROM unnest(v_all) AS n WHERE NOT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = n);
+  IF v_bad IS NOT NULL THEN
+    RETURN 'missing roles: ' || v_bad;
   END IF;
+  SELECT ARRAY['draqen_migrate', 'draqen_owner'] || coalesce((SELECT string_to_array(replace(string_agg(substr(c, 24), ','), ' ', ''), ',')
+    FROM pg_db_role_setting s, unnest(s.setconfig) AS c WHERE s.setrole = 0 AND s.setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
+      AND c LIKE 'draqen.migration_roles=%'), '{}') INTO v_mig;
   SELECT string_agg(r.rolname, ', ') INTO v_bad FROM pg_roles r WHERE r.rolname = ANY (v_all)
     AND (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication
       OR (r.rolname IN ('draqen_definer', 'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access') AND r.rolcanlogin)
       OR (r.rolname IN ('draqen_worker', 'draqen_system') AND r.rolinherit)
       OR (r.rolname IN ('draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting') AND NOT r.rolcanlogin));
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: roles with the wrong attributes: %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('roles with the wrong attributes: ' || v_bad);
   END IF;
-  -- every membership edge that touches a draqen role must be one of the closed DEC-1 set, with exactly SET TRUE, INHERIT FALSE, ADMIN FALSE;
-  -- the only other edges are draqen_definer for the two migration identities the runner accepts (draqen_migrate, draqen_owner: a cluster may hold
-  -- both) and for the migration role itself
   SELECT string_agg(g.rolname || ' -> ' || u.rolname, ', ') INTO v_bad
     FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
     WHERE (g.rolname = ANY (v_all) OR u.rolname = ANY (v_all))
-      AND NOT ((m.set_option AND NOT m.inherit_option AND NOT m.admin_option) AND (
-        (g.rolname, u.rolname) IN (('draqen_app', 'draqen_worker'), ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
-          ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app'))
-        OR (g.rolname = 'draqen_definer' AND (u.rolname IN ('draqen_migrate', 'draqen_owner') OR u.rolname = current_user))));
+      AND NOT (
+        ((m.set_option AND NOT m.inherit_option AND NOT m.admin_option) AND (
+          (g.rolname, u.rolname) IN (('draqen_app', 'draqen_worker'), ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
+            ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app'))
+          OR (g.rolname = 'draqen_definer' AND u.rolname = ANY (v_mig))))
+        OR (m.admin_option AND NOT m.set_option AND NOT m.inherit_option AND g.rolname = ANY (v_all) AND u.rolname = ANY (v_mig) AND NOT u.rolsuper));
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: unexpected role memberships or membership options (granted role -> member): %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('unexpected role memberships or membership options (granted role -> member; approved migration principals are draqen_migrate, draqen_owner and the database setting draqen.migration_roles): ' || v_bad);
   END IF;
-  -- recursively: a draqen role is a member of no role outside the draqen set (predefined pg_* roles, a superuser, a provider admin role)
   SELECT string_agg(r || ' is a member of ' || x.rolname, ', ') INTO v_bad FROM unnest(v_all) AS r, pg_roles x WHERE x.rolname <> ALL (v_all) AND pg_has_role(r::name, x.oid, 'MEMBER');
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: roles reach privileges outside the draqen set: %', v_bad USING ERRCODE = '42501';
-  END IF;
-  IF NOT pg_has_role(current_user, 'draqen_definer', 'SET') THEN
-    RAISE EXCEPTION 'ops.check_roles: the migration role % cannot SET ROLE draqen_definer; run GRANT draqen_definer TO % WITH SET TRUE, INHERIT FALSE, ADMIN FALSE', current_user, current_user USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('roles reach privileges outside the draqen set: ' || v_bad);
   END IF;
   SELECT string_agg(r.rolname || ' ' || c, ', ') INTO v_bad FROM pg_db_role_setting s JOIN pg_roles r ON r.oid = s.setrole, unnest(s.setconfig) AS c
     WHERE r.rolname = ANY (v_all) AND split_part(c, '=', 1) IN ('role', 'session_authorization', 'row_security');
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: role-level settings that switch role or row security: %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('role-level settings that switch role or row security: ' || v_bad);
   END IF;
-  -- no runtime role (directly, through PUBLIC or through a membership) may create objects in a draqen schema or in the database
   SELECT string_agg(n.nspname || ' (' || r || ')', ', ') INTO v_bad FROM pg_namespace n, unnest(v_runtime) AS r
     WHERE n.nspname IN ('public', 'platform', 'app', 'ops', 'audit') AND has_schema_privilege(r::name, n.oid, 'CREATE');
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: CREATE on a schema for a runtime role or PUBLIC: %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('CREATE on a schema for a runtime role or PUBLIC: ' || v_bad);
   END IF;
   SELECT string_agg(r, ', ') INTO v_bad FROM unnest(v_all) AS r WHERE has_database_privilege(r::name, current_database(), 'CREATE');
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: CREATE on the database for: %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('CREATE on the database for: ' || v_bad);
   END IF;
-  -- grants are explicit per migration: a default privilege that names PUBLIC or a draqen role would grant on every later object (entries of the runtime
-  -- roles themselves are ignored: they own nothing, see below, and any role may set its own)
   SELECT string_agg(d.defaclnamespace::regnamespace::text || ' ' || d.defaclobjtype::text, ', ') INTO v_bad
     FROM pg_default_acl d, aclexplode(d.defaclacl) AS a
     WHERE (a.grantee = 0 OR a.grantee IN (SELECT oid FROM pg_roles WHERE rolname = ANY (v_all))) AND d.defaclrole NOT IN (SELECT oid FROM pg_roles WHERE rolname = ANY (v_runtime));
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: default privileges granting to PUBLIC or a draqen role: %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('default privileges granting to PUBLIC or a draqen role: ' || v_bad);
   END IF;
-  -- runtime roles own nothing; the definer owns only functions and views (a table owner could change its own grants)
   SELECT string_agg(o, ', ') INTO v_bad FROM (
     SELECT 'relation ' || c.oid::regclass::text AS o FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner
       WHERE r.rolname = ANY (v_all) AND NOT (r.rolname = 'draqen_definer' AND c.relkind = 'v')
@@ -87,11 +89,45 @@ BEGIN
     UNION ALL SELECT 'schema ' || n.nspname FROM pg_namespace n JOIN pg_roles r ON r.oid = n.nspowner WHERE r.rolname = ANY (v_all)
     UNION ALL SELECT 'database ' || d.datname FROM pg_database d JOIN pg_roles r ON r.oid = d.datdba WHERE r.rolname = ANY (v_all)) AS x;
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION 'ops.check_roles: draqen roles own objects they must not own: %', v_bad USING ERRCODE = '42501';
+    v_msgs := v_msgs || ('draqen roles own objects they must not own: ' || v_bad);
+  END IF;
+  IF p_final THEN
+    SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_bad FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND (
+        p.proowner <> 'draqen_definer'::regrole OR p.proacl IS NULL
+        OR NOT EXISTS (SELECT 1 FROM unnest(coalesce(p.proconfig, '{}')) AS c WHERE c LIKE 'search_path=%')
+        OR EXISTS (SELECT 1 FROM aclexplode(p.proacl) AS x WHERE x.grantee = 0));
+    IF v_bad IS NOT NULL THEN
+      v_msgs := v_msgs || ('SECURITY DEFINER functions not owned by draqen_definer, without a pinned search_path or executable by PUBLIC: ' || v_bad);
+    END IF;
+    SELECT string_agg(c.relname, ', ') INTO v_bad FROM pg_class c WHERE c.relname IN ('feature_flags_effective', 'instance_config_public')
+      AND c.relnamespace = 'public'::regnamespace AND c.relowner <> 'draqen_definer'::regrole;
+    IF v_bad IS NOT NULL THEN
+      v_msgs := v_msgs || ('views not owned by draqen_definer: ' || v_bad);
+    END IF;
+  END IF;
+  RETURN array_to_string(v_msgs, '; ');
+END
+$f$;
+
+CREATE OR REPLACE FUNCTION ops.check_roles(p_final boolean DEFAULT false) RETURNS void LANGUAGE plpgsql STABLE SET search_path = pg_catalog AS $f$
+DECLARE
+  v_report text := ops.role_report(p_final);
+BEGIN
+  IF v_report LIKE 'missing roles:%' THEN
+    RAISE EXCEPTION 'ops.check_roles: %; run deploy/sql/draqen_roles.sql with a role that may manage roles first', v_report USING ERRCODE = '42704';
+  END IF;
+  IF v_report <> '' THEN
+    RAISE EXCEPTION 'ops.check_roles: %', v_report USING ERRCODE = '42501';
+  END IF;
+  IF NOT pg_has_role(current_user, 'draqen_definer', 'SET') THEN
+    RAISE EXCEPTION 'ops.check_roles: the migration role % cannot SET ROLE draqen_definer; run GRANT draqen_definer TO % WITH SET TRUE, INHERIT FALSE, ADMIN FALSE (and, for a role other than draqen_migrate or draqen_owner, ALTER DATABASE % SET draqen.migration_roles = ''%'')',
+      current_user, current_user, current_database(), current_user USING ERRCODE = '42501';
   END IF;
 END
 $f$;
-REVOKE ALL ON FUNCTION ops.check_roles() FROM PUBLIC;
+REVOKE ALL ON FUNCTION ops.role_report(boolean), ops.check_roles(boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION ops.role_report(boolean) TO draqen_app, draqen_worker, draqen_system;
 SELECT ops.check_roles();
 
 -- app.set_context: first statement of every tenant transaction. Validates the arguments, sets the GUCs transaction-locally and returns the epoch pair.
@@ -235,3 +271,6 @@ GRANT CREATE ON SCHEMA public TO draqen_definer;
 ALTER VIEW feature_flags_effective OWNER TO draqen_definer;
 ALTER VIEW instance_config_public OWNER TO draqen_definer;
 REVOKE CREATE ON SCHEMA public FROM draqen_definer;
+
+-- the final audit: the definer functions and views are now transferred, and the same report runs at every process start (db.AssertRoleGraph)
+SELECT ops.check_roles(true);

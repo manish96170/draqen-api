@@ -55,7 +55,10 @@ func (d *impl) ready(ctx context.Context) error {
 func (d *impl) auditRoles(ctx context.Context) error {
 	q, err := d.primary.querier(ctx)
 	if err == nil {
-		err = sanitize(AssertRoles(ctx, q))
+		if err = AssertRoles(ctx, q); err == nil && d.graphAudit != nil {
+			err = d.graphAudit(ctx, q)
+		}
+		err = sanitize(err)
 	}
 	return err
 }

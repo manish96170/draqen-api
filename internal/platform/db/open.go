@@ -27,6 +27,7 @@ type impl struct {
 	auth            pool
 	limits          txLimits
 	roles           rolesCheck
+	graphAudit      func(context.Context, Querier) error // AssertRoleGraph in production; tests with fake pools leave it nil
 	rnd             func() float64
 	sleep           func(context.Context, time.Duration) error
 	wakeRetries     atomic.Int64
@@ -46,7 +47,7 @@ func Open(ctx context.Context, cfg Config, clk clock.Clock) (DB, error) {
 	if clk == nil {
 		clk = clock.System()
 	}
-	d := &impl{cfg: c, clk: clk, limits: limitsFor(c.Profile, c.StmtTimeout), rnd: clock.Jitter}
+	d := &impl{cfg: c, clk: clk, limits: limitsFor(c.Profile, c.StmtTimeout), rnd: clock.Jitter, graphAudit: AssertRoleGraph}
 	var errs []error
 	mk := func(dsn string, r Role) pool {
 		if dsn == "" {
