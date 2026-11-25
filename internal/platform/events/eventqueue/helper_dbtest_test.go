@@ -23,8 +23,8 @@ import (
 
 // Integration suite: `go test -tags dbtest ./internal/platform/events/eventqueue`. One postgres:16-alpine container (name prefix dq-f46-, label,
 // --rm, data directory on tmpfs) is started per test binary and each test clones a database from a template that holds the REAL platform
-// migrations (migrate.Load). Only what no merged migration provides is a stand-in, in grants_dbtest_test.go: the roles, app.set_context and the
-// grants that RelayContract and queue.RoleContract demand of the roles migration (U58). Skipped Docker is a failure under DRAQEN_TEST_REQUIRE_DOCKER=1.
+// migrations (migrate.Load) applied as draqen_migrate after the REAL roles script (deploy/sql/draqen_roles.sql, U58); nothing is stubbed. Skipped
+// Docker is a failure under DRAQEN_TEST_REQUIRE_DOCKER=1.
 type cluster struct {
 	once sync.Once
 	name string
@@ -90,17 +90,26 @@ func buildTemplate() error {
 		return err
 	}
 	defer admin.Close(ctx)
-	if _, err = admin.Exec(ctx, `CREATE DATABASE tpl`); err != nil {
+	script, err := os.ReadFile("../../../../deploy/sql/draqen_roles.sql")
+	if err != nil {
 		return err
 	}
-	t, err := pgx.Connect(ctx, cl.dsn("postgres", cl.pw, "tpl"))
+	for _, step := range []string{
+		fmt.Sprintf(`CREATE ROLE draqen_migrate LOGIN PASSWORD '%s' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`, cl.pw),
+		`CREATE DATABASE tpl OWNER draqen_migrate`,
+		string(script),
+		`ALTER ROLE draqen_app PASSWORD 'apppw'`,
+		`ALTER ROLE draqen_system PASSWORD 'syspw'`,
+	} {
+		if _, err = admin.Exec(ctx, step, pgx.QueryExecModeSimpleProtocol); err != nil {
+			return fmt.Errorf("roles bootstrap: %w", err)
+		}
+	}
+	t, err := pgx.Connect(ctx, cl.dsn("draqen_migrate", cl.pw, "tpl"))
 	if err != nil {
 		return err
 	}
 	defer t.Close(ctx)
-	if _, err = t.Exec(ctx, prelude); err != nil {
-		return err
-	}
 	_, files, err := migrate.Load(os.DirFS("../../../../db/migrations"))
 	if err != nil {
 		return err
@@ -115,7 +124,12 @@ func buildTemplate() error {
 			}
 		}
 	}
-	_, err = t.Exec(ctx, grants)
+	fx, err := pgx.Connect(ctx, cl.dsn("postgres", cl.pw, "tpl"))
+	if err != nil {
+		return err
+	}
+	defer fx.Close(ctx)
+	_, err = fx.Exec(ctx, contractFixture, pgx.QueryExecModeSimpleProtocol)
 	return err
 }
 
