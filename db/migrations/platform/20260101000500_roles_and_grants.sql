@@ -123,6 +123,12 @@ CREATE OR REPLACE FUNCTION ops.system_job_payload(p_id uuid, p_token text) RETUR
   SELECT j.payload FROM public.jobs j WHERE j.id = p_id AND j.locked_by = p_token AND j.state = 'running' AND j.workspace_id IS NULL
 $f$;
 
+-- NULL-workspace outbox rows (instance events): the envelope is readable only through this function, never as a column (the system role has no SELECT on
+-- outbox.envelope). It serves consumers of instance events (PR #46); a tenant row of the same id returns NULL, whatever the context GUC says.
+CREATE OR REPLACE FUNCTION ops.system_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $f$
+  SELECT o.envelope FROM public.outbox o WHERE o.id = p_id AND o.created_at = p_at AND o.workspace_id IS NULL
+$f$;
+
 -- instance defaults of feature flags (workspace_id IS NULL) with tenant precedence, as a barrier view over rows the definer role may read;
 -- draqen_app has no privilege on feature_flags itself. Both views are OWNED by draqen_definer (NOBYPASSRLS, verified by ops.check_roles), because
 -- a view runs with its owner's identity: owned by the migration role, a superuser or BYPASSRLS owner would show every workspace's flags and a
@@ -130,6 +136,7 @@ $f$;
 -- REVOKE on the views); CREATE on public is lent to draqen_definer for it only, inside this transaction.
 CREATE POLICY instance_defaults ON feature_flags FOR SELECT TO draqen_definer USING (workspace_id IS NULL);
 CREATE POLICY definer_system_payload ON jobs FOR SELECT TO draqen_definer USING (workspace_id IS NULL);
+CREATE POLICY definer_instance_envelope ON outbox FOR SELECT TO draqen_definer USING (workspace_id IS NULL);
 CREATE VIEW feature_flags_effective WITH (security_barrier = true) AS
   SELECT DISTINCT ON (f.key) f.key, f.is_enabled, f.rollout_percent, f.payload, f.expires_at, f.updated_at, (f.workspace_id IS NULL) AS instance_default
   FROM feature_flags f ORDER BY f.key, f.workspace_id NULLS LAST;
@@ -164,17 +171,18 @@ CREATE POLICY system_buckets ON rate_limit_buckets TO draqen_system USING (true)
 -- definer functions: owner draqen_definer, explicit EXECUTE, nothing for PUBLIC. The privileges are set BEFORE the ownership change: the migration
 -- role is a member of draqen_definer WITHOUT inheriting it, so after the transfer it may no longer GRANT or REVOKE on these functions (PostgreSQL
 -- would only warn "no privileges could be revoked" and leave PUBLIC with EXECUTE). The final ACLs are asserted by tests/roles.
-REVOKE ALL ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.system_job_payload(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.system_job_payload(uuid, text), ops.system_outbox_envelope(uuid, timestamptz) FROM PUBLIC;
 REVOKE ALL ON FUNCTION ops.next_sync_id(int), audit.write(text, text, text, text, uuid, jsonb) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean), ops.next_sync_id(int) TO draqen_app, draqen_worker;
 GRANT EXECUTE ON FUNCTION audit.write(text, text, text, text, uuid, jsonb) TO draqen_app;
-GRANT EXECUTE ON FUNCTION ops.system_job_payload(uuid, text) TO draqen_system;
+GRANT EXECUTE ON FUNCTION ops.system_job_payload(uuid, text), ops.system_outbox_envelope(uuid, timestamptz) TO draqen_system;
 GRANT EXECUTE ON FUNCTION audit.check_metadata(jsonb), audit.payload_canonical(public.audit_payloads) TO draqen_definer;
 GRANT CREATE ON SCHEMA ops, audit, app TO draqen_definer;
 ALTER FUNCTION ops.next_sync_id(int) OWNER TO draqen_definer;
 ALTER FUNCTION audit.write(text, text, text, text, uuid, jsonb) OWNER TO draqen_definer;
 ALTER FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) OWNER TO draqen_definer;
 ALTER FUNCTION ops.system_job_payload(uuid, text) OWNER TO draqen_definer;
+ALTER FUNCTION ops.system_outbox_envelope(uuid, timestamptz) OWNER TO draqen_definer;
 REVOKE CREATE ON SCHEMA ops, audit, app FROM draqen_definer;
 GRANT USAGE ON SCHEMA app, ops, audit TO draqen_definer;
 GRANT USAGE ON SCHEMA app, ops TO draqen_app, draqen_worker;
@@ -186,6 +194,7 @@ GRANT USAGE ON SCHEMA platform TO draqen_app, draqen_system;
 GRANT SELECT, INSERT, UPDATE (last_sync_id, updated_at) ON workspace_sync TO draqen_definer;
 GRANT SELECT, INSERT ON audit_log, audit_log_default, audit_log_2026_11, audit_log_2026_12, audit_log_2027_01, audit_log_2027_02, audit_payloads, audit_payloads_default, audit_payloads_2026_11, audit_payloads_2026_12, audit_payloads_2027_01, audit_payloads_2027_02 TO draqen_definer;
 GRANT SELECT (id, workspace_id, locked_by, state, payload) ON jobs TO draqen_definer;
+GRANT SELECT (id, created_at, workspace_id, envelope) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_11_23, outbox_2026_11_24, outbox_2026_11_25, outbox_2026_11_26, outbox_2026_11_27, outbox_2026_11_28, outbox_2026_11_29, outbox_2026_11_30, outbox_2026_12_01, outbox_2026_12_02, outbox_2026_12_03, outbox_2026_12_04, outbox_2026_12_05, outbox_2026_12_06, outbox_2026_12_07, outbox_2026_12_08, outbox_2026_12_09, outbox_2026_12_10, outbox_2026_12_11, outbox_2026_12_12, outbox_2026_12_13, outbox_2026_12_14, outbox_2026_12_15, outbox_2026_12_16, outbox_2026_12_17, outbox_2026_12_18, outbox_2026_12_19, outbox_2026_12_20, outbox_2026_12_21, outbox_2026_12_22, outbox_2026_12_23 TO draqen_definer;
 GRANT SELECT (key, workspace_id, is_enabled, rollout_percent, payload, expires_at, updated_at) ON feature_flags TO draqen_definer;
 GRANT SELECT (key, value, description, version, updated_at, is_public, is_secret) ON instance_config TO draqen_definer;
 

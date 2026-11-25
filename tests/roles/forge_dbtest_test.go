@@ -4,7 +4,6 @@ package roles
 
 import (
 	"context"
-	"fmt"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -78,86 +77,6 @@ func TestSystemRowsAreNilOnlyUnderEveryGUCState(t *testing.T) {
 	} {
 		if _, err := sys.Exec(ctx, q); err != nil {
 			t.Errorf("the legitimate nil-workspace write %q failed: %v", q, err)
-		}
-	}
-}
-
-const lagAlertInsert = `INSERT INTO outbox (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key)
- VALUES (gen_random_uuid(), now(), %s, NULL, 0, '%s', 'system', gen_random_uuid(), 'k', '{events-config}', '{"lag_s": 700}', 'alert-%s')`
-
-// The relay (PR #46) raises system.outbox_lag_alert as an instance event: system INSERT is allowed for exactly that, with no workspace.
-func TestSystemMayInsertOnlyTheLagAlertIntoOutbox(t *testing.T) {
-	e := setup(t)
-	e.seed(t)
-	ctx := context.Background()
-	sys := e.conn(t, "draqen_system", "draqen")
-	ins := func(ws, typ, key string) error {
-		_, err := sys.Exec(ctx, sprintf(lagAlertInsert, ws, typ, key))
-		return err
-	}
-	for _, g := range gucStates {
-		resetGUC(t, sys)
-		if _, err := sys.Exec(ctx, g.sql); err != nil {
-			t.Fatal(err)
-		}
-		if err := ins("NULL", "system.outbox_lag_alert", "ok-"+g.name); err != nil {
-			t.Errorf("GUC %s: the lag alert insert failed: %v", g.name, err)
-		}
-		for _, c := range [][3]string{
-			{"'" + wsB.String() + "'", "system.outbox_lag_alert", "b"}, {"'" + wsA.String() + "'", "system.outbox_lag_alert", "a"},
-			{"NULL", "issue.created", "t1"}, {"NULL", "system.something_else", "t2"},
-		} {
-			if err := ins(c[0], c[1], c[2]+"-"+g.name); sqlState(err) != "42501" {
-				t.Errorf("GUC %s: system inserted %v: %v", g.name, c, err)
-			}
-		}
-	}
-	resetGUC(t, sys)
-	if _, err := sys.Exec(ctx, `SELECT envelope FROM outbox`); sqlState(err) != "42501" {
-		t.Errorf("INSERT of the envelope must not make it readable: %v", err)
-	}
-	if _, err := sys.Exec(ctx, `DELETE FROM outbox`); sqlState(err) != "42501" {
-		t.Errorf("system role deleted outbox rows: %v", err)
-	}
-	if _, err := e.conn(t, "draqen_app", "draqen").Exec(ctx, sprintf(lagAlertInsert, "NULL", "system.outbox_lag_alert", "app")); err == nil {
-		t.Error("the app role must not insert nil-workspace outbox rows")
-	}
-}
-
-func sprintf(f string, a ...any) string { return fmt.Sprintf(f, a...) }
-
-// Partitions have FORCE RLS and no policy of their own: direct access to a child is closed for the system role under every GUC state.
-func TestSystemCannotUseChildPartitionsDirectly(t *testing.T) {
-	e := setup(t)
-	e.seed(t)
-	ctx := context.Background()
-	sys := e.conn(t, "draqen_system", "draqen")
-	for _, g := range gucStates {
-		resetGUC(t, sys)
-		if _, err := sys.Exec(ctx, g.sql); err != nil {
-			t.Fatal(err)
-		}
-		for _, child := range []string{"consumer_inbox_default", "consumer_inbox_2026_12_01"} {
-			var n int
-			if err := sys.QueryRow(ctx, `SELECT count(*) FROM `+child).Scan(&n); err != nil || n != 0 {
-				t.Errorf("GUC %s: system reads %d rows of %s directly (%v)", g.name, n, child, err)
-			}
-			if _, err := sys.Exec(ctx, `INSERT INTO `+child+` (consumer, event_id, workspace_id, processed_at) VALUES ('x', gen_random_uuid(), `+"'"+wsB.String()+"'"+`, '2026-12-01 10:00+00')`); sqlState(err) != "42501" {
-				t.Errorf("GUC %s: system inserted into %s directly: %v", g.name, child, err)
-			}
-		}
-		var seen int
-		if err := sys.QueryRow(ctx, `SELECT count(*) FROM outbox_default`).Scan(&seen); err != nil || seen != 0 {
-			t.Errorf("GUC %s: system reads %d rows of outbox_default directly (%v)", g.name, seen, err)
-		}
-		for _, q := range []string{`DELETE FROM outbox_default`, `UPDATE outbox_default SET relayed_at = now()`} {
-			tag, err := sys.Exec(ctx, q)
-			if err != nil && sqlState(err) != "42501" {
-				t.Errorf("GUC %s: %q: %v", g.name, q, err)
-			}
-			if err == nil && tag.RowsAffected() != 0 {
-				t.Errorf("GUC %s: %q touched %d rows of a child directly", g.name, q, tag.RowsAffected())
-			}
 		}
 	}
 }

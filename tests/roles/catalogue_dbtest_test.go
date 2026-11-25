@@ -14,7 +14,7 @@ var runtimeRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "dra
 var modeRoles = []string{"draqen_bulk_import", "draqen_security_assign", "draqen_security_override", "draqen_support_access"}
 
 // the definer inventory of data-model/01 3.0.3 as far as it exists in the platform module
-var definerInventory = []string{"app.set_context", "audit.write", "ops.next_sync_id", "ops.system_job_payload"}
+var definerInventory = []string{"app.set_context", "audit.write", "ops.next_sync_id", "ops.system_job_payload", "ops.system_outbox_envelope"}
 
 func column(t testing.TB, e *env, sql string, args ...any) []string {
 	t.Helper()
