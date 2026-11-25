@@ -41,8 +41,8 @@ func (g *groupProbe) handle(_ context.Context, d queue.Delivery) error {
 }
 
 // produce commits in a different order from the ids it generated: the interleaving behind review B01.
-func produce(ctx context.Context, t *testing.T, sys string, n int, wss []uuid.UUID) {
-	c, err := pgx.Connect(ctx, sys)
+func produce(ctx context.Context, t *testing.T, app string, n int, wss []uuid.UUID) {
+	c, err := pgx.Connect(ctx, app)
 	if err != nil {
 		t.Error(err)
 		return
@@ -55,8 +55,11 @@ func produce(ctx context.Context, t *testing.T, sys string, n int, wss []uuid.UU
 			t.Error(err)
 			return
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO jobs (id, workspace_id, queue, kind, group_key, run_at) VALUES ($1, $2, 'jobs-bulk', 'test.noop', $3, now() - interval '1 minute')`,
-			id, wss[rand.Intn(len(wss))], []string{"g1", "g2", "g3"}[rand.Intn(3)])
+		w := wss[rand.Intn(len(wss))]
+		if _, err = tx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, w); err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO jobs (id, workspace_id, queue, kind, group_key, run_at) VALUES ($1, $2, 'jobs-bulk', 'test.noop', $3, now() - interval '1 minute')`,
+				id, w, []string{"g1", "g2", "g3"}[rand.Intn(3)])
+		}
 		if err != nil {
 			t.Error(err)
 			return
@@ -84,7 +87,7 @@ func TestGroupSerialUnderConcurrentEnqueueAndClaim(t *testing.T) {
 	var wg sync.WaitGroup
 	for p := 0; p < producers; p++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); produce(ctx, t, sys, per, wss) }()
+		go func() { defer wg.Done(); produce(ctx, t, app, per, wss) }()
 	}
 	worst := make(chan int, 1)
 	sc := connect(t, sys)
