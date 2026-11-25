@@ -13,7 +13,8 @@ import (
 
 var skip = map[string]bool{".git": true, "node_modules": true, "bin": true, "dist": true, "cdk.out": true}
 
-// Snapshot lists every path under root (slash-relative, directories included) except VCS and build-output directories.
+// Snapshot lists every path under root (slash-relative, directories included) except the VCS and build-output directories that sit
+// directly at the root; a bin or dist directory nested inside source is still tracked.
 func Snapshot(root string) (map[string]bool, error) {
 	out := map[string]bool{}
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -21,7 +22,7 @@ func Snapshot(root string) (map[string]bool, error) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, p)
-		if d.IsDir() && skip[d.Name()] {
+		if d.IsDir() && rel == d.Name() && skip[rel] {
 			return filepath.SkipDir
 		}
 		out[filepath.ToSlash(rel)] = true

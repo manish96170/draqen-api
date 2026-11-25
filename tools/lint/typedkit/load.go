@@ -70,10 +70,10 @@ type loader struct {
 // Load parses and type-checks every file for which inScope(rel) holds. All state (file set, export map, importers) belongs to this
 // one call, so nothing leaks between module roots, build flags or environments in the same process.
 func Load(root string, inScope func(rel string) bool) (*World, error) {
-	return lintkit.RetryMissing("typedkit", func() (*World, error) { return load(root, inScope) })
+	return lintkit.Stable("typedkit", lintkit.IgnoreGenerated, func(seen lintkit.Seen) (*World, error) { return load(root, inScope, seen) })
 }
 
-func load(root string, inScope func(rel string) bool) (*World, error) {
+func load(root string, inScope func(rel string) bool, seen lintkit.Seen) (*World, error) {
 	fset := token.NewFileSet()
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -81,7 +81,7 @@ func load(root string, inScope func(rel string) bool) (*World, error) {
 	}
 	l := &loader{root: abs, mod: modulePath(root), byPath: map[string]*Pkg{}, byImport: map[string]*Pkg{}, busy: map[string]bool{}, fset: fset, exp: map[string]string{}, pending: map[string]bool{}, tolerated: map[string]bool{}}
 	w := &World{Fset: fset, Mod: l.mod}
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = lintkit.Walk(root, seen, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -92,7 +92,7 @@ func load(root string, inScope func(rel string) bool) (*World, error) {
 		}
 		f, perr := parser.ParseFile(w.Fset, p, nil, parser.SkipObjectResolution|parser.ParseComments)
 		if perr != nil || f == nil {
-			return fmt.Errorf("%s: unparseable, refusing to pass it: %v", rel, perr)
+			return fmt.Errorf("%s: unparseable, refusing to pass it: %w", rel, perr)
 		}
 		dir := filepath.ToSlash(filepath.Dir(rel))
 		ip := l.mod + "/" + dir + "#" + f.Name.Name

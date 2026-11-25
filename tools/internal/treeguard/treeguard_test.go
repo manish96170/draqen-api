@@ -29,3 +29,13 @@ func TestDiff(t *testing.T) {
 		}
 	}
 }
+
+func TestNestedOutputNamesAreTracked(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "bin"), 0o755)
+	os.MkdirAll(filepath.Join(root, "internal/bin"), 0o755)
+	snap, _ := Snapshot(root)
+	if snap["bin"] != false || !snap["internal/bin"] {
+		t.Fatalf("root bin must be skipped and nested bin tracked: %v", snap)
+	}
+}

@@ -1,0 +1,60 @@
+package lintkit
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func notExist() error { return &fs.PathError{Op: "open", Path: "p", Err: fs.ErrNotExist} }
+
+func TestStableRerunsOnceAndRerunIsAuthoritative(t *testing.T) {
+	n := 0
+	v, err := Stable("x", nil, func(Seen) (int, error) {
+		if n++; n == 1 {
+			return 99, notExist()
+		}
+		return 7, nil
+	})
+	if err != nil || v != 7 || n != 2 {
+		t.Fatalf("v=%d err=%v n=%d", v, err, n)
+	}
+}
+
+func TestStableSecondVanishFails(t *testing.T) {
+	_, err := Stable("x", nil, func(Seen) (int, error) { return 0, notExist() })
+	if !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "refusing to pass") {
+		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestStableOtherErrorNotRetried(t *testing.T) {
+	n := 0
+	_, err := Stable("x", nil, func(Seen) (int, error) { n++; return 0, errors.New("boom") })
+	if err == nil || n != 1 {
+		t.Fatalf("err=%v n=%d", err, n)
+	}
+}
+
+func TestStableLostPathFails(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "internal", "zbad"), 0o755)
+	os.MkdirAll(filepath.Join(root, "internal", "gen", "tmp"), 0o755)
+	n := 0
+	_, err := Stable("x", IgnoreGenerated, func(seen Seen) (int, error) {
+		n++
+		werr := Walk(root, seen, func(p string, d fs.DirEntry, err error) error { return err })
+		if n == 1 {
+			os.RemoveAll(filepath.Join(root, "internal", "zbad"))
+			os.RemoveAll(filepath.Join(root, "internal", "gen", "tmp"))
+			return 0, notExist()
+		}
+		return 1, werr
+	})
+	if err == nil || !strings.Contains(err.Error(), "internal/zbad") || strings.Contains(err.Error(), "gen/tmp") {
+		t.Fatalf("want lost internal/zbad only, got %v", err)
+	}
+}

@@ -12,7 +12,8 @@ import (
 )
 
 // runGenerated generates the registry into a temp directory, then compiles it as a throwaway package of this module through
-// `go test -overlay`, so the real authz engine is exercised against the generated Catalog. Nothing is written into the source tree:
+// `go test -overlay` (nested vet is off because vet chdirs into the package directory, which only exists virtually; the same emitter's committed
+// output, internal/gen/permcat, is covered by go vet ./...), so the real authz engine is exercised against the generated Catalog. Nothing is written into the source tree:
 // the overlay maps the temp files to virtual paths under internal/gen/.
 func runGenerated(t *testing.T, catalog, allowed string, wantCount string) {
 	t.Helper()
@@ -50,7 +51,7 @@ func runGenerated(t *testing.T, catalog, allowed string, wantCount string) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(dir, "gen.test")
-	build := exec.Command("go", "test", "-c", "-overlay", ovFile, "-o", bin, "./internal/gen/"+name)
+	build := exec.Command("go", "test", "-c", "-vet=off", "-overlay", ovFile, "-o", bin, "./internal/gen/"+name)
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("generated package failed to compile: %v\n%s", err, out)
