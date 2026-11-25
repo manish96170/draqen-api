@@ -26,6 +26,15 @@ CREATE TABLE lo_comments (workspace_id uuid NOT NULL, id bigint NOT NULL, issue_
 CREATE TABLE lo_acl (workspace_id uuid NOT NULL, id bigint NOT NULL, PRIMARY KEY (workspace_id, id));
 CREATE TABLE lo_roles_epoch (workspace_id uuid PRIMARY KEY, epoch int NOT NULL DEFAULT 0);
 CREATE TABLE lo_subject_epochs (workspace_id uuid NOT NULL, subject_id int NOT NULL, epoch int NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, subject_id));
+CREATE FUNCTION lo_probe_sync(nowait boolean) RETURNS SETOF int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $f$
+BEGIN
+  IF nowait THEN
+    RETURN QUERY SELECT 1 FROM workspace_sync WHERE workspace_id = current_setting('app.workspace_id')::uuid FOR UPDATE NOWAIT;
+  ELSE
+    RETURN QUERY SELECT 1 FROM workspace_sync WHERE workspace_id = current_setting('app.workspace_id')::uuid FOR UPDATE;
+  END IF;
+END $f$;
+GRANT EXECUTE ON FUNCTION lo_probe_sync(boolean) TO draqen_app;
 CREATE TABLE lo_history (workspace_id uuid NOT NULL, sync_id bigint NOT NULL, kind text NOT NULL);
 DO $$ DECLARE t text; BEGIN
   FOR t IN SELECT unnest(ARRAY['lo_config_drafts','lo_config_epochs','lo_statuses','lo_team_counters','lo_issues','lo_comments','lo_acl','lo_roles_epoch','lo_subject_epochs','lo_history']) LOOP
