@@ -21,7 +21,7 @@ import (
 
 func dispatcher(t *testing.T, e env, m *metrics, cs ...events.Consumer) *events.Dispatcher {
 	t.Helper()
-	cfg := events.DispatcherConfig{DB: e.open(t), Consumers: func(string) []events.Consumer { return cs }}
+	cfg := events.DispatcherConfig{DB: e.open(t), Registry: sealed(t, cs...)}
 	if m != nil {
 		cfg.Metrics = m
 	}
@@ -67,7 +67,7 @@ func TestDispatcherDeliversOnceAndFailsClosed(t *testing.T) {
 	}
 	c.fail, c.envs = errBoom, nil
 	_, ref2 := refOf(t, e, 1, uuid.Nil)
-	if err := d.Deliver(ctx, "events-rules", uuid.Nil, events.DispatchKind, ref2); !errors.Is(err, errBoom) || events.IsPermanent(err) {
+	if err := d.Deliver(ctx, "events-rules", uuid.Nil, events.DispatchKind, ref2); err == nil || errors.Is(err, errBoom) || events.IsPermanent(err) {
 		t.Fatalf("handler failure: %v", err)
 	}
 	if scalar[int](t, e.admin, "SELECT count(*) FROM consumer_inbox WHERE workspace_id IS NULL") != 0 {
@@ -120,7 +120,7 @@ func TestPayloadNeverReachesLogsMetricsOrErrors(t *testing.T) {
 	c := &probe{name: "c"}
 	errs = append(errs, dispatcher(t, e, m, c).Deliver(context.Background(), "events-rules", ws, events.DispatchKind, ref))
 	f := newFault(e.open(t), "SELECT envelope, topics FROM outbox")
-	fd, _ := events.NewDispatcher(events.DispatcherConfig{DB: f, Metrics: m, Consumers: func(string) []events.Consumer { return []events.Consumer{&probe{name: "d"}} }})
+	fd, _ := events.NewDispatcher(events.DispatcherConfig{DB: f, Metrics: m, Registry: sealed(t, &probe{name: "d"})})
 	errs = append(errs, fd.Deliver(context.Background(), "events-rules", ws, events.DispatchKind, ref))
 	if f.hits.Load() == 0 || errs[2] == nil || len(c.envs) != 1 {
 		t.Fatalf("setup: hits %d, errors %v, handled %d", f.hits.Load(), errs, len(c.envs))

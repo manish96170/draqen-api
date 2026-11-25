@@ -5,6 +5,7 @@ package eventqueue_test
 import (
 	"context"
 	"sync"
+	"testing"
 
 	"github.com/manish96170/draqen-api/internal/platform/events"
 )
@@ -32,4 +33,17 @@ func (p *probe) Handle(_ context.Context, env events.Envelope) error {
 	p.seen[env.ID.String()]++
 	p.envs = append(p.envs, env)
 	return nil
+}
+
+// sealed is a registry fixed at "boot" with the given consumers.
+func sealed(t testing.TB, cs ...events.Consumer) *events.ConsumerRegistry {
+	t.Helper()
+	r := events.NewConsumerRegistry()
+	for _, c := range cs {
+		if err := r.Register(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Seal()
+	return r
 }

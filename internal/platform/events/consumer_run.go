@@ -11,16 +11,17 @@ import (
 )
 
 // handlerError is what Deliver returns for a failing handler: it names the consumer only. The handler's own error can carry payload content, so
-// it is never part of Error(); Unwrap still lets a caller test for it, and a permanent handler error stays permanent.
+// it is neither part of Error() nor reachable by Unwrap (an error chain can be printed or inspected too); only whether it was permanent is kept.
 type handlerError struct {
-	consumer string
-	cause    error
+	consumer  string
+	permanent bool
 }
 
-func (e *handlerError) Error() string { return "events: consumer " + e.consumer + " failed" }
-func (e *handlerError) Unwrap() error { return e.cause }
-func (e *handlerError) Is(t error) bool {
-	return t == ErrPermanent && errors.Is(e.cause, ErrPermanent)
+func (e *handlerError) Error() string   { return "events: consumer " + e.consumer + " failed" }
+func (e *handlerError) Is(t error) bool { return t == ErrPermanent && e.permanent }
+
+func handlerFailed(name string, cause error) error {
+	return &handlerError{name, errors.Is(cause, ErrPermanent)}
 }
 
 func (d *Dispatcher) runOne(ctx context.Context, queue string, c Consumer, ws uuid.UUID, r ref) (err error) {
@@ -48,9 +49,19 @@ func (d *Dispatcher) runOne(ctx context.Context, queue string, c Consumer, ws uu
 				return err
 			}
 		}
+		if ec, ok := c.(EgressConsumer); ok {
+			p, err := ec.EgressPolicy(ctx, env)
+			if err != nil {
+				return handlerFailed(c.Name(), err)
+			}
+			if env.AllowEgress(p) != nil {
+				outcome = "withheld"
+				return nil
+			}
+		}
 		outcome = "handled"
 		if err := c.Handle(ctx, env); err != nil {
-			return &handlerError{c.Name(), err}
+			return handlerFailed(c.Name(), err)
 		}
 		return nil
 	})

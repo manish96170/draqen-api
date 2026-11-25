@@ -119,6 +119,7 @@ func (u *Unit) stamp(ctx context.Context, ev Event, cat CatEvent, vis string) (*
 func detach(ev Event) Event {
 	ev.Audience = cloneAudience(ev.Audience)
 	ev.InternalFields = append([]string(nil), ev.InternalFields...)
+	ev.Ctx = cloneCtx(ev.Ctx)
 	ev.Suppress, ev.UpdatedFrom, ev.Payload, ev.Audit, ev.Change = nil, nil, nil, nil, nil
 	if ev.Entity.Version != nil {
 		v := *ev.Entity.Version

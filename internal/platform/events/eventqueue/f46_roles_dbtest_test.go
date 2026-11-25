@@ -80,3 +80,21 @@ func TestF46RealRolesTenantBoundary(t *testing.T) {
 		t.Fatal("definer returned a tenant envelope")
 	}
 }
+
+// A broad permissive policy is accepted only when a restrictive policy pins the same command to instance rows (the shape of the roles migration).
+func TestF46bRestrictivePinNarrowsABroadPolicy(t *testing.T) {
+	e := startPG(t)
+	ctx := context.Background()
+	if _, err := e.admin.Exec(ctx, `ALTER POLICY system_upd ON outbox USING (true) WITH CHECK (true)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(t, e); err == nil {
+		t.Fatal("a broad UPDATE policy was accepted")
+	}
+	if _, err := e.admin.Exec(ctx, `CREATE POLICY pin ON outbox AS RESTRICTIVE FOR UPDATE TO draqen_system USING (workspace_id IS NULL) WITH CHECK (workspace_id IS NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	if err := check(t, e); err != nil {
+		t.Fatalf("a pinned restrictive policy must narrow it: %v", err)
+	}
+}

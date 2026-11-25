@@ -58,6 +58,7 @@ type Event struct {
 	Audience       Audience
 	InternalFields []string
 	Suppress       []string
+	Ctx            *EventCtx // additive (R2-S2, F19 RULE-13): nil means the producer gave no security context, see envelope_ctx.go
 	IdempotencyKey string
 	OccurredAt     time.Time // zero -> clock.From(ctx).Now()
 	Issue          *IssueEventRow

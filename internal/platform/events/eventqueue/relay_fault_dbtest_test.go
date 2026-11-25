@@ -75,7 +75,7 @@ func TestPostgresPublishAndMarkAreAtomic(t *testing.T) {
 	d := e.open(t)
 	q := queue.NewPostgresWith(d, clock.System(), queue.PGOpts{}, queue.PGConfig{ReapEvery: -1})
 	f := newFault(d, "UPDATE outbox SET relayed_at")
-	r := newRelayDB(t, f, eventqueue.NewPublisher(q), nil)
+	r := newRelayDB(t, f, eventqueue.NewTxPublisher(q), nil)
 	if _, err := r.Sweep(context.Background(), 0); err == nil || f.hits.Load() == 0 {
 		t.Fatalf("expected the injected mark failure, got %v", err)
 	}

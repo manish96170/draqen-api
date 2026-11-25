@@ -23,14 +23,13 @@ type PayloadResolver func(ctx context.Context, ws uuid.UUID, ref string) (json.R
 // ErrPayloadGone marks a spilled payload that no longer exists.
 var ErrPayloadGone = errors.New("events: spilled payload is gone")
 
-// DispatcherConfig: DB is required, and so is one of Registry (sealed) or Consumers. A spilled payload needs Resolve, else its delivery is
+// DispatcherConfig: DB and a Registry are required; consumers are fixed when boot seals the registry (no injectable membership). A spilled payload needs Resolve, else its delivery is
 // refused and retried (never delivered with the inline placeholder).
 type DispatcherConfig struct {
 	DB        db.DB
 	Metrics   obs.Metrics
 	Placement *tenancy.Placement
 	Registry  *ConsumerRegistry
-	Consumers func(queue string) []Consumer
 	Resolve   PayloadResolver
 }
 
@@ -46,11 +45,8 @@ func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
 	if c.DB == nil {
 		return nil, errors.New("events: dispatcher needs a DB")
 	}
-	if c.Consumers == nil {
-		if c.Registry == nil {
-			return nil, errors.New("events: dispatcher needs a Registry or Consumers")
-		}
-		c.Consumers = c.Registry.For
+	if c.Registry == nil {
+		return nil, errors.New("events: dispatcher needs a ConsumerRegistry")
 	}
 	return &Dispatcher{cfg: c}, nil
 }
@@ -65,7 +61,10 @@ func (d *Dispatcher) Deliver(ctx context.Context, queue string, ws uuid.UUID, ki
 	if kind != DispatchKind || json.Unmarshal(payload, &r) != nil || r.V != 1 || r.OutboxID == uuid.Nil || r.CreatedAt.IsZero() {
 		return permanent("not a dispatch message")
 	}
-	cs := d.cfg.Consumers(queue)
+	if !d.cfg.Registry.Sealed() {
+		return errors.New("events: consumer registry is not sealed yet (boot in progress), retry")
+	}
+	cs := d.cfg.Registry.For(queue)
 	if len(cs) == 0 {
 		return permanent("no consumer registered for queue %s", queue)
 	}

@@ -88,16 +88,11 @@ func TestRelayToConsumerThroughThePostgresQueue(t *testing.T) {
 	seed(t, e.admin, uuid.Nil, 1, 5, "events-rules")
 	q := queue.NewPostgresWith(d, clock.System(), queue.PGOpts{IdleBackoff: 10 * time.Millisecond}, queue.PGConfig{ReapEvery: -1})
 	c := &probe{name: "rules"}
-	disp, _ := events.NewDispatcher(events.DispatcherConfig{DB: d, Consumers: func(q string) []events.Consumer {
-		if q == "events-rules" {
-			return []events.Consumer{c}
-		}
-		return nil
-	}})
+	disp, _ := events.NewDispatcher(events.DispatcherConfig{DB: d, Registry: sealed(t, c)})
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	go q.Subscribe(ctx, "events-rules", eventqueue.Handler(disp, "events-rules"), queue.SubOpts{Concurrency: 4})
-	r := newRelayDB(t, d, eventqueue.NewPublisher(q), nil)
+	r := newRelayDB(t, d, eventqueue.NewTxPublisher(q), nil)
 	if n, err := r.Sweep(ctx, 0); err != nil || n != 85 {
 		t.Fatalf("relayed %d, err %v", n, err)
 	}

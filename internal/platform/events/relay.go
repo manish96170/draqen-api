@@ -26,12 +26,27 @@ type Dispatch struct {
 	Payload   json.RawMessage
 	GroupKey  string // outbox ordering key, only for grouped queues
 	DedupeKey string // outbox id and queue: a republish of a still-queued message is a no-op
-	// SyncID and Seq are the position of the event in its workspace (0, 0 for an instance event). The relay lock is a transaction lock: a relay
-	// that lost its connection while a network send was in flight can be overtaken, so an external transport MUST fence per Workspace and accept
-	// only a (SyncID, Seq) greater than the last one it accepted, or the order guarantee does not hold (events.md 1.2; the Postgres adapter is
-	// atomic with the mark and needs no fence).
-	SyncID int64
-	Seq    int
+	// Position of the event: (SyncID, Seq, CreatedMicros) in lexicographic order (SyncID is 0 for an instance event, which then orders by
+	// CreatedMicros). The relay lock is a transaction lock: a relay that lost its connection while a network send was in flight can be
+	// overtaken. A fenced transport therefore keeps, per (Workspace, Queue), the highest accepted position and rejects a lower one; an equal
+	// position is accepted only for the same DedupeKey (an idempotent resend). Different queues of one event share a position and are fenced apart.
+	SyncID        int64
+	Seq           int
+	CreatedMicros int64
+}
+
+// ErrUnsafePublisher: the Publisher states neither of the two delivery modes, so ordered at-least-once relaying is not guaranteed.
+var ErrUnsafePublisher = errors.New("events: publisher must be atomic with the relay transaction or fenced by position (DeliveryMode)")
+
+const (
+	ModeAtomic = "atomic" // publish joins the relay transaction (Postgres jobs rows): a lost connection rolls back publish and mark together
+	ModeFenced = "fenced" // the transport enforces the Dispatch position fence
+)
+
+// ModePublisher is implemented by every Publisher the relay accepts. A network publisher without a fence must not be used.
+type ModePublisher interface {
+	Publisher
+	DeliveryMode() string
 }
 
 // Publisher sends messages. The Postgres adapter inserts jobs rows into the transaction found in ctx (db.TxInfoFrom), so publish and mark
@@ -74,6 +89,9 @@ var _ Relay = (*PGRelay)(nil)
 func NewRelay(c RelayConfig) (*PGRelay, error) {
 	if c.DB == nil || c.Publisher == nil {
 		return nil, errRelayConfig
+	}
+	if mp, ok := c.Publisher.(ModePublisher); !ok || mp.DeliveryMode() != ModeAtomic && mp.DeliveryMode() != ModeFenced {
+		return nil, ErrUnsafePublisher
 	}
 	def := func(p *time.Duration, d time.Duration) {
 		if *p <= 0 {

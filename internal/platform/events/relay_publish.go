@@ -29,7 +29,7 @@ func (r *PGRelay) publish(ctx context.Context, ws uuid.UUID, o outRow) error {
 		if err != nil {
 			return err
 		}
-		m := Dispatch{Queue: rt.Queue, Workspace: ws, Payload: body, DedupeKey: o.id.String() + ":" + rt.Queue, SyncID: o.syncID, Seq: o.seq}
+		m := Dispatch{Queue: rt.Queue, Workspace: ws, Payload: body, DedupeKey: o.id.String() + ":" + rt.Queue, SyncID: o.syncID, Seq: o.seq, CreatedMicros: o.created.UnixMicro()}
 		if rt.Grouped {
 			m.GroupKey = o.order
 		}

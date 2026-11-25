@@ -102,6 +102,9 @@ func (u *Unit) check(ev *Event) (CatEvent, string, error) {
 			return cat, "", bad("unknown suppress value")
 		}
 	}
+	if err := checkCtx(ev.Ctx); err != nil {
+		return cat, "", err
+	}
 	if ev.Change != nil {
 		if err := checkChange(ev.Change); err != nil {
 			return cat, "", err

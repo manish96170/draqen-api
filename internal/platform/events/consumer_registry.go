@@ -58,3 +58,10 @@ func (r *ConsumerRegistry) For(queue string) (out []Consumer) {
 	}
 	return out
 }
+
+// Sealed reports whether boot has sealed the registry.
+func (r *ConsumerRegistry) Sealed() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.sealed
+}

@@ -109,7 +109,7 @@ func TestF46SpilledPayload(t *testing.T) {
 	}
 	_, ref := refOf(t, e, 1, ws)
 	run := func(res events.PayloadResolver) error {
-		d, _ := events.NewDispatcher(events.DispatcherConfig{DB: e.open(t), Resolve: res, Consumers: func(string) []events.Consumer { return []events.Consumer{c} }})
+		d, _ := events.NewDispatcher(events.DispatcherConfig{DB: e.open(t), Resolve: res, Registry: sealed(t, c)})
 		return d.Deliver(context.Background(), "events-rules", ws, events.DispatchKind, ref)
 	}
 	if err := run(func(context.Context, uuid.UUID, string) (json.RawMessage, error) { return nil, errors.New(marker) }); err == nil || events.IsPermanent(err) || strings.Contains(err.Error(), marker) {
@@ -136,8 +136,9 @@ func TestF46HandlerErrorDoesNotExposePayload(t *testing.T) {
 	e := startPG(t)
 	ws := uuid.New()
 	seed(t, e.admin, ws, 1, 1, "events-rules")
-	err := deliver(t, e, ws, "events-rules", &probe{name: "x", fail: errors.New(marker)})
-	if err == nil || strings.Contains(err.Error(), marker) || events.IsPermanent(err) {
+	cause := errors.New(marker)
+	err := deliver(t, e, ws, "events-rules", &probe{name: "x", fail: cause})
+	if err == nil || strings.Contains(err.Error(), marker) || events.IsPermanent(err) || errors.Is(err, cause) || errors.Unwrap(err) != nil {
 		t.Fatalf("transient: %v", err)
 	}
 	err = deliver(t, e, ws, "events-rules", &probe{name: "y", fail: errors.Join(events.ErrPermanent, errors.New(marker))})

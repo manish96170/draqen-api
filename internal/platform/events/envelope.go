@@ -53,6 +53,7 @@ type wire struct {
 	UpdatedFrom   json.RawMessage      `json:"updated_from,omitempty"`
 	IK            string               `json:"idempotency_key"`
 	RequestID     string               `json:"request_id,omitempty"`
+	Ctx           *ctxOut              `json:"ctx,omitempty"`
 }
 
 func scopeMap(s Scope) map[string]uuid.UUID {
@@ -102,7 +103,7 @@ func (u *Unit) marshal(e *entry, syncID int64, seq int) (json.RawMessage, error)
 	org := map[string]any{"type": e.meta.Origin.Type, "ref_id": nilID(e.meta.Origin.RefID, uuid.Nil), "client": nilIf(e.meta.Origin.Client)}
 	rules := append([]uuid.UUID{}, e.meta.ChainRules...)
 	w := wire{1, e.id, e.typ, u.ws, ent, scopeMap(e.ev.Scope), act, e.at.UTC(), syncID, seq, e.chain, e.meta.ChainDepth, rules, org, e.vis,
-		audienceMap(e.ev.Audience), e.ev.InternalFields, e.suppress, e.payload, e.ref, e.updated, strings.ReplaceAll(e.ik, SyncPlaceholder, fmt.Sprint(syncID)), e.meta.RequestID}
+		audienceMap(e.ev.Audience), e.ev.InternalFields, e.suppress, e.payload, e.ref, e.updated, strings.ReplaceAll(e.ik, SyncPlaceholder, fmt.Sprint(syncID)), e.meta.RequestID, ctxWireOf(e.ev.Ctx)}
 	return encode(w)
 }
 

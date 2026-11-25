@@ -10,16 +10,29 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
+// A policy expression is pinned when it is NULL (not part of the command), exactly the instance-row test, or a conjunction that starts with it.
+// A restrictive policy narrows every permissive one, so a pinned restrictive policy is enough. p is the policy of the permissive branch, r of the
+// restrictive one; both apply to the connected role (named, or PUBLIC).
+const (
+	appliesP = "(current_user::text = ANY (p.roles::text[]) OR 'public' = ANY (p.roles::text[]))"
+	appliesR = "(current_user::text = ANY (r.roles::text[]) OR 'public' = ANY (r.roles::text[]))"
+	pinQ     = "(p.qual IS NULL OR p.qual = '(workspace_id IS NULL)' OR p.qual LIKE '((workspace_id IS NULL) AND %')"
+	pinC     = "(p.with_check IS NULL OR p.with_check = '(workspace_id IS NULL)' OR p.with_check LIKE '((workspace_id IS NULL) AND %')"
+	pinRQ    = "(r.qual IS NULL OR r.qual = '(workspace_id IS NULL)' OR r.qual LIKE '((workspace_id IS NULL) AND %')"
+	pinRC    = "(r.with_check IS NULL OR r.with_check = '(workspace_id IS NULL)' OR r.with_check LIKE '((workspace_id IS NULL) AND %')"
+)
+
 const contractSQL = `SELECT c.what, CASE c.kind
  WHEN 'col_all' THEN coalesce((SELECT bool_and(has_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x, c.priv)) FROM unnest(string_to_array(c.cols, ',')) x), false)
  WHEN 'col_none' THEN NOT coalesce((SELECT bool_or(has_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x, c.priv)) FROM unnest(string_to_array(c.cols, ',')) x), true)
  WHEN 'table' THEN has_table_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, c.priv)
  WHEN 'policy' THEN EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND current_user::text = ANY (roles::text[]) AND cmd IN ('ALL', c.priv))
  WHEN 'forced' THEN coalesce((SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = c.obj::regclass), false)
- WHEN 'policy_null' THEN NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND (current_user::text = ANY (roles::text[]) OR 'public' = ANY (roles::text[]))
-   AND cmd <> 'SELECT' AND (coalesce(qual, '(workspace_id IS NULL)') <> '(workspace_id IS NULL)' AND qual !~ c.cols OR coalesce(with_check, '(workspace_id IS NULL)') <> '(workspace_id IS NULL)' AND with_check !~ c.cols))
- WHEN 'policy_null_all' THEN NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND (current_user::text = ANY (roles::text[]) OR 'public' = ANY (roles::text[]))
-   AND (coalesce(qual, '(workspace_id IS NULL)') <> '(workspace_id IS NULL)' AND qual !~ c.cols OR coalesce(with_check, '(workspace_id IS NULL)') <> '(workspace_id IS NULL)' AND with_check !~ c.cols))
+ WHEN 'policy_null' THEN NOT EXISTS (SELECT 1 FROM unnest(string_to_array(c.priv, ',')) k WHERE
+   EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND ` + appliesP + ` AND p.cmd IN (k, 'ALL') AND p.permissive = 'PERMISSIVE'
+     AND (NOT ` + pinQ + ` AND p.qual !~ c.cols OR NOT ` + pinC + ` AND p.with_check !~ c.cols))
+   AND NOT EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND ` + appliesR + ` AND r.cmd IN (k, 'ALL') AND r.permissive = 'RESTRICTIVE'
+     AND ` + pinRQ + ` AND ` + pinRC + ` AND (r.cmd = 'ALL' OR k = 'INSERT' AND r.with_check IS NOT NULL OR k <> 'INSERT' AND r.qual IS NOT NULL)))
  WHEN 'table_none' THEN NOT coalesce((SELECT bool_or(has_table_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x)) FROM unnest(string_to_array(c.priv, ',')) x), true)
  WHEN 'partitions' THEN NOT EXISTS (SELECT 1 FROM pg_partition_tree(c.obj::regclass) t, unnest(ARRAY[current_user::text, 'draqen_app']) r
    WHERE t.relid <> c.obj::regclass AND has_any_column_privilege(r, t.relid, 'SELECT,INSERT,UPDATE'))

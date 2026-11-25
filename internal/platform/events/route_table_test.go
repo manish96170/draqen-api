@@ -68,7 +68,7 @@ func TestRegistryRefusesUnroutableDuplicateAndSealedWrites(t *testing.T) {
 }
 
 func TestDeliverRefusesWhatIsNotADispatchBeforeAnyIO(t *testing.T) {
-	d, err := NewDispatcher(DispatcherConfig{DB: nilDB{}, Consumers: func(string) []Consumer { return []Consumer{fakeConsumer{"c", "events-rules"}} }})
+	d, err := NewDispatcher(DispatcherConfig{DB: nilDB{}, Registry: sealedOf(fakeConsumer{"c", "events-rules"})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,5 +97,24 @@ func TestContractChecksAreUnique(t *testing.T) {
 	}
 	if len(contractChecks) != 35 {
 		t.Fatalf("%d checks", len(contractChecks))
+	}
+}
+
+func sealedOf(cs ...Consumer) *ConsumerRegistry {
+	r := NewConsumerRegistry()
+	for _, c := range cs {
+		if err := r.Register(c); err != nil {
+			panic(err)
+		}
+	}
+	r.Seal()
+	return r
+}
+
+func TestDeliverRetriesWhileRegistryUnsealed(t *testing.T) {
+	d, _ := NewDispatcher(DispatcherConfig{DB: nilDB{}, Registry: NewConsumerRegistry()})
+	ok := `{"v":1,"outbox_id":"` + uuid.NewString() + `","created_at":"2026-11-24T10:00:00Z","type":"x"}`
+	if err := d.Deliver(context.Background(), "events-rules", uuid.New(), DispatchKind, []byte(ok)); err == nil || IsPermanent(err) {
+		t.Fatalf("unsealed registry must be a retry, got %v", err)
 	}
 }

@@ -48,6 +48,9 @@ func scalar[T any](t testing.TB, admin *pgx.Conn, sql string, args ...any) (v T)
 
 // recPub records what the relay publishes, with the database role that did it, and can fail on demand. Publishing is not transactional
 // here, which is exactly the SQS shape: a failure after the send leaves the row unrelayed (RULE-11).
+// DeliveryMode: a recording fake, nothing is sent over a network.
+func (*recPub) DeliveryMode() string { return events.ModeAtomic }
+
 type recPub struct {
 	mu   sync.Mutex
 	got  []events.Dispatch

@@ -75,7 +75,7 @@ func TestBroadSystemRoleStopsRelayAndDispatcher(t *testing.T) {
 	if err := r.Run(context.Background()); !errors.Is(err, events.ErrRoleContract) {
 		t.Fatalf("Run: %v", err)
 	}
-	disp, _ := events.NewDispatcher(events.DispatcherConfig{DB: d, Consumers: func(string) []events.Consumer { return []events.Consumer{&probe{name: "c"}} }})
+	disp, _ := events.NewDispatcher(events.DispatcherConfig{DB: d, Registry: sealed(t, &probe{name: "c"})})
 	ref := `{"v":1,"outbox_id":"` + uuid.NewString() + `","created_at":"2026-11-24T10:00:00Z","type":"issue.created"}`
 	if err := disp.Deliver(context.Background(), "events-rules", ws, events.DispatchKind, []byte(ref)); !errors.Is(err, events.ErrRoleContract) {
 		t.Fatalf("Deliver: %v", err)
