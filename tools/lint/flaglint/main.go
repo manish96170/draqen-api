@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 type finding struct {
@@ -32,6 +34,10 @@ type finding struct {
 func (f finding) String() string { return fmt.Sprintf("%s:%d: %s: %s", f.File, f.Line, f.Rule, f.Msg) }
 
 func run(root string, now time.Time) ([]finding, error) {
+	return lintkit.RetryMissing("flaglint", func() ([]finding, error) { return runOnce(root, now) })
+}
+
+func runOnce(root string, now time.Time) ([]finding, error) {
 	var out []finding
 	var uses []use
 	keys := map[string]bool{}

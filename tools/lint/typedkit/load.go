@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 // DefaultModule is the module path used when the root has no go.mod.
@@ -68,6 +70,10 @@ type loader struct {
 // Load parses and type-checks every file for which inScope(rel) holds. All state (file set, export map, importers) belongs to this
 // one call, so nothing leaks between module roots, build flags or environments in the same process.
 func Load(root string, inScope func(rel string) bool) (*World, error) {
+	return lintkit.RetryMissing("typedkit", func() (*World, error) { return load(root, inScope) })
+}
+
+func load(root string, inScope func(rel string) bool) (*World, error) {
 	fset := token.NewFileSet()
 	abs, err := filepath.Abs(root)
 	if err != nil {

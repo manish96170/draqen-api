@@ -1,0 +1,31 @@
+package treeguard
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestDiff(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, ".git"), 0o755)
+	os.WriteFile(filepath.Join(root, "a.go"), nil, 0o644)
+	before, err := Snapshot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(root, "internal/gen/permcattmp1"), 0o755)
+	os.WriteFile(filepath.Join(root, ".git/x"), nil, 0o644)
+	os.Remove(filepath.Join(root, "a.go"))
+	after, _ := Snapshot(root)
+	got := Diff(before, after)
+	want := []string{"+ internal", "+ internal/gen", "+ internal/gen/permcattmp1", "- a.go"}
+	if len(got) != len(want) {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %q want %q", got, want)
+		}
+	}
+}
