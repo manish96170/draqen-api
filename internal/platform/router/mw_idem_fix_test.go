@@ -28,7 +28,7 @@ var idemRoutes = []router.Route{
 	{Method: "POST", Pattern: "/v1/issues", OperationID: "createIssue", Auth: "bearer", Idempotent: true},
 	{Method: "POST", Pattern: "/v1/unlisted", OperationID: "unlisted", Auth: "bearer", Idempotent: true},
 	{Method: "POST", Pattern: "/v1/plain", OperationID: "plain", Auth: "bearer"},
-	{Method: "GET", Pattern: "/v1/things", OperationID: "listThings", Auth: "bearer", Idempotent: true},
+	{Method: "GET", Pattern: "/v1/things", OperationID: "listThings", Auth: "bearer"},
 }
 
 // recStore records every byte handed to the store, to prove what is (not) written.
@@ -66,6 +66,7 @@ func newIdemFix(t *testing.T, handlers map[string]router.Handler) *idemFix {
 	f.opts = router.IdempotencyOptions{RevealOnce: func(op string) bool { return op == "mintSecret" }, Routes: map[string]router.IdemRoute{
 		"createThing": {Mode: router.IdemStoreBody, Authorize: func(context.Context, *router.Request) error { return nil }},
 		"patchThing":  {Mode: router.IdemStoreBody, Authorize: func(context.Context, *router.Request) error { return nil }},
+		"createIssue": {Mode: router.IdemWithhold}, "unlisted": {Mode: router.IdemWithhold},
 	}}
 	f.h = f.build(t, handlers)
 	return f
@@ -81,11 +82,9 @@ func (f *idemFix) build(t *testing.T, handlers map[string]router.Handler) http.H
 	svc, _ := tenancy.NewService(f.ws, f.mem, f.clk)
 	am, _ := router.AuthMW(d, f.authn, f.fix.opts)
 	tm, _ := router.TenancyMW(d, svc, f.tOpts)
-	im, err := router.IdempotencyMW(d, f.store, f.opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	d.Middleware = []router.Middleware{am, tm, rateMW(t, d), im}
+	f.opts.ClaimOnly = func(string) bool { return false }
+	d.Middleware = []router.Middleware{am, tm, rateMW(t, d)}
+	d.Idempotency = &router.IdempotencyConfig{Store: f.store, Options: f.opts}
 	s, err := router.NewRegistry(idemRoutes, d)
 	if err != nil {
 		t.Fatal(err)

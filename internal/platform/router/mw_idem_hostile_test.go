@@ -139,9 +139,12 @@ func TestIdemBootErrorsAndOmission(t *testing.T) {
 	}
 	// Auth and tenancy omitted: the middleware refuses to claim for an unproven caller.
 	d.Problem = apperr.Policy{}
-	im, _ := router.IdempotencyMW(d, &testkit.Idempotency{}, router.IdempotencyOptions{RevealOnce: rev})
-	d.Middleware = []router.Middleware{im}
-	s, _ := router.NewRegistry(idemRoutes, d)
+	d.Idempotency = &router.IdempotencyConfig{Store: &testkit.Idempotency{}, Options: router.IdempotencyOptions{RevealOnce: rev, ClaimOnly: rev,
+		Routes: map[string]router.IdemRoute{"createThing": {}, "patchThing": {}, "mintSecret": {}, "createIssue": {}, "unlisted": {}}}}
+	s, err := router.NewRegistry(idemRoutes, d)
+	if err != nil {
+		t.Fatal(err)
+	}
 	n := 0
 	for _, rt := range idemRoutes {
 		s.Handle(rt.OperationID, func(context.Context, *router.Request) (*router.Response, error) { n++; return router.Created(nil), nil })

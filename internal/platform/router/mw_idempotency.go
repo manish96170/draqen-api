@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"time"
 	"unicode/utf8"
@@ -33,6 +34,8 @@ type IdemRoute struct {
 type IdempotencyOptions struct {
 	Routes     map[string]IdemRoute
 	RevealOnce func(operationID string) bool
+	ClaimOnly  func(operationID string) bool // x-idempotent: claim-only; optional here, required by Deps.Idempotency; always withheld
+	RequireKey func(operationID string) bool // operations whose key must be honored (create, reveal-once, batch); optional
 }
 
 const (
@@ -53,10 +56,18 @@ func IdempotencyMW(d Deps, st idempotency.Store, o IdempotencyOptions) (Middlewa
 		if (rt.Mode == IdemReference && rt.Reread == nil) || (rt.Mode == IdemStoreBody && rt.Authorize == nil) || rt.Mode < 0 || rt.Mode > IdemReference {
 			return nil, errors.New("router: IdempotencyMW route " + id + " lacks the callback of its mode")
 		}
+		if o.ClaimOnly != nil && o.ClaimOnly(id) && rt.Mode != IdemWithhold {
+			return nil, errors.New("router: IdempotencyMW route " + id + " is claim-only and must be IdemWithhold")
+		}
 	}
+	o.Routes = maps.Clone(o.Routes)
 	m := &idem{d: d, st: st, o: o}
 	return func(next Handler) Handler {
 		return func(ctx context.Context, r *Request) (*Response, error) {
+			if ctx.Value(idemProofKey{}) == true {
+				return next(ctx, r)
+			}
+			ctx = context.WithValue(ctx, idemProofKey{}, true)
 			resp, err := m.serve(ctx, r, next)
 			return settle(d, r, resp, err), nil
 		}
@@ -71,7 +82,7 @@ type idem struct {
 
 func (m *idem) mode(op string) IdemRoute {
 	rt := m.o.Routes[op]
-	if m.o.RevealOnce(op) {
+	if m.o.RevealOnce(op) || (m.o.ClaimOnly != nil && m.o.ClaimOnly(op)) {
 		return IdemRoute{Mode: IdemWithhold}
 	}
 	return rt
