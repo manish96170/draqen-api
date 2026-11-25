@@ -125,8 +125,8 @@ $f$;
 
 -- NULL-workspace outbox rows (instance events): the envelope is readable only through this function, never as a column (the system role has no SELECT on
 -- outbox.envelope). It serves consumers of instance events (PR #46); a tenant row of the same id returns NULL, whatever the context GUC says.
-CREATE OR REPLACE FUNCTION ops.system_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $f$
-  SELECT o.envelope FROM public.outbox o WHERE o.id = p_id AND o.created_at = p_at AND o.workspace_id IS NULL
+CREATE OR REPLACE FUNCTION ops.system_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT envelope FROM public.outbox WHERE id = p_id AND created_at = p_at AND workspace_id IS NULL
 $f$;
 
 -- instance defaults of feature flags (workspace_id IS NULL) with tenant precedence, as a barrier view over rows the definer role may read;
