@@ -23,7 +23,6 @@ var (
 func newPgSink(t *testing.T) (*usage.PgSink, *testkit.TestDB, *faultPool) {
 	t.Helper()
 	d := testkit.NewDB(t)
-	d.OwnerExec(t, standIn)
 	dbh, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: d.DSN(), PoolMax: 4, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
 		t.Fatal(err)

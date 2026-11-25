@@ -18,16 +18,6 @@ func TestMain(m *testing.M) { testkit.Main(m) }
 
 var errBoom = errors.New("boom")
 
-// standIn is the one thing no merged migration provides: app.set_context (U58 owns the real function). Every table comes from the migrations.
-const standIn = `CREATE SCHEMA IF NOT EXISTS app;
-CREATE OR REPLACE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text, p_view uuid DEFAULT NULL, p_admin boolean DEFAULT false)
-RETURNS TABLE (roles_epoch bigint, authz_epoch bigint) LANGUAGE plpgsql AS $f$ BEGIN
-  PERFORM set_config('app.workspace_id', coalesce(p_ws::text, ''), true);
-  RETURN QUERY SELECT 1::bigint, 1::bigint;
-END $f$;
-GRANT USAGE ON SCHEMA app TO draqen_app;
-GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) TO draqen_app;`
-
 // faultPool wraps the real db.DB: it can fail a transaction before it starts (from the nth on), lose a commit (the database commits, the
 // caller sees an error), crash before commit (rollback, error), and runs every transaction in a non-UTC session zone.
 type faultPool struct {

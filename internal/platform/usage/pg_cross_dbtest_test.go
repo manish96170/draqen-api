@@ -26,8 +26,6 @@ var testCat = map[string]events.CatEvent{
 	"usage.limit_reached": {Type: "usage.limit_reached", Visibility: "internal", Idempotency: "V", Ordering: "W", Audit: true, Topics: []string{"events-notifications"}},
 }
 
-const evGrants = `GRANT EXECUTE ON FUNCTION ops.next_sync_id(int), audit.write(text, text, text, text, uuid, jsonb) TO draqen_app;`
-
 func evDeps() events.Deps {
 	return events.Deps{Catalogue: func(t string) (events.CatEvent, bool) { c, ok := testCat[t]; return c, ok }}
 }
@@ -38,7 +36,6 @@ func evCtx() context.Context { return bg }
 func newCrossSink(t *testing.T) (*usage.PgSink, *testkit.TestDB, *faultPool) {
 	t.Helper()
 	d := testkit.NewDB(t)
-	d.OwnerExec(t, standIn+evGrants)
 	dbh, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: d.DSN(), PoolMax: 4, ConnectTimeout: 5e9}, clock.System())
 	if err != nil {
 		t.Fatal(err)

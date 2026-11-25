@@ -24,7 +24,7 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
     ELSIF r.base = 'outbox' THEN
       EXECUTE format('GRANT INSERT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
-    ELSIF r.base IN ('issue_events', 'ban_events', 'change_log') THEN
+    ELSIF r.base IN ('issue_events', 'ban_events', 'change_log', 'usage_events') THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
     ELSE
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (%s) ON %I.%I TO draqen_app', cols, cols, cols, r.nspname, r.relname);

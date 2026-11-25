@@ -34,16 +34,6 @@ type fixedEpoch struct{}
 
 func (fixedEpoch) Epoch(context.Context, uuid.UUID) (int64, error) { return 1, nil }
 
-// standIn: app.set_context is the only thing no merged migration provides (U58 owns it); every table comes from the migrations.
-const standIn = `CREATE SCHEMA IF NOT EXISTS app;
-CREATE OR REPLACE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text, p_view uuid DEFAULT NULL, p_admin boolean DEFAULT false)
-RETURNS TABLE (roles_epoch bigint, authz_epoch bigint) LANGUAGE plpgsql AS $f$ BEGIN
-  PERFORM set_config('app.workspace_id', coalesce(p_ws::text, ''), true);
-  RETURN QUERY SELECT 1::bigint, 1::bigint;
-END $f$;
-GRANT USAGE ON SCHEMA app TO draqen_app;
-GRANT EXECUTE ON FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) TO draqen_app;`
-
 // faultPool fails WithTx, or any statement whose text contains failOn.
 type faultPool struct {
 	db.DB
@@ -101,7 +91,6 @@ func newRigTTL(t *testing.T, ttl time.Duration, opts ...entitlements.PgOption) *
 func newRigM(t *testing.T, ttl time.Duration, m obs.Metrics, opts ...entitlements.PgOption) *rig {
 	t.Helper()
 	d := testkit.NewDB(t)
-	d.OwnerExec(t, standIn)
 	dbh, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: d.DSN(), PoolMax: 4, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
 		t.Fatal(err)
