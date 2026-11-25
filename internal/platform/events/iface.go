@@ -58,6 +58,7 @@ type Event struct {
 	Audience       Audience
 	InternalFields []string
 	Suppress       []string
+	Ctx            *EventCtx // additive (R2-S2, F19 RULE-13): nil means the producer gave no security context, see envelope_ctx.go
 	IdempotencyKey string
 	OccurredAt     time.Time // zero -> clock.From(ctx).Now()
 	Issue          *IssueEventRow
@@ -103,6 +104,7 @@ type Envelope struct {
 	ChainID     uuid.UUID
 	ChainDepth  int
 	Payload     json.RawMessage
+	Meta        EnvelopeMeta // additive: everything else of the stored envelope (F19 line 45, R2-S2), see envelope_meta.go
 }
 
 type Relay interface {
