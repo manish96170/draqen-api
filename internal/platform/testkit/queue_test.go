@@ -48,6 +48,9 @@ func TestQueueKeepsOtherQueuesAndDeliversLivePublishes(t *testing.T) {
 	}()
 	_ = q.Publish(ctx, queue.Message{Queue: "b", Kind: "live"})
 	within(t, done)
+	if !q.WaitAcks(3, 2*time.Second) {
+		t.Fatalf("acks=%d, want 3", q.Acks())
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if kinds[0] != "early" || kinds[1] != "live" || q.Acks() != 3 {
