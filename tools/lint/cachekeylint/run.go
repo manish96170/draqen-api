@@ -38,6 +38,9 @@ func run(root string) (out []finding, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := typedkit.ComputeStartup(tw).Check(); err != nil {
+		return nil, err
+	}
 	w := collect(tw, root, nil)
 	w = collect(tw, root, w.next)
 	w.check()

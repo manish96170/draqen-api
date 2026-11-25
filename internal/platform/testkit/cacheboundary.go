@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/ids"
 	"github.com/manish96170/draqen-api/internal/platform/tenantcache"
 )
 
@@ -12,7 +13,7 @@ import (
 // tenantcache error key (nil workspace, empty kind) and must accept a valid key (tenantcache doc.go).
 func AssertRejectsErrorKeys(t testing.TB, get, put func(key string) error) {
 	t.Helper()
-	bad := []string{tenantcache.Key(uuid.Nil, "k"), tenantcache.Key(uuid.New(), "")}
+	bad := []string{tenantcache.Key(uuid.Nil, "k"), tenantcache.Key(ids.New(), "")}
 	for _, k := range bad {
 		if !tenantcache.IsErrorKey(k) {
 			t.Fatalf("setup: %q is not an error key", k)
@@ -21,7 +22,7 @@ func AssertRejectsErrorKeys(t testing.TB, get, put func(key string) error) {
 			t.Errorf("cache boundary accepted error key %q", k)
 		}
 	}
-	ok := tenantcache.MustKey(uuid.New(), "k", "p")
+	ok := tenantcache.MustKey(ids.New(), "k", "p")
 	if err := put(ok); err != nil {
 		t.Errorf("valid key rejected on put: %v", err)
 	}

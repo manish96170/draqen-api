@@ -24,6 +24,7 @@ import (
 type finding struct {
 	File, Rule, Msg string
 	Line            int
+	Site            string // enclosing function, the scope of an allow row
 }
 
 func (f finding) String() string { return fmt.Sprintf("%s:%d: %s: %s", f.File, f.Line, f.Rule, f.Msg) }
@@ -54,11 +55,18 @@ func run(root, allowFile string) ([]finding, error) {
 			return nil
 		}
 		fs, err := checkFile(root, rel)
-		if !allow.Covers(rel, len(fs)) {
-			out = append(out, fs...)
+		for _, f := range fs {
+			if !allow.Match(rel, f.Site, f.Rule) {
+				out = append(out, f)
+			}
 		}
 		return err
 	})
+	if err == nil {
+		for _, r := range allow.StaleRows() {
+			out = append(out, finding{File: r.Path, Rule: "stale-allow", Msg: "allow row in " + allowFile + " hides no " + r.ID + " finding in " + r.Site + ": remove or shrink it"})
+		}
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].String() < out[j].String() })
 	return out, err
 }

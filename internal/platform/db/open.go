@@ -3,7 +3,6 @@ package db
 import (
 	"context"
 	"errors"
-	"math/rand/v2"
 	"sync/atomic"
 	"time"
 
@@ -47,7 +46,7 @@ func Open(ctx context.Context, cfg Config, clk clock.Clock) (DB, error) {
 	if clk == nil {
 		clk = clock.System()
 	}
-	d := &impl{cfg: c, clk: clk, limits: limitsFor(c.Profile, c.StmtTimeout), rnd: rand.Float64}
+	d := &impl{cfg: c, clk: clk, limits: limitsFor(c.Profile, c.StmtTimeout), rnd: clock.Jitter}
 	var errs []error
 	mk := func(dsn string, r Role) pool {
 		if dsn == "" {

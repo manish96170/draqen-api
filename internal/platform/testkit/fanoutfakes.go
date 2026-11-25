@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/fanout"
 	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
@@ -19,7 +20,7 @@ var _ fanout.ForEachFunc = (*FanOut)(nil).ForEach
 // the loop. It applies fanout.PlacementContext (default timeout, parent deadline wins) but not the breaker (U49); it records the Options it was called with.
 // Idle skip uses SetActive hints and Now; a placement with no hint is never skipped. Safe for concurrent use.
 type FanOut struct {
-	Now func() time.Time // default time.Now; also measures Duration
+	Now func() time.Time // default clock.System; also measures Duration
 
 	mu       sync.Mutex
 	active   map[uuid.UUID]time.Time
@@ -56,7 +57,7 @@ func (f *FanOut) now() time.Time {
 	if f.Now != nil {
 		return f.Now()
 	}
-	return time.Now()
+	return clock.System().Now()
 }
 
 func (f *FanOut) idle(ws uuid.UUID, o fanout.Options) bool {

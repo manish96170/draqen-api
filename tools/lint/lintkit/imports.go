@@ -74,3 +74,34 @@ func (im Imports) Ref(e ast.Expr) (pkgs []string, name string) {
 	}
 	return nil, ""
 }
+
+// FuncAt names the top-level function (`Name` or `Recv.Name`) enclosing pos, or "-" outside any function.
+func FuncAt(f *ast.File, pos token.Pos) string {
+	for _, d := range f.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || pos < fd.Pos() || pos > fd.End() {
+			continue
+		}
+		if fd.Recv == nil || len(fd.Recv.List) == 0 {
+			return fd.Name.Name
+		}
+		t := fd.Recv.List[0].Type
+		for {
+			switch x := t.(type) {
+			case *ast.StarExpr:
+				t = x.X
+				continue
+			case *ast.IndexExpr:
+				t = x.X
+				continue
+			case *ast.IndexListExpr:
+				t = x.X
+				continue
+			case *ast.Ident:
+				return x.Name + "." + fd.Name.Name
+			}
+			return fd.Name.Name
+		}
+	}
+	return "-"
+}

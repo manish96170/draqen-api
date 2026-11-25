@@ -1,2 +1,2 @@
 # c
-internal/issues/service_legacy.go | reason: fixture | owner: test | findings: 1
+internal/issues/service_legacy.go | reason: fixture | owner: test | findings: 1 | expires: 2999-01-01

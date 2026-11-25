@@ -5,32 +5,88 @@ import (
 	"bufio"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
-// Lints are the names a row of lint.allow may carry in its first column.
-var Lints = map[string]bool{"authzlint": true, "rawsqllint": true, "clocklint": true, "flaglint": true, "visibilitylint": true}
+// Lints are the names a row of lint.allow may carry in its first column: the lints that load and account for the list.
+var Lints = map[string]bool{"authzlint": true, "rawsqllint": true, "clocklint": true}
 
-// Allow is a parsed exception list. Cap maps a path of this lint to the number of findings it may hide.
+type rowKey struct{ rel, site, id string }
+
+type siteRow struct{ limit, used int }
+
+// Allow is a parsed exception list. Rows of lint.allow are scoped to one finding id in one function of one file (Match);
+// the rows of smallfiles.allow cap the findings of a whole file (Cap, Covers).
 type Allow struct {
-	Cap  map[string]int
-	Rows int
+	Cap   map[string]int
+	Rows  int
+	hit   map[string]bool
+	sites map[rowKey]*siteRow
 }
 
-// Covers reports whether n findings in rel are all within an approved exception.
+// StaleRow is an approved finding that did not occur in the run.
+type StaleRow struct{ Path, Site, ID string }
+
+// Covers reports whether n findings in rel are all within an approved file-level exception (smallfiles.allow only).
 func (a Allow) Covers(rel string, n int) bool {
 	c, ok := a.Cap[rel]
+	if ok && n > 0 && n <= c && a.hit != nil {
+		a.hit[rel] = true
+	}
 	return ok && n <= c
 }
 
-// LoadAllow reads rows `[lint |] path | reason: ... | owner: ... | findings: N`. lint is "" for smallfiles.allow.
-// A malformed row, an empty reason or owner, a duplicate, a missing path or an unknown lint is an error.
-// A missing file is an empty list.
+// Stale lists the paths of file-level rows that hid no finding in the run.
+func (a Allow) Stale() []string {
+	var out []string
+	for rel := range a.Cap {
+		if !a.hit[rel] {
+			out = append(out, rel)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Match reports whether one finding (file, enclosing function, finding id) is approved by a row. Each row hides at most
+// its findings count; a finding with another site or id, or one over the count, is never covered.
+func (a Allow) Match(rel, site, id string) bool {
+	r := a.sites[rowKey{rel, site, id}]
+	if r == nil {
+		return false
+	}
+	r.used++
+	return r.used <= r.limit
+}
+
+// StaleRows lists every approved finding that was not seen (all of its findings count must occur): remove or shrink the row.
+func (a Allow) StaleRows() []StaleRow {
+	var out []StaleRow
+	for k, r := range a.sites {
+		if r.used < r.limit {
+			out = append(out, StaleRow{k.rel, k.site, k.id})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return fmt.Sprint(out[i]) < fmt.Sprint(out[j]) })
+	return out
+}
+
+// LoadAllow reads rows against the UTC date of the clock package; see LoadAllowAt.
 func LoadAllow(root, file, lint string) (Allow, error) {
-	a := Allow{Cap: map[string]int{}}
+	return LoadAllowAt(root, file, lint, clock.System().Now())
+}
+
+// LoadAllowAt reads lint.allow rows `lint | path | site: FUNC | id: FINDING | reason: ... | owner: ... | findings: N | expires: YYYY-MM-DD`
+// or, when lint is "" (smallfiles.allow), `path | reason: ... | owner: ... | findings: N | expires: YYYY-MM-DD`. Every field is mandatory.
+// A malformed row, an expired row, a duplicate, a missing path or an unknown lint is an error. A missing file is an empty list.
+func LoadAllowAt(root, file, lint string, now time.Time) (Allow, error) {
+	a := Allow{Cap: map[string]int{}, hit: map[string]bool{}, sites: map[rowKey]*siteRow{}}
 	f, err := os.Open(filepath.Join(root, file))
 	if os.IsNotExist(err) {
 		return a, nil
@@ -46,56 +102,32 @@ func LoadAllow(root, file, lint string) (Allow, error) {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		owner, rel, limit, err := parseRow(strings.Split(line, "|"), lint != "")
+		r, err := parseRow(strings.Split(line, "|"), lint != "", now)
 		if err != nil {
 			return a, fmt.Errorf("%s:%d: %w", file, n, err)
 		}
-		if owner != "" && !Lints[owner] {
-			return a, fmt.Errorf("%s:%d: unknown lint %q", file, n, owner)
+		if r.lint != "" && !Lints[r.lint] {
+			return a, fmt.Errorf("%s:%d: unknown or unsupported lint %q", file, n, r.lint)
 		}
-		if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
-			return a, fmt.Errorf("%s:%d: path %s does not exist", file, n, rel)
+		if _, err := os.Stat(filepath.Join(root, r.rel)); err != nil {
+			return a, fmt.Errorf("%s:%d: path %s does not exist", file, n, r.rel)
 		}
-		key := owner + "|" + rel
+		key := r.lint + "|" + r.rel + "|" + r.site + "|" + r.id
 		if seen[key] {
-			return a, fmt.Errorf("%s:%d: duplicate row for %s", file, n, rel)
+			return a, fmt.Errorf("%s:%d: duplicate row for %s", file, n, r.rel)
 		}
 		seen[key] = true
 		a.Rows++
-		if owner == lint {
-			a.Cap[rel] = limit
+		if r.lint != lint {
+			continue
+		}
+		if lint == "" {
+			a.Cap[r.rel] = r.limit
+		} else {
+			a.sites[rowKey{r.rel, r.site, r.id}] = &siteRow{limit: r.limit}
 		}
 	}
 	return a, sc.Err()
-}
-
-func parseRow(p []string, withLint bool) (lint, rel string, limit int, err error) {
-	for i := range p {
-		p[i] = strings.TrimSpace(p[i])
-	}
-	if withLint {
-		if len(p) < 1 {
-			return "", "", 0, fmt.Errorf("row needs a lint column")
-		}
-		lint, p = p[0], p[1:]
-	}
-	if len(p) != 4 || p[0] == "" || path.IsAbs(p[0]) || strings.Contains(p[0], "..") {
-		return "", "", 0, fmt.Errorf("row must be `%spath | reason: ... | owner: ... | findings: N`", map[bool]string{true: "lint | ", false: ""}[withLint])
-	}
-	vals := map[string]string{}
-	for _, kv := range p[1:] {
-		k, v, ok := strings.Cut(kv, ":")
-		v = strings.TrimSpace(v)
-		if !ok || v == "" || vals[k] != "" || (k != "reason" && k != "owner" && k != "findings") {
-			return "", "", 0, fmt.Errorf("field %q must be reason:, owner: or findings: with a value", kv)
-		}
-		vals[k] = v
-	}
-	limit, err = strconv.Atoi(vals["findings"])
-	if err != nil || limit < 1 || vals["reason"] == "" || vals["owner"] == "" {
-		return "", "", 0, fmt.Errorf("row needs a non-empty reason, owner and a positive findings count")
-	}
-	return lint, p[0], limit, nil
 }
 
 // CheckGrowth fails when the list holds more rows than the approved baseline in tools/lint/allow.baseline
