@@ -36,6 +36,7 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	base := flag.String("base", "", "git ref of the merged branch (for example origin/main); enables the merged-file rules")
 	flag.Parse()
+	requireGrantBlock = true
 	out, err := run(*root, *base)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "migrationlint:", err)

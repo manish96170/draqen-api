@@ -42,7 +42,7 @@ func TestGroupEarlierEnqueueCommitsDuringOpenClaim(t *testing.T) {
 	ctx := context.Background()
 	d := openDB(t, app, sys)
 	q := queue.NewPostgresWith(d, newClock(), queue.PGOpts{IdleBackoff: 5 * time.Millisecond}, queue.PGConfig{ReapEvery: -1})
-	producer, err := pgx.Connect(ctx, sys)
+	producer, err := pgx.Connect(ctx, app)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,9 @@ func TestGroupEarlierEnqueueCommitsDuringOpenClaim(t *testing.T) {
 	}
 	defer prodtx.Rollback(ctx)
 	ws, earlier, later := uuid.New(), uuid.MustParse("00000000-0000-7000-8000-000000000001"), uuid.MustParse("00000000-0000-7000-8000-000000000002")
+	if _, err = prodtx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, ws); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = prodtx.Exec(ctx, groupInsert, earlier, ws); err != nil {
 		t.Fatal(err)
 	}

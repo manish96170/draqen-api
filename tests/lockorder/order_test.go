@@ -17,7 +17,13 @@ import (
 // res is one lockable row; from is the "table WHERE ..." tail of a SELECT 1 ... FOR UPDATE.
 type res struct{ name, from string }
 
-func (r res) sql(suffix string) string { return "SELECT 1 FROM " + r.from + " FOR UPDATE" + suffix }
+// workspace_sync is locked through lo_probe_sync: draqen_app holds only SELECT on it (U58), and FOR UPDATE needs UPDATE.
+func (r res) sql(suffix string) string {
+	if r.name == "workspace_sync" {
+		return "SELECT 1 FROM lo_probe_sync(" + strconv.FormatBool(suffix != "") + ")"
+	}
+	return "SELECT 1 FROM " + r.from + " FOR UPDATE" + suffix
+}
 
 var (
 	rStatus = res{"status 1", "lo_statuses WHERE id = 1"}

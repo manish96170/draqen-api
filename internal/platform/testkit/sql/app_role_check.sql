@@ -10,4 +10,4 @@ SELECT current_user, session_user,
     OR EXISTS (SELECT 1 FROM pg_namespace n WHERE n.nspowner IN (SELECT oid FROM own) AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast'))
     OR EXISTS (SELECT 1 FROM pg_proc p WHERE p.proowner IN (SELECT oid FROM own) AND p.pronamespace NOT IN ('pg_catalog'::regnamespace, 'information_schema'::regnamespace))
     OR EXISTS (SELECT 1 FROM pg_database d WHERE d.datdba IN (SELECT oid FROM own)),
-  EXISTS (SELECT 1 FROM reach)
+  EXISTS (SELECT 1 FROM reach WHERE oid NOT IN (SELECT oid FROM pg_roles WHERE rolname = 'draqen_security_assign')) -- the one DEC-1 mode role granted to draqen_app (SET only, no INHERIT); its attributes are still checked above

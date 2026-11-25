@@ -25,6 +25,8 @@ func checkStmts(rel string, f migrate.File, res sqlscan.Result, defined map[stri
 	var out []finding
 	add := func(st sqlscan.Stmt, rule, msg string) { out = append(out, finding{rel, st.Line, rule, msg}) }
 	created := map[string]bool{}
+	var made []sqlscan.Stmt
+	var granted []sqlscan.Stmt
 	for _, st := range res.Stmts {
 		info, ok := classify(st)
 		if !ok {
@@ -38,11 +40,17 @@ func checkStmts(rel string, f migrate.File, res sqlscan.Result, defined map[stri
 		if info.Kind == "create_table" && !info.IfNotExists {
 			created[info.Table] = true
 		}
+		if k, _ := createdObject(st, info); k != "" {
+			made = append(made, st)
+		}
+		if info.Kind == "grant" || info.Kind == "revoke" {
+			granted = append(granted, st)
+		}
 		if f.Phase == migrate.Expand {
 			expand(st, info, f, created, add)
 		}
 	}
-	return out
+	return append(out, grantBlock(rel, f, made, granted)...)
 }
 
 func longRunning(res sqlscan.Result) bool {
@@ -99,7 +107,7 @@ func global(st sqlscan.Stmt, info Info, f migrate.File, long bool, defined map[s
 	case info.Kind == "alter_other" && info.Obj == "policy":
 		add(st, "policy-alter", "ALTER POLICY is refused; drop and create the policy so the tenant predicate is checked")
 	case info.Kind == "create_other" && (info.Obj == "function" || info.Obj == "procedure"):
-		if why = badBody(t); why != "" {
+		if why = badBody(t, f); why != "" {
 			add(st, "function-body", why+"; function bodies are analysed fail-closed")
 		}
 	case info.Kind == "dml" || info.Kind == "create_index":

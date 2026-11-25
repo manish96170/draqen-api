@@ -123,3 +123,28 @@ func contains(l []string, s string) bool {
 	}
 	return false
 }
+
+// roleGraphExistsSQL and roleGraphSQL run the catalogue audit of the roles migration (ops.role_report, F00 U58) when it exists: an outsider's membership
+// of a draqen role, a changed owner of a definer function or view and every other drift is reported. Two statements, because a statement that names
+// ops.role_report does not even parse before the roles migration created the schema.
+const (
+	roleGraphExistsSQL = `SELECT to_regprocedure('ops.role_report(boolean)') IS NOT NULL`
+	roleGraphSQL       = `SELECT ops.role_report(true)`
+)
+
+// AssertRoleGraph fails closed with ErrRoleViolation when ops.role_report lists a violation; before the roles migration is applied there is nothing to
+// audit. It runs on every process start (a no-op migration run executes no SQL, so the migration cannot be the only guard).
+func AssertRoleGraph(ctx context.Context, q Querier) error {
+	var exists bool
+	if err := q.QueryRow(ctx, roleGraphExistsSQL).Scan(&exists); err != nil || !exists {
+		return err
+	}
+	var report string
+	if err := q.QueryRow(ctx, roleGraphSQL).Scan(&report); err != nil {
+		return err
+	}
+	if report != "" {
+		return fmt.Errorf("%w: %s", ErrRoleViolation, report)
+	}
+	return nil
+}

@@ -19,10 +19,6 @@ const (
 	ws2 = "22222222-2222-4222-8222-222222222222"
 )
 
-// ownerGrant is a declared owner step: the roles migration (F27-I02 and U58) owns the real EXECUTE grant and is not on main yet, so the
-// app role cannot call ops.next_sync_id with the shipped grants alone. That end-to-end permission is NOT DONE here.
-const ownerGrant = "GRANT EXECUTE ON FUNCTION ops.next_sync_id(int) TO draqen_app"
-
 func begin(t *testing.T, d *testkit.TestDB, workspace string) pgx.Tx {
 	t.Helper()
 	tx, err := d.Pool().Begin(context.Background())
@@ -44,19 +40,19 @@ func sqlState(err error) string {
 	return ""
 }
 
-// Without the owner step the app role is refused (42501): the passing tests below prove the function, not the shipped permissions.
-func TestAppRoleNeedsTheRolesMigrationGrant(t *testing.T) {
+// U58 M02 of U62: the shipped roles migration gives draqen_app EXECUTE on ops.next_sync_id with no owner step in the test.
+func TestAppRoleHasTheRolesMigrationGrant(t *testing.T) {
 	d := testkit.NewDB(t)
 	var v int64
-	if err := begin(t, d, ws).QueryRow(context.Background(), "SELECT ops.next_sync_id(1)").Scan(&v); sqlState(err) != "42501" {
-		t.Fatalf("expected permission denied without the grant, got %v", err)
+	if err := begin(t, d, ws).QueryRow(context.Background(), "SELECT ops.next_sync_id(1)").Scan(&v); err != nil || v != 1 {
+		t.Fatalf("the app role must allocate with the shipped grants: %d %v", v, err)
 	}
 }
 
 // Allocation reads the workspace from the GUC (two workspaces do not share a counter), reserves one range per call, and holds the
 // workspace_sync row lock until commit: the same waiting backend is observed blocked, then resumes and gets the next id.
 func TestAllocationHoldsWorkspaceSyncLockUntilCommit(t *testing.T) {
-	d := testkit.NewDBWith(t, testkit.Options{OwnerSQL: ownerGrant})
+	d := testkit.NewDB(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	a, b := begin(t, d, ws), begin(t, d, ws)
@@ -130,7 +126,7 @@ func waitUntilBlocked(t *testing.T, ctx context.Context, d *testkit.TestDB, w pg
 
 // The SQL function enforces the same bounds as MaxRange (22023 above it).
 func TestSQLBoundsMatchMaxRange(t *testing.T) {
-	d := testkit.NewDBWith(t, testkit.Options{OwnerSQL: ownerGrant})
+	d := testkit.NewDB(t)
 	var v int64
 	if err := begin(t, d, ws2).QueryRow(context.Background(), "SELECT ops.next_sync_id(100000)").Scan(&v); err != nil || v != 100000 {
 		t.Fatalf("the maximum range: %d %v", v, err)

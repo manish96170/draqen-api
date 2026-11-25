@@ -15,7 +15,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
 )
 
-// templateGrantsSQL is TEST-ONLY and UNAPPROVED (see sql/template_grants.sql).
+// templateGrantsSQL is TEST-ONLY: grants for fixture tables only (sql/template_grants.sql); the migration owns the real grants.
 //
 //go:embed sql/create_clone.sql
 var createCloneSQL string
@@ -98,4 +98,17 @@ func (c *cluster) adminExec(ctx context.Context, sql string) error {
 	defer conn.Close(context.WithoutCancel(ctx))
 	_, err = conn.Exec(ctx, sql, pgx.QueryExecModeSimpleProtocol)
 	return err
+}
+
+// readRolesScript is deploy/sql/draqen_roles.sql, found next to db/migrations of this checkout.
+func readRolesScript() (string, error) {
+	root, err := migrationsRoot()
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(filepath.Join(root, "..", "..", "deploy", "sql", "draqen_roles.sql"))
+	if err != nil {
+		return "", errors.New("testkit: deploy/sql/draqen_roles.sql not found")
+	}
+	return string(b), nil
 }

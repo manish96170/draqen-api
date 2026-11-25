@@ -35,12 +35,15 @@ func (h *hiddenEarly) free() { h.once.Do(func() { close(h.release) }) }
 
 func holdLateClaim(ctx context.Context, t *testing.T, admin *pgx.Conn, app, sys string, ws uuid.UUID, q *queue.PG) *hiddenEarly {
 	t.Helper()
-	c := connect(t, sys)
+	c := connect(t, app)
 	tx, err := c.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	if _, err = tx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, ws); err != nil { // tenant jobs are produced by the app role under the workspace context (the system role may insert only NULL-workspace jobs)
+		t.Fatal(err)
+	}
 	if _, err = tx.Exec(ctx, groupInsert, earlyID, ws); err != nil {
 		t.Fatal(err)
 	}

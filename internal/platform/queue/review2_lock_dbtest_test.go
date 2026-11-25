@@ -38,13 +38,13 @@ func (o *overlap) handle(_ context.Context, d queue.Delivery) error {
 	return nil
 }
 
-func insertMany(ctx context.Context, t *testing.T, sys string, a, b uuid.UUID) {
+func insertMany(ctx context.Context, t *testing.T, app string, a, b uuid.UUID) {
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			c, e := pgx.Connect(ctx, sys)
+			c, e := pgx.Connect(ctx, app)
 			if e != nil {
 				t.Error(e)
 				return
@@ -56,7 +56,7 @@ func insertMany(ctx context.Context, t *testing.T, sys string, a, b uuid.UUID) {
 			}
 			for j := 0; j < 5; j++ {
 				id, _ := uuid.NewV7()
-				if _, e = c.Exec(ctx, groupInsert, id, ws); e != nil {
+				if e = insertTenantJob(ctx, c, id, ws); e != nil {
 					t.Error(e)
 					return
 				}
@@ -86,7 +86,7 @@ func TestReview2LockOwnerDiesAndTenantProgress(t *testing.T) {
 		defer close(subDone)
 		_ = q.Subscribe(ctx, "jobs-bulk", o.handle, queue.SubOpts{Concurrency: 16})
 	}()
-	insertMany(ctx, t, sys, o.a, o.b)
+	insertMany(ctx, t, app, o.a, o.b)
 	eventually(t, "tenant B progresses while A's lock is held", func() bool { return o.ranB.Load() > 0 })
 	eventually(t, "a worker is waiting on the advisory lock", func() bool { return waiters(admin) })
 	if o.ranA.Load() != 0 {
@@ -107,4 +107,20 @@ func TestReview2LockOwnerDiesAndTenantProgress(t *testing.T) {
 	if n := o.violations.Load(); n != 0 {
 		t.Fatalf("%d overlapping group handlers", n)
 	}
+}
+
+// insertTenantJob inserts one tenant job as draqen_app under the workspace context (the system role may insert only NULL-workspace jobs).
+func insertTenantJob(ctx context.Context, c *pgx.Conn, id, ws uuid.UUID) error {
+	tx, err := c.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, ws); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, groupInsert, id, ws); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

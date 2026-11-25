@@ -53,7 +53,7 @@ func TestSyncAllocationHoldsRowLockUntilCommit(t *testing.T) {
 	if _, err := a.Exec(ctx, "SELECT ops.next_sync_id(1)"); err != nil {
 		t.Fatal(err)
 	}
-	const probe = "SELECT 1 FROM workspace_sync WHERE workspace_id = $1 FOR UPDATE NOWAIT"
+	const probe = "SELECT 1 FROM lo_probe_sync(true) WHERE $1::uuid IS NOT NULL"
 	var pe *pgconn.PgError
 	if _, err := b.Exec(ctx, probe, ws1); !errors.As(err, &pe) || pe.Code != "55P03" {
 		t.Fatalf("the allocating transaction must hold the workspace_sync row lock, got %v", err)

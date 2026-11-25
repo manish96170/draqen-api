@@ -69,7 +69,7 @@ func TestGroupSerialWithHeldClaims(t *testing.T) {
 	var wg sync.WaitGroup
 	for p := 0; p < producers; p++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); produce(ctx, t, sys, per, wss) }()
+		go func() { defer wg.Done(); produce(ctx, t, app, per, wss) }()
 	}
 	wg.Wait()
 	eventually(t, "all rows finished", func() bool { return count(t, admin, "state = 'succeeded'") == producers*per })

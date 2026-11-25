@@ -32,7 +32,7 @@ const (
 // errNoDocker means the tests cannot run here; callers skip (or fail when DRAQEN_TEST_REQUIRE_DOCKER=1).
 var errNoDocker = errors.New("testkit: docker is not available")
 
-// bootstrapRolesSQL is TEST-ONLY and UNAPPROVED (see sql/bootstrap_roles.sql): the DEC-1 roles exist in no merged migration yet.
+// bootstrapRolesSQL is the TEST-ONLY container bootstrap (see sql/bootstrap_roles.sql); the DEC-1 roles come from deploy/sql/draqen_roles.sql.
 //
 //go:embed sql/bootstrap_roles.sql
 var bootstrapRolesSQL string
@@ -127,7 +127,11 @@ func (c *cluster) bootstrap(ctx context.Context) error {
 			continue
 		}
 		defer conn.Close(context.WithoutCancel(ctx))
-		script := strings.NewReplacer("{{mig_pw}}", c.migPW, "{{app_pw}}", c.appPW).Replace(bootstrapRolesSQL)
+		rolesSQL, err := readRolesScript()
+		if err != nil {
+			return err
+		}
+		script := strings.NewReplacer("{{mig_pw}}", c.migPW, "{{app_pw}}", c.appPW, "{{roles_sql}}", rolesSQL).Replace(bootstrapRolesSQL)
 		for i, q := range strings.Split(script, "\n;;\n") {
 			if _, err = conn.Exec(ctx, q, pgx.QueryExecModeSimpleProtocol); err != nil {
 				return fmt.Errorf("testkit: role bootstrap step %d failed (%s)", i, sqlState(err))
