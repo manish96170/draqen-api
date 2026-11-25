@@ -11,6 +11,9 @@ import (
 // (data-model/01 3.0.1, F00 U58). F00-U66 replaces the body with the real epoch reads and adds its own version here after owner review.
 var setContextVersions = map[int64]bool{20260101000500: true}
 
+// typeAlias folds the spellings of the same type so a definition and a GRANT/REVOKE signature compare equal.
+var typeAlias = map[string]string{"int": "integer", "int4": "integer", "int8": "bigint", "int2": "smallint", "bool": "boolean", "float8": "double", "float4": "real"}
+
 const setContextSignature = "uuid,uuid,text,text,uuid,boolean"
 
 // setContextGUCs are the transaction GUCs app.set_context may set; anything else (a typo, a forged name) is refused.
@@ -53,10 +56,15 @@ func argTypes(t []sqlscan.Token, i int) string {
 		case k.Kind == sqlscan.Punct && k.Text == "," && depth == 1:
 			out = append(out, last)
 			last, inDefault = "", false
+		case depth == 1 && k.Kind == sqlscan.Punct && k.Text == "[" && !inDefault:
+			last += "[]"
 		case depth == 1 && k.Kind == sqlscan.Word && k.Is("default"):
 			inDefault = true
 		case depth == 1 && k.Kind == sqlscan.Word && !inDefault:
-			last = k.Text
+			last = typeAlias[k.Text]
+			if last == "" {
+				last = k.Text
+			}
 		}
 	}
 	return ""

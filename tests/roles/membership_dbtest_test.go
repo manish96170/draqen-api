@@ -58,3 +58,39 @@ func TestMigrationRoleMembershipIsExplicit(t *testing.T) {
 		t.Fatalf("migrations after the explicit GRANT: %v", err)
 	}
 }
+
+// R2-M02: a cluster that holds both accepted migration identities gets both edges from the script and the migration passes from either one.
+func TestBothMigrationIdentitiesCoexist(t *testing.T) {
+	e := startContainer(t)
+	ctx := context.Background()
+	su := e.conn(t, "postgres", "postgres")
+	for _, s := range []string{
+		`CREATE ROLE draqen_migrate LOGIN PASSWORD '` + e.pw + `' NOSUPERUSER NOCREATEROLE`, `CREATE ROLE draqen_owner LOGIN PASSWORD '` + e.pw + `' NOSUPERUSER NOCREATEROLE`,
+		`CREATE DATABASE draqen OWNER draqen_migrate`,
+	} {
+		if _, err := su.Exec(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := su.Exec(ctx, e.rolesScript(t), pgx.QueryExecModeSimpleProtocol); err != nil {
+			t.Fatalf("roles script run %d: %v", i+1, err)
+		}
+	}
+	if n := e.migrateUp(t); n == 0 {
+		t.Fatal("nothing applied")
+	}
+	if _, err := e.conn(t, "draqen_migrate", "draqen").Exec(ctx, `SELECT ops.check_roles()`); err != nil {
+		t.Errorf("check_roles as draqen_migrate with both identities present: %v", err)
+	}
+	var can bool
+	if err := su.QueryRow(ctx, `SELECT pg_has_role('draqen_owner', 'draqen_definer', 'SET')`).Scan(&can); err != nil || !can {
+		t.Errorf("draqen_owner cannot SET draqen_definer: %v %v", can, err)
+	}
+	if _, err := su.Exec(ctx, `CREATE ROLE stranger NOLOGIN; GRANT draqen_definer TO stranger WITH SET TRUE, INHERIT FALSE`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.conn(t, "draqen_migrate", "draqen").Exec(ctx, `SELECT ops.check_roles()`); sqlState(err) != "42501" {
+		t.Errorf("an arbitrary third member of draqen_definer must still be refused: %v", err)
+	}
+}

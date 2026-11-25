@@ -36,14 +36,15 @@ BEGIN
     RAISE EXCEPTION 'ops.check_roles: roles with the wrong attributes: %', v_bad USING ERRCODE = '42501';
   END IF;
   -- every membership edge that touches a draqen role must be one of the closed DEC-1 set, with exactly SET TRUE, INHERIT FALSE, ADMIN FALSE;
-  -- the only other edge is draqen_definer for the migration role itself
+  -- the only other edges are draqen_definer for the two migration identities the runner accepts (draqen_migrate, draqen_owner: a cluster may hold
+  -- both) and for the migration role itself
   SELECT string_agg(g.rolname || ' -> ' || u.rolname, ', ') INTO v_bad
     FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
     WHERE (g.rolname = ANY (v_all) OR u.rolname = ANY (v_all))
       AND NOT ((m.set_option AND NOT m.inherit_option AND NOT m.admin_option) AND (
         (g.rolname, u.rolname) IN (('draqen_app', 'draqen_worker'), ('draqen_bulk_import', 'draqen_worker'), ('draqen_security_override', 'draqen_worker'),
           ('draqen_support_access', 'draqen_worker'), ('draqen_security_assign', 'draqen_app'))
-        OR (g.rolname = 'draqen_definer' AND u.rolname = current_user)));
+        OR (g.rolname = 'draqen_definer' AND (u.rolname IN ('draqen_migrate', 'draqen_owner') OR u.rolname = current_user))));
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION 'ops.check_roles: unexpected role memberships or membership options (granted role -> member): %', v_bad USING ERRCODE = '42501';
   END IF;
@@ -135,19 +136,29 @@ CREATE VIEW feature_flags_effective WITH (security_barrier = true) AS
 CREATE VIEW instance_config_public WITH (security_barrier = true) AS
   SELECT c.key, c.value, c.description, c.version, c.updated_at FROM instance_config c WHERE c.is_public AND NOT c.is_secret;
 
--- system-role policies (explicit, TO draqen_system): the only cross-tenant paths, each limited by column grants below. Tables that carry tenant
--- data beyond claim or relay metadata (consumer_inbox, daily_job_runs) are reachable by the system role only for the nil-workspace rows (instance
--- events and the scheduler ledger); tenant rows of those tables are read and written on the draqen_app pool under the workspace context.
+-- system-role policies (explicit, TO draqen_system): the only cross-tenant paths, each limited by column grants below.
+-- PostgreSQL ORs permissive policies, and every tenant table already carries the PUBLIC ws_isolation policy keyed on the forgeable
+-- app.workspace_id GUC (a bug guard, not a boundary, 01 3.0.1). So a permissive system policy can never narrow anything: the nil-workspace
+-- limits below are RESTRICTIVE policies TO draqen_system, which are ANDed with whatever else applies whatever the GUC says.
+-- Cross-tenant by design and nothing else: jobs (claim: read and update lifecycle columns), outbox (relay: metadata read, mark and retry columns).
+-- Instance rows only (workspace_id IS NULL, or the nil uuid for the scheduler ledger): inserts into jobs, outbox and consumer_inbox, and every
+-- read and write of consumer_inbox and daily_job_runs. UPDATE grants never include workspace_id, so a row cannot be moved to a tenant.
 CREATE POLICY system_claim_read ON jobs FOR SELECT TO draqen_system USING (true);
 CREATE POLICY system_claim_write ON jobs FOR UPDATE TO draqen_system USING (true) WITH CHECK (true);
-CREATE POLICY system_claim_insert ON jobs FOR INSERT TO draqen_system WITH CHECK (true);
+CREATE POLICY system_claim_insert ON jobs FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL);
+CREATE POLICY system_insert_nil_only ON jobs AS RESTRICTIVE FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL);
 CREATE POLICY system_relay_read ON outbox FOR SELECT TO draqen_system USING (true);
 CREATE POLICY system_relay_write ON outbox FOR UPDATE TO draqen_system USING (true) WITH CHECK (true);
+-- the one event the relay itself raises (events catalogue: system.outbox_lag_alert, instance event, emitted by the tick-health relay tick)
+CREATE POLICY system_alert_insert ON outbox FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL AND type = 'system.outbox_lag_alert');
+CREATE POLICY system_insert_nil_only ON outbox AS RESTRICTIVE FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL AND type = 'system.outbox_lag_alert');
 CREATE POLICY system_inbox_read ON consumer_inbox FOR SELECT TO draqen_system USING (workspace_id IS NULL);
 CREATE POLICY system_inbox_insert ON consumer_inbox FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL);
+CREATE POLICY system_nil_only ON consumer_inbox AS RESTRICTIVE FOR ALL TO draqen_system USING (workspace_id IS NULL) WITH CHECK (workspace_id IS NULL);
 CREATE POLICY system_seal_read ON audit_log FOR SELECT TO draqen_system USING (true);
 CREATE POLICY system_seal_write ON audit_log FOR UPDATE TO draqen_system USING (true) WITH CHECK (true);
 CREATE POLICY system_runs ON daily_job_runs TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000') WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000');
+CREATE POLICY system_nil_only ON daily_job_runs AS RESTRICTIVE FOR ALL TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000') WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000');
 CREATE POLICY system_buckets ON rate_limit_buckets TO draqen_system USING (true) WITH CHECK (true);
 
 -- definer functions: owner draqen_definer, explicit EXECUTE, nothing for PUBLIC. The privileges are set BEFORE the ownership change: the migration
@@ -197,7 +208,8 @@ GRANT UPDATE (state, run_at, attempts, locked_by, locked_until, heartbeat_at, st
 GRANT INSERT ON jobs TO draqen_system;
 GRANT SELECT ON job_kinds TO draqen_system;
 GRANT SELECT (id, created_at, workspace_id, sync_id, seq, type, ordering_key, topics, relayed_at, attempts, next_attempt_at),
-  UPDATE (relayed_at, attempts, next_attempt_at) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_11_23, outbox_2026_11_24, outbox_2026_11_25, outbox_2026_11_26, outbox_2026_11_27, outbox_2026_11_28, outbox_2026_11_29, outbox_2026_11_30, outbox_2026_12_01, outbox_2026_12_02, outbox_2026_12_03, outbox_2026_12_04, outbox_2026_12_05, outbox_2026_12_06, outbox_2026_12_07, outbox_2026_12_08, outbox_2026_12_09, outbox_2026_12_10, outbox_2026_12_11, outbox_2026_12_12, outbox_2026_12_13, outbox_2026_12_14, outbox_2026_12_15, outbox_2026_12_16, outbox_2026_12_17, outbox_2026_12_18, outbox_2026_12_19, outbox_2026_12_20, outbox_2026_12_21, outbox_2026_12_22, outbox_2026_12_23 TO draqen_system;
+  UPDATE (relayed_at, attempts, next_attempt_at),
+  INSERT (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_11_23, outbox_2026_11_24, outbox_2026_11_25, outbox_2026_11_26, outbox_2026_11_27, outbox_2026_11_28, outbox_2026_11_29, outbox_2026_11_30, outbox_2026_12_01, outbox_2026_12_02, outbox_2026_12_03, outbox_2026_12_04, outbox_2026_12_05, outbox_2026_12_06, outbox_2026_12_07, outbox_2026_12_08, outbox_2026_12_09, outbox_2026_12_10, outbox_2026_12_11, outbox_2026_12_12, outbox_2026_12_13, outbox_2026_12_14, outbox_2026_12_15, outbox_2026_12_16, outbox_2026_12_17, outbox_2026_12_18, outbox_2026_12_19, outbox_2026_12_20, outbox_2026_12_21, outbox_2026_12_22, outbox_2026_12_23 TO draqen_system;
 GRANT SELECT, INSERT, UPDATE ON outbox_relay_state TO draqen_system;
 GRANT SELECT, INSERT ON consumer_inbox, consumer_inbox_default, consumer_inbox_2026_11_22, consumer_inbox_2026_11_23, consumer_inbox_2026_11_24, consumer_inbox_2026_11_25, consumer_inbox_2026_11_26, consumer_inbox_2026_11_27, consumer_inbox_2026_11_28, consumer_inbox_2026_11_29, consumer_inbox_2026_11_30, consumer_inbox_2026_12_01, consumer_inbox_2026_12_02, consumer_inbox_2026_12_03, consumer_inbox_2026_12_04, consumer_inbox_2026_12_05, consumer_inbox_2026_12_06, consumer_inbox_2026_12_07, consumer_inbox_2026_12_08, consumer_inbox_2026_12_09, consumer_inbox_2026_12_10, consumer_inbox_2026_12_11, consumer_inbox_2026_12_12, consumer_inbox_2026_12_13, consumer_inbox_2026_12_14, consumer_inbox_2026_12_15, consumer_inbox_2026_12_16, consumer_inbox_2026_12_17, consumer_inbox_2026_12_18, consumer_inbox_2026_12_19, consumer_inbox_2026_12_20, consumer_inbox_2026_12_21, consumer_inbox_2026_12_22, consumer_inbox_2026_12_23 TO draqen_system;
 GRANT SELECT (id, created_at, workspace_id, workspace_seq, prev_hash, row_hash, sealed_at), UPDATE (workspace_seq, prev_hash, row_hash, sealed_at) ON audit_log, audit_log_default, audit_log_2026_11, audit_log_2026_12, audit_log_2027_01, audit_log_2027_02 TO draqen_system;

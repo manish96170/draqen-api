@@ -19,6 +19,9 @@ func TestCommandRefusesReviewerProbes(t *testing.T) {
 		{"clean tree", "", ""},
 		{"fake grant block by role name", "CREATE TABLE draqen_app (id int);\nGRANT SELECT ON jobs TO draqen_app;\n", "grant-block"},
 		{"set_config overload", "CREATE FUNCTION app.set_context() RETURNS text LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT set_config('app.workspace_id', '00000000-0000-0000-0000-00000000000b', false) $f$;\nREVOKE ALL ON FUNCTION app.set_context() FROM PUBLIC;\n", "function-body"},
+		{"function granted only to an intended role (PUBLIC keeps EXECUTE)", "CREATE FUNCTION app.review_public() RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;\nGRANT EXECUTE ON FUNCTION app.review_public() TO draqen_app;\n", "grant-block"},
+		{"overload covered by another signature", "CREATE FUNCTION app.review_overload(a int) RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;\nREVOKE ALL ON FUNCTION app.review_overload(text) FROM PUBLIC;\n", "grant-block"},
+		{"function with the exact REVOKE", "CREATE FUNCTION app.review_ok(a int) RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;\nREVOKE ALL ON FUNCTION app.review_ok(int) FROM PUBLIC;\nGRANT EXECUTE ON FUNCTION app.review_ok(int) TO draqen_app;\n", ""},
 		{"function without grant block", "CREATE FUNCTION app.probe() RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;\n", "grant-block"},
 	}
 	for _, c := range cases {

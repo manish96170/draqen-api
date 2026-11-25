@@ -40,7 +40,11 @@ func grantTargets(t []sqlscan.Token) (kind string, names []string, ok bool) {
 		if n == "" {
 			return kind, nil, false
 		}
-		if kind == "func" && k < len(t) && t[k].Kind == sqlscan.Punct && t[k].Text == "(" {
+		if kind == "func" {
+			if k >= len(t) || t[k].Kind != sqlscan.Punct || t[k].Text != "(" {
+				return kind, nil, false
+			}
+			n += "(" + argTypes(t, k) + ")"
 			for depth := 0; k < len(t); k++ {
 				if t[k].Kind == sqlscan.Punct && t[k].Text == "(" {
 					depth++
@@ -69,12 +73,28 @@ func createdObject(st sqlscan.Stmt, info Info) (string, string) {
 	case info.Kind == "create_other" && (info.Obj == "function" || info.Obj == "procedure"):
 		for i, k := range st.Toks {
 			if k.Is(info.Obj) {
-				n, _ := qname(st.Toks, i+1)
-				return "func", n
+				n, j := qname(st.Toks, i+1)
+				return "func", n + "(" + argTypes(st.Toks, j) + ")"
 			}
 		}
 	}
 	return "", ""
+}
+
+// grantees returns the role names after TO (GRANT) or FROM (REVOKE) of a statement.
+func grantees(t []sqlscan.Token) []string {
+	for i, k := range t {
+		if k.Is("to") || k.Is("from") {
+			names, _ := nameList(t, i+1)
+			return names
+		}
+	}
+	return nil
+}
+
+// revokesPublicExecute reports whether the statement is REVOKE [EXECUTE|ALL [PRIVILEGES]] ON FUNCTION ... FROM PUBLIC (not GRANT OPTION FOR).
+func revokesPublicExecute(t []sqlscan.Token) bool {
+	return word(t, 0) == "revoke" && !seq(t, "grant", "option") && hasWord(t, "execute", "all") && inList(grantees(t), "public")
 }
 
 func grantBlock(rel string, f migrate.File, made, granted []sqlscan.Stmt) []finding {
@@ -86,19 +106,28 @@ func grantBlock(rel string, f migrate.File, made, granted []sqlscan.Stmt) []find
 	for _, g := range granted {
 		kind, names, ok := grantTargets(g.Toks)
 		if !ok && hasWord(g.Toks, "on") {
-			out = append(out, finding{rel, g.Line, "grant-block", "cannot read the object list of this GRANT or REVOKE; write ON [TABLE|FUNCTION] schema.name TO|FROM role"})
+			out = append(out, finding{rel, g.Line, "grant-block", "cannot read the object list of this GRANT or REVOKE; write ON [TABLE|FUNCTION] schema.name[(argument types)] TO|FROM role"})
+		}
+		if word(g.Toks, 0) == "grant" && inList(grantees(g.Toks), "public") {
+			out = append(out, finding{rel, g.Line, "grant-public", "granting to PUBLIC is refused; name the roles"})
 		}
 		for _, n := range names {
-			covered[kind+" "+n] = true
+			if kind != "func" || revokesPublicExecute(g.Toks) {
+				covered[kind+" "+n] = true
+			}
 		}
 	}
 	for _, st := range made {
 		info, _ := classify(st)
 		kind, name := createdObject(st, info)
-		if kind != "" && !covered[kind+" "+name] {
-			what := map[string]string{"table": "GRANT or REVOKE ON TABLE", "func": "GRANT or REVOKE ON FUNCTION"}[kind]
-			out = append(out, finding{rel, st.Line, "grant-block", kind + " " + name + " has no " + what + " naming exactly this schema-qualified object in this file (explicit grant block per migration)"})
+		if kind == "" || covered[kind+" "+name] {
+			continue
 		}
+		what := "GRANT or REVOKE ON TABLE naming exactly this schema-qualified object"
+		if kind == "func" {
+			what = "REVOKE ALL ON FUNCTION with this exact argument list FROM PUBLIC (PostgreSQL grants EXECUTE to PUBLIC by default)"
+		}
+		out = append(out, finding{rel, st.Line, "grant-block", kind + " " + name + " has no " + what + " in this file (explicit grant block per migration)"})
 	}
 	return out
 }

@@ -40,6 +40,8 @@ func TestGrantBlockNeedsTheObject(t *testing.T) {
 	later := "m/20260101000600_t.sql"
 	tbl := "CREATE TABLE zz_new (id uuid PRIMARY KEY);"
 	fn := "CREATE FUNCTION zz_fn() RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;"
+	fn2 := "CREATE FUNCTION zz_fn2(a int) RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;"
+	fn3 := "CREATE FUNCTION zz_fn3(a text[]) RETURNS int LANGUAGE sql SET search_path = pg_catalog AS $f$ SELECT 1 $f$;"
 	cases := []struct {
 		name, sql string
 		bad       bool
@@ -55,6 +57,14 @@ func TestGrantBlockNeedsTheObject(t *testing.T) {
 		{"function without a block", fn, true},
 		{"function with a block", fn + "REVOKE ALL ON FUNCTION zz_fn() FROM PUBLIC;", false},
 		{"grant on a table does not cover a function", fn + "REVOKE ALL ON zz_fn FROM PUBLIC;", true},
+		{"function with only a GRANT to an intended role", fn + "GRANT EXECUTE ON FUNCTION zz_fn() TO draqen_app;", true},
+		{"REVOKE from a role is not from PUBLIC", fn + "REVOKE ALL ON FUNCTION zz_fn() FROM draqen_app;", true},
+		{"REVOKE GRANT OPTION FOR does not revoke EXECUTE", fn + "REVOKE GRANT OPTION FOR EXECUTE ON FUNCTION zz_fn() FROM PUBLIC;", true},
+		{"REVOKE EXECUTE from PUBLIC and a role", fn + "REVOKE EXECUTE ON FUNCTION public.zz_fn() FROM PUBLIC, draqen_worker;", false},
+		{"an overload is covered only by its own signature", fn2 + "REVOKE ALL ON FUNCTION zz_fn2(text) FROM PUBLIC;", true},
+		{"the right overload, int spelled integer", fn2 + "REVOKE ALL PRIVILEGES ON FUNCTION zz_fn2(integer) FROM PUBLIC;", false},
+		{"a signature without an argument list", fn2 + "REVOKE ALL ON FUNCTION zz_fn2 FROM PUBLIC;", true},
+		{"array argument types differ", fn3 + "REVOKE ALL ON FUNCTION zz_fn3(text) FROM PUBLIC;", true},
 	}
 	for _, c := range cases {
 		got := strings.Contains(rules(lintTree(t, map[string]string{later: hdr + c.sql})), "grant-block")
@@ -64,5 +74,15 @@ func TestGrantBlockNeedsTheObject(t *testing.T) {
 	}
 	if got := rules(lintTree(t, map[string]string{"m/20260101000400_t.sql": hdr + tbl})); strings.Contains(got, "grant-block") {
 		t.Errorf("merged files before the roles migration are not subject to the rule: %q", got)
+	}
+}
+
+func TestGrantToPublicIsRefusedInLaterMigrations(t *testing.T) {
+	requireGrantBlock = true
+	defer func() { requireGrantBlock = false }()
+	hdr := "-- +module: m\n-- +phase: expand\n-- +goose Up\n"
+	got := rules(lintTree(t, map[string]string{"m/20260101000600_t.sql": hdr + "CREATE TABLE zz_p (id uuid PRIMARY KEY);\nGRANT SELECT ON zz_p TO PUBLIC;"}))
+	if !strings.Contains(got, "grant-public") {
+		t.Errorf("GRANT ... TO PUBLIC must be refused: %q", got)
 	}
 }
