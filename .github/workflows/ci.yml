@@ -33,11 +33,15 @@ jobs:
         with: {go-version-file: go.mod, cache: true}
       - run: make lint-lines
       - run: go vet ./...
-      # Full-tree platform lints run in platform-checks. The legacy golangci baseline has existing findings,
-      # so PRs fail only on findings introduced by their diff until the dedicated hygiene follow-up removes it.
-      - if: github.event_name == 'pull_request'
+      # Compare whole-tree diagnostics to the reviewed baseline. This runs on PRs, merge groups and main pushes,
+      # so a finding newly exposed away from a changed line still fails the build.
+      - name: golangci baseline
         uses: golangci/golangci-lint-action@v8
-        with: {only-new-issues: true}
+        with:
+          version: v2.15.0
+          args: --output.json.path=golangci.json --issues-exit-code=0
+      - name: reject new golangci diagnostics
+        run: python3 tools/ci/check-golangci-baseline.py .ci/golangci-baseline.json golangci.json
       - name: openapi lint
         run: npx --yes @stoplight/spectral-cli lint contract/*.yaml
       - name: pr title (conventional commits)

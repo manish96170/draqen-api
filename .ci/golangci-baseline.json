@@ -1,0 +1,652 @@
+{
+  "issues": [
+    [
+      "errcheck",
+      "internal/platform/apperr/error.go",
+      "Error return value of `e.ext` is not checked",
+      69
+    ],
+    [
+      "errcheck",
+      "internal/platform/apperr/error.go",
+      "Error return value of `e.ext` is not checked",
+      78
+    ],
+    [
+      "errcheck",
+      "internal/platform/apperr/wrap.go",
+      "Error return value of `e.ext` is not checked",
+      68
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/audit_require_test.go",
+      "Error return value of `e.Can` is not checked",
+      25
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/audit_require_test.go",
+      "Error return value of `e.Can` is not checked",
+      26
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/audit_require_test.go",
+      "Error return value of `e.Can` is not checked",
+      114
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/audit_require_test.go",
+      "Error return value of `e.Require` is not checked",
+      85
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/audit_require_test.go",
+      "Error return value of `e.Require` is not checked",
+      92
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/audit_require_test.go",
+      "Error return value of `e.Require` is not checked",
+      97
+    ],
+    [
+      "errcheck",
+      "internal/platform/authz/plan_terms_test.go",
+      "Error return value of `e.Plan` is not checked",
+      116
+    ],
+    [
+      "errcheck",
+      "internal/platform/db/neon_smoke_guard_test.go",
+      "Error return value of `f.Close` is not checked",
+      39
+    ],
+    [
+      "errcheck",
+      "internal/platform/db/open_test.go",
+      "Error return value of `c.Close` is not checked",
+      92
+    ],
+    [
+      "errcheck",
+      "internal/platform/db/open_test.go",
+      "Error return value of `ln.Close` is not checked",
+      83
+    ],
+    [
+      "errcheck",
+      "internal/platform/events/payload_store.go",
+      "Error return value of `r.Close` is not checked",
+      32
+    ],
+    [
+      "errcheck",
+      "internal/platform/idempotency/store_sql.go",
+      "Error return value of `br.Close` is not checked",
+      17
+    ],
+    [
+      "errcheck",
+      "internal/platform/idempotency/store_sql.go",
+      "Error return value of `r.br.Close` is not checked",
+      24
+    ],
+    [
+      "errcheck",
+      "internal/platform/migrate/cli.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      87
+    ],
+    [
+      "errcheck",
+      "internal/platform/migrate/cli.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      94
+    ],
+    [
+      "errcheck",
+      "internal/platform/migrate/scaffold.go",
+      "Error return value of `fmt.Fprintln` is not checked",
+      60
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/aiprov/fake_test.go",
+      "Error return value of `f.Complete` is not checked",
+      126
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/objectstore/fake_presign_test.go",
+      "Error return value of `f.Put` is not checked",
+      86
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/pushfan/fake_test.go",
+      "Error return value of `f.Publish` is not checked",
+      77
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/pushfan/fake_test.go",
+      "Error return value of `f.Publish` is not checked",
+      150
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/pushfan/fake_test.go",
+      "Error return value of `f.Publish` is not checked",
+      151
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/secretstore/fake_test.go",
+      "Error return value of `f.Set` is not checked",
+      74
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/secretstore/fake_test.go",
+      "Error return value of `f.Set` is not checked",
+      96
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/server.go",
+      "Error return value of `resp.Body.Close` is not checked",
+      131
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb.go",
+      "Error return value of `cn.Close` is not checked",
+      160
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb_cluster.go",
+      "Error return value of `conn.Close` is not checked",
+      129
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb_grants_test.go",
+      "Error return value of `cn.Close` is not checked",
+      45
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb_roles_test.go",
+      "Error return value of `admin.Close` is not checked",
+      21
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb_roles_test.go",
+      "Error return value of `cn.Close` is not checked",
+      61
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb_template.go",
+      "Error return value of `conn.Close` is not checked",
+      67
+    ],
+    [
+      "errcheck",
+      "internal/platform/testkit/testdb_template.go",
+      "Error return value of `conn.Close` is not checked",
+      98
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/buffer_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      70
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/buffer_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      100
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/buffer_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      117
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/thresholds_test.go",
+      "Error return value of `r2.m.Flush` is not checked",
+      62
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/trigger_test.go",
+      "Error return value of `r.m.Close` is not checked",
+      15
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/trigger_test.go",
+      "Error return value of `r.m.Close` is not checked",
+      31
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/trigger_test.go",
+      "Error return value of `r.m.Close` is not checked",
+      62
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.Chdir` is not checked",
+      12
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.Chdir` is not checked",
+      13
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.MkdirAll` is not checked",
+      14
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.Remove` is not checked",
+      34
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.Remove` is not checked",
+      35
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      15
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      19
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      25
+    ],
+    [
+      "errcheck",
+      "tools/lint-lines/allow.go",
+      "Error return value of `f.Close` is not checked",
+      21
+    ],
+    [
+      "forbidigo",
+      "tools/lint/flaglint/main.go",
+      "use of `time.Now` forbidden because \"use platform/clock (ci-cd stage 9)\"",
+      75
+    ],
+    [
+      "gosec",
+      "internal/platform/clock/jitter.go",
+      "G404: Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)",
+      7
+    ],
+    [
+      "gosec",
+      "internal/platform/idempotency/store_ops.go",
+      "G115: integer overflow conversion int -> int16",
+      103
+    ],
+    [
+      "gosec",
+      "internal/platform/idempotency/store_ops.go",
+      "G115: integer overflow conversion int -> int16",
+      120
+    ],
+    [
+      "gosec",
+      "internal/platform/ids/ids.go",
+      "G115: integer overflow conversion int64 -> byte",
+      66
+    ],
+    [
+      "gosec",
+      "internal/platform/ids/ids.go",
+      "G115: integer overflow conversion uint16 -> byte",
+      68
+    ],
+    [
+      "gosec",
+      "internal/platform/ids/ids.go",
+      "G404: Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)",
+      41
+    ],
+    [
+      "gosec",
+      "internal/platform/obs/reload.go",
+      "G115: integer overflow conversion int -> int32",
+      103
+    ],
+    [
+      "gosec",
+      "internal/platform/ports/aiprov/fake.go",
+      "G115: integer overflow conversion uint32 -> int32",
+      125
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/seedhook.go",
+      "G115: integer overflow conversion int64 -> uint64",
+      86
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/seedhook.go",
+      "G115: integer overflow conversion uint64 -> int",
+      106
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/seedhook.go",
+      "G115: integer overflow conversion uint64 -> int64",
+      84
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/testdb_cluster.go",
+      "G204: Subprocess launched with a potential tainted input or cmd arguments",
+      113
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/testdb_cluster.go",
+      "G204: Subprocess launched with variable",
+      96
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/testdb_cluster.go",
+      "G204: Subprocess launched with variable",
+      109
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/testdb_proc_unix.go",
+      "G204: Subprocess launched with variable",
+      29
+    ],
+    [
+      "gosec",
+      "tools/catsnap/manifest.go",
+      "G304: Potential file inclusion via variable",
+      38
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G204: Subprocess launched with a potential tainted input or cmd arguments",
+      14
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G301: Expect directory permissions to be 0750 or less",
+      42
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G304: Potential file inclusion via variable",
+      47
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      51
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      61
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G204: Subprocess launched with a potential tainted input or cmd arguments",
+      29
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G301: Expect directory permissions to be 0750 or less",
+      54
+    ],
+    [
+      "gosec",
+      "tools/gen/registries/main.go",
+      "G301: Expect directory permissions to be 0750 or less",
+      51
+    ],
+    [
+      "gosec",
+      "tools/gen/routes/main.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      56
+    ],
+    [
+      "gosec",
+      "tools/lint-lines/allow.go",
+      "G304: Potential file inclusion via variable",
+      14
+    ],
+    [
+      "gosec",
+      "tools/lint/tenantctxlint/mutate.go",
+      "G115: integer overflow conversion int -> rune",
+      73
+    ],
+    [
+      "govet",
+      "internal/platform/obs/redact_value.go",
+      "inline: Constant reflect.Ptr should be inlined",
+      56
+    ],
+    [
+      "govet",
+      "internal/platform/visibility/composer.go",
+      "inline: Constant reflect.Ptr should be inlined",
+      52
+    ],
+    [
+      "misspell",
+      "tools/gen/registries/bad_test.go",
+      "`permisions` is a misspelling of `permission`",
+      51
+    ],
+    [
+      "staticcheck",
+      "internal/platform/authz/cache2_test.go",
+      "SA4000: identical expressions on the left and right side of the '||' operator",
+      21
+    ],
+    [
+      "staticcheck",
+      "internal/platform/db/hygiene_test.go",
+      "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
+      17
+    ],
+    [
+      "staticcheck",
+      "internal/platform/db/hygiene_test.go",
+      "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
+      61
+    ],
+    [
+      "staticcheck",
+      "internal/platform/db/routed.go",
+      "QF1001: could apply De Morgan's law",
+      21
+    ],
+    [
+      "staticcheck",
+      "internal/platform/migrate/sqlscan/lex.go",
+      "QF1001: could apply De Morgan's law",
+      132
+    ],
+    [
+      "staticcheck",
+      "internal/platform/migrate/sqlscan/lex.go",
+      "ST1005: error strings should not be capitalized",
+      121
+    ],
+    [
+      "staticcheck",
+      "internal/platform/obs/log_policy_test.go",
+      "SA1019: (go.opentelemetry.io/otel/attribute.Value).Emit is deprecated: Use [Value.String] instead. ",
+      125
+    ],
+    [
+      "staticcheck",
+      "internal/platform/obs/review_f00_u22_test.go",
+      "SA1019: (go.opentelemetry.io/otel/attribute.Value).Emit is deprecated: Use [Value.String] instead. ",
+      73
+    ],
+    [
+      "staticcheck",
+      "internal/platform/obs/review_f00_u22_test.go",
+      "SA1019: (go.opentelemetry.io/otel/attribute.Value).Emit is deprecated: Use [Value.String] instead. ",
+      74
+    ],
+    [
+      "staticcheck",
+      "internal/platform/ports/adapter.go",
+      "QF1001: could apply De Morgan's law",
+      47
+    ],
+    [
+      "staticcheck",
+      "internal/platform/ports/keybox/fake_test.go",
+      "QF1010: could convert argument to string",
+      115
+    ],
+    [
+      "staticcheck",
+      "internal/platform/testkit/authz_epoch_test.go",
+      "SA4000: identical expressions on the left and right side of the '||' operator",
+      36
+    ],
+    [
+      "staticcheck",
+      "internal/platform/testkit/idem_crash_test.go",
+      "SA4000: identical expressions on the left and right side of the '||' operator",
+      113
+    ],
+    [
+      "staticcheck",
+      "tools/lint/migrationlint/grantblock.go",
+      "QF1002: could use tagged switch on w",
+      26
+    ],
+    [
+      "staticcheck",
+      "tools/lint/rawsqllint/rawsql.go",
+      "S1040: type assertion to the same type: x already has type ast.Expr",
+      53
+    ],
+    [
+      "staticcheck",
+      "tools/lint/typedkit/startup_allow_test.go",
+      "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
+      35
+    ],
+    [
+      "staticcheck",
+      "tools/lint/visibilitylint/check.go",
+      "SA1019: go/ast.Object has been deprecated since Go 1.22 and an alternative has been available since Go 1.0: The relationship between Idents and Objects cannot be correctly computed without type information. For example, the expression T{K: 0} may denote a struct, map, slice, or array literal, depending on the type of T. If T is a struct, then K refers to a field of T, whereas for the other types it refers to a value in the environment.",
+      18
+    ],
+    [
+      "unused",
+      "internal/platform/authz/personas_test.go",
+      "field system is unused",
+      16
+    ],
+    [
+      "unused",
+      "internal/platform/db/neon_smoke_guard_test.go",
+      "func loadAllow is unused",
+      34
+    ],
+    [
+      "unused",
+      "internal/platform/events/fixtures_test.go",
+      "func (*rec).commit is unused",
+      122
+    ],
+    [
+      "unused",
+      "internal/platform/jobs/sql.go",
+      "func execSQL is unused",
+      13
+    ],
+    [
+      "unused",
+      "internal/platform/ratelimit/flush.go",
+      "field merged is unused",
+      17
+    ],
+    [
+      "unused",
+      "internal/platform/visibility/gen_test.go",
+      "func randCellAt is unused",
+      126
+    ],
+    [
+      "unused",
+      "internal/platform/visibility/harness_test.go",
+      "field block is unused",
+      78
+    ],
+    [
+      "unused",
+      "internal/platform/visibility/harness_test.go",
+      "var uAdmin is unused",
+      43
+    ],
+    [
+      "unused",
+      "tools/gen/routes/merge.go",
+      "func (*docSet).seed is unused",
+      18
+    ],
+    [
+      "unused",
+      "tools/lint/migrationlint/classify.go",
+      "var createMods is unused",
+      19
+    ]
+  ]
+}
