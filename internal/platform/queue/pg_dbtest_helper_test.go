@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"os"
 	"os/exec"
 	"strings"
@@ -20,6 +19,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
 // Integration suite: `go test -tags dbtest ./internal/platform/queue`. It needs docker and postgres:16-alpine and skips otherwise.
@@ -70,18 +71,21 @@ func startPG(t *testing.T) (admin *pgx.Conn, appDSN, sysDSN string) {
 		t.Skip("NOT RUN: F00-U81 (db/migrations/platform/20260101000300_platform_runtime.sql) is not merged; the tables jobs and job_kinds do not exist")
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
-		t.Skip("docker not available")
+		dockerreq.Unavailable(t, "docker not available")
+		return nil, "", ""
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name, pw := "dq-u14f2-"+hex.EncodeToString(b), hex.EncodeToString(b)
 	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw, "-c", "fsync=off", "-c", "max_connections=300")...).CombinedOutput(); err != nil {
-		t.Skipf("cannot start postgres container: %s", out)
+		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
+		return nil, "", ""
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
 	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
 	if err != nil {
-		t.Skip("no port mapping")
+		dockerreq.Unavailable(t, "no port mapping")
+		return nil, "", ""
 	}
 	base := fmt.Sprintf("postgres://%%s:%%s@%s/postgres?sslmode=disable", strings.TrimSpace(strings.Split(string(out), "\n")[0]))
 	for deadline := time.Now().Add(40 * time.Second); ; time.Sleep(300 * time.Millisecond) {
@@ -91,7 +95,8 @@ func startPG(t *testing.T) (admin *pgx.Conn, appDSN, sysDSN string) {
 			}
 		}
 		if time.Now().After(deadline) {
-			t.Skipf("postgres did not become ready: %v", err)
+			dockerreq.Unavailable(t, "postgres did not become ready: %v", err)
+			return nil, "", ""
 		}
 	}
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
