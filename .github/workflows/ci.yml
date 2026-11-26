@@ -17,6 +17,7 @@ jobs:
       go: ${{ steps.f.outputs.go }}
     steps:
       - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
       - id: f
         uses: dorny/paths-filter@v3
         with:
@@ -39,9 +40,14 @@ jobs:
         uses: golangci/golangci-lint-action@v8
         with:
           version: v2.15.0
-          args: --output.json.path=golangci.json --issues-exit-code=0
+          args: --output.json.path=golangci.json --issues-exit-code=0 --max-issues-per-linter=0 --max-same-issues=0 --uniq-by-line=false
+      - name: trusted golangci baseline
+        run: |
+          ref=origin/${{ github.event.repository.default_branch }}
+          if [ "${{ github.event_name }}" = push ]; then ref=${{ github.event.before }}; fi
+          git show "$ref:.ci/golangci-baseline.json" > golangci-baseline.json
       - name: reject new golangci diagnostics
-        run: python3 tools/ci/check-golangci-baseline.py .ci/golangci-baseline.json golangci.json
+        run: python3 tools/ci/check-golangci-baseline.py golangci-baseline.json golangci.json
       - name: openapi lint
         run: npx --yes @stoplight/spectral-cli lint contract/*.yaml
       - name: pr title (conventional commits)

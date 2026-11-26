@@ -4,649 +4,1279 @@
       "errcheck",
       "internal/platform/apperr/error.go",
       "Error return value of `e.ext` is not checked",
-      69
+      "4fc4bdfda071a121a2705bbb1d9c73887dc23d2c08cf6049aaa8d0b4f1bb4a27"
     ],
     [
       "errcheck",
       "internal/platform/apperr/error.go",
       "Error return value of `e.ext` is not checked",
-      78
+      "f330e0d0e4513467cdba2dc60250122e07afbfa3ad49aba83a782b66f547a12d"
     ],
     [
       "errcheck",
       "internal/platform/apperr/wrap.go",
       "Error return value of `e.ext` is not checked",
-      68
+      "0940fd969a0d6efcceceba4f2cb535248086009ea59cb7e8e84c97ce02d65051"
     ],
     [
       "errcheck",
       "internal/platform/authz/audit_require_test.go",
       "Error return value of `e.Can` is not checked",
-      25
+      "17654f42047fb95761dd137c574bb6a55142a9f0048ded5db52efd5499736c55"
     ],
     [
       "errcheck",
       "internal/platform/authz/audit_require_test.go",
       "Error return value of `e.Can` is not checked",
-      26
+      "5ec5b0f704c65352c51d3cea32172fa018a2e70a552c793fa6c9e59f2097baad"
     ],
     [
       "errcheck",
       "internal/platform/authz/audit_require_test.go",
       "Error return value of `e.Can` is not checked",
-      114
+      "c7aa5ecbf2584a3965559f652ffaa9aecbbb3e249fa59ad05891c43835f80f84"
     ],
     [
       "errcheck",
       "internal/platform/authz/audit_require_test.go",
       "Error return value of `e.Require` is not checked",
-      85
+      "5361ccddf7edeb2c47dc0ee292e300622357f5533c26339375a40a8134a2f321"
     ],
     [
       "errcheck",
       "internal/platform/authz/audit_require_test.go",
       "Error return value of `e.Require` is not checked",
-      92
+      "b508c43a535c2318bd3ba5cd5061d9c3eeb8618377b51d1881d0ef8710285f18"
     ],
     [
       "errcheck",
       "internal/platform/authz/audit_require_test.go",
       "Error return value of `e.Require` is not checked",
-      97
+      "d96e948b7618c54e395382a7778264381076a7ce76afbc82d16f5ab679214041"
     ],
     [
       "errcheck",
       "internal/platform/authz/plan_terms_test.go",
       "Error return value of `e.Plan` is not checked",
-      116
+      "3d8b58c0f0d6fa6bfadf08dd8eaab5f902a83bc53ee7909fef72086428b0bf1a"
     ],
     [
       "errcheck",
       "internal/platform/db/neon_smoke_guard_test.go",
       "Error return value of `f.Close` is not checked",
-      39
+      "037569c3372bed70fbc665c9cf91e7441e79f0cb1155f2c669cfef91505678c1"
     ],
     [
       "errcheck",
       "internal/platform/db/open_test.go",
       "Error return value of `c.Close` is not checked",
-      92
+      "db7e4b1835ed8333d5fcccbcdbf1a64f021d1273bc4d2713c75d0b8cf33786e2"
     ],
     [
       "errcheck",
       "internal/platform/db/open_test.go",
       "Error return value of `ln.Close` is not checked",
-      83
+      "b1d373391287c428e8fb63044c169361dedc9554a6cbb060c6db43d2de3eb836"
     ],
     [
       "errcheck",
       "internal/platform/events/payload_store.go",
       "Error return value of `r.Close` is not checked",
-      32
+      "7aa863717e6ef1c107e27b35d0354087c463ce4a9d154ad386895d60c216923b"
     ],
     [
       "errcheck",
       "internal/platform/idempotency/store_sql.go",
       "Error return value of `br.Close` is not checked",
-      17
+      "5e42437270e0514e5fe48f2579a2f4261559a0ebf9f9e7fc5793432d53b892bd"
     ],
     [
       "errcheck",
       "internal/platform/idempotency/store_sql.go",
       "Error return value of `r.br.Close` is not checked",
-      24
+      "0f9dffd7faa5fe337ebd16b704829868b63c661d716edaa6baa711b61b316a2f"
+    ],
+    [
+      "errcheck",
+      "internal/platform/jobs/sql.go",
+      "Error return value of `br.Close` is not checked",
+      "5e42437270e0514e5fe48f2579a2f4261559a0ebf9f9e7fc5793432d53b892bd"
+    ],
+    [
+      "errcheck",
+      "internal/platform/jobs/sql.go",
+      "Error return value of `r.br.Close` is not checked",
+      "0f9dffd7faa5fe337ebd16b704829868b63c661d716edaa6baa711b61b316a2f"
     ],
     [
       "errcheck",
       "internal/platform/migrate/cli.go",
       "Error return value of `fmt.Fprintf` is not checked",
-      87
+      "7042c6dafc539576bfb79356465d9a1e36975a074ad2ad419f27d5a52e198f67"
     ],
     [
       "errcheck",
       "internal/platform/migrate/cli.go",
       "Error return value of `fmt.Fprintf` is not checked",
-      94
+      "de63f5f63a56a481a26ff76c1e369912c0de53ca4fb623060ae1b9d404d8acce"
     ],
     [
       "errcheck",
       "internal/platform/migrate/scaffold.go",
       "Error return value of `fmt.Fprintln` is not checked",
-      60
+      "aeaf9414db00220ca4d2c74a6ae70ccc3993af5e77d4ed2a29a3a0ec5373f324"
     ],
     [
       "errcheck",
       "internal/platform/ports/aiprov/fake_test.go",
       "Error return value of `f.Complete` is not checked",
-      126
+      "cfbfcd7df9a02f0efa8b2aa8fe4bff151cda737bd1c03bd51870a63e1787b9d9"
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/aiprov/fake_test.go",
+      "Error return value of `f.Embed` is not checked",
+      "cfbfcd7df9a02f0efa8b2aa8fe4bff151cda737bd1c03bd51870a63e1787b9d9"
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/aiprov/fake_test.go",
+      "Error return value of `f.Probe` is not checked",
+      "cfbfcd7df9a02f0efa8b2aa8fe4bff151cda737bd1c03bd51870a63e1787b9d9"
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/objectstore/fake_presign_test.go",
+      "Error return value of `f.Delete` is not checked",
+      "2b719099e55cc848d41ad1879145030dcd94a92f430ea37c94653fa90d7ac3d0"
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/objectstore/fake_presign_test.go",
+      "Error return value of `f.Head` is not checked",
+      "bcecf3680811467d95b662cc6d85b593cce6069c45e7344ee89c3707e6d03895"
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/objectstore/fake_presign_test.go",
+      "Error return value of `f.List` is not checked",
+      "35c4d2bed8cb7474e88d56f108506140b97a86b3946f046d5caf432c39620513"
+    ],
+    [
+      "errcheck",
+      "internal/platform/ports/objectstore/fake_presign_test.go",
+      "Error return value of `f.PresignGet` is not checked",
+      "f2cbce62c166aafc77c144deaeda1a6ec7360106e04a74ad412a44f04a01b6ab"
     ],
     [
       "errcheck",
       "internal/platform/ports/objectstore/fake_presign_test.go",
       "Error return value of `f.Put` is not checked",
-      86
+      "1f3d0174f57cbac73545eabb64481aec082b540c119b0c16fa4043bf8c75e9e9"
     ],
     [
       "errcheck",
       "internal/platform/ports/pushfan/fake_test.go",
       "Error return value of `f.Publish` is not checked",
-      77
-    ],
-    [
-      "errcheck",
-      "internal/platform/ports/pushfan/fake_test.go",
-      "Error return value of `f.Publish` is not checked",
-      150
-    ],
-    [
-      "errcheck",
-      "internal/platform/ports/pushfan/fake_test.go",
-      "Error return value of `f.Publish` is not checked",
-      151
+      "b126c82adfd282660ab96471fab3297da911a8ac74c492ecafbe6f4819e0dfed"
     ],
     [
       "errcheck",
       "internal/platform/ports/secretstore/fake_test.go",
       "Error return value of `f.Set` is not checked",
-      74
+      "2e3fd05911ff4aa0777942801128f692541fd888ee923cca7bfa75ba3392caa4"
     ],
     [
       "errcheck",
       "internal/platform/ports/secretstore/fake_test.go",
       "Error return value of `f.Set` is not checked",
-      96
+      "cdc438001aa66e512fa7f8d8da717a5b8baffd71780963459798b4eed7e3f347"
+    ],
+    [
+      "errcheck",
+      "internal/platform/queue/pg_reaper.go",
+      "Error return value of `br.Close` is not checked",
+      "0db242dc67e3e9301f2596b1939fa1b78a6ab1fc41c8f961b13558cedbed4bc2"
+    ],
+    [
+      "errcheck",
+      "internal/platform/queue/pg_sql.go",
+      "Error return value of `br.Close` is not checked",
+      "5e42437270e0514e5fe48f2579a2f4261559a0ebf9f9e7fc5793432d53b892bd"
+    ],
+    [
+      "errcheck",
+      "internal/platform/queue/pg_sql.go",
+      "Error return value of `r.br.Close` is not checked",
+      "0f9dffd7faa5fe337ebd16b704829868b63c661d716edaa6baa711b61b316a2f"
+    ],
+    [
+      "errcheck",
+      "internal/platform/router/cursor.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      "51e92b98e97ae1289b1a67ef2b1ece55446390146f36e776018cf0a394d0308a"
+    ],
+    [
+      "errcheck",
+      "internal/platform/router/table_test.go",
+      "Error return value of `tb.Lookup` is not checked",
+      "9fe0d181c9d2b7eb6cf7d5a130a165dbadb57e6fb220bf4095814f913f20d080"
     ],
     [
       "errcheck",
       "internal/platform/testkit/server.go",
       "Error return value of `resp.Body.Close` is not checked",
-      131
+      "4ba6a973b45430adb5d816ab2d0a097653697ddb44aa24bb7da02616a59b6321"
     ],
     [
       "errcheck",
       "internal/platform/testkit/testdb.go",
       "Error return value of `cn.Close` is not checked",
-      160
+      "25f83c555865f9ffb0676cbef26547369470240bbd9a53b61bea6c21bcb552c2"
     ],
     [
       "errcheck",
       "internal/platform/testkit/testdb_cluster.go",
       "Error return value of `conn.Close` is not checked",
-      129
+      "48b21ae72252c60f0f3c84b33ce447e2c39c1cd70f6e84734bad5c76bb643432"
     ],
     [
       "errcheck",
       "internal/platform/testkit/testdb_grants_test.go",
       "Error return value of `cn.Close` is not checked",
-      45
+      "86ba6c626e59026c8b8ed9088891508e4710fbff4a181c6e008e5b6689286672"
     ],
     [
       "errcheck",
       "internal/platform/testkit/testdb_roles_test.go",
       "Error return value of `admin.Close` is not checked",
-      21
+      "455127f010aca9f6903e711e1e4d71960511e158f8b1f55f30e0816934c0aec5"
     ],
     [
       "errcheck",
       "internal/platform/testkit/testdb_roles_test.go",
       "Error return value of `cn.Close` is not checked",
-      61
+      "86ba6c626e59026c8b8ed9088891508e4710fbff4a181c6e008e5b6689286672"
     ],
     [
       "errcheck",
       "internal/platform/testkit/testdb_template.go",
       "Error return value of `conn.Close` is not checked",
-      67
+      "5852a95685286f60eea4b241f5d05693976be4ce996ba5237734c13eaa4aeb6c"
     ],
     [
       "errcheck",
-      "internal/platform/testkit/testdb_template.go",
-      "Error return value of `conn.Close` is not checked",
-      98
-    ],
-    [
-      "errcheck",
-      "internal/platform/usage/buffer_test.go",
-      "Error return value of `r.m.Flush` is not checked",
-      70
+      "internal/platform/testkit/testdb_test.go",
+      "Error return value of `cn.Close` is not checked",
+      "0a1f3e253d9dd7916d7565c3bad654ac1555e963c06b51fd6045ffcf73259283"
     ],
     [
       "errcheck",
       "internal/platform/usage/buffer_test.go",
       "Error return value of `r.m.Flush` is not checked",
-      100
+      "6841aa437bb993ac155cc336d3d9e8591757518d1f9530865b2f69512fef2e19"
     ],
     [
       "errcheck",
       "internal/platform/usage/buffer_test.go",
       "Error return value of `r.m.Flush` is not checked",
-      117
+      "a44815d7bd77bde7a7415ae3eee7e84b30dc9e5a8773d17ea4d31480d3b26577"
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/buffer_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      "d77a0a45e280347db06e5e618b6407175efbed3c096103d8c8b58966d1ca526e"
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/thresholds_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      "6841aa437bb993ac155cc336d3d9e8591757518d1f9530865b2f69512fef2e19"
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/thresholds_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      "fe234a9b7f888203a5946731119df07ce20bf22711c59c225fa3ef58386dbbc8"
     ],
     [
       "errcheck",
       "internal/platform/usage/thresholds_test.go",
       "Error return value of `r2.m.Flush` is not checked",
-      62
+      "8a2d984a6764837e44c8500d78119a93e3df853f5d9eddccd3bc64fee3b6d7da"
     ],
     [
       "errcheck",
       "internal/platform/usage/trigger_test.go",
       "Error return value of `r.m.Close` is not checked",
-      15
+      "27ca1dbb961a8358f2de339981cb95fce2481fdcddd10ba5c0982dccb130fc82"
     ],
     [
       "errcheck",
       "internal/platform/usage/trigger_test.go",
       "Error return value of `r.m.Close` is not checked",
-      31
+      "af99399a5de1f88aae731bf7855615fd7807f6d08451257939466915082a7e13"
     ],
     [
       "errcheck",
       "internal/platform/usage/trigger_test.go",
-      "Error return value of `r.m.Close` is not checked",
-      62
+      "Error return value of `r.m.Flush` is not checked",
+      "045dedeeb9dc6fc2f3d483077b7a8a17b7f701e6f36cf5f30b28df95bfff27d7"
+    ],
+    [
+      "errcheck",
+      "internal/platform/usage/trigger_test.go",
+      "Error return value of `r.m.Flush` is not checked",
+      "6841aa437bb993ac155cc336d3d9e8591757518d1f9530865b2f69512fef2e19"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.Chdir` is not checked",
-      12
+      "0deda63dce458d61adc5a45a72cfcdf7a3b873724fb20a45506497109f4828d6"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.Chdir` is not checked",
-      13
+      "b515ec1c6b79e5b0440cbade0854ce78aebe5fbd5f9c98bed73b01f701d2f5a1"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.MkdirAll` is not checked",
-      14
+      "71396c170bd1648ddedaa48b483f67ad2016913e82cc8edbf9d33bebc870cac4"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.Remove` is not checked",
-      34
+      "0d8cd51992041770035e58d258fe9fadbd4f7f9cf1af113e1f900c9ad64035b8"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.Remove` is not checked",
-      35
+      "7436e4ac3ade19182f76b2455a6b4aa6fe69a4c26177ccee34b74455f45dddfc"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.WriteFile` is not checked",
-      15
+      "1fcc436de94d292b182578704bf73d16ae1cdd9439da6b1ceea7ea585822c12a"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.WriteFile` is not checked",
-      19
+      "65f9abc2b451359c5fc3dc425c2f74aefdeb4fe36907f1d0939a39a99566e6eb"
     ],
     [
       "errcheck",
       "tools/catsnap/check_test.go",
       "Error return value of `os.WriteFile` is not checked",
-      25
+      "c2e8f332dd4b30401abf90e783791262ff4c79de681236c827daa66e926e3100"
+    ],
+    [
+      "errcheck",
+      "tools/catsnap/check_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "e4492b6e957cfb93d4287dcdeb7ca159b939632615cedeb775347610b3f0e8bf"
+    ],
+    [
+      "errcheck",
+      "tools/gen/catverify/catverify.go",
+      "Error return value of `os.RemoveAll` is not checked",
+      "00c7ec56428175e99681dd330533e03a6abefc778b18b170197f11e45f5528ce"
+    ],
+    [
+      "errcheck",
+      "tools/gen/eventcat/evidence_test.go",
+      "Error return value of `os.MkdirAll` is not checked",
+      "3d9d0cbfd57f4c019863e0a3a0702c65a8476da89b3ac5ab019804befbbf2da5"
+    ],
+    [
+      "errcheck",
+      "tools/gen/eventcat/evidence_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "42c5d5bad61b7e02e55bb640245b1a09325e6f17c633c8e868a1e7bb7d48e145"
+    ],
+    [
+      "errcheck",
+      "tools/gen/eventcat/evidence_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "8478a7c7113a2312a10658401e3ce750363bc5401bc7e51fd6bd15d8fbc02c0e"
+    ],
+    [
+      "errcheck",
+      "tools/gen/eventcat/main.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      "7e721651956b2ade9119a28c6e944562aa7efb1d6c0c47fd2bb04abf6530579a"
+    ],
+    [
+      "errcheck",
+      "tools/gen/eventcat/main_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "8eafc9821dd76bc6d007d818a294501b5ccb84b9621bba84456e76168bcdc142"
+    ],
+    [
+      "errcheck",
+      "tools/gen/eventcat/main_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "d31de3ec84a076f098eba7857562ada04b1a87fff15a1ab284e5a0ed909da491"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_integ_test.go",
+      "Error return value of `os.RemoveAll` is not checked",
+      "5383a306fa6690c56ea9872af0dd3ea473a7e9662e758d9d50f7a05256af90c7"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_integ_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "187e18588e45760eb3b1169fb585aa3128708cbf2e68402be3d838a4d6bdfed2"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_integ_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "f899548e3166237720daeace517ec4d3660125ed7d25185ee723a7591e0a4536"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_test.go",
+      "Error return value of `os.Remove` is not checked",
+      "b3f845afed797500bec2d71bc912209aaef0b910251b7ab0a5acd31e033c36ad"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "70a0b76ea009fddf584d947a7525c37e3cf14d5c9c5067bfd10e4c22dff989c0"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "7af7e578dfe0e98634d0b7fe4ae887af6734e0896647e56900d18ece24ca32eb"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "f025f9dc77dbb4cc7ada1d0eda6b5d21f6b351932c464727f9271dca1152cc26"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/emit_catalog_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "f6d54e52a65c39970debd136a87f1099915c7b1e90ecc927e9bf8157cdaf8034"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/evidence_test.go",
+      "Error return value of `os.MkdirAll` is not checked",
+      "3d9d0cbfd57f4c019863e0a3a0702c65a8476da89b3ac5ab019804befbbf2da5"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/evidence_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "1c8bd6830bad9eaf798b6fb7e22e55ff66a2dc7938436ab87f46b760b1b4a66d"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/evidence_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "a439f2a3c7fa53f907cc15812f2da90a2e776c7ac3a785a99e9e789043f80eb5"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/main.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      "d8cb2ef60305ad3666a6880a0ae85942ff60297ae500a4869895407d954c6099"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/main_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "063712678391c4f36075f52b8b91d2beaf32d9ad0b6dab45a1841b1f30f636d2"
+    ],
+    [
+      "errcheck",
+      "tools/gen/permcat/main_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "3014cb5b14946a658a05a14a6d1ec493170c9bcb3de5b2a08da1ad36464e1dff"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/bad_test.go",
+      "Error return value of `os.MkdirAll` is not checked",
+      "78628e718da777bf4a669df4c4de94a818d03998226915b3bbd603b1d23201f5"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/bad_test.go",
+      "Error return value of `os.MkdirAll` is not checked",
+      "9a31e38995397b92053cc81f83b4757060d4cb587e7038d2e7ea4122e1db838e"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/bad_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "670b4bdf9ce0bbda2c8fed619e432d4b2b016f4c457ebadcceb551605ba62366"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/main.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      "b5891023d494656a445e48762a6ece92c41f82e644b8b193fec56bb5a0a10430"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/registries_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "6962edfdadf0b000c0ae2a24da4bbb70720fac7321c83307a9e8c181f3a929a7"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/registries_test.go",
+      "Error return value of `os.WriteFile` is not checked",
+      "a130c4a899c289a307332662e1d55007d5a32901712afe487b2a80398f7dc4cc"
+    ],
+    [
+      "errcheck",
+      "tools/gen/registries/root_test.go",
+      "Error return value of `os.Chmod` is not checked",
+      "661002913d68e937051927bad93a4440bfc5695b402c424ef2202d9aee591115"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      "cd87e447d164bb8dc3ac5c2b306995e2868da47598847093c6382089a40c6cdc"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main.go",
+      "Error return value of `fmt.Fprintf` is not checked",
+      "ed45cefb9e8d8d8dd9cfaabaff000356984d5860fa89c2abc69c732da4bb0011"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main.go",
+      "Error return value of `fmt.Fprintln` is not checked",
+      "22232cc024cff05e601a4323a9aa5b8dce02235742464618b91572412b6673a6"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main.go",
+      "Error return value of `fmt.Fprintln` is not checked",
+      "24d2aa4c7333a9df0f9a3a8e721decc07b32de3acd6e41332ac4105186daa3d9"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main.go",
+      "Error return value of `fmt.Fprintln` is not checked",
+      "33f646f8b226b15919fe291eb4736ed142bb2a5f2efe97d0dc3c8a6ed88a09e8"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main.go",
+      "Error return value of `fmt.Fprintln` is not checked",
+      "6b05ce5f5b8a9abbcc455bf79d0a45b3efb42a2219e430f10aa8c9058b6c3218"
+    ],
+    [
+      "errcheck",
+      "tools/gen/routes/main_test.go",
+      "Error return value of `null.Close` is not checked",
+      "7701f2a6ce43c09f05e6ca284bef8105ab7f7796f0aff608471eb5f0ac429c01"
     ],
     [
       "errcheck",
       "tools/lint-lines/allow.go",
       "Error return value of `f.Close` is not checked",
-      21
+      "037569c3372bed70fbc665c9cf91e7441e79f0cb1155f2c669cfef91505678c1"
+    ],
+    [
+      "errcheck",
+      "tools/lint/lintkit/allow.go",
+      "Error return value of `f.Close` is not checked",
+      "037569c3372bed70fbc665c9cf91e7441e79f0cb1155f2c669cfef91505678c1"
     ],
     [
       "forbidigo",
       "tools/lint/flaglint/main.go",
       "use of `time.Now` forbidden because \"use platform/clock (ci-cd stage 9)\"",
-      75
+      "ea90fd40b5f5df1bf8991293e6406cc87632fd11360fdf3443be081377b631b0"
     ],
     [
       "gosec",
       "internal/platform/clock/jitter.go",
       "G404: Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)",
-      7
+      "5f89054ba32f4c6ec601fdf624a4612d93717771378d3978b41428b8c39be6d6"
     ],
     [
       "gosec",
       "internal/platform/idempotency/store_ops.go",
       "G115: integer overflow conversion int -> int16",
-      103
+      "674f963cd61258de104f01ce4ee353bdace0d7677770f4ea07377d7b48923c86"
     ],
     [
       "gosec",
       "internal/platform/idempotency/store_ops.go",
       "G115: integer overflow conversion int -> int16",
-      120
+      "71aa5605529750b97bc72dc9743840ca47471785b59838a124c558f575518ebc"
     ],
     [
       "gosec",
       "internal/platform/ids/ids.go",
       "G115: integer overflow conversion int64 -> byte",
-      66
+      "cdfd5a3f62a0544cc9ac2379e1f80e2696e4c7b042a80dd1dd91bdea25fd9a64"
     ],
     [
       "gosec",
       "internal/platform/ids/ids.go",
       "G115: integer overflow conversion uint16 -> byte",
-      68
+      "e2327f2f2d46adfc8ab18d19c27920af5f6dca545a14800ca7cefbf4bb90c774"
     ],
     [
       "gosec",
       "internal/platform/ids/ids.go",
       "G404: Use of weak random number generator (math/rand or math/rand/v2 instead of crypto/rand)",
-      41
+      "d57df7c792117d0999868eb2ec1fb1c293ae07ca9aff34c0d7818cf5090fdc3e"
     ],
     [
       "gosec",
       "internal/platform/obs/reload.go",
       "G115: integer overflow conversion int -> int32",
-      103
+      "3157d2be80a746a52a5101e786c75f20da4a7988b74b487ba128db93c53ed51e"
     ],
     [
       "gosec",
       "internal/platform/ports/aiprov/fake.go",
       "G115: integer overflow conversion uint32 -> int32",
-      125
+      "d4c6d2fb2dacb172e688481485b5313b238844056acf8c12bfd5048c39fb3127"
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/dockerargs/dockerargs.go",
+      "G204: Subprocess launched with a potential tainted input or cmd arguments",
+      "c058c321e6f9bdd9a5a68b222e14869fe75ab2a020f3d62e365fdcf58990df77"
     ],
     [
       "gosec",
       "internal/platform/testkit/seedhook.go",
       "G115: integer overflow conversion int64 -> uint64",
-      86
+      "83c145c5f2ecf750780b86a60079481660461d0bfbaf0353289d0c63b3d5f25f"
     ],
     [
       "gosec",
       "internal/platform/testkit/seedhook.go",
       "G115: integer overflow conversion uint64 -> int",
-      106
+      "87fc9e81f1938575a98440378a7ede22ea8b88173327cf1b4840623241bf4940"
     ],
     [
       "gosec",
       "internal/platform/testkit/seedhook.go",
       "G115: integer overflow conversion uint64 -> int64",
-      84
+      "a54f3098768f426787335f8c16771e49965d6da1e2457097109dfbf4a57b4994"
     ],
     [
       "gosec",
       "internal/platform/testkit/testdb_cluster.go",
       "G204: Subprocess launched with a potential tainted input or cmd arguments",
-      113
+      "c83f1531cc738a31b48033fc1b3e8ae5d3b2c3b11cd870165ab33511f62806ca"
     ],
     [
       "gosec",
       "internal/platform/testkit/testdb_cluster.go",
       "G204: Subprocess launched with variable",
-      96
+      "0cc837a69e7b001300056e4595af5ac8bedcfd952de503cd8299e919b93252fa"
     ],
     [
       "gosec",
       "internal/platform/testkit/testdb_cluster.go",
       "G204: Subprocess launched with variable",
-      109
+      "d8e97aea01c82f28ce18d45085e84fd5b0edce62c18052300b9273f326133a4d"
     ],
     [
       "gosec",
       "internal/platform/testkit/testdb_proc_unix.go",
       "G204: Subprocess launched with variable",
-      29
+      "aae69b29750448ede9fdaa0141458d29dfecf8be6b009238f5d5b13949e7a77d"
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/testdb_reap.go",
+      "G204: Subprocess launched with variable",
+      "0d0e6ccf88d370ed3619ab3ff38dee908cfbba67747825d74df7a58c918ecc51"
+    ],
+    [
+      "gosec",
+      "internal/platform/testkit/testdb_template.go",
+      "G304: Potential file inclusion via variable",
+      "4d2b5ecfb74c29134aa8b2c1ba87dc4b4886f5d05215c08831fa18687f321f6a"
+    ],
+    [
+      "gosec",
+      "tools/catsnap/manifest.go",
+      "G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal",
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
     ],
     [
       "gosec",
       "tools/catsnap/manifest.go",
       "G304: Potential file inclusion via variable",
-      38
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal",
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
     ],
     [
       "gosec",
       "tools/catsnap/sync.go",
       "G204: Subprocess launched with a potential tainted input or cmd arguments",
-      14
+      "38c93f8432e38908e14bbd0b6f1806131e47fa4f3b57b12efbca45240d650eb6"
     ],
     [
       "gosec",
       "tools/catsnap/sync.go",
       "G301: Expect directory permissions to be 0750 or less",
-      42
+      "c5905a98ec86de8f8149890b6835c019bb82acb7f5195d8ea96558dc60441429"
     ],
     [
       "gosec",
       "tools/catsnap/sync.go",
       "G304: Potential file inclusion via variable",
-      47
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
     ],
     [
       "gosec",
       "tools/catsnap/sync.go",
       "G306: Expect WriteFile permissions to be 0600 or less",
-      51
+      "c24416514e6ba48b57fae09021065b9c59de776f932938937a2fc8a282d3f7a8"
     ],
     [
       "gosec",
       "tools/catsnap/sync.go",
       "G306: Expect WriteFile permissions to be 0600 or less",
-      61
+      "dab76d2e98276708d28ad239099fd637ba51d8faac25ec9d3fc18f600cb617c4"
+    ],
+    [
+      "gosec",
+      "tools/catsnap/sync.go",
+      "G703: Path traversal via taint analysis",
+      "dab76d2e98276708d28ad239099fd637ba51d8faac25ec9d3fc18f600cb617c4"
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal",
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
     ],
     [
       "gosec",
       "tools/gen/catverify/catverify.go",
       "G204: Subprocess launched with a potential tainted input or cmd arguments",
-      29
+      "f49c2a365d4f07ebf608796d5ec8f517e03b187dd313fd0ca0040bfa8917a7db"
     ],
     [
       "gosec",
       "tools/gen/catverify/catverify.go",
       "G301: Expect directory permissions to be 0750 or less",
-      54
+      "ce2ece79b95bf77be422d022f1a97f57c6aa5ef950ca16cbba594315eec12feb"
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G304: Potential file inclusion via variable",
+      "49e5c5a24359455de7accc40cb254d7da88a7597e4d08b0a29e83d4479a6a8ba"
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G304: Potential file inclusion via variable",
+      "cab61ceb6b77623e2e0133e59a9e4d234667d67d2d9071efbfe6560285533b32"
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G304: Potential file inclusion via variable",
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      "ebac0a65243e64bd38bcb451ee7f9f782e4e47595d46716a280a062e17d83224"
+    ],
+    [
+      "gosec",
+      "tools/gen/catverify/catverify.go",
+      "G703: Path traversal via taint analysis",
+      "ebac0a65243e64bd38bcb451ee7f9f782e4e47595d46716a280a062e17d83224"
+    ],
+    [
+      "gosec",
+      "tools/gen/eventcat/emit.go",
+      "G304: Potential file inclusion via variable",
+      "cf1932de8f230c8ddc515038700b22a1e827f06150fec02f569fb37aa0850994"
+    ],
+    [
+      "gosec",
+      "tools/gen/eventcat/emit.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      "26c809eea406acbae5f94f7cb5315fb37638c0aa424f377a38e7dbfe22bd5c82"
+    ],
+    [
+      "gosec",
+      "tools/gen/eventcat/main.go",
+      "G304: Potential file inclusion via variable",
+      "9ca7ea0aecde755e920b6982c282672e07adb60000c3d4060b7bd1972ed6e96c"
+    ],
+    [
+      "gosec",
+      "tools/gen/internal/vocab/load.go",
+      "G304: Potential file inclusion via variable",
+      "332f6c0d62cf7eb20ca8f2a2665ec66aee9b0a2679632abd53fdc10a1a841c68"
+    ],
+    [
+      "gosec",
+      "tools/gen/permcat/emit.go",
+      "G304: Potential file inclusion via variable",
+      "cf1932de8f230c8ddc515038700b22a1e827f06150fec02f569fb37aa0850994"
+    ],
+    [
+      "gosec",
+      "tools/gen/permcat/emit.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      "26c809eea406acbae5f94f7cb5315fb37638c0aa424f377a38e7dbfe22bd5c82"
+    ],
+    [
+      "gosec",
+      "tools/gen/permcat/main.go",
+      "G304: Potential file inclusion via variable",
+      "9ca7ea0aecde755e920b6982c282672e07adb60000c3d4060b7bd1972ed6e96c"
+    ],
+    [
+      "gosec",
+      "tools/gen/registries/load_yaml.go",
+      "G304: Potential file inclusion via variable",
+      "5399ef467f3e6608343a4bd07cbac98b86918f505c6d19c8d9114ac550448f4e"
     ],
     [
       "gosec",
       "tools/gen/registries/main.go",
       "G301: Expect directory permissions to be 0750 or less",
-      51
+      "054c4397ebb47796513dda1c2c3849f8d022db37946aa6a1e103d647bdb1413a"
+    ],
+    [
+      "gosec",
+      "tools/gen/registries/main.go",
+      "G304: Potential file inclusion via variable",
+      "cf1932de8f230c8ddc515038700b22a1e827f06150fec02f569fb37aa0850994"
+    ],
+    [
+      "gosec",
+      "tools/gen/registries/main.go",
+      "G306: Expect WriteFile permissions to be 0600 or less",
+      "26c809eea406acbae5f94f7cb5315fb37638c0aa424f377a38e7dbfe22bd5c82"
+    ],
+    [
+      "gosec",
+      "tools/gen/routes/load.go",
+      "G304: Potential file inclusion via variable",
+      "34fdee1a174495fb3de284ad7a173ba43cae234332799da926aa88d7224a049f"
     ],
     [
       "gosec",
       "tools/gen/routes/main.go",
       "G306: Expect WriteFile permissions to be 0600 or less",
-      56
+      "de62dd1f3a3b465f475334545230f60058d9257e20757b2353c9599e652ef787"
     ],
     [
       "gosec",
       "tools/lint-lines/allow.go",
       "G304: Potential file inclusion via variable",
-      14
+      "9a6cef9ef2f4dcb24df97cdc80dd23db772c45746abd68a4a6f1dfb5b5c8720a"
+    ],
+    [
+      "gosec",
+      "tools/lint-lines/check.go",
+      "G304: Potential file inclusion via variable",
+      "b31d37e6f8a4a4b9bac24d2efb7d163eded68169c439b16267e073b61b8a8731"
+    ],
+    [
+      "gosec",
+      "tools/lint/flaglint/seed.go",
+      "G304: Potential file inclusion via variable",
+      "b31d37e6f8a4a4b9bac24d2efb7d163eded68169c439b16267e073b61b8a8731"
+    ],
+    [
+      "gosec",
+      "tools/lint/lintkit/allow.go",
+      "G304: Potential file inclusion via variable",
+      "3d5557421197731ccc8eb48821bae79ec1bc5a700bb36062cde76cd187186876"
+    ],
+    [
+      "gosec",
+      "tools/lint/lintkit/allow.go",
+      "G304: Potential file inclusion via variable",
+      "9ac12d884f0c5da04dbfa2d03c939cb478a63e83f626bb76bd21be7dab8f3bd8"
+    ],
+    [
+      "gosec",
+      "tools/lint/lockorderlint/allow.go",
+      "G304: Potential file inclusion via variable",
+      "11b6f1da30ca862b77d785450a6ab0e8ba6b29c7eaeb7af500258d6ae6cda735"
+    ],
+    [
+      "gosec",
+      "tools/lint/lockorderlint/configs.go",
+      "G304: Potential file inclusion via variable",
+      "a2095901b0b543b8602abc230005ef32692eef97fe1fa621c36686e63a7e0436"
+    ],
+    [
+      "gosec",
+      "tools/lint/lockorderlint/exports.go",
+      "G204: Subprocess launched with a potential tainted input or cmd arguments",
+      "673fff8363f04852ceb193e0159d5a95c58f300b1d0a9ea88d50063f6d11230c"
+    ],
+    [
+      "gosec",
+      "tools/lint/lockorderlint/exports.go",
+      "G304: Potential file inclusion via variable",
+      "6908f6c5a929dba1bdc84fb464123243b9444dbf504273fdabf14639bd34341f"
+    ],
+    [
+      "gosec",
+      "tools/lint/lockorderlint/load.go",
+      "G304: Potential file inclusion via variable",
+      "25ebc268f1781e6eae4fd900f7e8a3e50275d5d3ddc08bab551452db1e12a306"
+    ],
+    [
+      "gosec",
+      "tools/lint/migrationlint/main.go",
+      "G304: Potential file inclusion via variable",
+      "b3ef2f2f3aa74ed991b1618f18c9fea6d56c513c846fc5ed448ad03c2c5e78d2"
+    ],
+    [
+      "gosec",
+      "tools/lint/migrationlint/main.go",
+      "G304: Potential file inclusion via variable",
+      "e6ebbb19805dbd05ca1cd4e7bde35305141a929edbf1976473f53c963ff679b3"
+    ],
+    [
+      "gosec",
+      "tools/lint/neonlint/scan.go",
+      "G122: Filesystem operation in filepath.Walk/WalkDir callback uses race-prone path; consider root-scoped APIs (e.g. os.Root) to prevent symlink TOCTOU traversal",
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
+    ],
+    [
+      "gosec",
+      "tools/lint/neonlint/scan.go",
+      "G304: Potential file inclusion via variable",
+      "dcba5ad862cbe3e33b586d1076d97b884552a801d223e1fede810d7510e4dd07"
+    ],
+    [
+      "gosec",
+      "tools/lint/smallfiles/rules.go",
+      "G304: Potential file inclusion via variable",
+      "b31d37e6f8a4a4b9bac24d2efb7d163eded68169c439b16267e073b61b8a8731"
     ],
     [
       "gosec",
       "tools/lint/tenantctxlint/mutate.go",
       "G115: integer overflow conversion int -> rune",
-      73
+      "aa29e288fa47be424876c7487437af0c2b4ee004ac3dd80c91870a9931d7fc9a"
+    ],
+    [
+      "gosec",
+      "tools/lint/typedkit/export.go",
+      "G304: Potential file inclusion via variable",
+      "6908f6c5a929dba1bdc84fb464123243b9444dbf504273fdabf14639bd34341f"
+    ],
+    [
+      "gosec",
+      "tools/lint/typedkit/load.go",
+      "G304: Potential file inclusion via variable",
+      "4372272958cb758916b42ad15f6db4272cf12d3c1431220d45de311e699470ae"
+    ],
+    [
+      "gosec",
+      "tools/lint/visibilitylint/check.go",
+      "G304: Potential file inclusion via variable",
+      "b31d37e6f8a4a4b9bac24d2efb7d163eded68169c439b16267e073b61b8a8731"
+    ],
+    [
+      "gosec",
+      "tools/lint/visibilitylint/main.go",
+      "G304: Potential file inclusion via variable",
+      "8612a80e90a3e86ea322f1c837360d8654701c3da1b43863955d629bf6efc14f"
     ],
     [
       "govet",
       "internal/platform/obs/redact_value.go",
       "inline: Constant reflect.Ptr should be inlined",
-      56
+      "009a5e44658ba2429216a7629937e5979072b52eda948a1371509bd2c70cd690"
     ],
     [
       "govet",
       "internal/platform/visibility/composer.go",
       "inline: Constant reflect.Ptr should be inlined",
-      52
+      "6c214679dd3b5774811346bda17f6a3e8fe26c6300557af6d522be4d50e8dc19"
     ],
     [
       "misspell",
       "tools/gen/registries/bad_test.go",
       "`permisions` is a misspelling of `permission`",
-      51
+      "eee9e39e5bcca39b815ed121c172bf21b2a8497607177f2dccd9055dfad23d00"
     ],
     [
       "staticcheck",
       "internal/platform/authz/cache2_test.go",
       "SA4000: identical expressions on the left and right side of the '||' operator",
-      21
+      "077c036126d9367e1da0a413528d015c49e57155292ac768c850fe2c2921b1c1"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/authz/deny_allow.go",
+      "QF1001: could apply De Morgan's law",
+      "041cb080a6f2bf987288c9102c77829ed6d79ff47e0a9090f08801c8e855e536"
     ],
     [
       "staticcheck",
       "internal/platform/db/hygiene_test.go",
       "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
-      17
+      "3eca8368c157e9fa50bf02b9816273b86ad7c0a278b8c49fc159565c890ab87b"
     ],
     [
       "staticcheck",
       "internal/platform/db/hygiene_test.go",
       "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
-      61
+      "6ec99dcfc8c9ddd1ef4acd18afbf6e87179f2102ce03673f1e41f162bf51721d"
     ],
     [
       "staticcheck",
       "internal/platform/db/routed.go",
       "QF1001: could apply De Morgan's law",
-      21
+      "554907d850ee8ec1c8759d1bc223ed46dca919914b9cca914edd0a941bcb6dba"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/idempotency/scope.go",
+      "QF1001: could apply De Morgan's law",
+      "86e2eda24189c3991d6ad6516740f595ddbd992a8ad0865bf994e45fc555b0f4"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/jobs/register_test.go",
+      "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
+      "7299f5529ec8826432dda8d61e685a1ceb61c9613020629a2282f0f491b0d632"
     ],
     [
       "staticcheck",
       "internal/platform/migrate/sqlscan/lex.go",
       "QF1001: could apply De Morgan's law",
-      132
+      "da3af0edd5396497e1b2d4c8f638e92a441fcc77fc69c412daf584debe4aa545"
     ],
     [
       "staticcheck",
       "internal/platform/migrate/sqlscan/lex.go",
       "ST1005: error strings should not be capitalized",
-      121
+      "fbbef7b2f918d5a71e83c2fa69e65da16eb1c3d31f30d275d3cda98f54ace74a"
     ],
     [
       "staticcheck",
       "internal/platform/obs/log_policy_test.go",
       "SA1019: (go.opentelemetry.io/otel/attribute.Value).Emit is deprecated: Use [Value.String] instead. ",
-      125
+      "4b34ed75fe02a6fa656f2e4afc3564d3d6c79bde945ead4f7c6f53dba4efb2b5"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/obs/metrics_emf.go",
+      "QF1001: could apply De Morgan's law",
+      "c693609a213f78e0c3b2555d36451f8e870bff8f0e0010a87db0b0b59fc2f07b"
     ],
     [
       "staticcheck",
       "internal/platform/obs/review_f00_u22_test.go",
       "SA1019: (go.opentelemetry.io/otel/attribute.Value).Emit is deprecated: Use [Value.String] instead. ",
-      73
+      "73d8cb6c6c12077e0edd85175c0937fffa321c4b72f6fb382ec07391903ffef4"
     ],
     [
       "staticcheck",
       "internal/platform/obs/review_f00_u22_test.go",
       "SA1019: (go.opentelemetry.io/otel/attribute.Value).Emit is deprecated: Use [Value.String] instead. ",
-      74
+      "cf54ed250d59b25ac94c2b93676601ae48e334ce7f313414471cd0cd0e953694"
     ],
     [
       "staticcheck",
       "internal/platform/ports/adapter.go",
       "QF1001: could apply De Morgan's law",
-      47
+      "c50e6792df8c176b48dee857e048b10d91b0f1b3d08934987732c1a1919df299"
     ],
     [
       "staticcheck",
       "internal/platform/ports/keybox/fake_test.go",
       "QF1010: could convert argument to string",
-      115
+      "6cd32b2ee89e4f2b9b8f90bf60326f6414117cdd0e8180826ebf3be5ea8a2c04"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/router/mw_requestid.go",
+      "QF1001: could apply De Morgan's law",
+      "49c84029bfb64fa6057255b76d4a737d3c68b5ba98a5d19ec168668280e793ba"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/router/problem_test.go",
+      "QF1001: could apply De Morgan's law",
+      "dba22d3433de904ce1076f2c6dd2ec33b62cd14785240c18ba97b176abbacf51"
     ],
     [
       "staticcheck",
       "internal/platform/testkit/authz_epoch_test.go",
       "SA4000: identical expressions on the left and right side of the '||' operator",
-      36
+      "78315efd1ae553249ed873f0598c9a7e113e56c62396335eae776400fe7c0c6c"
     ],
     [
       "staticcheck",
       "internal/platform/testkit/idem_crash_test.go",
       "SA4000: identical expressions on the left and right side of the '||' operator",
-      113
+      "f87e23274b05dfad9db723a6c3c3e45f8a1f27ae87b88ff2f3cf622a008990a3"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/visibility/compose_test.go",
+      "QF1001: could apply De Morgan's law",
+      "a3122424721416b9a853ca890acdddeda77641e98d2fb43a17b3b4f08c396660"
+    ],
+    [
+      "staticcheck",
+      "internal/platform/visibility/l3_permission.go",
+      "QF1001: could apply De Morgan's law",
+      "049501f86c33fb9126bf96491244d3813a35cb296a6c34a29963d1500b23f594"
+    ],
+    [
+      "staticcheck",
+      "tools/lint/cachekeylint/safe.go",
+      "QF1001: could apply De Morgan's law",
+      "c09446c456510b9193df56b7818af10be21504a6e6492886218167300c7b76eb"
     ],
     [
       "staticcheck",
       "tools/lint/migrationlint/grantblock.go",
       "QF1002: could use tagged switch on w",
-      26
+      "a713ce1b2c9fa8992f6254b00b0940a89d46e2611e04592e859363452f711486"
+    ],
+    [
+      "staticcheck",
+      "tools/lint/migrationlint/rules.go",
+      "QF1001: could apply De Morgan's law",
+      "64b06943ffeb69f52e53606501a7d3eed6c9b4a99d3d1db7c2e595c2a5367754"
+    ],
+    [
+      "staticcheck",
+      "tools/lint/migrationlint/tenant_parse.go",
+      "QF1001: could apply De Morgan's law",
+      "b33b7dfd369b0f15ea41850ac9375d038100e71134217a193b32d1557e278b83"
+    ],
+    [
+      "staticcheck",
+      "tools/lint/migrationlint/timeout.go",
+      "QF1001: could apply De Morgan's law",
+      "11d87ae101133cec95d1ddde600533c11ff49c3c0ab4c921db8bf50af232924a"
     ],
     [
       "staticcheck",
       "tools/lint/rawsqllint/rawsql.go",
       "S1040: type assertion to the same type: x already has type ast.Expr",
-      53
+      "e717ef9c61b5342d3da716be9e113ec29841fc3b605da693df61ef7424e72b5a"
     ],
     [
       "staticcheck",
       "tools/lint/typedkit/startup_allow_test.go",
       "SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. ",
-      35
+      "69d8b89448f1c5bff9ccddb279f44c992694d4bbd22116c5a52ea33e329ee5a3"
     ],
     [
       "staticcheck",
       "tools/lint/visibilitylint/check.go",
       "SA1019: go/ast.Object has been deprecated since Go 1.22 and an alternative has been available since Go 1.0: The relationship between Idents and Objects cannot be correctly computed without type information. For example, the expression T{K: 0} may denote a struct, map, slice, or array literal, depending on the type of T. If T is a struct, then K refers to a field of T, whereas for the other types it refers to a value in the environment.",
-      18
+      "d99bfffd70993ad7a844a4f7d3dbeb501fae3677d2f4b7a84143b9e62a42066f"
     ],
     [
       "unused",
       "internal/platform/authz/personas_test.go",
       "field system is unused",
-      16
+      "0be0aeb642ade3db2e2ba4513bebaf4c6a946d963644f8de1f52005982a28eea"
     ],
     [
       "unused",
       "internal/platform/db/neon_smoke_guard_test.go",
       "func loadAllow is unused",
-      34
+      "c72c2b053847b9c89bac79ebeafc18822755890600fe2534b2c4774c4bbd63fb"
     ],
     [
       "unused",
       "internal/platform/events/fixtures_test.go",
       "func (*rec).commit is unused",
-      122
+      "6105892558fa6166b933c2fa830ede0e21c8a0f1bf6c6746bbb42c864aa0c7c3"
     ],
     [
       "unused",
       "internal/platform/jobs/sql.go",
       "func execSQL is unused",
-      13
+      "5bf485909b980160a97598b6af2edc77a9db2f5bf9b50f0712a6e24153493d8f"
     ],
     [
       "unused",
       "internal/platform/ratelimit/flush.go",
       "field merged is unused",
-      17
+      "c3505b1388501e5b0ad6b0b27dcc44299dcada2ecce53fc3af05f51e1b195dac"
     ],
     [
       "unused",
       "internal/platform/visibility/gen_test.go",
       "func randCellAt is unused",
-      126
+      "8dd916aa6c4a73f1822d7135fecd37eb9f8b81965816174d026a5f22596caaa0"
     ],
     [
       "unused",
       "internal/platform/visibility/harness_test.go",
       "field block is unused",
-      78
+      "c795ae281a11423e53edc4fbef2713c9eff374ae881df7d87b7defba554b73db"
+    ],
+    [
+      "unused",
+      "internal/platform/visibility/harness_test.go",
+      "field signal is unused",
+      "c795ae281a11423e53edc4fbef2713c9eff374ae881df7d87b7defba554b73db"
     ],
     [
       "unused",
       "internal/platform/visibility/harness_test.go",
       "var uAdmin is unused",
-      43
+      "140157de788cd2cc9bc46a50498cec9980cdd696e8cd2578c8ef25dd2b38a8b3"
     ],
     [
       "unused",
       "tools/gen/routes/merge.go",
       "func (*docSet).seed is unused",
-      18
+      "a7cf93f9f3e6c864976bb5c6e0599a3a0264394c70960d8051dfa437a47bcac5"
     ],
     [
       "unused",
       "tools/lint/migrationlint/classify.go",
       "var createMods is unused",
-      19
+      "a02f451570e78460e9a959237125cfab0b432135df35d17eddf507f95db00828"
     ]
   ]
 }
