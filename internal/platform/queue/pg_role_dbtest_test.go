@@ -75,7 +75,10 @@ func TestRoleContractConformanceAndMutations(t *testing.T) {
 		{"GRANT UPDATE (payload) ON jobs TO draqen_system", "REVOKE UPDATE (payload) ON jobs FROM draqen_system", "can UPDATE payload"},
 		{"GRANT SELECT (result) ON jobs TO draqen_system", "REVOKE SELECT (result) ON jobs FROM draqen_system", "can SELECT payload or result"},
 		{"REVOKE SELECT (kind) ON jobs FROM draqen_system", "GRANT SELECT (kind) ON jobs TO draqen_system", "lacks SELECT on a lifecycle column"},
+		{"REVOKE SELECT (created_at) ON jobs FROM draqen_system", "GRANT SELECT (created_at) ON jobs TO draqen_system", "lacks SELECT on a lifecycle column"},
+		{"REVOKE SELECT (dispatched_at) ON jobs FROM draqen_system", "GRANT SELECT (dispatched_at) ON jobs TO draqen_system", "lacks SELECT on a lifecycle column"},
 		{"REVOKE UPDATE (state) ON jobs FROM draqen_system", "GRANT UPDATE (state) ON jobs TO draqen_system", "lacks UPDATE on a lifecycle column"},
+		{"REVOKE UPDATE (dispatched_at) ON jobs FROM draqen_system", "GRANT UPDATE (dispatched_at) ON jobs TO draqen_system", "lacks UPDATE on a lifecycle column"},
 		{"REVOKE UPDATE (state) ON jobs FROM draqen_app", "GRANT UPDATE (state) ON jobs TO draqen_app", "draqen_app lacks UPDATE"},
 		{"REVOKE SELECT ON job_kinds FROM draqen_app", "GRANT SELECT ON job_kinds TO draqen_app", "draqen_app lacks SELECT on job_kinds"},
 		{"ALTER TABLE jobs NO FORCE ROW LEVEL SECURITY", "ALTER TABLE jobs FORCE ROW LEVEL SECURITY", "ENABLE and FORCE"},
@@ -109,7 +112,7 @@ func TestSystemRoleCannotReadPayloadAndAppIsTenantScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	sc := connect(t, sys)
-	for _, q := range []string{`SELECT payload FROM jobs`, `SELECT * FROM jobs`, `SELECT count(*) FROM jobs WHERE payload IS NOT NULL`, `UPDATE jobs SET payload = '{}'`} {
+	for _, q := range []string{`SELECT payload FROM jobs`, `SELECT * FROM jobs`, `SELECT count(*) FROM jobs WHERE payload IS NOT NULL`, `UPDATE jobs SET payload = '{}'`, `UPDATE jobs SET workspace_id = workspace_id`} {
 		if _, err := sc.Exec(ctx, q); err == nil || !strings.Contains(err.Error(), "42501") {
 			t.Errorf("system role ran %q: %v", q, err)
 		}

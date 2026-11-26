@@ -18,8 +18,8 @@ var ErrRoleContract = errors.New("queue: database roles do not meet the queue ro
 // The only jobs columns the system role may SELECT and UPDATE; payload, result and last_error are not readable by it. A tenant row is
 // loaded and finished by draqen_app.
 var (
-	systemReadCols  = []string{"id", "workspace_id", "queue", "kind", "group_key", "priority", "state", "run_at", "attempts", "max_attempts", "backoff_s", "locked_by", "locked_until", "started_at", "idempotency_key", "chain_id", "chain_depth", "request_id", "requested_by_id"}
-	systemWriteCols = []string{"state", "run_at", "attempts", "locked_by", "locked_until", "heartbeat_at", "started_at", "finished_at", "last_error"}
+	systemReadCols  = []string{"id", "workspace_id", "queue", "kind", "group_key", "priority", "state", "run_at", "attempts", "max_attempts", "backoff_s", "locked_by", "locked_until", "started_at", "created_at", "dispatched_at", "idempotency_key", "chain_id", "chain_depth", "request_id", "requested_by_id"}
+	systemWriteCols = []string{"state", "run_at", "attempts", "locked_by", "locked_until", "heartbeat_at", "started_at", "finished_at", "last_error", "dispatched_at"}
 	neverReadCols   = []string{"payload", "result"}
 )
 
@@ -27,8 +27,9 @@ var (
 // and the migration's own test must call it on the real roles (a skipped test is "not done"):
 //
 //	draqen_system  SELECT (id, workspace_id, queue, kind, group_key, priority, state, run_at, attempts, max_attempts, backoff_s, locked_by,
-//	               locked_until, started_at, idempotency_key, chain_id, chain_depth, request_id, requested_by_id) ON jobs; NOT payload, result
-//	               UPDATE (state, run_at, attempts, locked_by, locked_until, heartbeat_at, started_at, finished_at, last_error) ON jobs
+//	               locked_until, started_at, created_at, dispatched_at, idempotency_key, chain_id, chain_depth, request_id, requested_by_id) ON jobs;
+//	               NOT payload, result. UPDATE (state, run_at, attempts, locked_by, locked_until, heartbeat_at, started_at, finished_at,
+//	               last_error, dispatched_at) ON jobs
 //	               INSERT ON jobs (system jobs without a workspace); SELECT ON job_kinds
 //	               a policy ON jobs TO draqen_system for SELECT and UPDATE (it sees the lifecycle columns of every row)
 //	               EXECUTE ON FUNCTION ops.system_job_payload(uuid, text): SECURITY DEFINER, returns the payload of a RUNNING row of that
