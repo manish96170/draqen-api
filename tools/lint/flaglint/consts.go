@@ -13,9 +13,9 @@ import (
 
 // collectConsts maps every package-level string constant of non-test Go code to its value; a name declared
 // with two values maps to "" so it is never trusted.
-func collectConsts(root string) (map[string]string, error) {
+func collectConsts(root string, seen lintkit.Seen) (map[string]string, error) {
 	out := map[string]string{}
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err := lintkit.Walk(root, seen, func(p string, d fs.DirEntry, err error) error {
 		rel, _ := filepath.Rel(root, p)
 		if err != nil || d.IsDir() || !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
 			return err

@@ -22,6 +22,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
 type finding struct {
@@ -31,15 +33,26 @@ type finding struct {
 
 func (f finding) String() string { return fmt.Sprintf("%s:%d: %s: %s", f.File, f.Line, f.Rule, f.Msg) }
 
+// walkHook lets tests change the tree between a directory being listed and opened; nil in production.
+var walkHook func(rel string)
+
 func run(root string, now time.Time) ([]finding, error) {
+	return lintkit.Stable("flaglint", lintkit.IgnoreGenerated, func(seen lintkit.Seen) ([]finding, error) { return runOnce(root, now, seen) })
+}
+
+func runOnce(root string, now time.Time, seen lintkit.Seen) ([]finding, error) {
 	var out []finding
 	var uses []use
 	keys := map[string]bool{}
-	consts, err := collectConsts(root)
+	consts, err := collectConsts(root, seen)
 	if err != nil {
 		return nil, err
 	}
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err = lintkit.Walk(root, seen, func(p string, d fs.DirEntry, err error) error {
+		if walkHook != nil && d.IsDir() {
+			r, _ := filepath.Rel(root, p)
+			walkHook(filepath.ToSlash(r))
+		}
 		if err != nil || d.IsDir() {
 			return err
 		}

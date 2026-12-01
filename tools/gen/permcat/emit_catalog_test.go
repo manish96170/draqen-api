@@ -6,11 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/manish96170/draqen-api/tools/internal/treeguard"
 )
 
 func TestMain(m *testing.M) {
 	protectedIDs, requiredGates = nil, nil
-	os.Exit(m.Run())
+	treeguard.Main(m, "../../..")
 }
 
 func genDir(t *testing.T, catalog string) (string, error) {
