@@ -19,7 +19,7 @@ func TestBehaviourCatchesMixedNullWithoutPolicyModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	policyAllow["public.mixed_null|*"] = "test: bypass the policy model"
-	approvals["policyAllow:public.mixed_null|*"] = approval{"test", "2099-01-01", ""}
+	approvals["policyAllow:public.mixed_null|*"] = approval{"test", "2099-01-01", "", stillHolds}
 	defer delete(policyAllow, "public.mixed_null|*")
 	defer delete(approvals, "policyAllow:public.mixed_null|*")
 	r := runSuite(context.Background(), e)

@@ -37,7 +37,7 @@ func migrationsDir(t *testing.T) string {
 func privilegedDB(t *testing.T) (superDSN, bypassDSN string) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	name, pw := "dq-secsuite-"+hex.EncodeToString(b), hex.EncodeToString(b)+"x"
+	name, pw := "dq-u29-"+hex.EncodeToString(b), hex.EncodeToString(b)+"x"
 	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "--label", "draqen-security-suite=1",
 		"--tmpfs", "/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
 		t.Fatalf("cannot start postgres (a skipped run is a vacuous run): %.80s", out)
@@ -65,12 +65,21 @@ func privilegedDB(t *testing.T) (superDSN, bypassDSN string) {
 		}
 	}
 	defer cn.Close(ctx)
+	roles, rerr := os.ReadFile(filepath.Join(migrationsDir(t), "..", "..", "deploy", "sql", "draqen_roles.sql"))
+	if rerr != nil {
+		t.Fatal("deploy/sql/draqen_roles.sql not found")
+	}
+	for _, s := range []string{`CREATE ROLE draqen_migrate NOSUPERUSER NOBYPASSRLS NOLOGIN`, string(roles)} {
+		if _, err := cn.Exec(ctx, s, pgx.QueryExecModeSimpleProtocol); err != nil {
+			t.Fatalf("role bootstrap failed (%s)", state(err))
+		}
+	}
 	r, err := migrate.New(migrate.NewPgStore(cn, nil), os.DirFS(migrationsDir(t)), migrate.Options{Release: "0.0.1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Up(ctx); err != nil {
-		t.Fatal("migrations failed")
+		t.Fatalf("migrations failed: %v", err)
 	}
 	for _, s := range []string{`CREATE ROLE dq_bypass LOGIN PASSWORD 'bp' NOSUPERUSER BYPASSRLS`, `GRANT ALL ON ALL TABLES IN SCHEMA public TO dq_bypass`,
 		`GRANT USAGE ON SCHEMA public TO dq_bypass`} {

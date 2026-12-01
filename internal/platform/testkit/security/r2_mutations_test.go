@@ -25,7 +25,7 @@ func TestR2Mutations(t *testing.T) {
 		{"partition without rls", `CREATE TABLE public.outbox_2030_01 PARTITION OF public.outbox FOR VALUES FROM ('2030-01-01') TO ('2030-02-01')`, "outbox_2030_01: row level security is not enabled"},
 		{"force", `ALTER TABLE public.workspace_sync NO FORCE ROW LEVEL SECURITY`, "workspace_sync: FORCE ROW LEVEL SECURITY is missing"},
 		{"truncate partition", `GRANT TRUNCATE ON public.change_log_default TO PUBLIC`, "change_log_default: app privileges differ from the parent"},
-		{"other schema", `CREATE SCHEMA outside; CREATE TABLE outside.unprotected (workspace_id uuid NOT NULL)`, "outside.unprotected: row level security is not enabled"},
+		{"other schema", `CREATE SCHEMA outside; GRANT USAGE ON SCHEMA outside TO draqen_app; CREATE TABLE outside.unprotected (workspace_id uuid NOT NULL)`, "outside.unprotected: row level security is not enabled"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -83,7 +83,7 @@ func TestR2NoContextConnectionFailure(t *testing.T) {
 	broken.Close()
 	e.pool = broken
 	var f []string
-	noContext(e, tab, `INSERT INTO public.workspace_sync (workspace_id) VALUES ($1)`, func(s string, a ...any) { f = append(f, fmt.Sprintf(s, a...)) })
+	noContext(e, tab, stmt{sql: `INSERT INTO public.workspace_sync (workspace_id) VALUES ($1)`}, func(s string, a ...any) { f = append(f, fmt.Sprintf(s, a...)) })
 	t.Logf("closed-pool noContext failures=%v", f)
 	if len(f) == 0 {
 		t.Error("noContext accepted total connection failure")

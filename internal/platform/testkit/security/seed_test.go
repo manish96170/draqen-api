@@ -7,18 +7,22 @@ import "context"
 // probeResult says how a table was covered: failures, whether it was default-denied (a policy-less partition), and the seeds and
 // operations really exercised, so the report counts what ran and never what was merely attempted.
 type probeResult struct {
-	fails        []string
-	denied       bool
-	tried, ok    int
-	routed       int
-	ops          map[string]bool
-	kidsDirect   int // policy-less child partitions checked directly while holding rows routed through this parent
-	kidsNoSelect int
+	fails                             []string
+	denied                            bool
+	tried, ok                         int
+	routed                            int
+	ops                               map[string]bool
+	kidsDirect                        int // policy-less child partitions checked directly while holding rows routed through this parent
+	kidsNoSelect                      int
+	byApp, byDefiner, byOwner, placed int
 }
 
+// stmt is one seed. owner: run through the declared owner step (a table the app role deliberately cannot write); fixed: a definer call
+// of seedPlans, not a generated INSERT, so it has no $1 and cannot be replayed as a foreign insert.
 type stmt struct {
-	sql    string
-	strict bool
+	sql           string
+	strict, owner bool
+	fixed         bool
 }
 
 // deniedErr: the expected refusals of a missing or malformed tenant context (RLS violation, or the GUC is not a uuid).
@@ -27,6 +31,10 @@ func deniedErr(err error) bool { s := state(err); return s == "42501" || s == "2
 // statements are the inserts of one table: every shape, plus for a partitioned parent one row per direct child routed through the
 // parent. The first of the shapes and every routed row must seed; the other shapes may be refused by a check or unique constraint.
 func statements(ctx context.Context, e env, t table, kids []table) ([]stmt, error) {
+	plan := seedPlans[t.full()]
+	if plan.sql != "" {
+		return []stmt{{sql: plan.sql, strict: true, fixed: true}}, nil
+	}
 	cols, err := columnsOf(ctx, e, t)
 	if err != nil {
 		return nil, err
@@ -36,7 +44,7 @@ func statements(ctx context.Context, e env, t table, kids []table) ([]stmt, erro
 	add := func(ts string, sh shape, strict bool) error {
 		q, err := insertSQL(cols, t, ts, sh)
 		if err == nil && !seen[q] {
-			seen[q], out = true, append(out, stmt{q, strict})
+			seen[q], out = true, append(out, stmt{sql: q, strict: strict, owner: plan.owner})
 		}
 		return err
 	}

@@ -1,0 +1,68 @@
+//go:build dbtest
+
+package security
+
+import (
+	"fmt"
+	"strings"
+)
+
+// report is the result of one suite run: the failures and what was covered, by kind. The counts are what ran, not what was attempted.
+type report struct {
+	fails                                         []string
+	tenant, partitions, behaviour, denied         int
+	gaps, routed, direct, noSelect                int
+	exempted, deferredN, relations, tried, seeded int
+	byApp, byDefiner, byOwner, placed             int
+	ops                                           map[string]int
+}
+
+func (r *report) add(res probeResult) {
+	r.fails = append(r.fails, res.fails...)
+	r.tried, r.seeded = r.tried+res.tried, r.seeded+res.ok
+	r.placed += res.placed
+	r.byApp, r.byDefiner, r.byOwner = r.byApp+res.byApp, r.byDefiner+res.byDefiner, r.byOwner+res.byOwner
+	r.routed, r.direct, r.noSelect = r.routed+res.routed, r.direct+res.kidsDirect, r.noSelect+res.kidsNoSelect
+	for op := range res.ops {
+		r.ops[op]++
+	}
+	switch {
+	case len(res.fails) > 0:
+	case res.denied:
+		r.denied++
+	case res.tried != res.ok:
+		r.gaps++
+	default:
+		r.behaviour++
+	}
+}
+
+func (r report) String() string {
+	return fmt.Sprintf("tenant %d (partitions %d), behaviour %d, denied %d, gaps %d, deferred %d, exempt %d, failures %d",
+		r.tenant, r.partitions, r.behaviour, r.denied, r.gaps, r.deferredN, r.exempted, len(r.fails))
+}
+
+// Table is the honest coverage report. Every number is something that ran; "gaps" are tables where a later row shape was refused by a
+// constraint and so was not seeded, and a default-denied partition is counted again below by what was tried on it.
+func (r report) Table() string {
+	rows := [][2]any{
+		{"relations discovered", r.relations}, {"exempt (reviewed, pinned columns)", r.exempted}, {"deferred", r.deferredN},
+		{"tenant tables and partitions", r.tenant}, {"  of which partitions", r.partitions},
+		{"fully behaviour-tested (every row shape seeded for both tenants)", r.behaviour},
+		{"behaviour-tested with skipped row shapes (gaps)", r.gaps},
+		{"default-denied partitions (direct seed refused, ops denied)", r.denied},
+		{"partitions given rows of both tenants routed through the parent", r.routed},
+		{"partition placements proved as the owner (row seen in the child through the parent)", r.placed},
+		{"policy-less partitions checked directly after routing", r.direct}, {"  of which without SELECT for the app role", r.noSelect},
+		{"rows attacked: seeds tried / succeeded for both tenants", fmt.Sprintf("%d / %d", r.tried, r.seeded)},
+		{"  of which through the app role / a definer call / the owner step", fmt.Sprintf("%d / %d / %d", r.byApp, r.byDefiner, r.byOwner)},
+		{"tables where read / update / delete / insert / truncate ran", fmt.Sprintf("%d / %d / %d / %d / %d",
+			r.ops["read"], r.ops["update"], r.ops["delete"], r.ops["insert"], r.ops["truncate"])},
+		{"failures", len(r.fails)},
+	}
+	var b strings.Builder
+	for _, x := range rows {
+		fmt.Fprintf(&b, "\n  %-70s %v", x[0], x[1])
+	}
+	return b.String()
+}

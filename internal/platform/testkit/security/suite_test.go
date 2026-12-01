@@ -11,38 +11,10 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-// report is the result of one suite run: the failures and what was covered, by kind. The counts are what ran, not what was attempted.
-type report struct {
-	fails                                         []string
-	tenant, partitions, behaviour, denied         int
-	gaps, routed, direct, noSelect                int
-	exempted, deferredN, relations, tried, seeded int
-	ops                                           map[string]int
-}
-
-func (r *report) add(res probeResult) {
-	r.fails = append(r.fails, res.fails...)
-	r.tried, r.seeded = r.tried+res.tried, r.seeded+res.ok
-	r.routed, r.direct, r.noSelect = r.routed+res.routed, r.direct+res.kidsDirect, r.noSelect+res.kidsNoSelect
-	for op := range res.ops {
-		r.ops[op]++
-	}
-	switch {
-	case len(res.fails) > 0:
-	case res.denied:
-		r.denied++
-	case res.tried != res.ok:
-		r.gaps++
-	default:
-		r.behaviour++
-	}
-}
-
 // runSuite is the whole isolation suite over one environment. It returns failures instead of failing a test, so the self-tests can
 // assert that an injected bug or a privileged role makes it fail.
 func runSuite(ctx context.Context, e env) report {
 	r := report{ops: map[string]int{}}
-	r.fails = append(r.fails, listFailures()...)
 	if e.checkRole {
 		if err := testkit.CheckAppRole(ctx, e.pool); err != nil {
 			r.fails = append(r.fails, "the suite is not running as the plain draqen_app role: "+err.Error())
@@ -54,6 +26,8 @@ func runSuite(ctx context.Context, e env) report {
 		return r
 	}
 	r.relations = len(tabs)
+	r.fails = append(r.fails, listFailures(ctx, e, tabs)...)
+	r.fails = append(r.fails, rolePolicyFailures(tabs)...)
 	byOID, kids := map[uint32]table{}, map[uint32][]table{}
 	for _, t := range tabs {
 		byOID[t.OID] = t
@@ -64,7 +38,7 @@ func runSuite(ctx context.Context, e env) report {
 	for _, t := range tabs {
 		switch {
 		case !t.Tenant:
-			if !t.listable() || !reviewed("exempt", exempt, t.full()) {
+			if !t.listable() || !reviewed("exempt", t.full(), exempt[t.full()]) {
 				r.fails = append(r.fails, t.full()+": relation has no workspace_id and is not listed in exempt with a reason")
 			}
 			r.exempted++
@@ -88,8 +62,8 @@ func runSuite(ctx context.Context, e env) report {
 	}
 	r.fails = append(r.fails, exemptFailures(ctx, e, tabs)...)
 	r.fails = append(r.fails, extraFailures(ctx, e, tabs)...)
-	if r.tenant == 0 {
-		r.fails = append(r.fails, "no tenant table found: a vacuous run fails")
+	if r.tenant == 0 || r.seeded == 0 || r.behaviour == 0 {
+		r.fails = append(r.fails, fmt.Sprintf("a vacuous run fails: %d tenant tables, %d rows seeded and attacked, %d tables behaviour-tested", r.tenant, r.seeded, r.behaviour))
 	}
 	return r
 }
@@ -107,34 +81,6 @@ func extraFailures(ctx context.Context, e env, tabs []table) (f []string) {
 		f = append(f, err.Error())
 	}
 	return f
-}
-
-func (r report) String() string {
-	return fmt.Sprintf("tenant %d (partitions %d), behaviour %d, denied %d, gaps %d, deferred %d, exempt %d, failures %d",
-		r.tenant, r.partitions, r.behaviour, r.denied, r.gaps, r.deferredN, r.exempted, len(r.fails))
-}
-
-// Table is the honest coverage report. Every number is something that ran; "gaps" are tables where a later row shape was refused by a
-// constraint and so was not seeded, and a default-denied partition is counted again below by what was tried on it.
-func (r report) Table() string {
-	rows := [][2]any{
-		{"relations discovered", r.relations}, {"exempt (reviewed, pinned columns)", r.exempted}, {"deferred", r.deferredN},
-		{"tenant tables and partitions", r.tenant}, {"  of which partitions", r.partitions},
-		{"fully behaviour-tested (every row shape seeded for both tenants)", r.behaviour},
-		{"behaviour-tested with skipped row shapes (gaps)", r.gaps},
-		{"default-denied partitions (direct seed refused, ops denied)", r.denied},
-		{"partitions given rows of both tenants routed through the parent", r.routed},
-		{"policy-less partitions checked directly after routing", r.direct}, {"  of which without SELECT (placement not provable by the app)", r.noSelect},
-		{"row seeds tried / succeeded for both tenants", fmt.Sprintf("%d / %d", r.tried, r.seeded)},
-		{"tables where read / update / delete / insert / truncate ran", fmt.Sprintf("%d / %d / %d / %d / %d",
-			r.ops["read"], r.ops["update"], r.ops["delete"], r.ops["insert"], r.ops["truncate"])},
-		{"failures", len(r.fails)},
-	}
-	var b strings.Builder
-	for _, x := range rows {
-		fmt.Fprintf(&b, "\n  %-70s %v", x[0], x[1])
-	}
-	return b.String()
 }
 
 func TestIsolationSuiteOnMigratedSchema(t *testing.T) {

@@ -64,8 +64,10 @@ func TestR2Copy(t *testing.T) {
 func TestR2ExemptTenantID(t *testing.T) {
 	_, e := newEnv(t, testkit.Options{})
 	exempt["outside.hidden"] = "reviewed exception"
+	approvals["exempt:outside.hidden"] = approval{"test", "2099-01-01", "id:uuid,tenant_id:uuid", stillHolds}
 	defer delete(exempt, "outside.hidden")
-	if err := e.owner(`CREATE SCHEMA outside; CREATE TABLE outside.hidden (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL)`); err != nil {
+	defer delete(approvals, "exempt:outside.hidden")
+	if err := e.owner(`CREATE SCHEMA outside; GRANT USAGE ON SCHEMA outside TO draqen_app; CREATE TABLE outside.hidden (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id uuid NOT NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	r := runSuite(context.Background(), e)
@@ -81,7 +83,7 @@ func TestR2ExemptTenantID(t *testing.T) {
 	if n == 0 || err != nil {
 		t.Fatal("exempt table leak not demonstrated")
 	}
-	if len(r.fails) == 0 {
+	if !strings.Contains(strings.Join(r.fails, "\n"), "outside.hidden: exempt relation has a tenant-looking column tenant_id") {
 		t.Error("suite accepted exempt tenant_id leak")
 	}
 }

@@ -29,7 +29,7 @@ func TestSuiteCatchesInjectedLeaks(t *testing.T) {
 	cases := []struct{ name, sql, want string }{
 		{"B01 second seed rejected hides leak", `DROP POLICY ws_isolation ON public.workspace_sync; CREATE POLICY ws_isolation ON public.workspace_sync USING (` + using +
 			` OR current_setting('app.workspace_id', true) = '` + wsB + `') WITH CHECK (` + using + ` AND workspace_id <> '` + wsB + `'::uuid)`, "workspace_sync: tenant B cannot insert its own row"},
-		{"B02 dotted names collide", `CREATE SCHEMA review_ns; CREATE SCHEMA "review_ns.a"; ` + secured(`review_ns."a.b"`, ``,
+		{"B02 dotted names collide", `CREATE SCHEMA review_ns; CREATE SCHEMA "review_ns.a"; GRANT USAGE ON SCHEMA review_ns, "review_ns.a" TO draqen_app; ` + secured(`review_ns."a.b"`, ``,
 			`CREATE POLICY p ON review_ns."a.b" USING (`+using+` OR `+isCtx+`) WITH CHECK (`+using+`);`) + secured(`"review_ns.a".b`, ``, pol("p", `"review_ns.a".b`)),
 			`review_ns."a.b": tenant B reads`},
 		{"B03 nullable row leaks", secured("public.review_null", `, marker text DEFAULT 'ordinary'`,
@@ -60,7 +60,7 @@ ALTER TABLE public.review_parent` + strings.Replace(strict, "%s", "public.review
 // TestSuiteAcceptsCommandSpecificPolicies: PostgreSQL allows separate SELECT, INSERT, UPDATE and DELETE policies; they are secure and pass.
 func TestSuiteAcceptsCommandSpecificPolicies(t *testing.T) {
 	_, e := newEnv(t, testkit.Options{})
-	sql := `CREATE SCHEMA review_schema; ` + secured("review_schema.secure", ``, `CREATE POLICY s ON review_schema.secure FOR SELECT USING (`+using+`);
+	sql := `CREATE SCHEMA review_schema; GRANT USAGE ON SCHEMA review_schema TO draqen_app; ` + secured("review_schema.secure", ``, `CREATE POLICY s ON review_schema.secure FOR SELECT USING (`+using+`);
 CREATE POLICY i ON review_schema.secure FOR INSERT WITH CHECK (`+using+`);
 CREATE POLICY u ON review_schema.secure FOR UPDATE USING (`+using+`) WITH CHECK (`+using+`);
 CREATE POLICY d ON review_schema.secure FOR DELETE USING (`+using+`)`)
@@ -77,7 +77,12 @@ func TestListsNeedReasons(t *testing.T) {
 	deferred["public.review_deferred"] = "later"
 	defer delete(exempt, "public.review_blank")
 	defer delete(deferred, "public.review_deferred")
-	f := strings.Join(listFailures(), "\n")
+	_, e := newEnv(t, testkit.Options{})
+	tabs, err := loadCatalog(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := strings.Join(listFailures(context.Background(), e, tabs), "\n")
 	for _, want := range []string{"exempt entry public.review_blank has no reason", "deferred entry public.review_deferred"} {
 		if !strings.Contains(f, want) {
 			t.Errorf("missing %q in %q", want, f)

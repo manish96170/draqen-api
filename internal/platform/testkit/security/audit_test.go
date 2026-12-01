@@ -4,6 +4,7 @@ package security
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -11,18 +12,22 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
+// the app role writes the audit log only through audit.write, so the append-only checks seed through the owner step
 const auditInsert = `INSERT INTO public.audit_log (id, created_at, workspace_id, payload_hash, actor_type, action, category)
  VALUES (gen_random_uuid(), '2026-11-24 12:00:00+00', $1::uuid, decode('00', 'hex'), 'system', 'probe', 'config')`
 
 // ownerAs runs one owner statement inside a tenant transaction (simple protocol: one implicit transaction), so row triggers can fire.
 func ownerAs(e env, ws, stmt string) error {
+	if e.owner == nil {
+		return errors.New("no owner step in this environment")
+	}
 	return e.owner(`SELECT set_config('app.workspace_id', '` + ws + `', true); ` + stmt)
 }
 
 func TestAuditLogIsAppendOnly(t *testing.T) {
 	_, e := newEnv(t, testkit.Options{})
 	ctx := context.Background()
-	if err := seed(ctx, e, auditInsert, wsA); err != nil {
+	if err := seedStmt(ctx, e, stmt{sql: auditInsert, owner: true}, wsA); err != nil {
 		t.Fatal(state(err))
 	}
 	if n, err := count(e, wsA, `SELECT count(*) FROM public.audit_log`); err != nil || n != 1 {
@@ -60,7 +65,7 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 // TestAuditAppendOnlyFailsWithoutTrigger is the self-test: with the guard removed the owner can rewrite history, and the check notices.
 func TestAuditAppendOnlyFailsWithoutTrigger(t *testing.T) {
 	_, e := newEnv(t, testkit.Options{})
-	if err := seed(context.Background(), e, auditInsert, wsA); err != nil {
+	if err := seedStmt(context.Background(), e, stmt{sql: auditInsert, owner: true}, wsA); err != nil {
 		t.Fatal(state(err))
 	}
 	if err := e.owner(`DROP TRIGGER audit_log_immutable ON public.audit_log`); err != nil {

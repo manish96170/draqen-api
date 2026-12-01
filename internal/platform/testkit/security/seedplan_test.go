@@ -1,0 +1,39 @@
+//go:build dbtest
+
+package security
+
+// plan says how a tenant table the app role cannot INSERT into is seeded: sql is the definer interface the app role really uses (run as
+// the app role under the tenant context), owner means generated INSERTs through the declared owner step. A seeding failure of any other
+// table is a defect of the suite and fails the run; a plan needs an approval (the removal test fails once the app role may INSERT).
+type plan struct {
+	sql, why string
+	owner    bool
+}
+
+const (
+	auditWrite = `SELECT audit.write('probe', 'log', 'success', 'probe', gen_random_uuid(), '{}'::jsonb)`
+	noAppWrite = "the app role has deliberately no INSERT privilege on the table: "
+	viaOwner   = noAppWrite + "rows are seeded through the owner step and read isolation is tested"
+	viaDefiner = noAppWrite + "rows are seeded through its definer interface, as the app does"
+)
+
+var seedPlans = map[string]plan{
+	"public.audit_log":                       {sql: auditWrite, why: viaDefiner + " audit.write"},
+	"public.audit_payloads":                  {sql: auditWrite, why: viaDefiner + " audit.write"},
+	"public.workspace_sync":                  {sql: `SELECT ops.next_sync_id(1)`, why: viaDefiner + " ops.next_sync_id"},
+	"public.consumer_inbox":                  {sql: `SELECT ops.claim_consumer_inbox('u29-probe', gen_random_uuid())`, why: viaDefiner + " ops.claim_consumer_inbox"},
+	"public.daily_job_runs":                  {owner: true, why: viaOwner + " (system-only table)"},
+	"public.feature_flags":                   {owner: true, why: viaOwner + " (the app reads the view feature_flags_effective)"},
+	"public.rate_limit_buckets":              {owner: true, why: viaOwner + " (reached only through ops.limiter_* definer functions)"},
+	"public.rate_limit_overrides":            {owner: true, why: viaOwner + " (app SELECT only)"},
+	"public.workspace_plans":                 {owner: true, why: viaOwner + " (app SELECT only)"},
+	"public.workspace_entitlement_overrides": {owner: true, why: viaOwner + " (app SELECT only)"},
+}
+
+func seedReasons() map[string]string {
+	m := map[string]string{}
+	for k, p := range seedPlans {
+		m[k] = p.why
+	}
+	return m
+}

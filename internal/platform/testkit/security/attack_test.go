@@ -51,6 +51,7 @@ func attacks(e env, t table, seeded []string, wantA, wantB int, bad func(string,
 			}
 		}
 	}
+	noPrivilege(e, t, bad, did)
 	did("truncate")
 	// RLS does not filter TRUNCATE: the app role must not hold the privilege, and the statement must be refused.
 	err := inTx(e.pool, wsB, false, func(ctx context.Context, tx pgx.Tx) error { _, err := tx.Exec(ctx, "TRUNCATE "+t.q()); return err })

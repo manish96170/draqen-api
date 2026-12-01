@@ -172,3 +172,7 @@
 /.github/ @draqen/f27-owners
 /Makefile @draqen/f27-owners
 /internal/platform/testkit/security/allow_test.go @draqen/f00-owners @draqen/security-reviewers
+/internal/platform/testkit/security/approvals_test.go @draqen/f00-owners @draqen/security-reviewers
+/internal/platform/testkit/security/inventory_test.go @draqen/f00-owners @draqen/security-reviewers
+/internal/platform/testkit/security/rolepolicy_test.go @draqen/f00-owners @draqen/security-reviewers
+/internal/platform/testkit/security/seedplan_test.go @draqen/f00-owners @draqen/security-reviewers

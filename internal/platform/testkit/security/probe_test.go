@@ -30,7 +30,23 @@ func affected(e env, ws, q string, args ...any) (n int64, err error) {
 
 // seed inserts one row through the real app path (the app pool under that tenant's GUC), never through the owner.
 func seed(ctx context.Context, e env, ins, ws string) error {
-	return inTx(e.pool, ws, true, func(ctx context.Context, tx pgx.Tx) error { _, err := tx.Exec(ctx, ins, ws); return err })
+	return seedStmt(ctx, e, stmt{sql: ins}, ws)
+}
+
+// seedStmt runs one seed: through the app role (a generated INSERT, or the definer call of its plan), or, for a table the app role
+// deliberately cannot write, through the owner step with the context set in the same implicit transaction.
+func seedStmt(ctx context.Context, e env, s stmt, ws string) error {
+	if s.owner {
+		return ownerAs(e, ws, strings.ReplaceAll(s.sql, "$1::uuid", "'"+ws+"'::uuid"))
+	}
+	return inTx(e.pool, ws, true, func(ctx context.Context, tx pgx.Tx) error {
+		if s.fixed {
+			_, err := tx.Exec(ctx, s.sql)
+			return err
+		}
+		_, err := tx.Exec(ctx, s.sql, ws)
+		return err
+	})
 }
 
 // tolerated: an integrity or value error of a generated row (check, unique, foreign key). It is not a policy refusal (42501).
@@ -46,7 +62,7 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 	r.ops = map[string]bool{}
 	bad := func(f string, a ...any) { r.fails = append(r.fails, t.full()+": "+fmt.Sprintf(f, a...)) }
 	var routing []table
-	if t.Parted {
+	if t.Parted && seedPlans[t.full()].sql == "" { // a definer call writes at now(): nothing is routed by key
 		routing = kids
 	}
 	ins, err := statements(ctx, e, t, routing)
@@ -68,53 +84,63 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 	okA, okB := 0, 0
 	for i, s := range ins {
 		r.tried++
-		if err := seed(ctx, e, s.sql, wsA); err != nil {
+		if err := seedStmt(ctx, e, s, wsA); err != nil {
 			switch {
 			case i == 0 && t.Part && len(t.Policies) == 0 && state(err) == "42501":
 				r.denied = true
 				r.fails = append(r.fails, denyChecks(e, t, r.ops)...)
 				return r
 			case s.strict || !tolerated(err):
-				bad("cannot seed statement %d through the app role (%s): uncovered, fix the fixture or list it in deferred", i, state(err))
+				bad("cannot seed statement %d (%s): a suite defect unless the app role deliberately has no write privilege (then list it in seedPlans), fix the seed", i, state(err))
 			}
 			continue
 		}
 		okA++
-		seeded = append(seeded, s.sql)
-		if err := seed(ctx, e, s.sql, wsB); err == nil {
+		if !s.fixed && !s.owner {
+			seeded = append(seeded, s.sql)
+		}
+		if err := seedStmt(ctx, e, s, wsB); err == nil {
 			okB++
 			r.ok++
+			r.countPath(s)
 		} else if s.strict || !tolerated(err) {
 			bad("tenant B cannot insert its own row of statement %d (%s) although tenant A could", i, state(err))
 		}
 	}
 	r.routed = len(routing)
-	noContext(e, t, ins[0].sql, bad)
+	noContext(e, t, ins[0], bad)
 	attacks(e, t, seeded, a0+okA, b0+okB, bad, func(op string) { r.ops[op] = true })
+	r.checkRouted(e, t, routing, bad)
+	return r
+}
+
+func (r *probeResult) countPath(s stmt) {
+	switch {
+	case s.owner:
+		r.byOwner++
+	case s.fixed:
+		r.byDefiner++
+	default:
+		r.byApp++
+	}
+}
+
+// checkRouted: every child that received the routed rows of both tenants holds them (proved as the owner), and, being policy-less,
+// still denies a direct access.
+func (r *probeResult) checkRouted(e env, t table, routing []table, bad func(string, ...any)) {
 	for _, k := range routing {
+		for _, ws := range []string{wsA, wsB} {
+			if err := placedAs(e, t, k, ws); err != nil {
+				bad("row of %s routed into %s is not placed there (%s)", ws[:2], k.full(), err)
+			}
+		}
+		r.placed++
 		if len(k.Policies) == 0 {
 			r.kidsDirect++
 			if !k.Sel {
 				r.kidsNoSelect++
 			}
 			r.fails = append(r.fails, denyChecks(e, k, map[string]bool{})...)
-		}
-	}
-	return r
-}
-
-// noContext: no, empty or malformed context fails closed. Zero rows or a RLS or uuid refusal is the only accepted outcome; a
-// connection or any other error is a failure, because it proves nothing about isolation.
-func noContext(e env, t table, ins string, bad func(string, ...any)) {
-	for _, ws := range []string{none, "", "not-a-uuid"} {
-		if t.Sel {
-			if n, err := count(e, ws, "SELECT count(*) FROM "+t.q()); (err != nil && !deniedErr(err)) || n != 0 {
-				bad("context %q reads %d rows (%s)", ws, n, state(err))
-			}
-		}
-		err := inTx(e.pool, ws, false, func(ctx context.Context, tx pgx.Tx) error { _, err := tx.Exec(ctx, ins, wsA); return err })
-		if !deniedErr(err) {
-			bad("insert without a valid context (%q) was not refused by RLS (%s)", ws, state(err))
 		}
 	}
 }

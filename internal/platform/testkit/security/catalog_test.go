@@ -11,9 +11,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// policy is one pg_policy row. app: the policy applies to the role the suite runs as (PUBLIC or a role it is a member of); roles is the
+// TO list as printed (PUBLIC, or role names).
 type policy struct {
-	cmd, qual, check string
-	permissive       bool
+	name, cmd, qual, check, roles string
+	permissive, app               bool
 }
 
 type table struct {
@@ -50,8 +52,11 @@ const catalogSQL = `SELECT c.oid, n.nspname, c.relname, c.relkind = 'p', coalesc
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace LEFT JOIN pg_inherits i ON i.inhrelid = c.oid
 WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%' ORDER BY 2, 3, 1`
 
-const policySQL = `SELECT polrelid, polcmd::text, polpermissive, coalesce(pg_get_expr(polqual, polrelid), ''),
- coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy ORDER BY polrelid, polname`
+const policySQL = `SELECT polrelid, polname::text, polcmd::text, polpermissive, coalesce(pg_get_expr(polqual, polrelid), ''),
+ coalesce(pg_get_expr(polwithcheck, polrelid), ''),
+ coalesce((SELECT string_agg(CASE WHEN r = 0 THEN 'PUBLIC' ELSE r::regrole::text END, ',' ORDER BY r) FROM unnest(polroles) r), ''),
+ coalesce((SELECT bool_or(CASE WHEN r = 0 THEN true ELSE pg_has_role(current_user, r, 'USAGE') END) FROM unnest(polroles) r), false)
+ FROM pg_policy ORDER BY polrelid, polname`
 
 var keyRe = regexp.MustCompile(`\(([a-z_0-9]+)`)
 
@@ -93,7 +98,7 @@ func loadCatalog(ctx context.Context, e env) ([]table, error) {
 	if err := each(pr, func() error {
 		var oid uint32
 		var p policy
-		if err := pr.Scan(&oid, &p.cmd, &p.permissive, &p.qual, &p.check); err != nil {
+		if err := pr.Scan(&oid, &p.name, &p.cmd, &p.permissive, &p.qual, &p.check, &p.roles, &p.app); err != nil {
 			return err
 		}
 		if t := byOID[oid]; t != nil {

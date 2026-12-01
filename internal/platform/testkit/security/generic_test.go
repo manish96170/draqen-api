@@ -12,8 +12,16 @@ import (
 
 // overrides: columns whose CHECK constraint a type-based value would violate. Everything else is generated from the column type.
 var overrides = map[string]map[string]string{
-	"public.change_log": {"action": "'create'"},
-	"public.audit_log":  {"actor_type": "'system'", "category": "'config'", "payload_hash": "decode('00', 'hex')"},
+	"public.change_log":                      {"action": "'create'"},
+	"public.audit_log":                       {"actor_type": "'system'", "category": "'config'", "payload_hash": "decode('00', 'hex')"},
+	"public.api_usage_hourly":                {"credential_kind": "'api_key'", "hour": "date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"},
+	"public.usage_counters":                  {"metric": "'api_requests'", "kind": "'counter'", "period_start": "current_date", "dimension": "md5(random()::text)"},
+	"public.rate_limit_buckets":              {"subject_kind": "'user'"},
+	"public.rate_limit_overrides":            {"subject_kind": "'workspace'"},
+	"public.workspace_entitlement_overrides": {"feature_key": "(SELECT key FROM public.feature_registry ORDER BY random() LIMIT 1)"},
+	"public.usage_events":                    {"kind": "'warning_80'", "behavior": "'paused'"},
+	"public.jobs": {"queue": "(SELECT queue FROM public.job_kinds ORDER BY key LIMIT 1)", "kind": "(SELECT key FROM public.job_kinds ORDER BY key LIMIT 1)",
+		"state": "'queued'"},
 }
 
 var genByType = map[string]string{

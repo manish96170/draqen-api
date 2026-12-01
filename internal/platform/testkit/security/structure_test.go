@@ -9,8 +9,9 @@ import (
 
 const gucName = "app.workspace_id"
 
-// structure is the secondary check of one tenant table: ENABLE and FORCE, and a conservative policy model. A permissive policy (the
-// restrictive ones only narrow access) must carry, in every expression PostgreSQL evaluates for its command, exactly the reviewed
+// structure is the secondary check of one tenant table: ENABLE and FORCE, and a conservative policy model. A permissive policy that applies
+// to the app role (PUBLIC or the role itself; the restrictive ones only narrow access, and a policy TO another role is reviewed by
+// rolePins) must carry, in every expression PostgreSQL evaluates for its command, exactly the reviewed
 // tenant predicate (canonPredicate), and UPDATE and ALL policies must state the check explicitly. An expression the model cannot prove
 // (any OR, any extra condition) fails and needs a reviewed policyAllow entry; the behavioural probes sample row shapes and cannot prove it.
 func (t table) structure() []string {
@@ -21,11 +22,20 @@ func (t table) structure() []string {
 	if !t.Force {
 		f = append(f, t.full()+": FORCE ROW LEVEL SECURITY is missing")
 	}
-	if len(t.Policies) == 0 && !t.Part {
-		f = append(f, t.full()+": tenant table has no policy")
+	appPolicies := 0
+	for _, p := range t.Policies {
+		if p.app && p.permissive {
+			appPolicies++
+		}
+	}
+	switch {
+	case t.Part && len(t.Policies) > 0:
+		f = append(f, t.full()+": partition has a policy of its own (ROLES-GRANTS: FORCE RLS and no policy, so a direct access reaches no row)")
+	case !t.Part && appPolicies == 0:
+		f = append(f, t.full()+": tenant table has no permissive policy applying to the app role")
 	}
 	for _, p := range t.Policies {
-		if !p.permissive || (t.listable() && reviewed("policyAllow", policyAllow, t.full()+"|"+p.cmd)) {
+		if !p.permissive || !p.app || (t.listable() && reviewed("policyAllow", t.full()+"|"+p.cmd, policyAllow[t.full()+"|"+p.cmd])) {
 			continue
 		}
 		if p.cmd != "a" && p.qual != canonPredicate {
@@ -65,60 +75,13 @@ func fkFailures(ctx context.Context, e env, tabs []table) ([]string, error) {
 		if err := rows.Scan(&from, &to, &name, &scoped); err != nil {
 			return err
 		}
-		if tenant[from] && tenant[to] && !scoped && !reviewed("fkAllow", fkAllow, name) {
+		if tenant[from] && tenant[to] && !scoped && !reviewed("fkAllow", name, fkAllow[name]) {
 			f = append(f, name+": foreign key between tenant tables is not workspace-scoped (workspace_id at the same position on both sides) and not in fkAllow")
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("foreign key read failed (%s)", state(err))
-	}
-	return f, nil
-}
-
-const definerSQL = `SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'
- AND has_function_privilege(p.oid, 'EXECUTE') AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = p.oid AND d.deptype = 'e')`
-
-const viewSQL = `SELECT n.nspname, c.relname, c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%' AND (c.relkind IN ('m', 'f')
- OR (c.relkind = 'v' AND NOT coalesce('security_invoker=true' = ANY (c.reloptions), false))) AND has_any_column_privilege(c.oid, 'SELECT')`
-
-// inventoryFailures lists what crosses the trust boundary without going through a table policy: SECURITY DEFINER functions the app role
-// can run, and views that run with the owner's rights (no security_invoker), materialized and foreign tables. Each must be reviewed.
-func inventoryFailures(ctx context.Context, e env) ([]string, error) {
-	var f []string
-	rows, err := e.pool.Query(ctx, definerSQL)
-	if err != nil {
-		return nil, fmt.Errorf("function inventory failed (%s)", state(err))
-	}
-	if err := each(rows, func() error {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			return err
-		}
-		if !reviewed("definerAllow", definerAllow, n) {
-			f = append(f, n+": SECURITY DEFINER function executable by the app role is not in definerAllow")
-		}
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("function inventory read failed (%s)", state(err))
-	}
-	vr, err := e.pool.Query(ctx, viewSQL)
-	if err != nil {
-		return nil, fmt.Errorf("view inventory failed (%s)", state(err))
-	}
-	if err := each(vr, func() error {
-		var s, n, k string
-		if err := vr.Scan(&s, &n, &k); err != nil {
-			return err
-		}
-		if name := ident(s) + "." + ident(n); !reviewed("viewAllow", viewAllow, name) {
-			f = append(f, name+": relation of kind "+k+" runs with its owner's rights and is not in viewAllow")
-		}
-		return nil
-	}); err != nil {
-		return nil, fmt.Errorf("view inventory read failed (%s)", state(err))
 	}
 	return f, nil
 }

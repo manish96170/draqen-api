@@ -14,7 +14,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-const syncInsert = `INSERT INTO public.workspace_sync (workspace_id) VALUES ($1)`
+// syncInsert is the app path of the sync id (the app role holds no INSERT privilege on workspace_sync).
+var syncInsert = stmt{sql: `SELECT ops.next_sync_id(1)`, fixed: true}
 
 func guc(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
@@ -45,7 +46,7 @@ func rawPool(t *testing.T, d *testkit.TestDB) *pgxpool.Pool {
 
 func TestGUCDoesNotLeakBetweenTransactionsOnOneConnection(t *testing.T) {
 	d, e := newEnv(t, testkit.Options{})
-	if err := seed(context.Background(), e, syncInsert, wsA); err != nil {
+	if err := seedStmt(context.Background(), e, syncInsert, wsA); err != nil {
 		t.Fatal(state(err))
 	}
 	p := rawPool(t, d)
@@ -108,7 +109,7 @@ func TestPoolReuseResetsSessionState(t *testing.T) {
 func TestConcurrentTenantsNeverSeeEachOther(t *testing.T) {
 	_, e := newEnv(t, testkit.Options{})
 	for _, ws := range []string{wsA, wsB} {
-		if err := seed(context.Background(), e, syncInsert, ws); err != nil {
+		if err := seedStmt(context.Background(), e, syncInsert, ws); err != nil {
 			t.Fatal(state(err))
 		}
 	}
