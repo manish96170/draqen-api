@@ -45,6 +45,7 @@ const contractSQL = `SELECT
   coalesce(bool_or(has_column_privilege(current_user, 'jobs', c, 'SELECT')) FILTER (WHERE k = 'no'), true),
    coalesce(bool_or(has_column_privilege(current_user, 'jobs', c, 'UPDATE')) FILTER (WHERE k = 'no'), true),
    coalesce(bool_or(has_column_privilege(current_user, 'jobs', a.attname, 'UPDATE')) FILTER (WHERE NOT a.attname = ANY($2::text[])), false),
+   coalesce(bool_or(has_column_privilege(current_user, 'jobs', a.attname, 'SELECT')) FILTER (WHERE NOT a.attname = ANY($1::text[])), false),
   coalesce(bool_and(has_column_privilege('draqen_app', 'jobs', c, 'UPDATE')) FILTER (WHERE k = 'ws'), false),
   coalesce(bool_and(has_column_privilege('draqen_app', 'jobs', c, 'SELECT')) FILTER (WHERE k = 'rs' OR k = 'no'), false),
   has_table_privilege(current_user, 'jobs', 'INSERT'), has_table_privilege('draqen_app', 'jobs', 'INSERT'),
@@ -62,7 +63,7 @@ CROSS JOIN LATERAL (SELECT attname FROM pg_attribute WHERE attrelid = 'jobs'::re
 // CheckRoleContract runs on a connection of the system role and reports every violation of RoleContract, or nil. It reads the catalogue
 // only and never touches job data.
 func CheckRoleContract(ctx context.Context, q db.Querier) error {
-	var ok [17]bool
+	var ok [18]bool
 	dest := make([]any, len(ok))
 	for i := range ok {
 		dest[i] = &ok[i]
@@ -76,15 +77,15 @@ func CheckRoleContract(ctx context.Context, q db.Querier) error {
 	}{
 		{ok[0], "system role lacks SELECT on a lifecycle column of jobs"}, {ok[1], "system role lacks UPDATE on a lifecycle column of jobs"},
 		{!ok[2], "system role can SELECT payload or result"}, {!ok[3], "system role can UPDATE payload or result"},
-		{!ok[4], "system role can UPDATE a non-lifecycle column of jobs"},
-		{ok[5], "draqen_app lacks UPDATE on a lifecycle column of jobs"}, {ok[6], "draqen_app lacks SELECT on a column of jobs"},
-		{ok[7], "system role lacks INSERT on jobs"}, {ok[8], "draqen_app lacks INSERT on jobs"},
-		{ok[9], "system role lacks SELECT on job_kinds"}, {ok[10], "draqen_app lacks SELECT on job_kinds"},
-		{ok[11], "jobs does not ENABLE and FORCE row level security"},
-		{ok[12], "no SELECT policy of jobs for the system role"}, {ok[13], "no UPDATE policy of jobs for the system role"},
-		{!ok[14], "system role is a member of draqen_app"},
-		{ok[15], "ops.system_job_payload(uuid, text) is missing, not SECURITY DEFINER or not executable by the system role"},
-		{!ok[16], "system role is a superuser or has BYPASSRLS"},
+		{!ok[4], "system role can UPDATE a non-lifecycle column of jobs"}, {!ok[5], "system role can SELECT a column of jobs outside its read list (for example last_error)"},
+		{ok[6], "draqen_app lacks UPDATE on a lifecycle column of jobs"}, {ok[7], "draqen_app lacks SELECT on a column of jobs"},
+		{ok[8], "system role lacks INSERT on jobs"}, {ok[9], "draqen_app lacks INSERT on jobs"},
+		{ok[10], "system role lacks SELECT on job_kinds"}, {ok[11], "draqen_app lacks SELECT on job_kinds"},
+		{ok[12], "jobs does not ENABLE and FORCE row level security"},
+		{ok[13], "no SELECT policy of jobs for the system role"}, {ok[14], "no UPDATE policy of jobs for the system role"},
+		{!ok[15], "system role is a member of draqen_app"},
+		{ok[16], "ops.system_job_payload(uuid, text) is missing, not SECURITY DEFINER or not executable by the system role"},
+		{!ok[17], "system role is a superuser or has BYPASSRLS"},
 	}
 	var bad []string
 	for _, c := range checks {
