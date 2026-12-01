@@ -11,8 +11,9 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// A scope is one workspace (relayed as draqen_app under its context) or the instance events with workspace_id NULL (relayed as the system role).
-// The relay reads metadata columns only, never the envelope (RelayContract), and publishes a reference the consumer resolves.
+// A scope is one workspace or the instance events with workspace_id NULL. The system role loads and marks the rows of every scope (it has no SELECT
+// on the envelope: RelayContract) and publishes a reference the consumer resolves. The tenant jobs of an atomic publisher are inserted by draqen_app
+// under the workspace context in a transaction of their own (the system role may insert instance jobs only), see publishRows.
 const (
 	// one constant predicate for both scopes ($1 NULL = the instance rows); with a bound $1 the planner folds the other branch away
 	pred = "(workspace_id = $1 OR ($1::uuid IS NULL AND workspace_id IS NULL))"
@@ -55,11 +56,31 @@ type outRow struct {
 	ready   bool
 }
 
-func (r *PGRelay) txOpts(ws uuid.UUID) db.TxOptions {
-	if ws == uuid.Nil {
-		return db.TxOptions{System: true, Placement: r.cfg.Placement}
+func (r *PGRelay) txOpts(uuid.UUID) db.TxOptions {
+	return db.TxOptions{System: true, Placement: r.cfg.Placement}
+}
+
+// publishRows publishes the rows in order. An atomic publisher joins the transaction found in ctx, which must be the tenant's for a workspace scope, so
+// the jobs are committed before the mark: a crash between the two republishes them, and the dedupe key (outbox id and queue) makes that a no-op while
+// they are queued (RULE-11). Instance rows and a fenced publisher publish inside the system transaction.
+func (r *PGRelay) publishRows(ctx context.Context, ws uuid.UUID, rows []outRow) (failed *outRow, err error) {
+	each := func(ctx context.Context) error {
+		for i := range rows {
+			if err := r.publish(ctx, ws, rows[i]); err != nil {
+				failed = &rows[i]
+				return err
+			}
+		}
+		return nil
 	}
-	return db.TxOptions{Workspace: ws, Placement: r.cfg.Placement}
+	if mp, ok := r.cfg.Publisher.(ModePublisher); ws == uuid.Nil || !ok || mp.DeliveryMode() != ModeAtomic {
+		return failed, each(ctx)
+	}
+	err = r.cfg.DB.WithTx(ctx, db.TxOptions{Workspace: ws, Placement: r.cfg.Placement}, func(ctx context.Context, _ db.Tx) error {
+		failed = nil
+		return each(ctx)
+	})
+	return failed, err
 }
 
 func (r *PGRelay) load(ctx context.Context, tx db.Tx, ws uuid.UUID, older time.Duration) (out []outRow, err error) {
@@ -94,11 +115,10 @@ func (r *PGRelay) relayScope(ctx context.Context, ws uuid.UUID, older time.Durat
 		if e != nil || len(rows) == 0 {
 			return e
 		}
-		for i := range rows {
-			if e := r.publish(ctx, ws, rows[i]); e != nil {
-				failed = &rows[i]
-				return e
-			}
+		var f *outRow
+		if f, e = r.publishRows(ctx, ws, rows); e != nil {
+			failed = f
+			return e
 		}
 		if e := r.mark(ctx, tx, ws, rows); e != nil {
 			return e

@@ -39,7 +39,7 @@ func (e *env) zeroRows(t testing.TB, user string) (leaks []string, checked, refu
 	return leaks, checked, refused
 }
 
-var systemPaths = map[string]bool{"jobs": true, "outbox": true, "consumer_inbox": true, "audit_log": true, "daily_job_runs": true, "rate_limit_buckets": true}
+var systemPaths = map[string]bool{"jobs": true, "outbox": true, "consumer_inbox": true, "audit_log": true, "daily_job_runs": true}
 
 func filterSystemPaths(leaks []string) []string {
 	var out []string

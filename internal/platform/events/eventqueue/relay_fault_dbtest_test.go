@@ -67,8 +67,9 @@ func TestCrashAfterPublishRepublishes(t *testing.T) {
 	}
 }
 
-// F00 8.9: with the Postgres adapter the jobs rows join the relay's transaction, so a failed mark leaves no job behind, and a retry is exact.
-func TestPostgresPublishAndMarkAreAtomic(t *testing.T) {
+// D4: the system role marks and draqen_app inserts the tenant jobs, so publish and mark are two transactions (instance rows keep one). A failed mark
+// leaves the jobs queued and the rows unrelayed; the retry republishes them and the dedupe key (outbox id and queue) makes that a no-op.
+func TestPostgresPublishThenMarkIsRecoverable(t *testing.T) {
 	e := startPG(t)
 	ws := uuid.New()
 	seed(t, e.admin, ws, 1, 5, "events-rules", "events-index")
@@ -79,8 +80,8 @@ func TestPostgresPublishAndMarkAreAtomic(t *testing.T) {
 	if _, err := r.Sweep(context.Background(), 0); err == nil || f.hits.Load() == 0 {
 		t.Fatalf("expected the injected mark failure, got %v", err)
 	}
-	if scalar[int](t, e.admin, "SELECT count(*) FROM jobs") != 0 || scalar[int](t, e.admin, "SELECT count(*) FROM outbox WHERE relayed_at IS NULL") != 5 {
-		t.Fatal("publish and mark are not atomic: a job survived the failed mark")
+	if scalar[int](t, e.admin, "SELECT count(*) FROM jobs") != 10 || scalar[int](t, e.admin, "SELECT count(*) FROM outbox WHERE relayed_at IS NULL") != 5 {
+		t.Fatal("expected the committed jobs and five unrelayed rows after a failed mark")
 	}
 	f.set("")
 	if n, err := r.Sweep(context.Background(), 0); err != nil || n != 5 {

@@ -11,9 +11,8 @@ import (
 )
 
 // The tenant tables the system role may touch at all, and what it may see of them. Everything else must refuse SELECT * outright.
-// rate_limit_buckets is the one documented operational exception: SYS-ONLY by F19 and 06 (the limiter runs on the system pool); it holds counters
-// keyed by subject, never tenant business data. It is listed so a new exception cannot slip in unnoticed.
-var systemMayReadStar = map[string]string{"consumer_inbox": "nil", "daily_job_runs": "nil", "rate_limit_buckets": "exception"}
+// There is no exception: rate_limit_buckets is closed to the system role (D3, migration 520); the limiter uses definer functions.
+var systemMayReadStar = map[string]string{"consumer_inbox": "nil", "daily_job_runs": "nil"}
 
 func isPartitionOf(rel string, parents ...string) bool {
 	for _, p := range parents {

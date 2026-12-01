@@ -34,16 +34,26 @@ func TestRoleContractMutations(t *testing.T) {
 	for _, c := range []struct{ sql, want string }{
 		{"GRANT SELECT (envelope) ON outbox TO draqen_system", "system role can SELECT envelope"},
 		{"GRANT SELECT (payload_ref) ON outbox TO draqen_system", "system role can SELECT envelope"},
-		{"GRANT UPDATE (envelope) ON outbox TO draqen_system", "system role can UPDATE envelope"},
+		{"GRANT UPDATE (envelope) ON outbox TO draqen_system", "system role can UPDATE a column of outbox other than"},
 		{"REVOKE UPDATE (relayed_at) ON outbox FROM draqen_system", "lacks UPDATE on relayed_at"},
 		{"REVOKE SELECT (ordering_key) ON outbox FROM draqen_system", "lacks SELECT on a metadata column"},
-		{"DROP POLICY system_upd ON outbox", "no UPDATE policy of outbox"},
-		{"DROP POLICY system_ins ON consumer_inbox", "no INSERT policy of consumer_inbox"},
+		{"DROP POLICY system_relay_write ON outbox", "no UPDATE policy of outbox"},
+		{"DROP POLICY system_inbox_insert ON consumer_inbox", "no INSERT policy of consumer_inbox"},
 		{"REVOKE EXECUTE ON FUNCTION ops.system_outbox_envelope(uuid, timestamptz) FROM draqen_system", "system_outbox_envelope"},
 		{"GRANT draqen_app TO draqen_system", "member of draqen_app"},
 		{"ALTER ROLE draqen_system BYPASSRLS", "BYPASSRLS"},
-		{"REVOKE INSERT ON consumer_inbox FROM draqen_app", "draqen_app lacks INSERT on consumer_inbox"},
-		{"REVOKE UPDATE (attempts) ON outbox FROM draqen_app", "draqen_app lacks UPDATE"},
+		{"GRANT SELECT ON consumer_inbox TO draqen_app", "draqen_app has a privilege on consumer_inbox"},
+		{"GRANT INSERT (consumer) ON consumer_inbox TO draqen_app", "draqen_app has a privilege on consumer_inbox"},
+		{"GRANT SELECT (id) ON outbox TO draqen_app", "draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox"},
+		{"GRANT UPDATE (attempts) ON outbox TO draqen_app", "draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox"},
+		{"GRANT UPDATE (workspace_id) ON outbox TO draqen_system", "system role can UPDATE a column of outbox other than"},
+		{"ALTER TABLE outbox_default NO FORCE ROW LEVEL SECURITY", "a partition of outbox lacks FORCE"},
+		{"CREATE POLICY p ON consumer_inbox_default USING (true)", "a partition of consumer_inbox lacks FORCE"},
+		{"REVOKE EXECUTE ON FUNCTION ops.read_outbox_envelope(uuid, timestamptz) FROM draqen_app", "ops.read_outbox_envelope"},
+		{"GRANT EXECUTE ON FUNCTION ops.read_outbox_envelope(uuid, timestamptz) TO PUBLIC", "ops.read_outbox_envelope"},
+		{"GRANT EXECUTE ON FUNCTION ops.claim_consumer_inbox(text, uuid) TO draqen_system", "ops.claim_consumer_inbox"},
+		{"ALTER FUNCTION ops.claim_consumer_inbox(text, uuid) RESET search_path", "ops.claim_consumer_inbox"},
+		{"ALTER FUNCTION ops.claim_consumer_inbox(text, uuid) OWNER TO draqen_app", "ops.claim_consumer_inbox"},
 		{"ALTER TABLE outbox NO FORCE ROW LEVEL SECURITY", "outbox does not ENABLE and FORCE"},
 		{"REVOKE INSERT ON jobs FROM draqen_system", "system role lacks INSERT on jobs"},
 	} {
@@ -85,7 +95,7 @@ func TestBroadSystemRoleStopsRelayAndDispatcher(t *testing.T) {
 	}
 }
 
-// Refusal as the real role, and the relay's own statements: the system role cannot read an envelope or touch a tenant row's mark, and no
+// Refusal as the real role, and the relay's own statements: the system role cannot read or change an envelope, and no
 // statement the relay runs as the system role mentions the envelope.
 func TestSystemRoleNeverReadsTenantEnvelope(t *testing.T) {
 	e := startPG(t)
@@ -101,8 +111,11 @@ func TestSystemRoleNeverReadsTenantEnvelope(t *testing.T) {
 	if _, err := c.Exec(ctx, "SELECT envelope FROM outbox"); !errors.As(err, &pe) || pe.Code != "42501" {
 		t.Fatalf("system role read an envelope: %v", err)
 	}
-	if tag, err := c.Exec(ctx, "UPDATE outbox SET relayed_at = now() WHERE workspace_id IS NOT NULL"); err != nil || tag.RowsAffected() != 0 {
-		t.Fatalf("system role marked a tenant row: %v %v", tag, err)
+	if tag, err := c.Exec(ctx, "UPDATE outbox SET attempts = attempts WHERE workspace_id IS NOT NULL"); err != nil || tag.RowsAffected() != 2 {
+		t.Fatalf("the system role marks tenant rows (D4): %v %v", tag, err)
+	}
+	if _, err := c.Exec(ctx, "UPDATE outbox SET envelope = '{}'"); !errors.As(err, &pe) || pe.Code != "42501" {
+		t.Fatalf("system role changed an envelope: %v", err)
 	}
 	f := newFault(e.open(t), "")
 	if _, err := newRelayDB(t, f, &recPub{}, nil).Sweep(ctx, 0); err != nil {
