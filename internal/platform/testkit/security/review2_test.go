@@ -26,7 +26,7 @@ func TestUpdateProbeCatchesWeakUpdatePolicyOnColumnTable(t *testing.T) {
 
 // TestSilentSeedTurnsTheSuiteRed: a seed that reports success but stores nothing must never count as a covered table.
 func TestSilentSeedTurnsTheSuiteRed(t *testing.T) {
-	cases := []struct{ name, table string }{{"app-seeded", "public.usage_counters"}, {"owner-seeded", "public.rate_limit_buckets"}, {"owner-seeded system table", "public.daily_job_runs"}}
+	cases := []struct{ name, table string }{{"app-seeded", "public.usage_counters"}, {"owner-seeded", "public.rate_limit_buckets"}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

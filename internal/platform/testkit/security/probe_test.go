@@ -59,6 +59,9 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 			case s.strict || !tolerated(err):
 				bad("cannot seed statement %d (%s): a suite defect unless the app role deliberately has no write privilege (then list it in seedPlans), fix the seed", i, state(err))
 			}
+			if !s.strict && tolerated(err) {
+				r.skips = append(r.skips, skipKey(t, s, err, ""))
+			}
 			continue
 		}
 		if !t.Part && !confirmSeed(e, t, wsA, prev, bad) {
@@ -77,6 +80,8 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 			r.countPath(s)
 		} else if s.strict || !tolerated(err) {
 			bad("tenant B cannot insert its own row of statement %d (%s) although tenant A could", i, state(err))
+		} else {
+			r.skips = append(r.skips, skipKey(t, s, err, "|tenant-B"))
 		}
 	}
 	r.routed = len(routing)

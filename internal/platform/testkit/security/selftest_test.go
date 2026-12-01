@@ -23,11 +23,9 @@ func TestSuiteFailsOnInjectedTenantBugs(t *testing.T) {
 	cases := []struct{ name, sql, want string }{
 		{"table without FORCE", newTenantTable("t_noforce", "", `CREATE POLICY p ON public.t_noforce USING (`+using+`) WITH CHECK (`+using+`)`), "t_noforce: FORCE ROW LEVEL SECURITY is missing"},
 		{"partition without FORCE", `ALTER TABLE public.change_log_default NO FORCE ROW LEVEL SECURITY`, "change_log_default: FORCE ROW LEVEL SECURITY is missing"},
-		{"partition without RLS", `CREATE TABLE public.outbox_2030_01 PARTITION OF public.outbox FOR VALUES FROM ('2030-01-01 00:00:00+00') TO ('2030-02-01 00:00:00+00')`, "outbox_2030_01: row level security is not enabled"},
 		{"policy without WITH CHECK", `DROP POLICY ws_isolation ON public.workspace_sync; CREATE POLICY ws_isolation ON public.workspace_sync USING (` + using + `)`, "workspace_sync: policy has no WITH CHECK"},
 		{"WITH CHECK (true)", `DROP POLICY ws_isolation ON public.change_log; CREATE POLICY ws_isolation ON public.change_log USING (` + using + `) WITH CHECK (true)`, "change_log: foreign insert was not refused"},
 		{"USING (true)", `DROP POLICY ws_isolation ON public.audit_payloads; CREATE POLICY ws_isolation ON public.audit_payloads USING (true) WITH CHECK (` + using + `)`, "audit_payloads: tenant B reads"},
-		{"open policy on a partition", `CREATE POLICY open ON public.change_log_default USING (true) WITH CHECK (true)`, "change_log_default: policy USING does not test app.workspace_id"},
 		{"tenant table the suite cannot cover", `CREATE TABLE public.t_weird (workspace_id uuid NOT NULL, p point NOT NULL); ALTER TABLE public.t_weird ENABLE ROW LEVEL SECURITY; ` +
 			strings.Replace(forced, "%s", "t_weird", 1) + `CREATE POLICY p ON public.t_weird USING (` + using + `) WITH CHECK (` + using + `)`, "t_weird: no generator"},
 		{"table neither covered nor listed", `CREATE TABLE public.t_mystery (id int)`, "t_mystery: relation has no workspace_id and is not listed"},

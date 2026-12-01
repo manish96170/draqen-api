@@ -15,6 +15,7 @@ type report struct {
 	exempted, deferredN, relations, tried, seeded int
 	byApp, byDefiner, byOwner, placed             int
 	privOnly, privRows, attackedRows              int
+	skips                                         []string
 	ops                                           map[string]int
 }
 
@@ -22,6 +23,7 @@ func (r *report) add(res probeResult) {
 	r.fails = append(r.fails, res.fails...)
 	r.tried, r.seeded = r.tried+res.tried, r.seeded+res.ok
 	r.placed += res.placed
+	r.skips = append(r.skips, res.skips...)
 	r.byApp, r.byDefiner, r.byOwner = r.byApp+res.byApp, r.byDefiner+res.byDefiner, r.byOwner+res.byOwner
 	r.routed, r.direct, r.noSelect = r.routed+res.routed, r.direct+res.kidsDirect, r.noSelect+res.kidsNoSelect
 	for op := range res.ops {
@@ -72,9 +74,13 @@ func (r report) Table() string {
 		{"tables with update privilege-denied (not attacked) / row-move probe ran", fmt.Sprintf("%d / %d", r.ops["update-denied"], r.ops["update-move"])},
 		{"failures", len(r.fails)},
 	}
+	rows = append(rows[:len(rows)-1], [2]any{"seed shapes refused by a constraint (listed in skipAllow)", len(r.skips)}, rows[len(rows)-1])
 	var b strings.Builder
 	for _, x := range rows {
 		fmt.Fprintf(&b, "\n  %-70s %v", x[0], x[1])
+	}
+	for _, k := range sortedSkips(r.skips) {
+		fmt.Fprintf(&b, "\n    skip: %s", k)
 	}
 	return b.String()
 }

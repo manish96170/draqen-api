@@ -5,6 +5,7 @@ package security
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -17,11 +18,13 @@ var overrides = map[string]map[string]string{
 	"public.api_usage_hourly":                {"credential_kind": "'api_key'", "hour": "date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"},
 	"public.usage_counters":                  {"metric": "'api_requests'", "kind": "'counter'", "period_start": "current_date", "dimension": "md5(random()::text)"},
 	"public.rate_limit_buckets":              {"subject_kind": "'user'"},
-	"public.rate_limit_overrides":            {"subject_kind": "'workspace'"},
-	"public.workspace_entitlement_overrides": {"feature_key": "(SELECT key FROM public.feature_registry ORDER BY random() LIMIT 1)"},
+	"public.rate_limit_overrides":            {"subject_kind": "'workspace'", "subject_id": "gen_random_uuid()"},
+	"public.workspace_entitlement_overrides": {"feature_key": "(SELECT key FROM public.feature_registry ORDER BY key OFFSET {n} LIMIT 1)"},
 	"public.usage_events":                    {"kind": "'warning_80'", "behavior": "'paused'"},
+	"public.idempotency_keys":                {"state": "'in_progress'"},
+	"public.workspace_plans":                 {"source": "'manual'", "status": "'active'", "seat_policy": "'all_active_humans'", "billing_cycle": "'month'", "plan_key": "'free'", "seats": "1"},
 	"public.jobs": {"queue": "(SELECT queue FROM public.job_kinds ORDER BY key LIMIT 1)", "kind": "(SELECT key FROM public.job_kinds ORDER BY key LIMIT 1)",
-		"state": "'queued'"},
+		"state": "'queued'", "backoff_s": "30"},
 }
 
 var genByType = map[string]string{
@@ -67,17 +70,18 @@ func columnsOf(ctx context.Context, e env, t table) ([]column, error) {
 type shape struct {
 	kind int
 	col  string
+	idx  int // position in the list of shapes: {n} in an override, so a unique column gets a distinct value per layout
 }
 
 const maxNullable = 3
 
 // shapesOf lists the layouts for a table: three general ones and, per nullable column (up to maxNullable), the two mixed ones.
 func shapesOf(cols []column) []shape {
-	out := []shape{{0, ""}, {1, ""}, {2, ""}}
+	out := []shape{{0, "", 0}, {1, "", 1}, {2, "", 2}}
 	n := 0
 	for _, c := range cols {
 		if c.nullable && c.insert && c.name != "workspace_id" && n < maxNullable {
-			out, n = append(out, shape{3, c.name}, shape{4, c.name}), n+1
+			out, n = append(out, shape{3, c.name, len(out)}, shape{4, c.name, len(out) + 1}), n+1
 		}
 	}
 	return out
@@ -96,6 +100,7 @@ func insertSQL(cols []column, t table, ts string, sh shape) (string, error) {
 		case c.name == t.key && ts != "":
 			v = "'" + ts + "'::timestamptz"
 		case ov:
+			v = strings.ReplaceAll(v, "{n}", strconv.Itoa(sh.idx))
 		case c.nullable && (sh.kind == 1 || (sh.kind == 3 && c.name == sh.col) || (sh.kind == 4 && c.name != sh.col)):
 			v = "NULL"
 		case c.required || sh.kind >= 2:

@@ -41,6 +41,33 @@ func mustContain(t *testing.T, got []string, want string) {
 	}
 }
 
+// staticMutated applies one owner step to a fresh clone and returns the catalogue-only findings (structure, role pins, approvals and removal
+// tests, inventories), without the behavioural probes: the cheap proof for a property that no probe adds to (the end-to-end sweeps stay in
+// TestR2Mutations and TestSuiteFailsOnInjectedTenantBugs, one per class).
+func staticMutated(t *testing.T, sql string) []string {
+	t.Helper()
+	_, e := newEnv(t, testkit.Options{})
+	if err := e.owner(sql); err != nil && !strings.Contains(err.Error(), "without FORCE ROW LEVEL SECURITY") {
+		t.Fatalf("mutation did not apply: %v", err)
+	}
+	ctx := context.Background()
+	tabs, err := loadCatalog(ctx, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := append(listFailures(ctx, e, tabs), rolePolicyFailures(tabs)...)
+	for _, tb := range tabs {
+		if tb.Tenant {
+			f = append(f, tb.structure()...)
+		}
+	}
+	inv, err := inventoryFailures(ctx, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(f, inv...)
+}
+
 func mustReport(t *testing.T, r report, want string) {
 	t.Helper()
 	if !strings.Contains(strings.Join(r.fails, "\n"), want) {
@@ -96,14 +123,14 @@ func TestRemovalTestsFireWhenTheReasonEnds(t *testing.T) {
 		{"the inert policy is dropped", `DROP POLICY system_buckets ON public.rate_limit_buckets`, "policy system_buckets is gone: remove the entry"},
 		{"a registry gains a tenant policy", `ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON public.plans USING (true)`,
 			"removal test of exempt:public.plans fails, the reason no longer holds: public.plans gained row level security or a tenant policy"},
-		{"a registry gains a tenant column", `ALTER TABLE public.job_kinds ADD COLUMN workspace_id uuid; ALTER TABLE public.job_kinds ENABLE ROW LEVEL SECURITY; ALTER TABLE public.job_kinds FORCE ROW LEVEL SECURITY; ` + pol("ws_isolation", "public.job_kinds"), "public.job_kinds: listed as exempt but has a workspace_id column"},
+		{"a registry gains a tenant column", `ALTER TABLE public.job_kinds ADD COLUMN workspace_id uuid; ALTER TABLE public.job_kinds ENABLE ROW LEVEL SECURITY; ALTER TABLE public.job_kinds FORCE ROW LEVEL SECURITY; ` + pol("ws_isolation", "public.job_kinds"), "removal test of exempt:public.job_kinds fails, the reason no longer holds: public.job_kinds gained a workspace_id column"},
 		{"the app role gains a write on a registry", `GRANT INSERT ON public.plans TO draqen_app`, "public.plans: the app role gained a write privilege"},
 		{"the app role gains INSERT on an owner-seeded table", `GRANT INSERT ON public.daily_job_runs TO draqen_app`,
 			"removal test of seedPlan:public.daily_job_runs fails, the reason no longer holds: public.daily_job_runs: the app role gained INSERT"},
 		{"licenses become readable", `GRANT SELECT ON public.licenses TO draqen_app`, "public.licenses: the app role gained a privilege"},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c.sql), c.want) })
+		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustContain(t, staticMutated(t, c.sql), c.want) })
 	}
 }
 

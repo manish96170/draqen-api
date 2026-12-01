@@ -13,41 +13,19 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-func TestR2Coverage(t *testing.T) {
-	_, e := newEnv(t, testkit.Options{})
-	r := runSuite(context.Background(), e)
-	tabs, err := loadCatalog(context.Background(), e)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var parents []string
-	var sel, noSel int
-	for _, tab := range tabs {
-		if !tab.Tenant {
-			continue
-		}
-		if tab.Part {
-			if tab.Sel {
-				sel++
-			} else {
-				noSel++
-			}
-			continue
-		}
-		parents = append(parents, fmt.Sprintf("%s(sel=%v,ins=%v,upd=%v,del=%v)", tab.full(), tab.Sel, tab.Ins, tab.Upd, tab.Del))
-	}
-	t.Logf("%s parents=%v partition select=%d no-select=%d", r, parents, sel, noSel)
-}
-
 func TestR2Copy(t *testing.T) {
 	_, e := newEnv(t, testkit.Options{})
-	r := runSuite(context.Background(), e)
+	for _, ws := range []string{wsA, wsB} {
+		if err := seedStmt(context.Background(), e, syncInsert, ws); err != nil {
+			t.Fatal(state(err))
+		}
+	}
 	var out bytes.Buffer
 	err := inTx(e.pool, wsB, false, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Conn().PgConn().CopyTo(ctx, &out, `COPY public.workspace_sync TO STDOUT`)
 		return err
 	})
-	t.Logf("suite=%s copy-to err=%s output=%q", r, state(err), out.String())
+	t.Logf("copy-to err=%s output=%q", state(err), out.String())
 	if err != nil || strings.Contains(out.String(), wsA) || !strings.Contains(out.String(), wsB) {
 		t.Error("COPY TO RLS failed")
 	}

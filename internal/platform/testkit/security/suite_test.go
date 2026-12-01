@@ -62,6 +62,7 @@ func runSuite(ctx context.Context, e env) report {
 	}
 	r.fails = append(r.fails, exemptFailures(ctx, e, tabs)...)
 	r.fails = append(r.fails, extraFailures(ctx, e, tabs)...)
+	r.fails = append(r.fails, skipFailures(r.skips)...)
 	if r.tenant == 0 || r.seeded == 0 || r.behaviour+r.gaps < minAttacked {
 		r.fails = append(r.fails, fmt.Sprintf("a vacuous run fails: %d tenant tables, %d rows seeded, %d tables attacked with confirmed rows, want at least %d", r.tenant, r.seeded, r.behaviour+r.gaps, minAttacked))
 	}

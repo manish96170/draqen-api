@@ -2,7 +2,10 @@
 
 package security
 
-import "context"
+import (
+	"context"
+	"fmt"
+)
 
 // probeResult says how a table was covered: failures, whether it was default-denied (a policy-less partition), and the seeds and
 // operations really exercised, so the report counts what ran and never what was merely attempted.
@@ -15,6 +18,7 @@ type probeResult struct {
 	kidsDirect                        int // policy-less child partitions checked directly while holding rows routed through this parent
 	kidsNoSelect                      int
 	byApp, byDefiner, byOwner, placed int
+	skips                             []string // every seed shape refused by a constraint, as skipKey
 }
 
 // stmt is one seed. owner: run through the declared owner step (a table the app role deliberately cannot write); fixed: a definer call
@@ -23,6 +27,7 @@ type stmt struct {
 	sql           string
 	strict, owner bool
 	fixed         bool
+	shape         string // the row layout (kind and column) of a generated INSERT
 }
 
 // deniedErr: the expected refusals of a missing or malformed tenant context (RLS violation, or the GUC is not a uuid).
@@ -44,7 +49,7 @@ func statements(ctx context.Context, e env, t table, kids []table) ([]stmt, erro
 	add := func(ts string, sh shape, strict bool) error {
 		q, err := insertSQL(cols, t, ts, sh)
 		if err == nil && !seen[q] {
-			seen[q], out = true, append(out, stmt{sql: q, strict: strict, owner: plan.owner})
+			seen[q], out = true, append(out, stmt{sql: q, strict: strict, owner: plan.owner, shape: fmt.Sprintf("k%d:%s", sh.kind, sh.col)})
 		}
 		return err
 	}

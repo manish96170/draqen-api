@@ -19,13 +19,9 @@ func TestRolePoliciesAreReviewedByRole(t *testing.T) {
 		{"FORCE removed on a definer-seeded table", `ALTER TABLE public.consumer_inbox NO FORCE ROW LEVEL SECURITY`, "public.consumer_inbox: FORCE ROW LEVEL SECURITY is missing"},
 		{"policy for the app role on a system table", `CREATE POLICY leak ON public.daily_job_runs TO draqen_app USING (true)`, "public.daily_job_runs: policy USING does not test app.workspace_id"},
 		{"partition gets a policy of its own", `CREATE POLICY own ON public.outbox_default TO draqen_system USING (true)`, "public.outbox_default: partition has a policy of its own"},
-		{"owner-seeded table made readable with a leaking policy", `GRANT SELECT ON public.feature_flags TO draqen_app; DROP POLICY ws_isolation ON public.feature_flags; ` +
-			`CREATE POLICY ws_isolation ON public.feature_flags USING (true) WITH CHECK (` + using + `)`, "public.feature_flags: tenant B reads"},
-		{"owner-seeded seed rejected unexpectedly", `ALTER TABLE public.workspace_plans ADD CONSTRAINT never CHECK (seats IS NULL AND false)`, "public.workspace_plans: cannot seed statement 0"},
-		{"app-seeded seed rejected unexpectedly", `ALTER TABLE public.usage_counters ADD CONSTRAINT never CHECK (value < 0)`, "public.usage_counters: cannot seed statement 0"},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c.sql), c.want) })
+		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustContain(t, staticMutated(t, c.sql), c.want) })
 	}
 }
 
@@ -38,6 +34,20 @@ func TestDefinerAndViewInventoryIsPinned(t *testing.T) {
 		{"search path changed", `SET ROLE draqen_definer; ALTER FUNCTION audit.write(text, text, text, text, uuid, jsonb) SET search_path = public; RESET ROLE`, "removal test of definerAllow:audit.write"},
 		{"view loses security barrier", `SET ROLE draqen_definer; ALTER VIEW public.feature_flags_effective SET (security_barrier = false); RESET ROLE`, "removal test of viewAllow:public.feature_flags_effective fails"},
 		{"new definer-rights view", `CREATE VIEW public.rogue_view AS SELECT key FROM public.plans; GRANT SELECT ON public.rogue_view TO PUBLIC`, "public.rogue_view: relation of kind v runs with its owner's rights and is not in viewAllow"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustContain(t, staticMutated(t, c.sql), c.want) })
+	}
+}
+
+// TestBehaviouralRoleMutations: the cases that only the probes can report (a leaking policy on an owner-seeded table, a seed that is refused)
+// run the whole suite.
+func TestBehaviouralRoleMutations(t *testing.T) {
+	cases := []struct{ name, sql, want string }{
+		{"owner-seeded table made readable with a leaking policy", `GRANT SELECT ON public.feature_flags TO draqen_app; DROP POLICY ws_isolation ON public.feature_flags; ` +
+			`CREATE POLICY ws_isolation ON public.feature_flags USING (true) WITH CHECK (` + using + `)`, "public.feature_flags: tenant B reads"},
+		{"owner-seeded seed rejected unexpectedly", `ALTER TABLE public.workspace_plans ADD CONSTRAINT never CHECK (seats IS NULL AND false)`, "public.workspace_plans: cannot seed statement 0"},
+		{"app-seeded seed rejected unexpectedly", `ALTER TABLE public.usage_counters ADD CONSTRAINT never CHECK (value < 0)`, "public.usage_counters: cannot seed statement 0"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c.sql), c.want) })
