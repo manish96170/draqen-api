@@ -79,6 +79,7 @@ func TestRoleContractConformanceAndMutations(t *testing.T) {
 		{"REVOKE SELECT (dispatched_at) ON jobs FROM draqen_system", "GRANT SELECT (dispatched_at) ON jobs TO draqen_system", "lacks SELECT on a lifecycle column"},
 		{"REVOKE UPDATE (state) ON jobs FROM draqen_system", "GRANT UPDATE (state) ON jobs TO draqen_system", "lacks UPDATE on a lifecycle column"},
 		{"REVOKE UPDATE (dispatched_at) ON jobs FROM draqen_system", "GRANT UPDATE (dispatched_at) ON jobs TO draqen_system", "lacks UPDATE on a lifecycle column"},
+		{"GRANT SELECT (last_error) ON jobs TO draqen_system", "REVOKE SELECT (last_error) ON jobs FROM draqen_system", "outside its read list"},
 		{"GRANT UPDATE (workspace_id) ON jobs TO draqen_system", "REVOKE UPDATE (workspace_id) ON jobs FROM draqen_system", "can UPDATE a non-lifecycle column"},
 		{"REVOKE UPDATE (state) ON jobs FROM draqen_app", "GRANT UPDATE (state) ON jobs TO draqen_app", "draqen_app lacks UPDATE"},
 		{"REVOKE SELECT ON job_kinds FROM draqen_app", "GRANT SELECT ON job_kinds TO draqen_app", "draqen_app lacks SELECT on job_kinds"},

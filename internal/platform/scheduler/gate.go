@@ -32,18 +32,25 @@ SELECT
   (SELECT bool_and(c.relrowsecurity AND c.relforcerowsecurity AND NOT pg_has_role(current_user, c.relowner, 'MEMBER'))
      FROM pg_class c WHERE c.oid = ANY(ARRAY['daily_job_runs'::regclass, 'jobs'::regclass])),
   has_table_privilege('daily_job_runs', 'SELECT') AND has_table_privilege('daily_job_runs', 'INSERT'),
-  NOT (has_table_privilege('daily_job_runs', 'UPDATE') OR has_table_privilege('daily_job_runs', 'DELETE') OR has_table_privilege('daily_job_runs', 'TRUNCATE')),
+  NOT (has_table_privilege('daily_job_runs', 'UPDATE') OR has_table_privilege('daily_job_runs', 'DELETE') OR has_table_privilege('daily_job_runs', 'TRUNCATE'))
+    AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = 'daily_job_runs'::regclass AND a.attnum > 0 AND NOT a.attisdropped
+      AND a.attname <> 'ran_at' AND has_column_privilege('daily_job_runs', a.attname, 'UPDATE')),
   (SELECT bool_and(pg_get_expr(polqual, polrelid) ~ $1 OR pg_get_expr(polqual, polrelid) = $2) AND bool_or(pg_get_expr(polqual, polrelid) = $2)
      FROM pg_policy WHERE polrelid = 'daily_job_runs'::regclass AND polpermissive AND ` + applicable + `),
   (SELECT bool_and(pg_get_expr(polwithcheck, polrelid) ~ $1 OR coalesce(pg_get_expr(polwithcheck, polrelid), $2) = $2)
-     FROM pg_policy WHERE polrelid = 'daily_job_runs'::regclass AND polpermissive AND ` + applicable + `)`
+     FROM pg_policy WHERE polrelid = 'daily_job_runs'::regclass AND polpermissive AND ` + applicable + `),
+  -- the restrictive policy that keeps the system role on the nil workspace whatever the (forgeable) workspace setting says
+  EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = 'daily_job_runs'::regclass AND NOT polpermissive AND polcmd = '*' AND ` + applicable + `
+     AND pg_get_expr(polqual, polrelid) = $2 AND pg_get_expr(polwithcheck, polrelid) = $2)`
 
 	gateJobsSQL = `
 SELECT (SELECT bool_and(has_column_privilege('jobs', c, 'SELECT')) FROM unnest($2::text[]) c),
   NOT has_column_privilege('jobs', 'payload', 'SELECT') AND has_column_privilege('jobs', 'dispatched_at', 'UPDATE')
     AND NOT (has_table_privilege('jobs', 'DELETE') OR has_table_privilege('jobs', 'TRUNCATE')),
   (SELECT bool_and(pg_get_expr(polqual, polrelid) ~ $1 OR pg_get_expr(polqual, polrelid) = 'true') AND bool_or(pg_get_expr(polqual, polrelid) = 'true')
-     FROM pg_policy WHERE polrelid = 'jobs'::regclass AND polpermissive AND ` + applicable + `)`
+     FROM pg_policy WHERE polrelid = 'jobs'::regclass AND polpermissive AND ` + applicable + `),
+  EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = 'jobs'::regclass AND NOT polpermissive AND polcmd = 'a' AND ` + applicable + `
+     AND pg_get_expr(polwithcheck, polrelid) = '(workspace_id IS NULL)')`
 
 	probeSQL = `INSERT INTO daily_job_runs (job, day, workspace_id) VALUES ('gate-probe', '1970-01-01', $1)`
 )
@@ -56,8 +63,8 @@ var jobsColumns = []string{"id", "workspace_id", "queue", "kind", "group_key", "
 // jobs is checked when the tick-jobs tick is wired. Any doubt is an error.
 func Verify(ctx context.Context, q db.DB, jobs bool) error {
 	err := q.WithTx(ctx, db.TxOptions{System: true}, func(ctx context.Context, tx db.Tx) error {
-		var ok [6]*bool
-		if err := rowSQL(ctx, tx, gateSQL, tenantRe, nilExpr).Scan(&ok[0], &ok[1], &ok[2], &ok[3], &ok[4], &ok[5]); err != nil {
+		var ok [7]*bool
+		if err := rowSQL(ctx, tx, gateSQL, tenantRe, nilExpr).Scan(&ok[0], &ok[1], &ok[2], &ok[3], &ok[4], &ok[5], &ok[6]); err != nil {
 			return fmt.Errorf("%w: catalog unreadable", ErrNotActivated)
 		}
 		for i, c := range ok {
@@ -71,11 +78,11 @@ func Verify(ctx context.Context, q db.DB, jobs bool) error {
 			if err := queue.CheckRoleContract(ctx, tx); err != nil {
 				return fmt.Errorf("%w: %v", ErrNotActivated, err)
 			}
-			var cols, grants, pol *bool
-			if err := rowSQL(ctx, tx, gateJobsSQL, tenantRe, jobsColumns).Scan(&cols, &grants, &pol); err != nil {
+			var cols, grants, pol, ins *bool
+			if err := rowSQL(ctx, tx, gateJobsSQL, tenantRe, jobsColumns).Scan(&cols, &grants, &pol, &ins); err != nil {
 				return fmt.Errorf("%w: jobs catalog unreadable", ErrNotActivated)
 			}
-			for i, c := range []*bool{cols, grants, pol} {
+			for i, c := range []*bool{cols, grants, pol, ins} {
 				if c == nil || !*c {
 					return fmt.Errorf("%w: jobs check %d", ErrNotActivated, i+1)
 				}

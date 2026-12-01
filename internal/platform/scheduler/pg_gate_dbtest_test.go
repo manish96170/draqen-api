@@ -50,6 +50,12 @@ func TestActivationGateRefusesWeakContracts(t *testing.T) {
 			`DROP POLICY ws_isolation ON daily_job_runs; CREATE POLICY ws_isolation ON daily_job_runs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`},
 		{"wide jobs policy beside system", `DROP POLICY ws_isolation ON jobs; CREATE POLICY ws_isolation ON jobs USING (workspace_id IS NOT NULL OR true)`,
 			`DROP POLICY ws_isolation ON jobs; CREATE POLICY ws_isolation ON jobs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`},
+		{"restrictive ledger policy dropped", `DROP POLICY system_nil_only ON daily_job_runs`,
+			`CREATE POLICY system_nil_only ON daily_job_runs AS RESTRICTIVE FOR ALL TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (workspace_id = ` + nil0 + `)`},
+		{"restrictive jobs insert policy dropped", `DROP POLICY system_insert_nil_only ON jobs`,
+			`CREATE POLICY system_insert_nil_only ON jobs AS RESTRICTIVE FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL)`},
+		{"ledger key columns writable", `GRANT UPDATE (job, day) ON daily_job_runs TO draqen_system`, `REVOKE UPDATE (job, day) ON daily_job_runs FROM draqen_system`},
+		{"last_error readable", `GRANT SELECT (last_error) ON jobs TO draqen_system`, `REVOKE SELECT (last_error) ON jobs FROM draqen_system`},
 		{"bypassrls", `ALTER ROLE draqen_system BYPASSRLS`, `ALTER ROLE draqen_system NOBYPASSRLS`},
 	} {
 		if _, err := admin.Exec(ctx, m.mut); err != nil {
