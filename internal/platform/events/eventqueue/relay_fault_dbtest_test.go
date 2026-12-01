@@ -77,7 +77,7 @@ func TestPostgresPublishThenMarkIsRecoverable(t *testing.T) {
 	d := e.open(t)
 	q := queue.NewPostgresWith(d, clock.System(), queue.PGOpts{}, queue.PGConfig{ReapEvery: -1})
 	f := newFault(d, "UPDATE outbox SET relayed_at")
-	r := newRelayDB(t, f, eventqueue.NewTxPublisher(q), nil)
+	r := newRelayDB(t, f, txPub(t, q), nil)
 	if _, err := r.Sweep(context.Background(), 0); err == nil || f.hits.Load() == 0 {
 		t.Fatalf("expected the injected mark failure, got %v", err)
 	}
@@ -97,7 +97,7 @@ func TestPostgresPublishThenMarkIsRecoverable(t *testing.T) {
 // F2: the Postgres publisher declares what it does (at least once, deduplicated), not atomicity with the mark.
 func TestPostgresPublisherDeclaresDedupedMode(t *testing.T) {
 	q := queue.NewPostgresWith(startPG(t).open(t), clock.System(), queue.PGOpts{}, queue.PGConfig{ReapEvery: -1})
-	if got := eventqueue.NewTxPublisher(q).DeliveryMode(); got != events.ModeDeduped || events.ModeDeduped == events.ModeAtomic {
+	if got := txPub(t, q).DeliveryMode(); got != events.ModeDeduped || events.ModeDeduped == events.ModeAtomic {
 		t.Fatalf("mode %q", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestTenantPublishIsNotCommittedWhenTheSystemConnectionFails(t *testing.T) {
 	d := e.open(t)
 	q := queue.NewPostgresWith(d, clock.System(), queue.PGOpts{}, queue.PGConfig{ReapEvery: -1})
 	f := newFault(d, "relay-fence")
-	r := newRelayDB(t, f, eventqueue.NewTxPublisher(q), nil)
+	r := newRelayDB(t, f, txPub(t, q), nil)
 	if _, err := r.Sweep(context.Background(), 0); err == nil || f.hits.Load() == 0 {
 		t.Fatalf("expected the injected fence failure (hits %d): %v", f.hits.Load(), err)
 	}
@@ -122,4 +122,13 @@ func TestTenantPublishIsNotCommittedWhenTheSystemConnectionFails(t *testing.T) {
 	if n, err := r.Sweep(context.Background(), 0); err != nil || n != 5 || scalar[int](t, e.admin, "SELECT count(*) FROM jobs") != 10 {
 		t.Fatalf("retry relayed %d, err %v", n, err)
 	}
+}
+
+func txPub(t *testing.T, q queue.Queue) events.ModePublisher {
+	t.Helper()
+	p, err := eventqueue.NewTxPublisher(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }

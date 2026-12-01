@@ -13,10 +13,10 @@ import (
 type ifn struct{ sig, grantee, md5 string }
 
 var interfaceFns = []ifn{
-	{"ops.limiter_merge_bucket(uuid, text, text, text, double precision, double precision, double precision)", "draqen_system", "11b62dc8f3c9ff41caec9277e7e40c32"},
+	{"ops.limiter_merge_bucket(uuid, text, text, text, double precision, double precision, double precision)", "draqen_system", "e2940e436df5c3ab6bcec49cf16e8c81"},
 	{"ops.limiter_read_bucket(uuid, text, text, text)", "draqen_system", "681997f27ab8b4e86fff3735fe0e64d1"},
 	{"ops.read_outbox_envelope(uuid, timestamptz)", "draqen_app", "ae4e67754b2553518beb5e239685e5ee"},
-	{"ops.claim_consumer_inbox(text, uuid)", "draqen_app", "21f4363307f6492e6ca2fbf4e2f36b1e"},
+	{"ops.claim_consumer_inbox(text, uuid)", "draqen_app", "327a8531471dd5c439d7888da9fa514f"},
 }
 
 func interfaceViolations(t testing.TB, e *env) []string {

@@ -96,3 +96,53 @@ func TestLimiterTimestampNeverRegresses(t *testing.T) {
 		t.Fatalf("updated_at regressed from %v to %v (%v)", future, after, err)
 	}
 }
+
+// R2-1: the key is inserted by another transaction that has not committed. The caller waits for it, and its stored time and leak are taken after
+// that commit, not before the wait.
+func TestLimiterFirstInsertRaceStoresATimeAfterTheCommit(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	sys, su := e.conn(t, "draqen_system", "draqen"), e.conn(t, "postgres", "draqen")
+	ac, err := pgx.Connect(ctx, e.dsn("postgres", "draqen"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ac.Close(ctx)
+	a, err := ac.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var t0 time.Time
+	if err := a.QueryRow(ctx, `INSERT INTO rate_limit_buckets (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at)
+	  VALUES ('user', 'race', 'r', $1, 10, 100, 1, clock_timestamp()) RETURNING updated_at`, wsA).Scan(&t0); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		var l float64
+		var at time.Time
+		done <- sys.QueryRow(ctx, mergeSQL, wsA, "user", "race", "r", 5.0, 100.0, 1.0).Scan(&l, &at)
+	}()
+	time.Sleep(700 * time.Millisecond)
+	var commit time.Time
+	if err := a.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&commit); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var level float64
+	var t1 time.Time
+	if err := su.QueryRow(ctx, `SELECT level, updated_at FROM rate_limit_buckets WHERE subject_id = 'race'`).Scan(&level, &t1); err != nil {
+		t.Fatal(err)
+	}
+	if t1.Before(commit) {
+		t.Fatalf("updated_at %v was read before the other insert committed (%v)", t1, commit)
+	}
+	if want := math.Max(0, 10-t1.Sub(t0).Seconds()) + 5; math.Abs(level-want) > 0.01 {
+		t.Fatalf("level %v, want %v (leak up to the stored time, cost added once)", level, want)
+	}
+}

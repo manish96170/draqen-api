@@ -41,7 +41,7 @@ var envelopeMD5 = fmt.Sprintf("%x", md5.Sum([]byte(envelopeBody)))
 
 const (
 	readEnvelopeMD5 = "ae4e67754b2553518beb5e239685e5ee" // ops.read_outbox_envelope: row of the context workspace only
-	claimInboxMD5   = "21f4363307f6492e6ca2fbf4e2f36b1e" // ops.claim_consumer_inbox: lock, 24 h check, insert for the context workspace
+	claimInboxMD5   = "327a8531471dd5c439d7888da9fa514f" // ops.claim_consumer_inbox: lock, 24 h check, insert for the context workspace
 	// the deparsed predicate of policy definer_tenant_envelope (a pattern, anchored): the row's workspace is the workspace of the context setting
 	tenantPolicyExpr = `^\(workspace_id = \(NULLIF\(current_setting\('app[.]workspace_id'::text, true\), ''::text\)\)::uuid\)$`
 )
@@ -94,6 +94,14 @@ var contractChecks = []check{
 	{"draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox", "any_none", app, "outbox", "SELECT,UPDATE,REFERENCES", ""},
 	{"draqen_app has a privilege on consumer_inbox", "any_none", app, "consumer_inbox", "SELECT,INSERT,UPDATE,REFERENCES", ""},
 	{"ops.read_outbox_envelope(uuid, timestamptz) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.read_outbox_envelope(uuid, timestamptz)", readEnvelopeMD5, ""},
+	{"consumer_inbox has no RESTRICTIVE nil-only policy for the system role on SELECT", "restrictive_pin", sys, "consumer_inbox", "SELECT", ""},
+	{"consumer_inbox has no RESTRICTIVE nil-only policy for the system role on INSERT", "restrictive_pin", sys, "consumer_inbox", "INSERT", ""},
+	{"consumer_inbox has no RESTRICTIVE nil-only policy for the system role on UPDATE", "restrictive_pin", sys, "consumer_inbox", "UPDATE", ""},
+	{"consumer_inbox has no RESTRICTIVE nil-only policy for the system role on DELETE", "restrictive_pin", sys, "consumer_inbox", "DELETE", ""},
+	{"outbox has no RESTRICTIVE nil-only policy for the system role on INSERT", "restrictive_pin", sys, "outbox", "INSERT", ""},
+	{"a policy of consumer_inbox applies to draqen_definer by name", "no_policy_for", sys, "consumer_inbox", "draqen_definer", ""},
+	{"a PUBLIC policy of outbox is not the ws_isolation policy", "public_ws_only", sys, "outbox", "", wsIsolation},
+	{"a PUBLIC policy of consumer_inbox is not the ws_isolation policy", "public_ws_only", sys, "consumer_inbox", "", wsIsolation},
 	{"policy definer_tenant_envelope of outbox is missing or its expression differs", "policy_expr", sys, "outbox", "definer_tenant_envelope", tenantPolicyExpr},
 	{"ops.claim_consumer_inbox(text, uuid) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.claim_consumer_inbox(text, uuid)", claimInboxMD5, ""},
 	{"draqen_app lacks INSERT on jobs", "table", app, "jobs", "INSERT", ""},

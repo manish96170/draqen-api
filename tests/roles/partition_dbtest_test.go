@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
 // partitionDiffs lists every partition (any depth) whose table or column privileges differ from its parent for a runtime role, the definer or the
@@ -102,5 +104,36 @@ func TestMigration520FailsClosedWhenABootstrapPartitionWasDropped(t *testing.T) 
 	}
 	if got := e.migrateUp(t); got == 0 {
 		t.Fatal("520 did not apply after the partition was recreated")
+	}
+	// R2-3: a child recreated with the grants but WITHOUT ENABLE and FORCE ROW LEVEL SECURITY exposes its rows directly: the role contract and a direct access see it
+	if _, err := su.Exec(ctx, `INSERT INTO outbox_2026_11_22 (id, created_at, workspace_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key)
+	  VALUES (gen_random_uuid(), '2026-11-22 10:00+00', $1, 0, 'x', 'x', gen_random_uuid(), 'k', '{}', '{}', 'k')`, wsA); err != nil {
+		t.Fatal(err)
+	}
+	sys := e.conn(t, "draqen_system", "draqen")
+	direct := func() int {
+		var n int
+		if err := sys.QueryRow(ctx, `SELECT count(*) FROM outbox_2026_11_22`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := events.CheckRoleContract(ctx, sys); err == nil || !strings.Contains(err.Error(), "a partition of outbox lacks FORCE") {
+		t.Fatalf("the contract accepted a child without row level security: %v", err)
+	}
+	if direct() != 1 {
+		t.Fatal("the recreated child without RLS does not expose its row: the check proves nothing")
+	}
+	if _, err := e.conn(t, "draqen_migrate", "draqen").Exec(ctx, `ALTER TABLE outbox_2026_11_22 ENABLE ROW LEVEL SECURITY; ALTER TABLE outbox_2026_11_22 FORCE ROW LEVEL SECURITY`); err != nil {
+		t.Fatal(err)
+	}
+	if err := events.CheckRoleContract(ctx, sys); err != nil {
+		t.Fatalf("a child with ENABLE, FORCE and no policy must pass the contract: %v", err)
+	}
+	if direct() != 0 {
+		t.Fatal("a child with FORCE RLS and no policy must reach no row directly")
+	}
+	if d := partitionDiffs(t, e); len(d) > 0 {
+		t.Fatalf("grant parity: %v", d)
 	}
 }

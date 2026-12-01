@@ -36,8 +36,15 @@ restarts from the oldest unrelayed position, so order is restored by the positio
   the setting says (`TestForgedContextIsNoStrongerThanWsIsolation`). Proposal awaiting owner: authenticated tenant binding (for example a signed per-connection
   context) is deferred.
 - **Partitions.** Migrations 500 and 520 grant the bootstrap partitions by name (migrationlint refuses DO blocks and bulk grants). On a database whose retention
-  already dropped one of them, 520 fails closed with 42P01 and applies nothing (`TestMigration520FailsClosedWhenABootstrapPartitionWasDropped`); recreate the empty
-  partition first. The partition-creation job (U67) must grant every new partition exactly like its parent, and the U59 lint should assert it;
-  `TestNewPartitionWithoutGrantsIsListed` shows the gap for any partition that is not.
+  already dropped one of them, 520 fails closed with 42P01 and applies nothing (`TestMigration520FailsClosedWhenABootstrapPartitionWasDropped`). Recreate the
+  empty partition first and restore BOTH halves of its protection: (1) `ENABLE` and `FORCE ROW LEVEL SECURITY` and no policy of its own, and (2) the grants of its
+  parent, exactly. A recreated child without RLS exposes its rows to every role that holds a grant on it; `CheckRoleContract` refuses it ("a partition of outbox
+  lacks FORCE ROW LEVEL SECURITY or has a policy of its own") and the test reads the row directly before and after the repair. The partition-creation job (U67)
+  must do both for every new partition, and the U59 lint should assert it; `TestNewPartitionWithoutGrantsIsListed` shows the grant gap.
+- **Restrictive policies.** The PUBLIC `ws_isolation` policy is keyed on a setting any session can set, so the system role's nil-only limits are RESTRICTIVE
+  policies (`system_nil_only` on consumer_inbox, `system_insert_nil_only` on outbox). The contract requires them to exist and be pinned, and refuses any
+  PUBLIC or `draqen_definer` policy of those tables that is not `ws_isolation`.
+- **Queue capability.** `NewTxPublisher` accepts only a queue that joins the transaction found in the context (`JoinsContextTx`, implemented by `*queue.PG`); a
+  plain queue sends before the fence and is refused (`ErrQueueNotTransactional`).
 - **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
   expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.

@@ -37,7 +37,7 @@ func TestDefinerInventoryIsComplete(t *testing.T) {
 	}
 	sort.Strings(want)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("the SECURITY DEFINER functions differ from the inventory.\ngot:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+		t.Fatalf("INVENTORY MISMATCH: the SECURITY DEFINER functions of the database differ from the pinned inventory (signature, owner, EXECUTE set, search_path). An uninventoried or changed definer function must be reviewed, added to definerTable and to data-model/01 3.0.3 (docs commit 03e98b0 holds the current rows).\ngot:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	t.Logf("inventory for data-model 01 3.0.3:\n%s", md.String())
 }

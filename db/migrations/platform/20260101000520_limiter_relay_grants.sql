@@ -25,7 +25,7 @@ GRANT SELECT (topics) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_
 -- the claim reads and writes the inbox rows of the context workspace (ws_isolation applies to the definer too)
 GRANT SELECT (consumer, event_id, workspace_id, processed_at), INSERT (consumer, event_id, workspace_id) ON consumer_inbox, consumer_inbox_default, consumer_inbox_2026_11_22, consumer_inbox_2026_11_23, consumer_inbox_2026_11_24, consumer_inbox_2026_11_25, consumer_inbox_2026_11_26, consumer_inbox_2026_11_27, consumer_inbox_2026_11_28, consumer_inbox_2026_11_29, consumer_inbox_2026_11_30, consumer_inbox_2026_12_01, consumer_inbox_2026_12_02, consumer_inbox_2026_12_03, consumer_inbox_2026_12_04, consumer_inbox_2026_12_05, consumer_inbox_2026_12_06, consumer_inbox_2026_12_07, consumer_inbox_2026_12_08, consumer_inbox_2026_12_09, consumer_inbox_2026_12_10, consumer_inbox_2026_12_11, consumer_inbox_2026_12_12, consumer_inbox_2026_12_13, consumer_inbox_2026_12_14, consumer_inbox_2026_12_15, consumer_inbox_2026_12_16, consumer_inbox_2026_12_17, consumer_inbox_2026_12_18, consumer_inbox_2026_12_19, consumer_inbox_2026_12_20, consumer_inbox_2026_12_21, consumer_inbox_2026_12_22, consumer_inbox_2026_12_23 TO draqen_definer;
 
--- ops.limiter_merge_bucket: level = max(0, level - leak x dt) + cost at the database clock (read after the row lock, updated_at never moves back), for the one bucket (kind, id, dimension) of the workspace
+-- ops.limiter_merge_bucket: level = max(0, level - leak x dt) + cost at the database clock (read after the row exists and is locked, updated_at never moves back), for the one bucket (kind, id, dimension) of the workspace
 -- (NULL or the nil uuid: a global bucket). The primary key has no workspace, so a key held by another workspace is refused (23505) and left untouched.
 CREATE FUNCTION ops.limiter_merge_bucket(p_workspace uuid, p_kind text, p_id text, p_dim text, p_cost double precision, p_capacity double precision, p_leak_per_s double precision)
 RETURNS TABLE (bucket_level double precision, merged_at timestamptz) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
@@ -41,15 +41,17 @@ BEGIN
     OR p_leak_per_s IS NULL OR NOT (p_leak_per_s >= 0 AND p_leak_per_s <= 1e9) THEN
     RAISE EXCEPTION 'ops.limiter_merge_bucket: invalid bucket key or value' USING ERRCODE = '22023';
   END IF;
-  -- win the row lock first, then read the clock: a call that waited for the lock must not store an older time than the call it waited for
+  -- Make the row exist and lock it, then read the clock: a call that waited (for a lock, or for another transaction's uncommitted insert of the same key)
+  -- must not store an older time than the call it waited for. DO NOTHING waits for an in-flight insert of the key to end; FOR UPDATE then finds the row.
+  INSERT INTO public.rate_limit_buckets (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at)
+  VALUES (p_kind, p_id, p_dim, v_ws, 0, p_capacity, p_leak_per_s, clock_timestamp())
+  ON CONFLICT (subject_kind, subject_id, dimension) DO NOTHING;
   PERFORM 1 FROM public.rate_limit_buckets k WHERE k.subject_kind = p_kind AND k.subject_id = p_id AND k.dimension = p_dim FOR UPDATE;
   v_now := clock_timestamp();
-  INSERT INTO public.rate_limit_buckets AS b (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at)
-  VALUES (p_kind, p_id, p_dim, v_ws, least(1e12, greatest(0, p_cost)), p_capacity, p_leak_per_s, v_now)
-  ON CONFLICT (subject_kind, subject_id, dimension) DO UPDATE
+  UPDATE public.rate_limit_buckets AS b
     SET level = least(1e12, greatest(0, greatest(0, b.level - p_leak_per_s * greatest(0, extract(epoch FROM v_now - b.updated_at))) + p_cost)),
         capacity = p_capacity, leak_per_s = p_leak_per_s, updated_at = greatest(b.updated_at, v_now)
-    WHERE b.workspace_id IS NOT DISTINCT FROM v_ws
+    WHERE b.subject_kind = p_kind AND b.subject_id = p_id AND b.dimension = p_dim AND b.workspace_id IS NOT DISTINCT FROM v_ws
   RETURNING b.level, b.updated_at INTO v_level, v_at;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'ops.limiter_merge_bucket: the bucket key belongs to another workspace' USING ERRCODE = '23505';
@@ -111,7 +113,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('inbox:' || p_consumer || ':' || p_event::text, 0));
   INSERT INTO public.consumer_inbox (consumer, event_id, workspace_id)
     SELECT p_consumer, p_event, v_ws
-    WHERE NOT EXISTS (SELECT 1 FROM public.consumer_inbox i WHERE i.consumer = p_consumer AND i.event_id = p_event AND i.processed_at > now() - interval '24 hours');
+    WHERE NOT EXISTS (SELECT 1 FROM public.consumer_inbox i WHERE i.workspace_id = v_ws AND i.consumer = p_consumer AND i.event_id = p_event AND i.processed_at > now() - interval '24 hours');
   GET DIAGNOSTICS v_n = ROW_COUNT;
   RETURN v_n = 1;
 END
