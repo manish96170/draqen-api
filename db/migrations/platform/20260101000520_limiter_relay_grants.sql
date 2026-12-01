@@ -34,6 +34,9 @@ DECLARE
   v_now timestamptz;
   v_level double precision;
   v_at timestamptz;
+  v_owner uuid;
+  v_locked boolean := false;
+  v_try int;
 BEGIN
   IF p_kind IS NULL OR p_kind NOT IN ('user', 'app_user', 'oauth_app', 'workspace_aggregate', 'ip', 'ui', 'identifier')
     OR p_id IS NULL OR p_id = '' OR char_length(p_id) > 256 OR p_dim IS NULL OR p_dim = '' OR char_length(p_dim) > 128
@@ -41,21 +44,28 @@ BEGIN
     OR p_leak_per_s IS NULL OR NOT (p_leak_per_s >= 0 AND p_leak_per_s <= 1e9) THEN
     RAISE EXCEPTION 'ops.limiter_merge_bucket: invalid bucket key or value' USING ERRCODE = '22023';
   END IF;
-  -- Make the row exist and lock it, then read the clock: a call that waited (for a lock, or for another transaction's uncommitted insert of the same key)
-  -- must not store an older time than the call it waited for. DO NOTHING waits for an in-flight insert of the key to end; FOR UPDATE then finds the row.
-  INSERT INTO public.rate_limit_buckets (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at)
-  VALUES (p_kind, p_id, p_dim, v_ws, 0, p_capacity, p_leak_per_s, clock_timestamp())
-  ON CONFLICT (subject_kind, subject_id, dimension) DO NOTHING;
-  PERFORM 1 FROM public.rate_limit_buckets k WHERE k.subject_kind = p_kind AND k.subject_id = p_id AND k.dimension = p_dim FOR UPDATE;
+  -- Lock a row that exists, then read the clock. ON CONFLICT DO NOTHING locks nothing and waits only for an in-flight insert, so the row can be deleted before
+  -- the lock: try again until a row is really locked. The refusal for another workspace's key is decided from the locked row, never from "no row found".
+  FOR v_try IN 1..5 LOOP
+    INSERT INTO public.rate_limit_buckets (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at)
+    VALUES (p_kind, p_id, p_dim, v_ws, 0, p_capacity, p_leak_per_s, clock_timestamp())
+    ON CONFLICT (subject_kind, subject_id, dimension) DO NOTHING;
+    SELECT k.workspace_id INTO v_owner FROM public.rate_limit_buckets k WHERE k.subject_kind = p_kind AND k.subject_id = p_id AND k.dimension = p_dim FOR UPDATE;
+    v_locked := FOUND;
+    EXIT WHEN v_locked;
+  END LOOP;
+  IF NOT v_locked THEN
+    RAISE EXCEPTION 'ops.limiter_merge_bucket: the bucket kept changing, retry' USING ERRCODE = '40001';
+  END IF;
   v_now := clock_timestamp();
+  IF v_owner IS DISTINCT FROM v_ws THEN
+    RAISE EXCEPTION 'ops.limiter_merge_bucket: the bucket key belongs to another workspace' USING ERRCODE = '23505';
+  END IF;
   UPDATE public.rate_limit_buckets AS b
     SET level = least(1e12, greatest(0, greatest(0, b.level - p_leak_per_s * greatest(0, extract(epoch FROM v_now - b.updated_at))) + p_cost)),
         capacity = p_capacity, leak_per_s = p_leak_per_s, updated_at = greatest(b.updated_at, v_now)
-    WHERE b.subject_kind = p_kind AND b.subject_id = p_id AND b.dimension = p_dim AND b.workspace_id IS NOT DISTINCT FROM v_ws
+    WHERE b.subject_kind = p_kind AND b.subject_id = p_id AND b.dimension = p_dim
   RETURNING b.level, b.updated_at INTO v_level, v_at;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'ops.limiter_merge_bucket: the bucket key belongs to another workspace' USING ERRCODE = '23505';
-  END IF;
   RETURN QUERY SELECT v_level, v_at;
 END
 $f$;

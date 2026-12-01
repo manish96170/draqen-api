@@ -52,7 +52,7 @@ func TestInterfaceMutationsAreCaught(t *testing.T) {
 		{"GRANT UPDATE (workspace_id) ON outbox TO draqen_system", "REVOKE UPDATE (workspace_id) ON outbox FROM draqen_system", "system role may insert a tenant outbox row or move a row"},
 		bodyMutation(t, e, rd, "AND o.workspace_id = v_ws", "", "body differs from the reviewed one: ops.read_outbox_envelope"),
 		bodyMutation(t, e, cl, "WHERE NOT EXISTS (", "WHERE true OR NOT EXISTS (", "body differs from the reviewed one: ops.claim_consumer_inbox"),
-		bodyMutation(t, e, lim, "AND b.workspace_id IS NOT DISTINCT FROM v_ws", "", "body differs from the reviewed one: ops.limiter_merge_bucket"),
+		bodyMutation(t, e, lim, "IF v_owner IS DISTINCT FROM v_ws THEN", "IF false THEN", "body differs from the reviewed one: ops.limiter_merge_bucket"),
 		bodyMutation(t, e, cl, "i.workspace_id = v_ws AND ", "", "body differs from the reviewed one: ops.claim_consumer_inbox"),
 		bodyMutation(t, e, interfaceFns[1].sig, "AND b.workspace_id IS NOT DISTINCT FROM v_ws", "", "body differs from the reviewed one: ops.limiter_read_bucket"),
 	}

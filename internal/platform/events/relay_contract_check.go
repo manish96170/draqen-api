@@ -22,6 +22,20 @@ const (
 	pinRC    = "(r.with_check IS NULL OR r.with_check = '(workspace_id IS NULL)' OR r.with_check LIKE '((workspace_id IS NULL) AND %')"
 )
 
+// The strict pins: the effective expression must exist and be exactly the instance-row test or start with it. PostgreSQL treats an omitted USING or WITH CHECK
+// as TRUE, so NULL is never a pin. The check of a FOR ALL (or UPDATE) policy without WITH CHECK is its USING, which must then be the pin itself; a FOR INSERT
+// policy has no USING and needs its WITH CHECK.
+const (
+	pinNull = "'(workspace_id IS NULL)'"
+	pinAnd  = "'((workspace_id IS NULL) AND %'"
+	xQual   = "r.qual"
+	xInsert = "CASE WHEN r.cmd = 'INSERT' THEN r.with_check ELSE coalesce(r.with_check, r.qual) END"
+	xCheck  = "coalesce(r.with_check, r.qual)"
+	pinQual = "((" + xQual + ") = " + pinNull + " OR (" + xQual + ") LIKE " + pinAnd + ")"
+	pinIns  = "((" + xInsert + ") = " + pinNull + " OR (" + xInsert + ") LIKE " + pinAnd + ")"
+	pinChk  = "((" + xCheck + ") = " + pinNull + " OR (" + xCheck + ") LIKE " + pinAnd + ")"
+)
+
 const contractSQL = `SELECT c.what, CASE c.kind
  WHEN 'col_all' THEN coalesce((SELECT bool_and(has_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x, c.priv)) FROM unnest(string_to_array(c.cols, ',')) x), false)
  WHEN 'col_none' THEN NOT coalesce((SELECT bool_or(has_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x, c.priv)) FROM unnest(string_to_array(c.cols, ',')) x), true)
@@ -43,7 +57,9 @@ const contractSQL = `SELECT c.what, CASE c.kind
      = (SELECT array_agg(g ORDER BY g) FROM unnest(ARRAY['draqen_definer', coalesce(nullif(c.role, ''), current_user::text)]) g)
    FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
  WHEN 'restrictive_pin' THEN EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND r.permissive = 'RESTRICTIVE' AND ` + appliesR + ` AND r.cmd IN ('ALL', c.priv)
-   AND (c.priv = 'INSERT' OR ` + pinRQ + `) AND (c.priv IN ('SELECT', 'DELETE') OR ` + pinRC + `))
+   AND CASE WHEN c.priv IN ('SELECT', 'DELETE') THEN ` + pinQual + `
+     WHEN c.priv = 'INSERT' THEN ` + pinIns + `
+     ELSE ` + pinQual + ` AND ` + pinChk + ` END)
  WHEN 'no_policy_for' THEN NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND c.priv = ANY (p.roles::text[]))
  WHEN 'public_ws_only' THEN NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND p.permissive = 'PERMISSIVE' AND 'public' = ANY (p.roles::text[])
    AND NOT (coalesce(p.qual, '') ~ c.cols AND coalesce(p.with_check, p.qual, '') ~ c.cols))

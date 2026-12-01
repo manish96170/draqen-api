@@ -26,3 +26,20 @@ func TestTxPublisherRefusesAQueueThatDoesNotJoinTheTransaction(t *testing.T) {
 		t.Fatalf("a nil queue was accepted: %v", err)
 	}
 }
+
+// R3-3: a wrapper that embeds *queue.PG satisfies every method set the PG has, yet its Publish is its own: only the exact *queue.PG is accepted.
+type spoof struct{ *queue.PG }
+
+func (spoof) Publish(context.Context, ...queue.Message) error { return nil }
+
+func TestTxPublisherAcceptsOnlyTheExactPostgresQueue(t *testing.T) {
+	if p, err := eventqueue.NewTxPublisher(spoof{&queue.PG{}}); !errors.Is(err, eventqueue.ErrQueueNotTransactional) || p != nil {
+		t.Fatalf("an embedding wrapper that overrides Publish was accepted: %v %v", p, err)
+	}
+	if p, err := eventqueue.NewTxPublisher((*queue.PG)(nil)); err == nil || p != nil {
+		t.Fatalf("a nil *queue.PG was accepted: %v", err)
+	}
+	if p, err := eventqueue.NewTxPublisher(&queue.PG{}); err != nil || p == nil {
+		t.Fatalf("the real *queue.PG was refused: %v", err)
+	}
+}

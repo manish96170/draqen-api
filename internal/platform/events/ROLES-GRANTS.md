@@ -44,7 +44,9 @@ restarts from the oldest unrelayed position, so order is restored by the positio
 - **Restrictive policies.** The PUBLIC `ws_isolation` policy is keyed on a setting any session can set, so the system role's nil-only limits are RESTRICTIVE
   policies (`system_nil_only` on consumer_inbox, `system_insert_nil_only` on outbox). The contract requires them to exist and be pinned, and refuses any
   PUBLIC or `draqen_definer` policy of those tables that is not `ws_isolation`.
-- **Queue capability.** `NewTxPublisher` accepts only a queue that joins the transaction found in the context (`JoinsContextTx`, implemented by `*queue.PG`); a
-  plain queue sends before the fence and is refused (`ErrQueueNotTransactional`).
+- **Queue.** `NewTxPublisher` accepts exactly `*queue.PG` (a type switch on the dynamic type: a wrapper that embeds it and overrides `Publish` is refused with
+  `ErrQueueNotTransactional`, as are a plain queue and nil). Any other queue uses `NewFencedPublisher`.
+- **Omitted policy expressions.** PostgreSQL treats an omitted USING or WITH CHECK as TRUE. The contract therefore never reads NULL as a pin: SELECT, UPDATE and
+  DELETE need a pinned USING, INSERT a pinned WITH CHECK, and a FOR ALL or UPDATE policy without WITH CHECK is checked by its USING, which must then be the pin.
 - **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
   expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.

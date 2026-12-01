@@ -31,13 +31,14 @@ type txPublisher struct{ q queue.Queue }
 // NewTxPublisher adapts the Postgres queue: Publish joins the transaction found in ctx, which the relay opens as draqen_app for a workspace and commits
 // before the system role marks the rows: at least once, deduplicated by the dedupe key (ModeDeduped, not atomic). Do not pass a network queue.
 func NewTxPublisher(q queue.Queue) (events.ModePublisher, error) {
-	if j, ok := q.(interface{ JoinsContextTx() bool }); !ok || !j.JoinsContextTx() {
+	// the exact dynamic type: a wrapper that embeds *queue.PG has every method of it and may still send on its own
+	if pg, ok := q.(*queue.PG); !ok || pg == nil {
 		return nil, ErrQueueNotTransactional
 	}
 	return txPublisher{q}, nil
 }
 
-// ErrQueueNotTransactional: the queue sends on its own, before the relay's fence and commit, so ModeDeduped would be a false claim (stale, out-of-order
+// ErrQueueNotTransactional: the queue is not exactly *queue.PG and may send on its own, before the relay's fence and commit, so ModeDeduped would be a false claim (stale, out-of-order
 // publication after a lost lock). Use NewFencedPublisher for a network queue.
 var ErrQueueNotTransactional = errors.New("eventqueue: the queue does not join the relay transaction (JoinsContextTx); use a fenced publisher")
 
