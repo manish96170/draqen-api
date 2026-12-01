@@ -42,26 +42,9 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 		bad("uncovered tenant table (generate failed or list it in deferred with a reason): %v", err)
 		return r
 	}
-	var a0, b0 int // rows the tenants already own (a sample module may be seeded)
-	if t.Sel {
-		var errA, errB error
-		a0, errA = count(e, wsA, "SELECT count(*) FROM "+t.q())
-		b0, errB = count(e, wsB, "SELECT count(*) FROM "+t.q())
-		if errA != nil || errB != nil {
-			bad("baseline read failed (%s %s)", state(errA), state(errB))
-			return r
-		}
-	}
-	prev := map[string]int{} // rows each workspace owns, counted as the owner: a seed must raise it
-	if !t.Part {
-		for _, ws := range []string{wsA, wsB} {
-			n, err := ownerCount(e, t, ws)
-			if err != nil {
-				bad("cannot count the fixture rows as the owner (%v): a seed cannot be confirmed", err)
-				return r
-			}
-			prev[ws] = n
-		}
+	a0, b0, prev, ok := baselines(e, t, bad)
+	if !ok {
+		return r
 	}
 	var seeded []string
 	okA, okB := 0, 0
@@ -101,6 +84,33 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 	attacks(e, t, seeded, a0+okA, b0+okB, bad, func(op string) { r.ops[op] = true })
 	r.checkRouted(e, t, routing, bad)
 	return r
+}
+
+// baselines: the rows the tenants already own as seen by the app role (a sample module may be seeded), and, counted as the owner, as the
+// workspace owns them: a seed must raise the second.
+func baselines(e env, t table, bad func(string, ...any)) (a0, b0 int, prev map[string]int, ok bool) {
+	if t.Sel {
+		var errA, errB error
+		a0, errA = count(e, wsA, "SELECT count(*) FROM "+t.q())
+		b0, errB = count(e, wsB, "SELECT count(*) FROM "+t.q())
+		if errA != nil || errB != nil {
+			bad("baseline read failed (%s %s)", state(errA), state(errB))
+			return 0, 0, nil, false
+		}
+	}
+	prev = map[string]int{}
+	if t.Part {
+		return a0, b0, prev, true
+	}
+	for _, ws := range []string{wsA, wsB} {
+		n, err := ownerCount(e, t, ws)
+		if err != nil {
+			bad("cannot count the fixture rows as the owner (%v): a seed cannot be confirmed", err)
+			return 0, 0, nil, false
+		}
+		prev[ws] = n
+	}
+	return a0, b0, prev, true
 }
 
 func (r *probeResult) countPath(s stmt) {
