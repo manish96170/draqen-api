@@ -24,18 +24,7 @@ func attacks(e env, t table, seeded []string, wantA, wantB int, bad func(string,
 			bad("tenant B sees %d rows, want exactly its own %d (%s)", n, wantB, state(err))
 		}
 	}
-	if t.Upd {
-		did("update")
-		n, err := affected(e, wsB, "UPDATE "+t.q()+" SET workspace_id = workspace_id")
-		if !refused(err) || n > int64(wantB) {
-			bad("tenant B updated %d rows with no filter, owns %d (%s)", n, wantB, state(err))
-		}
-		if wantB > 0 {
-			if _, err := affected(e, wsB, "UPDATE "+t.q()+" SET workspace_id = $1 WHERE workspace_id = $2", wsA, wsB); state(err) != "42501" {
-				bad("moving a row to another tenant was not refused by WITH CHECK (%s)", state(err))
-			}
-		}
-	}
+	updateProbe(e, t, wantA, wantB, bad, did)
 	if t.Del {
 		did("delete")
 		n, err := affected(e, wsB, "DELETE FROM "+t.q())

@@ -40,7 +40,13 @@ func init() {
 	}
 }
 
-const untilU97 = "when F00-U97 lands"
+// U97 (the Postgres store of the rate limiter) ends the rate_limit_buckets exemptions; the date is the hard fallback.
+const untilU97 = "2027-03-31"
+
+var events = map[string]event{
+	"inertPolicy:public.rate_limit_buckets|system_buckets": {"F00-U97 lands", pgLimiterLanded},
+	"seedPlan:public.rate_limit_buckets":                   {"F00-U97 lands", pgLimiterLanded},
+}
 
 // registryCols: the reviewed columns of the global registries.
 var registryCols = map[string]string{

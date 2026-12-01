@@ -34,6 +34,7 @@ func TestSuiteFailsOnInjectedTenantBugs(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, e := newEnv(t, testkit.Options{})
 			_ = e.owner(c.sql) // the testkit refuses some of these itself (FORCE check); the change is committed first and the suite must refuse too
 			r := runSuite(context.Background(), e)

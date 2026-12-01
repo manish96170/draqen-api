@@ -24,6 +24,23 @@ func mutated(t *testing.T, sql string) report {
 	return runSuite(context.Background(), e)
 }
 
+// listed returns what the approval rules alone report on a fresh clone (no probing, so cheap).
+func listed(t *testing.T, e env) []string {
+	t.Helper()
+	tabs, err := loadCatalog(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listFailures(context.Background(), e, tabs)
+}
+
+func mustContain(t *testing.T, got []string, want string) {
+	t.Helper()
+	if !strings.Contains(strings.Join(got, "\n"), want) {
+		t.Fatalf("did not report %q: %v", want, got)
+	}
+}
+
 func mustReport(t *testing.T, r report, want string) {
 	t.Helper()
 	if !strings.Contains(strings.Join(r.fails, "\n"), want) {
@@ -50,21 +67,15 @@ func TestExemptionNeedsAllFourFields(t *testing.T) {
 		{"removal test fails", "global label table", approval{good.owner, good.expires, good.cols, func(context.Context, env, []table) error { return errors.New("reason gone") }},
 			"removal test of exempt:public.review_global fails, the reason no longer holds: reason gone"},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			_, e := newEnv(t, testkit.Options{})
-			if err := e.owner(`CREATE TABLE public.review_global (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), label text NOT NULL DEFAULT '')`); err != nil {
-				t.Fatal(err)
-			}
-			exempt[name], approvals["exempt:"+name] = c.reason, c.a
-			defer delete(exempt, name)
-			defer delete(approvals, "exempt:"+name)
-			mustReport(t, runSuite(context.Background(), e), c.want)
-		})
-	}
 	_, e := newEnv(t, testkit.Options{})
 	if err := e.owner(`CREATE TABLE public.review_global (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), label text NOT NULL DEFAULT '')`); err != nil {
 		t.Fatal(err)
+	}
+	for _, c := range cases {
+		exempt[name], approvals["exempt:"+name] = c.reason, c.a
+		mustContain(t, listed(t, e), c.want)
+		delete(exempt, name)
+		delete(approvals, "exempt:"+name)
 	}
 	exempt[name], approvals["exempt:"+name] = "global label table", good
 	defer delete(exempt, name)
@@ -92,7 +103,7 @@ func TestRemovalTestsFireWhenTheReasonEnds(t *testing.T) {
 		{"licenses become readable", `GRANT SELECT ON public.licenses TO draqen_app`, "public.licenses: the app role gained a privilege"},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { mustReport(t, mutated(t, c.sql), c.want) })
+		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c.sql), c.want) })
 	}
 }
 
@@ -100,5 +111,6 @@ func TestExpiredApprovalFailsTheRun(t *testing.T) {
 	a := approvals["exempt:public.plans"]
 	approvals["exempt:public.plans"] = approval{a.owner, "2020-01-01", a.cols, a.removal}
 	defer func() { approvals["exempt:public.plans"] = a }()
-	mustReport(t, mutated(t, ""), "exempt entry public.plans needs a live approval")
+	_, e := newEnv(t, testkit.Options{})
+	mustContain(t, listed(t, e), "exempt entry public.plans needs a live approval")
 }

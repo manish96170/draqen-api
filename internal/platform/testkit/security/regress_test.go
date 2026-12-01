@@ -42,6 +42,7 @@ ALTER TABLE public.review_parent` + strings.Replace(strict, "%s", "public.review
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			_, e := newEnv(t, testkit.Options{})
 			if err := e.owner(c.sql); err != nil {
 				t.Fatalf("inject: %v", err)

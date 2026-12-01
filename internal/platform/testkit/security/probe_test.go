@@ -5,7 +5,6 @@ package security
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -26,33 +25,6 @@ func affected(e env, ws, q string, args ...any) (n int64, err error) {
 		return err
 	})
 	return
-}
-
-// seed inserts one row through the real app path (the app pool under that tenant's GUC), never through the owner.
-func seed(ctx context.Context, e env, ins, ws string) error {
-	return seedStmt(ctx, e, stmt{sql: ins}, ws)
-}
-
-// seedStmt runs one seed: through the app role (a generated INSERT, or the definer call of its plan), or, for a table the app role
-// deliberately cannot write, through the owner step with the context set in the same implicit transaction.
-func seedStmt(ctx context.Context, e env, s stmt, ws string) error {
-	if s.owner {
-		return ownerAs(e, ws, strings.ReplaceAll(s.sql, "$1::uuid", "'"+ws+"'::uuid"))
-	}
-	return inTx(e.pool, ws, true, func(ctx context.Context, tx pgx.Tx) error {
-		if s.fixed {
-			_, err := tx.Exec(ctx, s.sql)
-			return err
-		}
-		_, err := tx.Exec(ctx, s.sql, ws)
-		return err
-	})
-}
-
-// tolerated: an integrity or value error of a generated row (check, unique, foreign key). It is not a policy refusal (42501).
-func tolerated(err error) bool {
-	s := state(err)
-	return strings.HasPrefix(s, "23") || strings.HasPrefix(s, "22")
 }
 
 // probe runs the behavioural checks of one tenant table: it inserts rows of several shapes for both tenants through the app role (for a
@@ -80,6 +52,17 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 			return r
 		}
 	}
+	prev := map[string]int{} // rows each workspace owns, counted as the owner: a seed must raise it
+	if !t.Part {
+		for _, ws := range []string{wsA, wsB} {
+			n, err := ownerCount(e, t, ws)
+			if err != nil {
+				bad("cannot count the fixture rows as the owner (%v): a seed cannot be confirmed", err)
+				return r
+			}
+			prev[ws] = n
+		}
+	}
 	var seeded []string
 	okA, okB := 0, 0
 	for i, s := range ins {
@@ -95,11 +78,17 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 			}
 			continue
 		}
+		if !t.Part && !confirmSeed(e, t, wsA, prev, bad) {
+			continue
+		}
 		okA++
 		if !s.fixed && !s.owner {
 			seeded = append(seeded, s.sql)
 		}
 		if err := seedStmt(ctx, e, s, wsB); err == nil {
+			if !t.Part && !confirmSeed(e, t, wsB, prev, bad) {
+				continue
+			}
 			okB++
 			r.ok++
 			r.countPath(s)

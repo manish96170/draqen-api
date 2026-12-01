@@ -25,7 +25,7 @@ func TestRolePoliciesAreReviewedByRole(t *testing.T) {
 		{"app-seeded seed rejected unexpectedly", `ALTER TABLE public.usage_counters ADD CONSTRAINT never CHECK (value < 0)`, "public.usage_counters: cannot seed statement 0"},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { mustReport(t, mutated(t, c.sql), c.want) })
+		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c.sql), c.want) })
 	}
 }
 
@@ -40,7 +40,7 @@ func TestDefinerAndViewInventoryIsPinned(t *testing.T) {
 		{"new definer-rights view", `CREATE VIEW public.rogue_view AS SELECT key FROM public.plans; GRANT SELECT ON public.rogue_view TO PUBLIC`, "public.rogue_view: relation of kind v runs with its owner's rights and is not in viewAllow"},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { mustReport(t, mutated(t, c.sql), c.want) })
+		t.Run(c.name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c.sql), c.want) })
 	}
 }
 

@@ -31,6 +31,12 @@ var tenantishCol = map[string]string{
 	"public.licenses|customer": "the licensee name printed on the instance license: a label, not a workspace key; the app role has no privilege on the table",
 }
 
+// event is a named condition that ends an exemption before its date. landed is the machine check: true once the event has occurred.
+type event struct {
+	name   string
+	landed func() bool
+}
+
 // deferred lists tenant tables the suite cannot seed. It must stay empty: a deferred table gets no behavioural check, so any entry fails
 // the run until the owner approves a time-bounded exception by changing this rule.
 var deferred = map[string]string{}
@@ -41,9 +47,10 @@ var fkAllow = map[string]string{}
 // policyAllow lists policies applying to the app role whose expression is not the canonical tenant predicate (table|command letter).
 var policyAllow = map[string]string{}
 
-// approval is the sign-off an entry needs besides its reason: the owner, the expiry (a date YYYY-MM-DD or a named event, "when ...
-// lands"), and a removal test that returns an error as soon as the reason no longer holds (the table gained a tenant policy, the app
-// role gained a write privilege, the function is gone). The run fails on an expired entry and on a failing removal test. cols is the
+// approval is the sign-off an entry needs besides its reason: the owner, the hard expiry (a date YYYY-MM-DD, checked against the real
+// clock: the run fails after it), and a removal test that returns an error as soon as the reason no longer holds (the table gained a
+// tenant policy, the app role gained a write privilege, the function is gone). An entry that also names an event (see events) is
+// checked by a machine-readable predicate as well. The run fails on an expired entry and on a failing removal test. cols is the
 // exact reviewed column list (name:type) of an exempt relation, so a later change to the table fails the run until it is reviewed again.
 type approval struct {
 	owner, expires, cols string
@@ -53,9 +60,6 @@ type approval struct {
 func (a approval) live() bool {
 	if strings.TrimSpace(a.owner) == "" || a.removal == nil {
 		return false
-	}
-	if strings.HasPrefix(a.expires, "when ") {
-		return len(strings.TrimSpace(a.expires)) > len("when x")
 	}
 	exp, err := time.Parse("2006-01-02", a.expires)
 	return err == nil && time.Now().Before(exp)
@@ -79,7 +83,7 @@ func listFailures(ctx context.Context, e env, tabs []table) (f []string) {
 			if strings.TrimSpace(why) == "" {
 				f = append(f, name+" entry "+k+" has no reason")
 			} else if !reviewed(name, k, why) {
-				f = append(f, name+" entry "+k+" needs a live approval with owner, expiry (future date or 'when ... lands') and a removal test")
+				f = append(f, name+" entry "+k+" needs a live approval with owner, a future expiry date and a removal test")
 			}
 		}
 	}
@@ -90,6 +94,16 @@ func listFailures(ctx context.Context, e env, tabs []table) (f []string) {
 			if err := a.removal(ctx, e, tabs); err != nil {
 				f = append(f, "removal test of "+k+" fails, the reason no longer holds: "+err.Error())
 			}
+		}
+	}
+	for k, ev := range events {
+		switch {
+		case ev.name == "" || ev.landed == nil:
+			f = append(f, "event of "+k+" has no name or no landed predicate: an event needs a machine-checkable condition")
+		case approvals[k].owner == "":
+			f = append(f, "event of "+k+" has no approval")
+		case ev.landed():
+			f = append(f, "approval "+k+": event \""+ev.name+"\" occurred: remove the exemption")
 		}
 	}
 	for k := range deferred {

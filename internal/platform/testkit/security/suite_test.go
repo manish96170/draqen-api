@@ -62,8 +62,8 @@ func runSuite(ctx context.Context, e env) report {
 	}
 	r.fails = append(r.fails, exemptFailures(ctx, e, tabs)...)
 	r.fails = append(r.fails, extraFailures(ctx, e, tabs)...)
-	if r.tenant == 0 || r.seeded == 0 || r.behaviour == 0 {
-		r.fails = append(r.fails, fmt.Sprintf("a vacuous run fails: %d tenant tables, %d rows seeded and attacked, %d tables behaviour-tested", r.tenant, r.seeded, r.behaviour))
+	if r.tenant == 0 || r.seeded == 0 || r.behaviour+r.gaps < minAttacked {
+		r.fails = append(r.fails, fmt.Sprintf("a vacuous run fails: %d tenant tables, %d rows seeded, %d tables attacked with confirmed rows, want at least %d", r.tenant, r.seeded, r.behaviour+r.gaps, minAttacked))
 	}
 	return r
 }
@@ -82,6 +82,9 @@ func extraFailures(ctx context.Context, e env, tabs []table) (f []string) {
 	}
 	return f
 }
+
+// minAttacked pins the floor of tenant tables attacked with confirmed rows (read, update, delete or insert really exercised).
+const minAttacked = 13
 
 func TestIsolationSuiteOnMigratedSchema(t *testing.T) {
 	d, e := newEnv(t, testkit.Options{})
