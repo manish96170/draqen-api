@@ -43,7 +43,9 @@ restarts from the oldest unrelayed position, so order is restored by the positio
   must do both for every new partition, and the U59 lint should assert it; `TestNewPartitionWithoutGrantsIsListed` shows the grant gap.
 - **Restrictive policies.** The PUBLIC `ws_isolation` policy is keyed on a setting any session can set, so the system role's nil-only limits are RESTRICTIVE
   policies (`system_nil_only` on consumer_inbox, `system_insert_nil_only` on outbox). The contract requires them to exist and be pinned, and refuses any
-  PUBLIC or `draqen_definer` policy of those tables that is not `ws_isolation`.
+  PUBLIC or `draqen_definer` policy of those tables that is not `ws_isolation`. The outbox pin must be a restrictive policy exactly FOR INSERT: no other
+  restrictive policy (SELECT, UPDATE, DELETE or ALL) may apply to the system role on outbox, because it would hide tenant rows from the relay and the lag query and
+  the relay would report an empty queue (a silent stall). consumer_inbox keeps its pinned FOR ALL nil-only restrictive policy: the system role only touches instance rows there.
 - **Queue.** `NewTxPublisher` accepts exactly `*queue.PG` (a type switch on the dynamic type: a wrapper that embeds it and overrides `Publish` is refused with
   `ErrQueueNotTransactional`, as are a plain queue and nil). Any other queue uses `NewFencedPublisher`.
 - **Omitted policy expressions.** PostgreSQL treats an omitted USING or WITH CHECK as TRUE. The contract therefore never reads NULL as a pin: SELECT, UPDATE and

@@ -56,10 +56,11 @@ const contractSQL = `SELECT c.what, CASE c.kind
    AND (SELECT array_agg(g ORDER BY g) FROM (SELECT DISTINCT a.grantee::regrole::text AS g FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a) x)
      = (SELECT array_agg(g ORDER BY g) FROM unnest(ARRAY['draqen_definer', coalesce(nullif(c.role, ''), current_user::text)]) g)
    FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
- WHEN 'restrictive_pin' THEN EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND r.permissive = 'RESTRICTIVE' AND ` + appliesR + ` AND r.cmd IN ('ALL', c.priv)
+ WHEN 'restrictive_pin' THEN EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND r.permissive = 'RESTRICTIVE' AND ` + appliesR + ` AND (r.cmd = c.priv OR r.cmd = 'ALL' AND c.cols = 'all')
    AND CASE WHEN c.priv IN ('SELECT', 'DELETE') THEN ` + pinQual + `
      WHEN c.priv = 'INSERT' THEN ` + pinIns + `
      ELSE ` + pinQual + ` AND ` + pinChk + ` END)
+ WHEN 'no_restrictive_read' THEN NOT EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND r.permissive = 'RESTRICTIVE' AND ` + appliesR + ` AND r.cmd <> 'INSERT')
  WHEN 'no_policy_for' THEN NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND c.priv = ANY (p.roles::text[]))
  WHEN 'public_ws_only' THEN NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND p.permissive = 'PERMISSIVE' AND 'public' = ANY (p.roles::text[])
    AND NOT (coalesce(p.qual, '') ~ c.cols AND coalesce(p.with_check, p.qual, '') ~ c.cols))

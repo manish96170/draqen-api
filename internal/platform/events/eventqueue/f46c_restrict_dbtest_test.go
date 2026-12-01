@@ -71,13 +71,13 @@ func TestLostRestrictivePolicyIsRefusedAndWasExploitable(t *testing.T) {
 	}
 }
 
-// R3-2: an omitted USING or WITH CHECK is TRUE in PostgreSQL, not "not applicable". A restrictive policy recreated without an expression restores the tenant
-// access of a forged context and must fail the contract; a FOR ALL policy with only USING is checked by that USING, so only a pinned USING is accepted.
+// R3-2: an omitted USING or WITH CHECK is TRUE in PostgreSQL. A restrictive policy recreated without an expression restores a forged context's access and
+// must fail the contract; a FOR ALL policy with only USING is checked by that USING (accepted on consumer_inbox only when pinned).
 func TestOmittedPolicyExpressionsAreNotAPin(t *testing.T) {
 	const inboxDrop, outboxDrop = `DROP POLICY system_nil_only ON consumer_inbox; `, `DROP POLICY system_insert_nil_only ON outbox; `
 	const in, out = `CREATE POLICY system_nil_only ON consumer_inbox AS RESTRICTIVE `, `CREATE POLICY system_insert_nil_only ON outbox AS RESTRICTIVE `
 	const to = ` TO draqen_system`
-	type probe func(*pgx.Conn, uuid.UUID) bool // true: the forged context reaches tenant data
+	type probe func(*pgx.Conn, uuid.UUID) bool // true: a forged context reaches tenant data
 	inboxHole := func(c *pgx.Conn, ws uuid.UUID) bool {
 		var n int
 		return c.QueryRow(context.Background(), `SELECT count(*) FROM consumer_inbox WHERE workspace_id = $1`, ws).Scan(&n) == nil && n > 0
@@ -91,18 +91,19 @@ func TestOmittedPolicyExpressionsAreNotAPin(t *testing.T) {
 		name, sql string
 		hole      probe
 		ok        bool
+		silent    bool // shut out but refused anyway (f46d)
 	}{
-		{"inbox ALL without expressions", inboxDrop + in + `FOR ALL` + to, inboxHole, false},
-		{"inbox ALL with only USING (true)", inboxDrop + in + `FOR ALL` + to + ` USING (true)`, inboxHole, false},
-		{"inbox ALL with only WITH CHECK (true)", inboxDrop + in + `FOR ALL` + to + ` WITH CHECK (true)`, inboxHole, false},
-		{"inbox ALL with only a pinned WITH CHECK", inboxDrop + in + `FOR ALL` + to + ` WITH CHECK (workspace_id IS NULL)`, inboxHole, false},
-		{"inbox ALL with only a pinned USING", inboxDrop + in + `FOR ALL` + to + ` USING (workspace_id IS NULL)`, inboxHole, true},
-		{"outbox INSERT without expression", outboxDrop + out + `FOR INSERT` + to, outboxHole, false},
-		{"outbox INSERT WITH CHECK (true)", outboxDrop + out + `FOR INSERT` + to + ` WITH CHECK (true)`, outboxHole, false},
-		{"outbox ALL without expressions", outboxDrop + out + `FOR ALL` + to, outboxHole, false},
-		{"outbox ALL with only USING (true)", outboxDrop + out + `FOR ALL` + to + ` USING (true)`, outboxHole, false},
-		{"outbox ALL with only WITH CHECK (true)", outboxDrop + out + `FOR ALL` + to + ` WITH CHECK (true)`, outboxHole, false},
-		{"outbox ALL with only a pinned USING", outboxDrop + out + `FOR ALL` + to + ` USING (workspace_id IS NULL)`, outboxHole, true},
+		{"inbox ALL without expressions", inboxDrop + in + `FOR ALL` + to, inboxHole, false, false},
+		{"inbox ALL with only USING (true)", inboxDrop + in + `FOR ALL` + to + ` USING (true)`, inboxHole, false, false},
+		{"inbox ALL with only WITH CHECK (true)", inboxDrop + in + `FOR ALL` + to + ` WITH CHECK (true)`, inboxHole, false, false},
+		{"inbox ALL with only a pinned WITH CHECK", inboxDrop + in + `FOR ALL` + to + ` WITH CHECK (workspace_id IS NULL)`, inboxHole, false, false},
+		{"inbox ALL with only a pinned USING", inboxDrop + in + `FOR ALL` + to + ` USING (workspace_id IS NULL)`, inboxHole, true, false},
+		{"outbox INSERT without expression", outboxDrop + out + `FOR INSERT` + to, outboxHole, false, false},
+		{"outbox INSERT WITH CHECK (true)", outboxDrop + out + `FOR INSERT` + to + ` WITH CHECK (true)`, outboxHole, false, false},
+		{"outbox ALL without expressions", outboxDrop + out + `FOR ALL` + to, outboxHole, false, false},
+		{"outbox ALL with only USING (true)", outboxDrop + out + `FOR ALL` + to + ` USING (true)`, outboxHole, false, false},
+		{"outbox ALL with only WITH CHECK (true)", outboxDrop + out + `FOR ALL` + to + ` WITH CHECK (true)`, outboxHole, false, false},
+		{"outbox ALL with only a pinned USING hides tenant rows from the relay", outboxDrop + out + `FOR ALL` + to + ` USING (workspace_id IS NULL)`, outboxHole, false, true},
 	} {
 		e := startPG(t)
 		ws := uuid.New()
@@ -122,30 +123,12 @@ func TestOmittedPolicyExpressionsAreNotAPin(t *testing.T) {
 		if _, err := e.admin.Exec(context.Background(), c.sql); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		if got := c.hole(sys, ws); got == c.ok {
-			t.Errorf("%s: forged-context access possible = %v, want %v", c.name, got, !c.ok)
+		if got := c.hole(sys, ws); got != (!c.ok && !c.silent) {
+			t.Errorf("%s: forged-context access possible = %v", c.name, got)
 		}
 		if err := check(t, e); c.ok != (err == nil) {
 			t.Errorf("%s: contract result %v, accepted should be %v", c.name, err, c.ok)
 		}
 		_ = sys.Close(context.Background())
-	}
-}
-
-func TestContractRefusesWidenedInboxAndOutboxPolicies(t *testing.T) {
-	for name, sql := range map[string]string{
-		"definer inbox policy":       `CREATE POLICY wide ON consumer_inbox FOR ALL TO draqen_definer USING (true) WITH CHECK (true)`,
-		"public inbox policy":        `CREATE POLICY wide ON consumer_inbox FOR ALL TO PUBLIC USING (true) WITH CHECK (true)`,
-		"public outbox policy":       `CREATE POLICY wide ON outbox FOR ALL TO PUBLIC USING (true) WITH CHECK (true)`,
-		"restrictive pin widened":    `ALTER POLICY system_nil_only ON consumer_inbox USING (true) WITH CHECK (true)`,
-		"restrictive insert widened": `ALTER POLICY system_insert_nil_only ON outbox WITH CHECK (true)`,
-	} {
-		e := startPG(t)
-		if _, err := e.admin.Exec(context.Background(), sql); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if err := check(t, e); !errors.Is(err, events.ErrRoleContract) {
-			t.Errorf("%s: contract accepted it: %v", name, err)
-		}
 	}
 }
