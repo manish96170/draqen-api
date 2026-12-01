@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/queue"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
 )
 
 func childWorker(t *testing.T) {
@@ -85,11 +87,17 @@ func startPooler(t *testing.T, sys string) string {
 		t.Fatal(err)
 	}
 	name := "dq-u14f2-pool-" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "-e", "DB_HOST=host.docker.internal", "-e", "DB_PORT="+u.Port(),
+	network, pgName, cleanNet, err := dockerargs.Bridge(u.Host, "dq-u14f2-")
+	if err != nil {
+		dockerreq.Unavailable(t, "cannot bridge postgres to pgbouncer: %v", err)
+		return ""
+	}
+	t.Cleanup(cleanNet)
+	out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "--network", network, "-p", "127.0.0.1::5432", "-e", "DB_HOST="+pgName, "-e", "DB_PORT=5432",
 		"-e", "DB_USER=draqen_system", "-e", "DB_PASSWORD=syspw", "-e", "DB_NAME=postgres", "-e", "AUTH_TYPE=scram-sha-256", "-e", "POOL_MODE=transaction",
 		"-e", "MAX_PREPARED_STATEMENTS=100", "edoburu/pgbouncer:1.22.1-p0").CombinedOutput()
 	if err != nil {
-		t.Skipf("pgbouncer image unavailable: %s", out)
+		dockerreq.Unavailable(t, "pgbouncer image unavailable: %s", out)
 	}
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
 	port, err := exec.Command("docker", "port", name, "5432/tcp").Output()

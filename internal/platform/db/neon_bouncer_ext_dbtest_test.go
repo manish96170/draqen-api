@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -52,8 +53,13 @@ func startBouncer(t *testing.T, appDSN string) string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	name := "dq-u55-" + hex.EncodeToString(b)
-	args := []string{"run", "-d", "--rm", "--name", name, "--add-host=host.docker.internal:host-gateway", "-p", "127.0.0.1::5432",
-		"-e", "DB_HOST=host.docker.internal", "-e", "DB_PORT=" + u.Port(), "-e", "DB_USER=" + u.User.Username(), "-e", "DB_PASSWORD=" + pw,
+	network, pgName, cleanNet, err := dockerargs.Bridge(u.Host, "dq-u55-")
+	if err != nil {
+		unavailable(t, "cannot bridge postgres to pgbouncer (%v)", err)
+	}
+	t.Cleanup(cleanNet)
+	args := []string{"run", "-d", "--rm", "--name", name, "--network", network, "-p", "127.0.0.1::5432",
+		"-e", "DB_HOST=" + pgName, "-e", "DB_PORT=5432", "-e", "DB_USER=" + u.User.Username(), "-e", "DB_PASSWORD=" + pw,
 		"-e", "POOL_MODE=transaction", "-e", "DEFAULT_POOL_SIZE=1", "-e", "MAX_CLIENT_CONN=50", "-e", "AUTH_TYPE=scram-sha-256",
 		"-e", "MAX_PREPARED_STATEMENTS=1000", bouncerImage}
 	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
