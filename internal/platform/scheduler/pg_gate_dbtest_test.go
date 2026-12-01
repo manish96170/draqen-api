@@ -45,7 +45,7 @@ func TestActivationGateRefusesWeakContracts(t *testing.T) {
 		{"broad check only", `DROP POLICY system_runs ON daily_job_runs; CREATE POLICY system_runs ON daily_job_runs TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (true)`,
 			`DROP POLICY system_runs ON daily_job_runs; CREATE POLICY system_runs ON daily_job_runs TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (workspace_id = ` + nil0 + `)`},
 		{"public ledger policy", `CREATE POLICY wide ON daily_job_runs USING (true)`, `DROP POLICY wide ON daily_job_runs`},
-		{"inherited role policy", `CREATE ROLE grp NOLOGIN; GRANT grp TO draqen_system; CREATE POLICY wide ON daily_job_runs TO grp USING (true) WITH CHECK (true)`, `DROP POLICY wide ON daily_job_runs; REVOKE grp FROM draqen_system; DROP ROLE grp`},
+		{"inherited role policy", `CREATE ROLE grp NOLOGIN; GRANT grp TO draqen_system WITH INHERIT TRUE; CREATE POLICY wide ON daily_job_runs TO grp USING (true) WITH CHECK (true)`, `DROP POLICY wide ON daily_job_runs; REVOKE grp FROM draqen_system; DROP ROLE grp`},
 		{"broadened ws_isolation under its own name", `DROP POLICY ws_isolation ON daily_job_runs; CREATE POLICY ws_isolation ON daily_job_runs USING (true)`,
 			`DROP POLICY ws_isolation ON daily_job_runs; CREATE POLICY ws_isolation ON daily_job_runs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)`},
 		{"wide jobs policy beside system", `DROP POLICY ws_isolation ON jobs; CREATE POLICY ws_isolation ON jobs USING (workspace_id IS NOT NULL OR true)`,
@@ -56,6 +56,8 @@ func TestActivationGateRefusesWeakContracts(t *testing.T) {
 			`CREATE POLICY system_insert_nil_only ON jobs AS RESTRICTIVE FOR INSERT TO draqen_system WITH CHECK (workspace_id IS NULL)`},
 		{"ledger key columns writable", `GRANT UPDATE (job, day) ON daily_job_runs TO draqen_system`, `REVOKE UPDATE (job, day) ON daily_job_runs FROM draqen_system`},
 		{"last_error readable", `GRANT SELECT (last_error) ON jobs TO draqen_system`, `REVOKE SELECT (last_error) ON jobs FROM draqen_system`},
+		{"restrictive policy on a non-inherited group", `CREATE ROLE grp2 NOLOGIN; GRANT grp2 TO draqen_system WITH INHERIT FALSE, SET FALSE; DROP POLICY system_nil_only ON daily_job_runs; CREATE POLICY system_nil_only ON daily_job_runs AS RESTRICTIVE FOR ALL TO grp2 USING (workspace_id = ` + nil0 + `) WITH CHECK (workspace_id = ` + nil0 + `)`,
+			`DROP POLICY system_nil_only ON daily_job_runs; CREATE POLICY system_nil_only ON daily_job_runs AS RESTRICTIVE FOR ALL TO draqen_system USING (workspace_id = ` + nil0 + `) WITH CHECK (workspace_id = ` + nil0 + `); REVOKE grp2 FROM draqen_system; DROP ROLE grp2`},
 		{"bypassrls", `ALTER ROLE draqen_system BYPASSRLS`, `ALTER ROLE draqen_system NOBYPASSRLS`},
 	} {
 		if _, err := admin.Exec(ctx, m.mut); err != nil {
@@ -123,5 +125,16 @@ func TestPoisonJobAndTenantFairness(t *testing.T) {
 	var left int
 	if err := admin.QueryRow(ctx, `SELECT count(*) FROM jobs WHERE dispatched_at IS NULL`).Scan(&left); err != nil || left != 1 || bSent != 5 {
 		t.Fatalf("undispatched=%d (want only the poison row) bSent=%d err=%v", left, bSent, err)
+	}
+}
+
+// The gate compares decompiled policy text: a role-level quote_all_identifiers must not make valid policies look wrong.
+func TestGateIsIndependentOfQuoteAllIdentifiers(t *testing.T) {
+	admin, sys := startPG(t)
+	if _, err := admin.Exec(context.Background(), `ALTER ROLE draqen_system SET quote_all_identifiers = on`); err != nil {
+		t.Fatal(err)
+	}
+	if err := scheduler.Verify(context.Background(), openDB(t, sys), true); err != nil {
+		t.Fatalf("valid contract refused under quote_all_identifiers=on: %v", err)
 	}
 }
