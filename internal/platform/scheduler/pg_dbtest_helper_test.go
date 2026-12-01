@@ -24,21 +24,8 @@ import (
 )
 
 // `go test -tags dbtest ./internal/platform/scheduler` needs docker; with DRAQEN_TEST_REQUIRE_DOCKER=1 a missing docker is a failure.
-// The tables come from the real platform migrations. Stand-ins declared here, because the roles migration (U58) is not merged: the roles,
-// app.set_context and the system-role grants and policies of daily_job_runs and jobs. Rerun on U58 before merge (see the PR body).
-const prelude = `
-CREATE ROLE draqen_app LOGIN PASSWORD 'apppw' NOSUPERUSER NOBYPASSRLS;
-CREATE ROLE draqen_system LOGIN PASSWORD 'syspw' NOSUPERUSER NOBYPASSRLS NOINHERIT;
-CREATE SCHEMA app;
-CREATE FUNCTION app.set_context(p_ws uuid, p_user uuid, p_mt text, p_at text, p_view uuid DEFAULT NULL, p_admin boolean DEFAULT false) RETURNS TABLE (roles_epoch bigint, authz_epoch bigint)
-LANGUAGE plpgsql AS $f$ BEGIN RETURN QUERY SELECT 1::bigint, 1::bigint; END $f$;`
-
-const grants = `
-GRANT SELECT, INSERT ON daily_job_runs TO draqen_system;
-CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid) WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid);
-GRANT SELECT (id, workspace_id, queue, kind, group_key, state, created_at, dispatched_at) ON jobs TO draqen_system;
-GRANT UPDATE (dispatched_at) ON jobs TO draqen_system;
-CREATE POLICY system_jobs ON jobs TO draqen_system USING (true) WITH CHECK (true);`
+// Everything below the container is real: deploy/sql/draqen_roles.sql, every platform migration (U58 roles, grants and policies included).
+// No role, grant, policy or app.set_context is a stand-in.
 
 func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
 	t.Helper()
@@ -69,7 +56,11 @@ func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
 	}
 	t.Cleanup(func() { _ = admin.Close(context.Background()) })
 	ctx := context.Background()
-	if _, err := admin.Exec(ctx, prelude); err != nil {
+	roles, err := os.ReadFile("../../../deploy/sql/draqen_roles.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, string(roles)+"\nALTER ROLE draqen_app PASSWORD 'apppw'; ALTER ROLE draqen_system PASSWORD 'syspw';"); err != nil {
 		t.Fatal(err)
 	}
 	_, files, err := migrate.Load(os.DirFS("../../../db/migrations"))
@@ -84,9 +75,6 @@ func startPG(t *testing.T) (admin *pgx.Conn, sys string) {
 				}
 			}
 		}
-	}
-	if _, err := admin.Exec(ctx, grants); err != nil {
-		t.Fatal(err)
 	}
 	return admin, fmt.Sprintf(base, "draqen_system", "syspw")
 }

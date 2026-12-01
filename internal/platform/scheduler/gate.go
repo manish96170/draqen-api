@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
 
 // ErrNotActivated means the catalog does not show the restricted system-role contract (DEC-1): the scheduler refuses to run.
@@ -39,7 +40,7 @@ SELECT
 
 	gateJobsSQL = `
 SELECT (SELECT bool_and(has_column_privilege('jobs', c, 'SELECT')) FROM unnest($2::text[]) c),
-  NOT has_column_privilege('jobs', 'payload', 'SELECT') AND NOT has_column_privilege('jobs', 'state', 'UPDATE') AND has_column_privilege('jobs', 'dispatched_at', 'UPDATE')
+  NOT has_column_privilege('jobs', 'payload', 'SELECT') AND has_column_privilege('jobs', 'dispatched_at', 'UPDATE')
     AND NOT (has_table_privilege('jobs', 'DELETE') OR has_table_privilege('jobs', 'TRUNCATE')),
   (SELECT bool_and(pg_get_expr(polqual, polrelid) ~ $1 OR pg_get_expr(polqual, polrelid) = 'true') AND bool_or(pg_get_expr(polqual, polrelid) = 'true')
      FROM pg_policy WHERE polrelid = 'jobs'::regclass AND polpermissive AND ` + applicable + `)`
@@ -65,6 +66,11 @@ func Verify(ctx context.Context, q db.DB, jobs bool) error {
 			}
 		}
 		if jobs {
+			// The system role is shared with the queue: its jobs grants are exactly queue.RoleContract (lifecycle columns, no payload or result,
+			// no other writable column). The scheduler adds only what that contract names: created_at and dispatched_at.
+			if err := queue.CheckRoleContract(ctx, tx); err != nil {
+				return fmt.Errorf("%w: %v", ErrNotActivated, err)
+			}
 			var cols, grants, pol *bool
 			if err := rowSQL(ctx, tx, gateJobsSQL, tenantRe, jobsColumns).Scan(&cols, &grants, &pol); err != nil {
 				return fmt.Errorf("%w: jobs catalog unreadable", ErrNotActivated)

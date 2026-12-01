@@ -18,8 +18,8 @@ import (
 func TestBroadPolicyOrTrueFailsClosed(t *testing.T) {
 	admin, sys := startPG(t)
 	ctx := context.Background()
-	_, err := admin.Exec(ctx, `DROP POLICY system_daily ON daily_job_runs;
- CREATE POLICY system_daily ON daily_job_runs TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid OR true) WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid OR true)`)
+	_, err := admin.Exec(ctx, `DROP POLICY system_runs ON daily_job_runs;
+ CREATE POLICY system_runs ON daily_job_runs TO draqen_system USING (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid OR true) WITH CHECK (workspace_id = '00000000-0000-0000-0000-000000000000'::uuid OR true)`)
 	if err != nil {
 		t.Fatal(err)
 	}
