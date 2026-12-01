@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
 func migrationsDir(t *testing.T) string {
@@ -38,8 +39,7 @@ func privilegedDB(t *testing.T) (superDSN, bypassDSN string) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	name, pw := "dq-u29-"+hex.EncodeToString(b), hex.EncodeToString(b)+"x"
-	if out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::5432", "--label", "draqen-security-suite=1",
-		"--tmpfs", "/var/lib/postgresql/data", "-e", "POSTGRES_PASSWORD="+pw, "postgres:16-alpine").CombinedOutput(); err != nil {
+	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw)...).CombinedOutput(); err != nil {
 		t.Fatalf("cannot start postgres (a skipped run is a vacuous run): %.80s", out)
 	}
 	boxes.Lock()
