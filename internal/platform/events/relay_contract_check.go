@@ -37,14 +37,12 @@ const contractSQL = `SELECT c.what, CASE c.kind
  WHEN 'partitions_closed' THEN NOT EXISTS (SELECT 1 FROM pg_partition_tree(c.obj::regclass) t JOIN pg_class k ON k.oid = t.relid
    WHERE t.relid <> c.obj::regclass AND (NOT (k.relrowsecurity AND k.relforcerowsecurity) OR EXISTS (SELECT 1 FROM pg_policy q WHERE q.polrelid = t.relid)))
  WHEN 'any_none' THEN NOT has_any_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, c.priv)
- WHEN 'definer_only' THEN coalesce((SELECT p.prosecdef AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp'] AND p.proowner::regrole::text NOT IN (current_user::text, 'draqen_app')
-   AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)
-   AND has_function_privilege(c.role, p.oid, 'EXECUTE') AND NOT has_function_privilege(c.cols, p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
- WHEN 'definer_exact' THEN coalesce((SELECT p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
-   AND btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) = c.cols AND p.proowner::regrole::text NOT IN (current_user::text, 'draqen_app')
-   AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)
-   AND NOT has_function_privilege('draqen_app', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
- WHEN 'definer' THEN coalesce((SELECT has_function_privilege(current_user, p.oid, 'EXECUTE') AND p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
+ WHEN 'definer_pin' THEN coalesce((SELECT p.prosecdef AND p.proowner = 'draqen_definer'::regrole AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+   AND md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) = c.priv
+   AND (SELECT array_agg(g ORDER BY g) FROM (SELECT DISTINCT a.grantee::regrole::text AS g FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a) x)
+     = (SELECT array_agg(g ORDER BY g) FROM unnest(ARRAY['draqen_definer', coalesce(nullif(c.role, ''), current_user::text)]) g)
+   FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
+ WHEN 'policy_expr' THEN EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND policyname = c.priv AND qual ~ c.cols AND roles = '{draqen_definer}')
  WHEN 'not_member' THEN NOT pg_has_role(current_user, c.obj, 'MEMBER')
  WHEN 'no_bypass' THEN NOT coalesce((SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user), true)
  ELSE false END

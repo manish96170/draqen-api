@@ -60,10 +60,15 @@ func (r *PGRelay) txOpts(uuid.UUID) db.TxOptions {
 	return db.TxOptions{System: true, Placement: r.cfg.Placement}
 }
 
-// publishRows publishes the rows in order. An atomic publisher joins the transaction found in ctx, which must be the tenant's for a workspace scope, so
-// the jobs are committed before the mark: a crash between the two republishes them, and the dedupe key (outbox id and queue) makes that a no-op while
-// they are queued (RULE-11). Instance rows and a fenced publisher publish inside the system transaction.
-func (r *PGRelay) publishRows(ctx context.Context, ws uuid.UUID, rows []outRow) (failed *outRow, err error) {
+// fenceSQL re-checks on the system transaction that it is alive and still holds the scope's advisory lock (a re-entrant try-lock returns true only for
+// the holder). A lost connection fails it and so aborts the tenant transaction before its commit.
+const fenceSQL = `SELECT pg_try_advisory_xact_lock(hashtextextended('outbox-relay:' || coalesce($1::text, 'system'), 0)) /* relay-fence */`
+
+// publishRows publishes the rows in order. The dedupe mode inserts the tenant jobs as draqen_app under the workspace context in a transaction of its own,
+// fenced on the system transaction before it commits and committed before the mark: a failure after the fence republishes them, and the dedupe key makes
+// that a no-op while they are queued; the next relay restarts from the oldest unrelayed position, so order is restored (RULE-11). Instance rows and the
+// other modes publish inside the system transaction.
+func (r *PGRelay) publishRows(ctx context.Context, tx db.Tx, ws uuid.UUID, rows []outRow) (failed *outRow, err error) {
 	each := func(ctx context.Context) error {
 		for i := range rows {
 			if err := r.publish(ctx, ws, rows[i]); err != nil {
@@ -73,12 +78,22 @@ func (r *PGRelay) publishRows(ctx context.Context, ws uuid.UUID, rows []outRow) 
 		}
 		return nil
 	}
-	if mp, ok := r.cfg.Publisher.(ModePublisher); ws == uuid.Nil || !ok || mp.DeliveryMode() != ModeAtomic {
+	if mp, ok := r.cfg.Publisher.(ModePublisher); ws == uuid.Nil || !ok || mp.DeliveryMode() != ModeDeduped {
 		return failed, each(ctx)
 	}
-	err = r.cfg.DB.WithTx(ctx, db.TxOptions{Workspace: ws, Placement: r.cfg.Placement}, func(ctx context.Context, _ db.Tx) error {
+	err = r.cfg.DB.WithTx(ctx, db.TxOptions{Workspace: ws, Placement: r.cfg.Placement}, func(tctx context.Context, _ db.Tx) error {
 		failed = nil
-		return each(ctx)
+		if e := each(tctx); e != nil {
+			return e
+		}
+		var held bool
+		if e := sqlRow(ctx, tx, fenceSQL, lockArg(ws)).Scan(&held); e != nil || !held {
+			if e == nil {
+				e = errors.New("relay lock no longer held")
+			}
+			return e
+		}
+		return nil
 	})
 	return failed, err
 }
@@ -116,7 +131,7 @@ func (r *PGRelay) relayScope(ctx context.Context, ws uuid.UUID, older time.Durat
 			return e
 		}
 		var f *outRow
-		if f, e = r.publishRows(ctx, ws, rows); e != nil {
+		if f, e = r.publishRows(ctx, tx, ws, rows); e != nil {
 			failed = f
 			return e
 		}

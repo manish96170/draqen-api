@@ -27,11 +27,11 @@ type FencedQueue interface {
 
 type txPublisher struct{ q queue.Queue }
 
-// NewTxPublisher adapts the Postgres queue: Publish inside the relay's transaction joins it, so publish and mark are atomic (F00 8.9). Do not
-// pass a network queue: the mode claims atomicity.
+// NewTxPublisher adapts the Postgres queue: Publish joins the transaction found in ctx, which the relay opens as draqen_app for a workspace and commits
+// before the system role marks the rows: at least once, deduplicated by the dedupe key (ModeDeduped, not atomic). Do not pass a network queue.
 func NewTxPublisher(q queue.Queue) events.ModePublisher { return txPublisher{q} }
 
-func (txPublisher) DeliveryMode() string { return events.ModeAtomic }
+func (txPublisher) DeliveryMode() string { return events.ModeDeduped }
 
 func (p txPublisher) Publish(ctx context.Context, msgs ...events.Dispatch) error {
 	return p.q.Publish(ctx, toMessages(msgs)...)

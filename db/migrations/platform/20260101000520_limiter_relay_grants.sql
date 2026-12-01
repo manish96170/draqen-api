@@ -25,14 +25,15 @@ GRANT SELECT (topics) ON outbox, outbox_default, outbox_2026_11_22, outbox_2026_
 -- the claim reads and writes the inbox rows of the context workspace (ws_isolation applies to the definer too)
 GRANT SELECT (consumer, event_id, workspace_id, processed_at), INSERT (consumer, event_id, workspace_id) ON consumer_inbox, consumer_inbox_default, consumer_inbox_2026_11_22, consumer_inbox_2026_11_23, consumer_inbox_2026_11_24, consumer_inbox_2026_11_25, consumer_inbox_2026_11_26, consumer_inbox_2026_11_27, consumer_inbox_2026_11_28, consumer_inbox_2026_11_29, consumer_inbox_2026_11_30, consumer_inbox_2026_12_01, consumer_inbox_2026_12_02, consumer_inbox_2026_12_03, consumer_inbox_2026_12_04, consumer_inbox_2026_12_05, consumer_inbox_2026_12_06, consumer_inbox_2026_12_07, consumer_inbox_2026_12_08, consumer_inbox_2026_12_09, consumer_inbox_2026_12_10, consumer_inbox_2026_12_11, consumer_inbox_2026_12_12, consumer_inbox_2026_12_13, consumer_inbox_2026_12_14, consumer_inbox_2026_12_15, consumer_inbox_2026_12_16, consumer_inbox_2026_12_17, consumer_inbox_2026_12_18, consumer_inbox_2026_12_19, consumer_inbox_2026_12_20, consumer_inbox_2026_12_21, consumer_inbox_2026_12_22, consumer_inbox_2026_12_23 TO draqen_definer;
 
--- ops.limiter_merge_bucket: level = max(0, level - leak x dt) + cost at the database clock, for the one bucket (kind, id, dimension) of the workspace
+-- ops.limiter_merge_bucket: level = max(0, level - leak x dt) + cost at the database clock (read after the row lock, updated_at never moves back), for the one bucket (kind, id, dimension) of the workspace
 -- (NULL or the nil uuid: a global bucket). The primary key has no workspace, so a key held by another workspace is refused (23505) and left untouched.
 CREATE FUNCTION ops.limiter_merge_bucket(p_workspace uuid, p_kind text, p_id text, p_dim text, p_cost double precision, p_capacity double precision, p_leak_per_s double precision)
 RETURNS TABLE (bucket_level double precision, merged_at timestamptz) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
   v_ws uuid := nullif(p_workspace, '00000000-0000-0000-0000-000000000000'::uuid);
-  v_now timestamptz := clock_timestamp();
+  v_now timestamptz;
   v_level double precision;
+  v_at timestamptz;
 BEGIN
   IF p_kind IS NULL OR p_kind NOT IN ('user', 'app_user', 'oauth_app', 'workspace_aggregate', 'ip', 'ui', 'identifier')
     OR p_id IS NULL OR p_id = '' OR char_length(p_id) > 256 OR p_dim IS NULL OR p_dim = '' OR char_length(p_dim) > 128
@@ -40,17 +41,20 @@ BEGIN
     OR p_leak_per_s IS NULL OR NOT (p_leak_per_s >= 0 AND p_leak_per_s <= 1e9) THEN
     RAISE EXCEPTION 'ops.limiter_merge_bucket: invalid bucket key or value' USING ERRCODE = '22023';
   END IF;
+  -- win the row lock first, then read the clock: a call that waited for the lock must not store an older time than the call it waited for
+  PERFORM 1 FROM public.rate_limit_buckets k WHERE k.subject_kind = p_kind AND k.subject_id = p_id AND k.dimension = p_dim FOR UPDATE;
+  v_now := clock_timestamp();
   INSERT INTO public.rate_limit_buckets AS b (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at)
   VALUES (p_kind, p_id, p_dim, v_ws, least(1e12, greatest(0, p_cost)), p_capacity, p_leak_per_s, v_now)
   ON CONFLICT (subject_kind, subject_id, dimension) DO UPDATE
     SET level = least(1e12, greatest(0, greatest(0, b.level - p_leak_per_s * greatest(0, extract(epoch FROM v_now - b.updated_at))) + p_cost)),
-        capacity = p_capacity, leak_per_s = p_leak_per_s, updated_at = v_now
+        capacity = p_capacity, leak_per_s = p_leak_per_s, updated_at = greatest(b.updated_at, v_now)
     WHERE b.workspace_id IS NOT DISTINCT FROM v_ws
-  RETURNING b.level INTO v_level;
+  RETURNING b.level, b.updated_at INTO v_level, v_at;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'ops.limiter_merge_bucket: the bucket key belongs to another workspace' USING ERRCODE = '23505';
   END IF;
-  RETURN QUERY SELECT v_level, v_now;
+  RETURN QUERY SELECT v_level, v_at;
 END
 $f$;
 
@@ -69,7 +73,10 @@ BEGIN
 END
 $f$;
 
--- ops.read_outbox_envelope: the envelope and topics of one outbox row of the workspace of the caller's context; any other row returns nothing
+-- ops.read_outbox_envelope: the envelope and topics of one outbox row of the workspace of the caller's context; any other row returns nothing.
+-- The context is the app.workspace_id setting, a bug guard and not an authentication boundary (data-model 01 3.0.1): a session that sets it itself reads the
+-- envelopes of that workspace, exactly what the ws_isolation policy of every tenant table already allows it. No row of another workspace is ever returned.
+-- Authenticated tenant binding (for example a signed per-connection context) is a proposal awaiting the owner, not part of this migration.
 CREATE FUNCTION ops.read_outbox_envelope(p_id uuid, p_at timestamptz)
 RETURNS TABLE (envelope jsonb, topics text[]) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE
@@ -84,7 +91,8 @@ $f$;
 
 -- ops.claim_consumer_inbox: the idempotent claim of (consumer, event) for the context workspace. The primary key contains processed_at, so a conflict clause
 -- cannot dedupe: the claim takes a transaction lock on (consumer, event) and then inserts only when no claim of the last 24 hours exists. READ COMMITTED is
--- required so that a claim committed while this one waited is seen.
+-- required so that a claim committed while this one waited is seen. The workspace is the app.workspace_id setting: a bug guard, not an authentication
+-- boundary (01 3.0.1), like ws_isolation. A session that forges it claims for that workspace only.
 CREATE FUNCTION ops.claim_consumer_inbox(p_consumer text, p_event uuid) RETURNS boolean
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE

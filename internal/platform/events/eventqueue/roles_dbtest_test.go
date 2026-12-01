@@ -54,6 +54,15 @@ func TestRoleContractMutations(t *testing.T) {
 		{"GRANT EXECUTE ON FUNCTION ops.claim_consumer_inbox(text, uuid) TO draqen_system", "ops.claim_consumer_inbox"},
 		{"ALTER FUNCTION ops.claim_consumer_inbox(text, uuid) RESET search_path", "ops.claim_consumer_inbox"},
 		{"ALTER FUNCTION ops.claim_consumer_inbox(text, uuid) OWNER TO draqen_app", "ops.claim_consumer_inbox"},
+		{"ALTER FUNCTION ops.read_outbox_envelope(uuid, timestamptz) OWNER TO draqen_migrate", "ops.read_outbox_envelope"},
+		{"GRANT EXECUTE ON FUNCTION ops.claim_consumer_inbox(text, uuid) TO draqen_worker", "ops.claim_consumer_inbox"},
+		{"GRANT EXECUTE ON FUNCTION ops.system_outbox_envelope(uuid, timestamptz) TO draqen_worker", "ops.system_outbox_envelope"},
+		{`CREATE OR REPLACE FUNCTION ops.read_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS TABLE (envelope jsonb, topics text[]) LANGUAGE sql STABLE SECURITY DEFINER
+		  SET search_path = pg_catalog, pg_temp AS $f$ SELECT o.envelope, o.topics FROM public.outbox o WHERE o.id = p_id AND o.created_at = p_at $f$`, "ops.read_outbox_envelope"},
+		{`CREATE OR REPLACE FUNCTION ops.claim_consumer_inbox(p_consumer text, p_event uuid) RETURNS boolean LANGUAGE sql VOLATILE SECURITY DEFINER
+		  SET search_path = pg_catalog, pg_temp AS $f$ SELECT true $f$`, "ops.claim_consumer_inbox"},
+		{"ALTER POLICY definer_tenant_envelope ON outbox USING (true)", "policy definer_tenant_envelope of outbox"},
+		{"DROP POLICY definer_tenant_envelope ON outbox", "policy definer_tenant_envelope of outbox"},
 		{"ALTER TABLE outbox NO FORCE ROW LEVEL SECURITY", "outbox does not ENABLE and FORCE"},
 		{"REVOKE INSERT ON jobs FROM draqen_system", "system role lacks INSERT on jobs"},
 	} {

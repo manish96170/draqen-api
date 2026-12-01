@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/events/eventqueue"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
@@ -90,5 +91,35 @@ func TestPostgresPublishThenMarkIsRecoverable(t *testing.T) {
 	if scalar[int](t, e.admin, "SELECT count(*) FROM jobs WHERE kind = 'event.dispatch' AND workspace_id = $1 AND state = 'queued'", ws) != 10 ||
 		scalar[int](t, e.admin, "SELECT count(DISTINCT queue) FROM jobs") != 2 || scalar[int](t, e.admin, "SELECT count(*) FROM jobs WHERE queue = 'events-rules' AND group_key IS NULL") != 0 {
 		t.Fatal("jobs rows are not 5 events x 2 topics with group keys on the grouped queue")
+	}
+}
+
+// F2: the Postgres publisher declares what it does (at least once, deduplicated), not atomicity with the mark.
+func TestPostgresPublisherDeclaresDedupedMode(t *testing.T) {
+	q := queue.NewPostgresWith(startPG(t).open(t), clock.System(), queue.PGOpts{}, queue.PGConfig{ReapEvery: -1})
+	if got := eventqueue.NewTxPublisher(q).DeliveryMode(); got != events.ModeDeduped || events.ModeDeduped == events.ModeAtomic {
+		t.Fatalf("mode %q", got)
+	}
+}
+
+// F2: the tenant jobs are inserted in a transaction of their own, so the system transaction (the advisory lock holder) is re-checked immediately before
+// that transaction commits. A system connection that fails at that point aborts the tenant transaction: no job is committed, no row is marked.
+func TestTenantPublishIsNotCommittedWhenTheSystemConnectionFails(t *testing.T) {
+	e := startPG(t)
+	ws := uuid.New()
+	seed(t, e.admin, ws, 1, 5, "events-rules", "events-index")
+	d := e.open(t)
+	q := queue.NewPostgresWith(d, clock.System(), queue.PGOpts{}, queue.PGConfig{ReapEvery: -1})
+	f := newFault(d, "relay-fence")
+	r := newRelayDB(t, f, eventqueue.NewTxPublisher(q), nil)
+	if _, err := r.Sweep(context.Background(), 0); err == nil || f.hits.Load() == 0 {
+		t.Fatalf("expected the injected fence failure (hits %d): %v", f.hits.Load(), err)
+	}
+	if scalar[int](t, e.admin, "SELECT count(*) FROM jobs") != 0 || scalar[int](t, e.admin, "SELECT count(*) FROM outbox WHERE relayed_at IS NULL") != 5 {
+		t.Fatal("the tenant jobs were committed although the system transaction failed before the commit")
+	}
+	f.set("")
+	if n, err := r.Sweep(context.Background(), 0); err != nil || n != 5 || scalar[int](t, e.admin, "SELECT count(*) FROM jobs") != 10 {
+		t.Fatalf("retry relayed %d, err %v", n, err)
 	}
 }

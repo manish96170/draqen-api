@@ -15,9 +15,29 @@ Owner decision D4 (binding): the system role marks relay state; `draqen_app` has
 | Consumer of a tenant event reads its envelope and topics | `ops.read_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_app` only; answers only for the row whose workspace is the workspace of the context (policy `definer_tenant_envelope` and the body), no context: 42501 |
 | Consumer claims (consumer, event) once | `ops.claim_consumer_inbox(text, uuid)`, EXECUTE for `draqen_app` only; lock, 24 h idempotency check and insert for the context workspace; READ COMMITTED required (25000) |
 | Instance consumers | `draqen_system` SELECT and INSERT on `consumer_inbox` rows with `workspace_id` NULL (restrictive nil-only policy) |
-| Tenant jobs published by the relay | `draqen_app` INSERT on `jobs` under the workspace context, in a transaction of its own; the mark follows as the system role. A crash in between republishes, the dedupe key makes it a no-op |
+| Tenant jobs published by the relay | `draqen_app` INSERT on `jobs` under the workspace context, in a transaction of its own (`ModeDeduped`, at least once, NOT atomic with the mark); the mark follows as the system role. See "Delivery" below |
 
 Functions: owner `draqen_definer`, `SET search_path = pg_catalog, pg_temp`, no EXECUTE for PUBLIC (see `RelayContract` in `relay_contract.go`).
 
 Partitions of `outbox` and `consumer_inbox` carry the grants of their parent (U29 M08). The contract asserts the property that makes that safe instead of
 refusing the grants: every partition has ENABLE and FORCE ROW LEVEL SECURITY and no policy of its own, so a direct access reaches no row.
+
+## Delivery of tenant events (F00 8.9 wording)
+The Postgres publisher declares `ModeDeduped`, not `ModeAtomic`: the jobs of a workspace are committed by `draqen_app` before the system role marks the rows, so
+a failure between the two republishes them. The dedupe key (outbox id and queue) makes that a no-op while the job is queued; once it has run, the consumer
+inbox (24 h) makes the redelivery a no-op. Lock liveness: immediately before the tenant transaction commits, the relay re-checks on the system transaction
+(`pg_try_advisory_xact_lock` of the same key, a `/* relay-fence */` statement) that it is alive and still holds the scope's lock; a lost system connection aborts
+the tenant transaction. The residual window is a failure between that check and the commit: the jobs are then published without the lock; the next relay
+restarts from the oldest unrelayed position, so order is restored by the position order of the queue and the dedupe key, not by atomicity.
+
+## Limits and rules
+- **Context is not authentication.** `ops.read_outbox_envelope` and `ops.claim_consumer_inbox` use the `app.workspace_id` setting, a bug guard of data-model 01
+  3.0.1 that a session can set itself, exactly like the `ws_isolation` policy of every tenant table. They never return or write a row of another workspace than
+  the setting says (`TestForgedContextIsNoStrongerThanWsIsolation`). Proposal awaiting owner: authenticated tenant binding (for example a signed per-connection
+  context) is deferred.
+- **Partitions.** Migrations 500 and 520 grant the bootstrap partitions by name (migrationlint refuses DO blocks and bulk grants). On a database whose retention
+  already dropped one of them, 520 fails closed with 42P01 and applies nothing (`TestMigration520FailsClosedWhenABootstrapPartitionWasDropped`); recreate the empty
+  partition first. The partition-creation job (U67) must grant every new partition exactly like its parent, and the U59 lint should assert it;
+  `TestNewPartitionWithoutGrantsIsListed` shows the gap for any partition that is not.
+- **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
+  expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.

@@ -1,6 +1,10 @@
 package events
 
-import "errors"
+import (
+	"crypto/md5"
+	"errors"
+	"fmt"
+)
 
 // ErrRoleContract: the database roles do not meet the contract of the relay and the consumer runtime. Both refuse to start (DEC-1, R2-O7:
 // the system role claims workspace ids and lifecycle columns and marks relayed rows; tenant envelopes are read through a definer function).
@@ -30,6 +34,17 @@ const RelayContract = "see the doc comment"
 // envelopeBody is the exact (whitespace-normalized) body of ops.system_outbox_envelope the contract accepts; with the pinned search_path it
 // cannot be redirected, and its predicate is what keeps tenant envelopes out of the system role.
 const envelopeBody = "SELECT envelope FROM public.outbox WHERE id = p_id AND created_at = p_at AND workspace_id IS NULL"
+
+// Body fingerprints: md5 of the function body with whitespace collapsed (the checks compare the same normalization in SQL). A body that is changed on
+// purpose updates its constant here in the same commit and says why; a changed body without it refuses the relay and the dispatcher.
+var envelopeMD5 = fmt.Sprintf("%x", md5.Sum([]byte(envelopeBody)))
+
+const (
+	readEnvelopeMD5 = "ae4e67754b2553518beb5e239685e5ee" // ops.read_outbox_envelope: row of the context workspace only
+	claimInboxMD5   = "21f4363307f6492e6ca2fbf4e2f36b1e" // ops.claim_consumer_inbox: lock, 24 h check, insert for the context workspace
+	// the deparsed predicate of policy definer_tenant_envelope (a pattern, anchored): the row's workspace is the workspace of the context setting
+	tenantPolicyExpr = `^\(workspace_id = \(NULLIF\(current_setting\('app[.]workspace_id'::text, true\), ''::text\)\)::uuid\)$`
+)
 
 // wsIsolation is a pattern for the deparsed expression of the migration's ws_isolation policy (PUBLIC, ALL), the only other expression a policy
 // may have: the workspace column compared with a setting. It is matched against pg_policies text only; the GUC itself is handled by platform/db.
@@ -65,8 +80,7 @@ var contractChecks = []check{
 	{"no SELECT policy of consumer_inbox for the system role", "policy", sys, "consumer_inbox", "SELECT", ""},
 	{"no INSERT policy of consumer_inbox for the system role", "policy", sys, "consumer_inbox", "INSERT", ""},
 	{"system role lacks INSERT on jobs", "table", sys, "jobs", "INSERT", ""},
-	{"ops.system_outbox_envelope(uuid, timestamptz) is missing, not SECURITY DEFINER or not executable by the system role", "definer", sys, "ops.system_outbox_envelope(uuid, timestamptz)", "", ""},
-	{"ops.system_outbox_envelope differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_exact", sys, "ops.system_outbox_envelope(uuid, timestamptz)", "", envelopeBody},
+	{"ops.system_outbox_envelope(uuid, timestamptz) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", sys, "ops.system_outbox_envelope(uuid, timestamptz)", envelopeMD5, ""},
 	{"a policy of outbox that applies to the system role is not limited to workspace_id IS NULL for INSERT or DELETE", "policy_null", sys, "outbox", "INSERT,DELETE", wsIsolation},
 	{"a policy of consumer_inbox that applies to the system role is not limited to workspace_id IS NULL", "policy_null", sys, "consumer_inbox", "SELECT,UPDATE,INSERT,DELETE", wsIsolation},
 	{"system role can DELETE or TRUNCATE outbox or consumer_inbox", "table_none", sys, "outbox", "DELETE,TRUNCATE", ""},
@@ -79,8 +93,9 @@ var contractChecks = []check{
 	{"system role is a superuser or has BYPASSRLS", "no_bypass", sys, "", "", ""},
 	{"draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox", "any_none", app, "outbox", "SELECT,UPDATE,REFERENCES", ""},
 	{"draqen_app has a privilege on consumer_inbox", "any_none", app, "consumer_inbox", "SELECT,INSERT,UPDATE,REFERENCES", ""},
-	{"ops.read_outbox_envelope(uuid, timestamptz) is missing or differs from the contract", "definer_only", app, "ops.read_outbox_envelope(uuid, timestamptz)", "", "draqen_system"},
-	{"ops.claim_consumer_inbox(text, uuid) is missing or differs from the contract", "definer_only", app, "ops.claim_consumer_inbox(text, uuid)", "", "draqen_system"},
+	{"ops.read_outbox_envelope(uuid, timestamptz) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.read_outbox_envelope(uuid, timestamptz)", readEnvelopeMD5, ""},
+	{"policy definer_tenant_envelope of outbox is missing or its expression differs", "policy_expr", sys, "outbox", "definer_tenant_envelope", tenantPolicyExpr},
+	{"ops.claim_consumer_inbox(text, uuid) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.claim_consumer_inbox(text, uuid)", claimInboxMD5, ""},
 	{"draqen_app lacks INSERT on jobs", "table", app, "jobs", "INSERT", ""},
 	{"outbox does not ENABLE and FORCE row level security", "forced", sys, "outbox", "", ""},
 	{"consumer_inbox does not ENABLE and FORCE row level security", "forced", sys, "consumer_inbox", "", ""},
