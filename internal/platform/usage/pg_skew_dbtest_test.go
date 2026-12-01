@@ -50,7 +50,7 @@ func (t *barrierTx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResult
 		t.p.mu.Unlock()
 		select {
 		case <-t.p.release:
-		case <-time.After(3 * time.Second): // the other transaction is serialised behind a lock: go on
+		case <-time.After(1500 * time.Millisecond): // the other transaction is serialised behind a lock: go on (shorter than the 3 s lock_timeout)
 		}
 	}
 	return t.Tx.SendBatch(ctx, b)

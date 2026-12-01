@@ -15,6 +15,17 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/usage"
 )
 
+// AddRulesInTx keys the row on the database's current UTC month, so the assertions read that month, never the fixed period of the other tests.
+func totalNow(t *testing.T, s *usage.PgSink, ws uuid.UUID, dim string) int64 {
+	t.Helper()
+	n := time.Now().UTC()
+	v, err := s.Total(bg, ws, time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, time.UTC), "rule_evaluations", dim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
 func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 	s, d, _ := newPgSink(t)
 	r1, r2 := uuid.MustParse("00000000-0000-4000-8000-0000000000a1"), uuid.MustParse("00000000-0000-4000-8000-0000000000a2")
@@ -29,7 +40,7 @@ func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 	if err != boom {
 		t.Fatal(err)
 	}
-	if v := total(t, s, wsA, "rule_evaluations", "*"); v != 0 {
+	if v := totalNow(t, s, wsA, "*"); v != 0 {
 		t.Fatalf("a rolled back batch left %d", v)
 	}
 	for i := 0; i < 2; i++ {
@@ -39,10 +50,10 @@ func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if v := total(t, s, wsA, "rule_evaluations", ""); v != 14 {
+	if v := totalNow(t, s, wsA, ""); v != 14 {
 		t.Fatalf("workspace total %d, want 14", v)
 	}
-	if v := total(t, s, wsA, "rule_evaluations", "rule:"+r1.String()); v != 6 {
+	if v := totalNow(t, s, wsA, "rule:"+r1.String()); v != 6 {
 		t.Fatalf("rule total %d, want 6", v)
 	}
 	err = dbh.WithTx(bg, db.TxOptions{Workspace: wsA}, func(ctx context.Context, tx db.Tx) error {
@@ -51,7 +62,7 @@ func TestAddRulesInTxWritesTotalAndPerRuleAndRollsBack(t *testing.T) {
 	if err == nil {
 		t.Fatal("a zero count must be refused")
 	}
-	if v := total(t, s, wsA, "rule_evaluations", ""); v != 14 {
+	if v := totalNow(t, s, wsA, ""); v != 14 {
 		t.Fatalf("refused input changed the total: %d", v)
 	}
 }
