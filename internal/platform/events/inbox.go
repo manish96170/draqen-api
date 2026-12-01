@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
@@ -16,8 +17,9 @@ var ErrInboxIsolation = errors.New("events: consumer inbox claim needs a READ CO
 // transaction-scoped lock on (consumer, event) in one statement and, in the next one (a fresh READ COMMITTED snapshot, so a claim that
 // committed while this one waited is seen), inserts only when no claim of the last 24 hours exists. The cross-day guarantee is U85.
 const (
-	inboxLock = `SELECT current_setting('transaction_isolation') FROM (SELECT pg_advisory_xact_lock(hashtextextended('inbox:' || $1::text || ':' || $2::text, 0))) l`
-	inboxSQL  = `INSERT INTO consumer_inbox (consumer, event_id, workspace_id)
+	inboxFnSQL = `SELECT ops.claim_consumer_inbox($1, $2)`
+	inboxLock  = `SELECT current_setting('transaction_isolation') FROM (SELECT pg_advisory_xact_lock(hashtextextended('inbox:' || $1::text || ':' || $2::text, 0))) l`
+	inboxSQL   = `INSERT INTO consumer_inbox (consumer, event_id, workspace_id)
  SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM consumer_inbox WHERE consumer = $1 AND event_id = $2 AND processed_at > now() - interval '24 hours')`
 )
 
@@ -30,6 +32,17 @@ func Inbox(ctx context.Context, tx db.Tx, consumer string, eventID uuid.UUID) (f
 	}
 	if consumer == "" || eventID == uuid.Nil {
 		return false, bad("inbox claim needs a consumer name and an event id")
+	}
+	if ti.Workspace != uuid.Nil { // draqen_app has no access to the table: the definer function claims for the context workspace
+		var first bool
+		if err = sqlRow(ctx, tx, inboxFnSQL, consumer, eventID).Scan(&first); err != nil {
+			var pe *pgconn.PgError
+			if errors.As(err, &pe) && pe.Code == "25000" {
+				return false, ErrInboxIsolation
+			}
+			return false, failure("inbox claim", err)
+		}
+		return first, nil
 	}
 	var lvl string
 	if err = sqlRow(ctx, tx, inboxLock, consumer, eventID).Scan(&lvl); err != nil {

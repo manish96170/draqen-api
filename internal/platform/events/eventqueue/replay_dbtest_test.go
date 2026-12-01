@@ -92,7 +92,7 @@ func TestRelayToConsumerThroughThePostgresQueue(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	go q.Subscribe(ctx, "events-rules", eventqueue.Handler(disp, "events-rules"), queue.SubOpts{Concurrency: 4})
-	r := newRelayDB(t, d, eventqueue.NewTxPublisher(q), nil)
+	r := newRelayDB(t, d, txPub(t, q), nil)
 	if n, err := r.Sweep(ctx, 0); err != nil || n != 85 {
 		t.Fatalf("relayed %d, err %v", n, err)
 	}

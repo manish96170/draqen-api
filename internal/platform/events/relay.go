@@ -35,12 +35,16 @@ type Dispatch struct {
 	CreatedMicros int64
 }
 
-// ErrUnsafePublisher: the Publisher states neither of the two delivery modes, so ordered at-least-once relaying is not guaranteed.
+// ErrUnsafePublisher: the Publisher states none of the delivery modes, so ordered at-least-once relaying is not guaranteed.
 var ErrUnsafePublisher = errors.New("events: publisher must be atomic with the relay transaction or fenced by position (DeliveryMode)")
 
 const (
-	ModeAtomic = "atomic" // publish joins the relay transaction (Postgres jobs rows): a lost connection rolls back publish and mark together
-	ModeFenced = "fenced" // the transport enforces the Dispatch position fence
+	ModeAtomic = "atomic" // publish joins the relay transaction and commits or rolls back with the mark (needs a publisher the relay's role may write through)
+	// ModeDeduped: at least once. The Postgres jobs rows of a workspace are inserted by draqen_app in a transaction of their own (the system role that
+	// marks may insert instance jobs only), committed before the mark. A failure between the two republishes, and the dedupe key (outbox id and queue)
+	// makes that a no-op while the job is queued. A fence before the tenant commit aborts it when the system transaction (the lock holder) is gone.
+	ModeDeduped = "deduped"
+	ModeFenced  = "fenced" // the transport enforces the Dispatch position fence
 )
 
 // ModePublisher is implemented by every Publisher the relay accepts. A network publisher without a fence must not be used.
@@ -49,8 +53,8 @@ type ModePublisher interface {
 	DeliveryMode() string
 }
 
-// Publisher sends messages. The Postgres adapter inserts jobs rows into the transaction found in ctx (db.TxInfoFrom), so publish and mark
-// are atomic; a network adapter (SQS) sends and the mark follows (at-least-once, RULE-11). An error means no message is known to be sent.
+// Publisher sends messages. The Postgres adapter inserts jobs rows into the transaction found in ctx (db.TxInfoFrom): the tenant's own transaction for a
+// workspace, so publish and mark are at least once with dedupe (ModeDeduped); a network adapter (SQS) sends and the mark follows (at-least-once, RULE-11). An error means no message is known to be sent.
 type Publisher interface {
 	Publish(ctx context.Context, msgs ...Dispatch) error
 }
@@ -90,7 +94,7 @@ func NewRelay(c RelayConfig) (*PGRelay, error) {
 	if c.DB == nil || c.Publisher == nil {
 		return nil, errRelayConfig
 	}
-	if mp, ok := c.Publisher.(ModePublisher); !ok || mp.DeliveryMode() != ModeAtomic && mp.DeliveryMode() != ModeFenced {
+	if mp, ok := c.Publisher.(ModePublisher); !ok || mp.DeliveryMode() != ModeAtomic && mp.DeliveryMode() != ModeFenced && mp.DeliveryMode() != ModeDeduped {
 		return nil, ErrUnsafePublisher
 	}
 	def := func(p *time.Duration, d time.Duration) {

@@ -32,7 +32,7 @@ var matrix = []want{
 	{"draqen_system", "audit_log", "UPDATE", "sealed_at", true}, {"draqen_system", "audit_log", "UPDATE", "action", false}, {"draqen_system", "audit_log", "SELECT", "metadata", false},
 	{"draqen_system", "audit_log", "SELECT", "workspace_seq", true}, {"draqen_system", "audit_log", "INSERT", "", false}, {"draqen_system", "audit_log", "DELETE", "", false},
 	{"draqen_system", "partition_registry", "UPDATE", "state", true}, {"draqen_system", "partition_registry", "UPDATE", "partition_name", false},
-	{"draqen_system", "daily_job_runs", "INSERT", "", true}, {"draqen_system", "rate_limit_buckets", "UPDATE", "level", true},
+	{"draqen_system", "daily_job_runs", "INSERT", "", true}, {"draqen_system", "rate_limit_buckets", "UPDATE", "level", false}, {"draqen_system", "rate_limit_buckets", "SELECT", "level", false}, {"draqen_definer", "rate_limit_buckets", "UPDATE", "level", true}, {"draqen_definer", "rate_limit_buckets", "UPDATE", "subject_id", false},
 	{"draqen_system", "change_log", "SELECT", "id", false}, {"draqen_system", "workspace_sync", "SELECT", "last_sync_id", false},
 	{"draqen_system", "idempotency_keys", "SELECT", "key", false}, {"draqen_system", "feature_flags", "SELECT", "key", false},
 	{"draqen_system", "instance_config", "SELECT", "value", false}, {"draqen_system", "workspace_plans", "SELECT", "plan_key", false},

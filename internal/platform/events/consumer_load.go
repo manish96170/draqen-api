@@ -12,10 +12,11 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// A tenant envelope is read as draqen_app under the workspace context (RLS); an instance envelope (workspace NULL) only through the definer
-// function of RelayContract. The workspace comes from the job row, never from the payload reference.
+// draqen_app has no SELECT on outbox (data-model 01 4.5): a tenant envelope is read through ops.read_outbox_envelope, which answers only for the workspace
+// of the transaction context, and an instance envelope (workspace NULL) through ops.system_outbox_envelope as the system role. The workspace comes from
+// the job row, never from the payload reference.
 const (
-	loadEnvSQL    = `SELECT envelope, topics FROM outbox WHERE id = $1 AND created_at = $2 AND workspace_id = $3`
+	loadEnvSQL    = `SELECT envelope, topics FROM ops.read_outbox_envelope($1, $2)`
 	loadEnvSysSQL = `SELECT ops.system_outbox_envelope($1, $2), (SELECT topics FROM outbox WHERE id = $1 AND created_at = $2 AND workspace_id IS NULL)`
 )
 
@@ -44,7 +45,7 @@ func loadEnvelope(ctx context.Context, tx db.Tx, ws uuid.UUID, queue string, r r
 	if ws == uuid.Nil {
 		err = sqlRow(ctx, tx, loadEnvSysSQL, r.OutboxID, r.CreatedAt).Scan(&raw, &topics)
 	} else {
-		err = sqlRow(ctx, tx, loadEnvSQL, r.OutboxID, r.CreatedAt, ws).Scan(&raw, &topics)
+		err = sqlRow(ctx, tx, loadEnvSQL, r.OutboxID, r.CreatedAt).Scan(&raw, &topics)
 	}
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && raw == nil {
 		return Envelope{}, permanent("outbox row is gone")

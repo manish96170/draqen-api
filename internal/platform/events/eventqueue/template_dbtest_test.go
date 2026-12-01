@@ -53,11 +53,5 @@ func buildTemplate() error {
 			}
 		}
 	}
-	fx, err := pgx.Connect(ctx, cl.dsn("postgres", cl.pw, "tpl"))
-	if err != nil {
-		return err
-	}
-	defer fx.Close(ctx)
-	_, err = fx.Exec(ctx, contractFixture, pgx.QueryExecModeSimpleProtocol)
-	return err
+	return nil
 }

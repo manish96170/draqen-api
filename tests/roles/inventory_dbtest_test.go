@@ -1,0 +1,43 @@
+//go:build dbtest
+
+package roles
+
+import (
+	"sort"
+	"strings"
+	"testing"
+)
+
+// definerTable is the complete inventory of SECURITY DEFINER functions of the database: signature, owner, every role with EXECUTE (PostgreSQL always lists
+// the owner), the pinned search_path, and the workspace rule. A function that is not in this table, or differs from it, fails CI. It is the table
+// data-model 01 3.0.3 must list.
+var definerTable = []struct{ sig, owner, grantees, path, rule string }{
+	{"app.set_context(uuid,uuid,text,text,uuid,boolean)", "draqen_definer", "draqen_app,draqen_definer,draqen_worker", "pg_catalog", "sets the context GUCs for p_ws (the nil workspace is refused)"},
+	{"audit.write(text,text,text,text,uuid,jsonb)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, audit", "writes an unsealed row for the context workspace"},
+	{"ops.next_sync_id(integer)", "draqen_definer", "draqen_app,draqen_definer,draqen_worker", "pg_catalog, ops", "allocates for the context workspace"},
+	{"ops.system_job_payload(uuid,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog", "payload of a running job with workspace NULL and the caller's lock token"},
+	{"ops.system_outbox_envelope(uuid,timestamp with time zone)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "envelope of an instance row (workspace NULL) only"},
+	{"ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "the one bucket (workspace, kind, id, dimension); a key of another workspace is refused (23505)"},
+	{"ops.limiter_read_bucket(uuid,text,text,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "the one bucket (workspace, kind, id, dimension); a key of another workspace returns no row"},
+	{"ops.read_outbox_envelope(uuid,timestamp with time zone)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "envelope and topics of the row whose workspace is the context workspace; no context: 42501"},
+	{"ops.claim_consumer_inbox(text,uuid)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "claims for the context workspace; no context: 42501"},
+}
+
+func TestDefinerInventoryIsComplete(t *testing.T) {
+	e := setup(t)
+	got := column(t, e, `SELECT replace(p.oid::regprocedure::text, ', ', ',') || '|' || p.proowner::regrole::text || '|' ||
+	  coalesce((SELECT string_agg(DISTINCT x.grantee::regrole::text, ',' ORDER BY x.grantee::regrole::text) FROM aclexplode(p.proacl) x), 'NO ACL') || '|' ||
+	  coalesce(array_to_string(p.proconfig, ';'), 'NO CONFIG')
+	  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema')`)
+	var want []string
+	var md strings.Builder
+	for _, d := range definerTable {
+		want = append(want, d.sig+"|"+d.owner+"|"+d.grantees+"|search_path="+d.path)
+		md.WriteString("| `" + d.sig + "` | " + d.owner + " | " + strings.ReplaceAll(d.grantees, ",", ", ") + " | " + d.rule + " | " + d.path + " |\n")
+	}
+	sort.Strings(want)
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("INVENTORY MISMATCH: the SECURITY DEFINER functions of the database differ from the pinned inventory (signature, owner, EXECUTE set, search_path). An uninventoried or changed definer function must be reviewed, added to definerTable and to data-model/01 3.0.3 (docs commit 03e98b0 holds the current rows).\ngot:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	t.Logf("inventory for data-model 01 3.0.3:\n%s", md.String())
+}

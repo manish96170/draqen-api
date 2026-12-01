@@ -1,40 +1,54 @@
-# Statements the relay and the consumers need from the roles migration (U58)
+# Role contract of the relay and the consumers (U58 and the D3/D4 follow-up)
 
 Checked by `CheckRoleContract` (every relay and dispatcher start) and by `roles_conform_test.go`
-(`go test -tags 'dbtest rolesconform' -run Conform ./internal/platform/events/eventqueue`, no stand-in, fails while a statement is missing).
-Measured against PR #47 head ef37b2a merged into this branch: 8 findings remain (list at the end). Add to `20260101000500_roles_and_grants.sql`
-(before the ownership transfers; names follow that file).
+(`go test -tags 'dbtest rolesconform' -run Conform ./internal/platform/events/eventqueue`, no stand-in, no recorded violation).
+The statements live in `db/migrations/platform/20260101000500_roles_and_grants.sql` and `20260101000520_limiter_relay_grants.sql`.
 
-```sql
--- 1. Instance-envelope read for consumers of instance events (the system role has no SELECT on outbox.envelope)
-CREATE FUNCTION ops.system_outbox_envelope(p_id uuid, p_at timestamptz) RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER
-  SET search_path = pg_catalog, pg_temp AS $f$ SELECT envelope FROM public.outbox WHERE id = p_id AND created_at = p_at AND workspace_id IS NULL $f$;
-REVOKE ALL ON FUNCTION ops.system_outbox_envelope(uuid, timestamptz) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION ops.system_outbox_envelope(uuid, timestamptz) TO draqen_system;
-GRANT SELECT (id, created_at, workspace_id, envelope) ON outbox TO draqen_definer;
-CREATE POLICY definer_instance_envelope ON outbox FOR SELECT TO draqen_definer USING (workspace_id IS NULL);
-ALTER FUNCTION ops.system_outbox_envelope(uuid, timestamptz) OWNER TO draqen_definer;   -- after the grants, like the other definer functions
+Owner decision D4 (binding): the system role marks relay state; `draqen_app` has no direct access to `outbox` (beyond INSERT, the emit path) or
+`consumer_inbox` (data-model 01 4.5: "outbox: no tenant SELECT"); envelopes and inbox claims go through definer functions bound to `app.set_context`.
 
--- 2. The system role changes instance rows only (the relay marks tenant rows as draqen_app under its workspace context)
-DROP POLICY system_relay_write ON outbox;
-CREATE POLICY system_relay_write ON outbox FOR UPDATE TO draqen_system USING (workspace_id IS NULL) WITH CHECK (workspace_id IS NULL);
--- alternative that keeps the existing policy: CREATE POLICY system_update_nil_only ON outbox AS RESTRICTIVE FOR UPDATE TO draqen_system
---   USING (workspace_id IS NULL) WITH CHECK (workspace_id IS NULL);
+| Need | Interface |
+|---|---|
+| Relay loads and marks rows of every workspace | `draqen_system`: column SELECT of the metadata columns, UPDATE of `relayed_at, attempts, next_attempt_at` only, never `envelope`, `payload_ref`, `workspace_id` |
+| Instance alert row (`workspace_id` NULL) | `draqen_system` INSERT, pinned by a permissive and a RESTRICTIVE policy to `workspace_id IS NULL AND type = 'system.outbox_lag_alert'` |
+| Consumer of an instance event reads its envelope | `ops.system_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_system` only |
+| Consumer of a tenant event reads its envelope and topics | `ops.read_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_app` only; answers only for the row whose workspace is the workspace of the context (policy `definer_tenant_envelope` and the body), no context: 42501 |
+| Consumer claims (consumer, event) once | `ops.claim_consumer_inbox(text, uuid)`, EXECUTE for `draqen_app` only; lock, 24 h idempotency check and insert for the context workspace; READ COMMITTED required (25000) |
+| Instance consumers | `draqen_system` SELECT and INSERT on `consumer_inbox` rows with `workspace_id` NULL (restrictive nil-only policy) |
+| Tenant jobs published by the relay | `draqen_app` INSERT on `jobs` under the workspace context, in a transaction of its own (`ModeDeduped`, at least once, NOT atomic with the mark); the mark follows as the system role. See "Delivery" below |
 
--- 3. The tenant role reads the envelope and marks its own rows, and claims inbox rows (all under ws_isolation)
-GRANT SELECT (id, created_at, workspace_id, sync_id, seq, type, ordering_key, topics, relayed_at, attempts, next_attempt_at, envelope) ON outbox TO draqen_app;
-GRANT UPDATE (relayed_at, attempts, next_attempt_at) ON outbox TO draqen_app;
-GRANT SELECT, INSERT ON consumer_inbox TO draqen_app;
-```
+Functions: owner `draqen_definer`, `SET search_path = pg_catalog, pg_temp`, no EXECUTE for PUBLIC (see `RelayContract` in `relay_contract.go`).
 
-Already in #47 and sufficient: the instance alert insert (`GRANT INSERT (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id,
-ordering_key, topics, envelope, idempotency_key) ON outbox TO draqen_system` with `WITH CHECK (workspace_id IS NULL AND type = 'system.outbox_lag_alert')`
-as a permissive and a restrictive policy); `TestConformSystemRoleInsertsOnlyTheInstanceAlert` passes.
+Partitions of `outbox` and `consumer_inbox` carry the grants of their parent (U29 M08). The contract asserts the property that makes that safe instead of
+refusing the grants: every partition has ENABLE and FORCE ROW LEVEL SECURITY and no policy of its own, so a direct access reaches no row.
 
-Owner decision (partitions): #47 grants the system role and `draqen_app` the same privileges directly on every outbox and consumer_inbox partition.
-The contract refuses that (a direct grant bypasses nothing only while every partition keeps FORCE RLS and the parent's policies). Options:
-(a) do not grant partitions (queries go through the parent; recommended, nothing in the relay names a partition); (b) keep the grants and let the
-contract assert FORCE RLS and the same policies on each partition. Until decided the contract stays strict (fail closed).
+## Delivery of tenant events (F00 8.9 wording)
+The Postgres publisher declares `ModeDeduped`, not `ModeAtomic`: the jobs of a workspace are committed by `draqen_app` before the system role marks the rows, so
+a failure between the two republishes them. The dedupe key (outbox id and queue) makes that a no-op while the job is queued; once it has run, the consumer
+inbox (24 h) makes the redelivery a no-op. Lock liveness: immediately before the tenant transaction commits, the relay re-checks on the system transaction
+(`pg_try_advisory_xact_lock` of the same key, a `/* relay-fence */` statement) that it is alive and still holds the scope's lock; a lost system connection aborts
+the tenant transaction. The residual window is a failure between that check and the commit: the jobs are then published without the lock; the next relay
+restarts from the oldest unrelayed position, so order is restored by the position order of the queue and the dedupe key, not by atomicity.
 
-Remaining findings against #47 ef37b2a: definer function missing (2), UPDATE policy not pinned, partition grants (2), app lacks outbox SELECT, outbox
-mark UPDATE, consumer_inbox SELECT and INSERT.
+## Limits and rules
+- **Context is not authentication.** `ops.read_outbox_envelope` and `ops.claim_consumer_inbox` use the `app.workspace_id` setting, a bug guard of data-model 01
+  3.0.1 that a session can set itself, exactly like the `ws_isolation` policy of every tenant table. They never return or write a row of another workspace than
+  the setting says (`TestForgedContextIsNoStrongerThanWsIsolation`). Proposal awaiting owner: authenticated tenant binding (for example a signed per-connection
+  context) is deferred.
+- **Partitions.** Migrations 500 and 520 grant the bootstrap partitions by name (migrationlint refuses DO blocks and bulk grants). On a database whose retention
+  already dropped one of them, 520 fails closed with 42P01 and applies nothing (`TestMigration520FailsClosedWhenABootstrapPartitionWasDropped`). Recreate the
+  empty partition first and restore BOTH halves of its protection: (1) `ENABLE` and `FORCE ROW LEVEL SECURITY` and no policy of its own, and (2) the grants of its
+  parent, exactly. A recreated child without RLS exposes its rows to every role that holds a grant on it; `CheckRoleContract` refuses it ("a partition of outbox
+  lacks FORCE ROW LEVEL SECURITY or has a policy of its own") and the test reads the row directly before and after the repair. The partition-creation job (U67)
+  must do both for every new partition, and the U59 lint should assert it; `TestNewPartitionWithoutGrantsIsListed` shows the grant gap.
+- **Restrictive policies.** The PUBLIC `ws_isolation` policy is keyed on a setting any session can set, so the system role's nil-only limits are RESTRICTIVE
+  policies (`system_nil_only` on consumer_inbox, `system_insert_nil_only` on outbox). The contract requires them to exist and be pinned, and refuses any
+  PUBLIC or `draqen_definer` policy of those tables that is not `ws_isolation`. The outbox pin must be a restrictive policy exactly FOR INSERT: no other
+  restrictive policy (SELECT, UPDATE, DELETE or ALL) may apply to the system role on outbox, because it would hide tenant rows from the relay and the lag query and
+  the relay would report an empty queue (a silent stall). consumer_inbox keeps its pinned FOR ALL nil-only restrictive policy: the system role only touches instance rows there.
+- **Queue.** `NewTxPublisher` accepts exactly `*queue.PG` (a type switch on the dynamic type: a wrapper that embeds it and overrides `Publish` is refused with
+  `ErrQueueNotTransactional`, as are a plain queue and nil). Any other queue uses `NewFencedPublisher`.
+- **Omitted policy expressions.** PostgreSQL treats an omitted USING or WITH CHECK as TRUE. The contract therefore never reads NULL as a pin: SELECT, UPDATE and
+  DELETE need a pinned USING, INSERT a pinned WITH CHECK, and a FOR ALL or UPDATE policy without WITH CHECK is checked by its USING, which must then be the pin.
+- **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
+  expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.

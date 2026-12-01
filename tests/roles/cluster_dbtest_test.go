@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"strings"
@@ -26,6 +27,7 @@ const root = "../.."
 type env struct {
 	addr, super, pw string
 	cache           map[string]*pgx.Conn
+	mig             fs.FS // migrations to apply; nil means the real tree
 }
 
 func need(t *testing.T) {
@@ -100,6 +102,13 @@ func startContainer(t *testing.T) *env {
 	return e
 }
 
+func (e *env) migFS() fs.FS {
+	if e.mig != nil {
+		return e.mig
+	}
+	return os.DirFS(root + "/db/migrations")
+}
+
 func (e *env) rolesScript(t testing.TB) string {
 	b, err := os.ReadFile(root + "/deploy/sql/draqen_roles.sql")
 	if err != nil {
@@ -110,9 +119,13 @@ func (e *env) rolesScript(t testing.TB) string {
 
 // setup creates draqen_migrate (no CREATEROLE), the database, runs the real roles script as the superuser, sets throwaway passwords on the
 // login roles, then applies every platform migration as draqen_migrate. upto limits the files applied (0 = all).
-func setup(t *testing.T) *env {
+func setup(t *testing.T) *env { return setupFS(t, nil) }
+
+// setupFS is setup with another migration tree (nil: the real one).
+func setupFS(t *testing.T, mig fs.FS) *env {
 	t.Helper()
 	e := startContainer(t)
+	e.mig = mig
 	ctx := context.Background()
 	su := e.conn(t, "postgres", "postgres")
 	steps := []string{
@@ -141,7 +154,7 @@ func (e *env) migrateUp(t testing.TB) int {
 		t.Fatal(err)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
-	r, err := migrate.New(migrate.NewPgStore(conn, nil), os.DirFS(root+"/db/migrations"), migrate.Options{Release: "0.0.1"})
+	r, err := migrate.New(migrate.NewPgStore(conn, nil), e.migFS(), migrate.Options{Release: "0.0.1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,23 +163,4 @@ func (e *env) migrateUp(t testing.TB) int {
 		t.Fatalf("migrations: %v", err)
 	}
 	return len(res)
-}
-
-// expectMigrationFailure applies the migrations and requires ops.check_roles to refuse with the given text; a failed run leaves no
-// half-applied roles migration (each file is one transaction).
-func (e *env) expectMigrationFailure(t testing.TB, contains string) {
-	t.Helper()
-	ctx := context.Background()
-	conn, err := migrate.Dial(ctx, e.dsn("draqen_migrate", "draqen"), 2*time.Minute, 30*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Close(context.WithoutCancel(ctx))
-	r, err := migrate.New(migrate.NewPgStore(conn, nil), os.DirFS(root+"/db/migrations"), migrate.Options{Release: "0.0.1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.Up(ctx); err == nil || !strings.Contains(err.Error(), contains) {
-		t.Fatalf("want a refusal mentioning %q, got %v", contains, err)
-	}
 }

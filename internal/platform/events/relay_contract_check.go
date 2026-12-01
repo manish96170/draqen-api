@@ -22,11 +22,25 @@ const (
 	pinRC    = "(r.with_check IS NULL OR r.with_check = '(workspace_id IS NULL)' OR r.with_check LIKE '((workspace_id IS NULL) AND %')"
 )
 
+// The strict pins: the effective expression must exist and be exactly the instance-row test or start with it. PostgreSQL treats an omitted USING or WITH CHECK
+// as TRUE, so NULL is never a pin. The check of a FOR ALL (or UPDATE) policy without WITH CHECK is its USING, which must then be the pin itself; a FOR INSERT
+// policy has no USING and needs its WITH CHECK.
+const (
+	pinNull = "'(workspace_id IS NULL)'"
+	pinAnd  = "'((workspace_id IS NULL) AND %'"
+	xQual   = "r.qual"
+	xInsert = "CASE WHEN r.cmd = 'INSERT' THEN r.with_check ELSE coalesce(r.with_check, r.qual) END"
+	xCheck  = "coalesce(r.with_check, r.qual)"
+	pinQual = "((" + xQual + ") = " + pinNull + " OR (" + xQual + ") LIKE " + pinAnd + ")"
+	pinIns  = "((" + xInsert + ") = " + pinNull + " OR (" + xInsert + ") LIKE " + pinAnd + ")"
+	pinChk  = "((" + xCheck + ") = " + pinNull + " OR (" + xCheck + ") LIKE " + pinAnd + ")"
+)
+
 const contractSQL = `SELECT c.what, CASE c.kind
  WHEN 'col_all' THEN coalesce((SELECT bool_and(has_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x, c.priv)) FROM unnest(string_to_array(c.cols, ',')) x), false)
  WHEN 'col_none' THEN NOT coalesce((SELECT bool_or(has_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x, c.priv)) FROM unnest(string_to_array(c.cols, ',')) x), true)
  WHEN 'table' THEN has_table_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, c.priv)
- WHEN 'policy' THEN EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND current_user::text = ANY (roles::text[]) AND cmd IN ('ALL', c.priv))
+ WHEN 'policy' THEN EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND current_user::text = ANY (roles::text[]) AND cmd IN ('ALL', c.priv) AND permissive = 'PERMISSIVE')
  WHEN 'forced' THEN coalesce((SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = c.obj::regclass), false)
  WHEN 'policy_null' THEN NOT EXISTS (SELECT 1 FROM unnest(string_to_array(c.priv, ',')) k WHERE
    EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND ` + appliesP + ` AND p.cmd IN (k, 'ALL') AND p.permissive = 'PERMISSIVE'
@@ -34,13 +48,23 @@ const contractSQL = `SELECT c.what, CASE c.kind
    AND NOT EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND ` + appliesR + ` AND r.cmd IN (k, 'ALL') AND r.permissive = 'RESTRICTIVE'
      AND ` + pinRQ + ` AND ` + pinRC + ` AND (r.cmd = 'ALL' OR k = 'INSERT' AND r.with_check IS NOT NULL OR k <> 'INSERT' AND r.qual IS NOT NULL)))
  WHEN 'table_none' THEN NOT coalesce((SELECT bool_or(has_table_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, x)) FROM unnest(string_to_array(c.priv, ',')) x), true)
- WHEN 'partitions' THEN NOT EXISTS (SELECT 1 FROM pg_partition_tree(c.obj::regclass) t, unnest(ARRAY[current_user::text, 'draqen_app']) r
-   WHERE t.relid <> c.obj::regclass AND has_any_column_privilege(r, t.relid, 'SELECT,INSERT,UPDATE'))
- WHEN 'definer_exact' THEN coalesce((SELECT p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
-   AND btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g')) = c.cols AND p.proowner::regrole::text NOT IN (current_user::text, 'draqen_app')
-   AND NOT EXISTS (SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a WHERE a.grantee = 0)
-   AND NOT has_function_privilege('draqen_app', p.oid, 'EXECUTE') FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
- WHEN 'definer' THEN coalesce((SELECT has_function_privilege(current_user, p.oid, 'EXECUTE') AND p.prosecdef FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
+ WHEN 'partitions_closed' THEN NOT EXISTS (SELECT 1 FROM pg_partition_tree(c.obj::regclass) t JOIN pg_class k ON k.oid = t.relid
+   WHERE t.relid <> c.obj::regclass AND (NOT (k.relrowsecurity AND k.relforcerowsecurity) OR EXISTS (SELECT 1 FROM pg_policy q WHERE q.polrelid = t.relid)))
+ WHEN 'any_none' THEN NOT has_any_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, c.priv)
+ WHEN 'definer_pin' THEN coalesce((SELECT p.prosecdef AND p.proowner = 'draqen_definer'::regrole AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
+   AND md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) = c.priv
+   AND (SELECT array_agg(g ORDER BY g) FROM (SELECT DISTINCT a.grantee::regrole::text AS g FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a) x)
+     = (SELECT array_agg(g ORDER BY g) FROM unnest(ARRAY['draqen_definer', coalesce(nullif(c.role, ''), current_user::text)]) g)
+   FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)
+ WHEN 'restrictive_pin' THEN EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND r.permissive = 'RESTRICTIVE' AND ` + appliesR + ` AND (r.cmd = c.priv OR r.cmd = 'ALL' AND c.cols = 'all')
+   AND CASE WHEN c.priv IN ('SELECT', 'DELETE') THEN ` + pinQual + `
+     WHEN c.priv = 'INSERT' THEN ` + pinIns + `
+     ELSE ` + pinQual + ` AND ` + pinChk + ` END)
+ WHEN 'no_restrictive_read' THEN NOT EXISTS (SELECT 1 FROM pg_policies r WHERE r.tablename = c.obj AND r.permissive = 'RESTRICTIVE' AND ` + appliesR + ` AND r.cmd <> 'INSERT')
+ WHEN 'no_policy_for' THEN NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND c.priv = ANY (p.roles::text[]))
+ WHEN 'public_ws_only' THEN NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.obj AND p.permissive = 'PERMISSIVE' AND 'public' = ANY (p.roles::text[])
+   AND NOT (coalesce(p.qual, '') ~ c.cols AND coalesce(p.with_check, p.qual, '') ~ c.cols))
+ WHEN 'policy_expr' THEN EXISTS (SELECT 1 FROM pg_policies WHERE tablename = c.obj AND policyname = c.priv AND qual ~ c.cols AND roles = '{draqen_definer}')
  WHEN 'not_member' THEN NOT pg_has_role(current_user, c.obj, 'MEMBER')
  WHEN 'no_bypass' THEN NOT coalesce((SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user), true)
  ELSE false END

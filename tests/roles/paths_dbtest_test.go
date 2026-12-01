@@ -108,18 +108,14 @@ func TestSystemOnlyPaths(t *testing.T) {
 	}
 }
 
-// rate_limit_buckets and daily_job_runs are system-only, nil rows included; every other tenant table stays closed to the system role.
+// rate_limit_buckets is closed to every runtime role (the limiter uses the definer functions of migration 520); daily_job_runs is nil-rows system-only.
 func TestSystemOnlyBucketsAndClosedTables(t *testing.T) {
 	e := setup(t)
 	e.seed(t)
 	ctx := context.Background()
 	sys, app := e.conn(t, "draqen_system", "draqen"), e.conn(t, "draqen_app", "draqen")
-	var n int
-	if err := sys.QueryRow(ctx, `SELECT count(*) FROM rate_limit_buckets`).Scan(&n); err != nil || n != 2 {
-		t.Fatalf("buckets as system: %d %v", n, err)
-	}
-	if _, err := sys.Exec(ctx, `INSERT INTO rate_limit_buckets (subject_kind, subject_id, dimension, workspace_id, level, capacity, leak_per_s, updated_at) VALUES ('ip', '1.2.3.4', 'r', NULL, 0, 1, 1, now())`); err != nil {
-		t.Fatalf("global bucket as system: %v", err)
+	if _, err := sys.Exec(ctx, `SELECT count(*) FROM rate_limit_buckets`); sqlState(err) != "42501" {
+		t.Fatalf("buckets as system: %v", err)
 	}
 	if _, err := sys.Exec(ctx, `INSERT INTO daily_job_runs (job, day) VALUES ('nil-row', '2026-11-24')`); err != nil {
 		t.Fatalf("nil daily_job_runs row as system: %v", err)

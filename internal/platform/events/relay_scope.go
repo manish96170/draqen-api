@@ -11,8 +11,9 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// A scope is one workspace (relayed as draqen_app under its context) or the instance events with workspace_id NULL (relayed as the system role).
-// The relay reads metadata columns only, never the envelope (RelayContract), and publishes a reference the consumer resolves.
+// A scope is one workspace or the instance events with workspace_id NULL. The system role loads and marks the rows of every scope (it has no SELECT
+// on the envelope: RelayContract) and publishes a reference the consumer resolves. The tenant jobs of an atomic publisher are inserted by draqen_app
+// under the workspace context in a transaction of their own (the system role may insert instance jobs only), see publishRows.
 const (
 	// one constant predicate for both scopes ($1 NULL = the instance rows); with a bound $1 the planner folds the other branch away
 	pred = "(workspace_id = $1 OR ($1::uuid IS NULL AND workspace_id IS NULL))"
@@ -55,11 +56,46 @@ type outRow struct {
 	ready   bool
 }
 
-func (r *PGRelay) txOpts(ws uuid.UUID) db.TxOptions {
-	if ws == uuid.Nil {
-		return db.TxOptions{System: true, Placement: r.cfg.Placement}
+func (r *PGRelay) txOpts(uuid.UUID) db.TxOptions {
+	return db.TxOptions{System: true, Placement: r.cfg.Placement}
+}
+
+// fenceSQL re-checks on the system transaction that it is alive and still holds the scope's advisory lock (a re-entrant try-lock returns true only for
+// the holder). A lost connection fails it and so aborts the tenant transaction before its commit.
+const fenceSQL = `SELECT pg_try_advisory_xact_lock(hashtextextended('outbox-relay:' || coalesce($1::text, 'system'), 0)) /* relay-fence */`
+
+// publishRows publishes the rows in order. The dedupe mode inserts the tenant jobs as draqen_app under the workspace context in a transaction of its own,
+// fenced on the system transaction before it commits and committed before the mark: a failure after the fence republishes them, and the dedupe key makes
+// that a no-op while they are queued; the next relay restarts from the oldest unrelayed position, so order is restored (RULE-11). Instance rows and the
+// other modes publish inside the system transaction.
+func (r *PGRelay) publishRows(ctx context.Context, tx db.Tx, ws uuid.UUID, rows []outRow) (failed *outRow, err error) {
+	each := func(ctx context.Context) error {
+		for i := range rows {
+			if err := r.publish(ctx, ws, rows[i]); err != nil {
+				failed = &rows[i]
+				return err
+			}
+		}
+		return nil
 	}
-	return db.TxOptions{Workspace: ws, Placement: r.cfg.Placement}
+	if mp, ok := r.cfg.Publisher.(ModePublisher); ws == uuid.Nil || !ok || mp.DeliveryMode() != ModeDeduped {
+		return failed, each(ctx)
+	}
+	err = r.cfg.DB.WithTx(ctx, db.TxOptions{Workspace: ws, Placement: r.cfg.Placement}, func(tctx context.Context, _ db.Tx) error {
+		failed = nil
+		if e := each(tctx); e != nil {
+			return e
+		}
+		var held bool
+		if e := sqlRow(ctx, tx, fenceSQL, lockArg(ws)).Scan(&held); e != nil || !held {
+			if e == nil {
+				e = errors.New("relay lock no longer held")
+			}
+			return e
+		}
+		return nil
+	})
+	return failed, err
 }
 
 func (r *PGRelay) load(ctx context.Context, tx db.Tx, ws uuid.UUID, older time.Duration) (out []outRow, err error) {
@@ -94,11 +130,10 @@ func (r *PGRelay) relayScope(ctx context.Context, ws uuid.UUID, older time.Durat
 		if e != nil || len(rows) == 0 {
 			return e
 		}
-		for i := range rows {
-			if e := r.publish(ctx, ws, rows[i]); e != nil {
-				failed = &rows[i]
-				return e
-			}
+		var f *outRow
+		if f, e = r.publishRows(ctx, tx, ws, rows); e != nil {
+			failed = f
+			return e
 		}
 		if e := r.mark(ctx, tx, ws, rows); e != nil {
 			return e
