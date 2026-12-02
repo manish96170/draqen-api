@@ -13,7 +13,6 @@ import (
 // attacks are the cross-tenant statements of tenant B against the rows tenant A seeded. wantA and wantB are the rows each tenant owns.
 // A refusal (42501) is a pass; any other error is a failure, never an empty result.
 func attacks(e env, t table, seeded []string, wantA, wantB int, bad func(string, ...any), did func(string)) {
-	refused := func(err error) bool { return err == nil || state(err) == "42501" }
 	if t.Sel {
 		did("read")
 		copyCheck(e, t, wantB, bad)
@@ -25,13 +24,7 @@ func attacks(e env, t table, seeded []string, wantA, wantB int, bad func(string,
 		}
 	}
 	updateProbe(e, t, wantA, wantB, bad, did)
-	if t.Del {
-		did("delete")
-		n, err := affected(e, wsB, "DELETE FROM "+t.q())
-		if !refused(err) || n > int64(wantB) {
-			bad("tenant B deleted %d rows with no filter, owns %d (%s)", n, wantB, state(err))
-		}
-	}
+	deleteProbe(e, t, wantA, wantB, bad, did)
 	for _, q := range seeded {
 		if t.Ins {
 			did("insert")
@@ -51,6 +44,31 @@ func attacks(e env, t table, seeded []string, wantA, wantB int, bad func(string,
 		if n, err := count(e, wsA, "SELECT count(*) FROM "+t.q()); err != nil || n != wantA {
 			bad("tenant A rows changed after the attacks: %d, want %d (%s)", n, wantA, state(err))
 		}
+	}
+}
+
+// deleteProbe first proves that the app can delete a row its own workspace owns. Only then does it count a DELETE attack: a successful
+// statement that affects zero rows could be a trigger suppressing every delete, rather than an RLS proof. Tables without DELETE privilege
+// are checked by noPrivilege and are not counted as attacked.
+func deleteProbe(e env, t table, wantA, wantB int, bad func(string, ...any), did func(string)) {
+	if !t.Del {
+		return
+	}
+	control := "DELETE FROM " + t.q() + " WHERE workspace_id = $1"
+	n, err := affected(e, wsA, control, wsA)
+	if err != nil || n < 1 {
+		bad("own-workspace control delete affected %d rows of %d (%s): the delete probe cannot succeed", n, wantA, state(err))
+		return
+	}
+	if n > int64(wantA) {
+		bad("own-workspace delete touched %d rows, the workspace owns %d", n, wantA)
+	}
+	did("delete")
+	if n, err := affected(e, wsB, control, wsA); (err != nil && state(err) != "42501") || n != 0 {
+		bad("tenant B deleted %d rows of tenant A (%s)", n, state(err))
+	}
+	if n, err := affected(e, wsB, "DELETE FROM "+t.q()); (err != nil && state(err) != "42501") || n > int64(wantB) {
+		bad("tenant B deleted %d rows with no filter, owns %d (%s)", n, wantB, state(err))
 	}
 }
 

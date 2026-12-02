@@ -36,6 +36,18 @@ func TestSilentSeedTurnsTheSuiteRed(t *testing.T) {
 	}
 }
 
+// TestSuppressedDeleteTurnsTheSuiteRed guards the delete control. Before it was added, the legacy check accepted a successful DELETE that
+// affected zero rows, so this trigger made the full suite pass while no delete behavior had actually been exercised.
+func TestSuppressedDeleteTurnsTheSuiteRed(t *testing.T) {
+	const legacyOwns = 1
+	legacyWouldAccept := func(n int64) bool { return n <= legacyOwns } // The former DELETE check after a nil error.
+	if !legacyWouldAccept(0) {
+		t.Fatal("legacy delete check no longer demonstrates the false pass")
+	}
+	sql := `CREATE FUNCTION public.swallow_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$; CREATE TRIGGER swallow_delete BEFORE DELETE ON public.usage_counters FOR EACH ROW EXECUTE FUNCTION public.swallow_delete()`
+	mustReport(t, mutated(t, sql), "public.usage_counters: own-workspace control delete affected 0 rows")
+}
+
 // TestMutationIsRestoredOnTheSameClone: the structural findings of one table are red with the policy dropped and green again once it is put
 // back, on one clone, so a red run is caused by the mutation. (The behavioural probes leave their fixture rows behind, so a second full run on
 // the same clone is not meaningful: the suite assumes a fresh clone.)
