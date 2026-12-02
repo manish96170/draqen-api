@@ -37,11 +37,12 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 	if t.Parted && seedPlans[t.full()].sql == "" { // a definer call writes at now(): nothing is routed by key
 		routing = kids
 	}
-	ins, err := statements(ctx, e, t, routing)
+	ins, na, err := statements(ctx, e, t, routing)
 	if err != nil {
 		bad("uncovered tenant table (generate failed or list it in deferred with a reason): %v", err)
 		return r
 	}
+	r.naShapes = na
 	a0, b0, prev, ok := baselines(e, t, bad)
 	if !ok {
 		return r
@@ -51,17 +52,12 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 	for i, s := range ins {
 		r.tried++
 		if err := seedStmt(ctx, e, s, wsA); err != nil {
-			switch {
-			case i == 0 && t.Part && len(t.Policies) == 0 && state(err) == "42501":
+			if i == 0 && t.Part && len(t.Policies) == 0 && state(err) == "42501" {
 				r.denied = true
 				r.fails = append(r.fails, denyChecks(e, t, r.ops)...)
 				return r
-			case s.strict || !tolerated(err):
-				bad("cannot seed statement %d (%s): a suite defect unless the app role deliberately has no write privilege (then list it in seedPlans), fix the seed", i, state(err))
 			}
-			if !s.strict && tolerated(err) {
-				r.skips = append(r.skips, skipKey(t, s, err, ""))
-			}
+			bad("cannot seed statement %d (%s): a suite defect unless the app role deliberately has no write privilege (then list it in seedPlans), fix the seed", i, state(err))
 			continue
 		}
 		if !t.Part && !confirmSeed(e, t, wsA, prev, bad) {
@@ -71,18 +67,16 @@ func probe(ctx context.Context, e env, t table, kids []table) (r probeResult) {
 		if !s.fixed && !s.owner {
 			seeded = append(seeded, s.sql)
 		}
-		if err := seedStmt(ctx, e, s, wsB); err == nil {
-			if !t.Part && !confirmSeed(e, t, wsB, prev, bad) {
-				continue
-			}
-			okB++
-			r.ok++
-			r.countPath(s)
-		} else if s.strict || !tolerated(err) {
+		if err := seedStmt(ctx, e, s, wsB); err != nil {
 			bad("tenant B cannot insert its own row of statement %d (%s) although tenant A could", i, state(err))
-		} else {
-			r.skips = append(r.skips, skipKey(t, s, err, "|tenant-B"))
+			continue
 		}
+		if !t.Part && !confirmSeed(e, t, wsB, prev, bad) {
+			continue
+		}
+		okB++
+		r.ok++
+		r.countPath(s)
 	}
 	r.routed = len(routing)
 	noContext(e, t, ins[0], bad)

@@ -66,3 +66,14 @@ func TestMutationIsRestoredOnTheSameClone(t *testing.T) {
 		t.Fatalf("still red after the policy was restored: %v", f)
 	}
 }
+
+// TestAnyRefusedSeedFailsTheRun: zero tolerated seed failures. A constraint that refuses a row layout (SQLSTATE 23514) or a duplicate (23505)
+// fails the run, whichever layout it is and whichever seed path wrote it.
+func TestAnyRefusedSeedFailsTheRun(t *testing.T) {
+	for name, c := range map[string][2]string{
+		"check, app-seeded":    {`ALTER TABLE public.usage_counters ADD CONSTRAINT never_filled CHECK (limit_snapshot IS NULL)`, "public.usage_counters: cannot seed statement"},
+		"unique, owner-seeded": {`CREATE UNIQUE INDEX one_plan ON public.rate_limit_overrides (workspace_id)`, "public.rate_limit_overrides: cannot seed statement"},
+	} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); mustReport(t, mutated(t, c[0]), c[1]) })
+	}
+}

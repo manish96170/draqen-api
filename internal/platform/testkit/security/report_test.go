@@ -11,11 +11,10 @@ import (
 type report struct {
 	fails                                         []string
 	tenant, partitions, behaviour, denied         int
-	gaps, routed, direct, noSelect                int
+	routed, direct, noSelect, naShapes, naTables  int
 	exempted, deferredN, relations, tried, seeded int
 	byApp, byDefiner, byOwner, placed             int
 	privOnly, privRows, attackedRows              int
-	skips                                         []string
 	ops                                           map[string]int
 }
 
@@ -23,7 +22,9 @@ func (r *report) add(res probeResult) {
 	r.fails = append(r.fails, res.fails...)
 	r.tried, r.seeded = r.tried+res.tried, r.seeded+res.ok
 	r.placed += res.placed
-	r.skips = append(r.skips, res.skips...)
+	if res.naShapes > 0 {
+		r.naShapes, r.naTables = r.naShapes+res.naShapes, r.naTables+1
+	}
 	r.byApp, r.byDefiner, r.byOwner = r.byApp+res.byApp, r.byDefiner+res.byDefiner, r.byOwner+res.byOwner
 	r.routed, r.direct, r.noSelect = r.routed+res.routed, r.direct+res.kidsDirect, r.noSelect+res.kidsNoSelect
 	for op := range res.ops {
@@ -39,9 +40,6 @@ func (r *report) add(res probeResult) {
 		r.denied++
 	case !attacked:
 		r.privOnly, r.privRows = r.privOnly+1, r.privRows+res.ok
-	case res.tried != res.ok:
-		r.attackedRows += res.ok
-		r.gaps++
 	default:
 		r.attackedRows += res.ok
 		r.behaviour++
@@ -49,18 +47,18 @@ func (r *report) add(res probeResult) {
 }
 
 func (r report) String() string {
-	return fmt.Sprintf("tenant %d (partitions %d), attacked %d, privilege-only %d, denied %d, gaps %d, deferred %d, exempt %d, failures %d",
-		r.tenant, r.partitions, r.behaviour, r.privOnly, r.denied, r.gaps, r.deferredN, r.exempted, len(r.fails))
+	return fmt.Sprintf("tenant %d (partitions %d), attacked %d, privilege-only %d, denied %d, deferred %d, exempt %d, failures %d",
+		r.tenant, r.partitions, r.behaviour, r.privOnly, r.denied, r.deferredN, r.exempted, len(r.fails))
 }
 
-// Table is the honest coverage report. Every number is something that ran; "gaps" are tables where a later row shape was refused by a
-// constraint and so was not seeded, and a default-denied partition is counted again below by what was tried on it.
+// Table is the honest coverage report. Every number is something that ran; any seed failure fails the run, so there is no tolerated count.
+// A default-denied partition is counted again below by what was tried on it.
 func (r report) Table() string {
 	rows := [][2]any{
 		{"relations discovered", r.relations}, {"exempt (reviewed, pinned columns)", r.exempted}, {"deferred", r.deferredN},
 		{"tenant tables and partitions", r.tenant}, {"  of which partitions", r.partitions},
-		{"ATTACKED with confirmed rows, every row shape seeded (read/update/delete/insert exercised)", r.behaviour},
-		{"ATTACKED with confirmed rows, some row shapes skipped (gaps)", r.gaps},
+		{"ATTACKED with confirmed rows (read/update/delete/insert exercised); every attempted seed succeeded", r.behaviour},
+		{"row layouts not applicable (one row per workspace: not seeded, not tested) / tables", fmt.Sprintf("%d / %d", r.naShapes, r.naTables)},
 		{"privilege-denial only (rows confirmed, app holds no read/update/delete/insert privilege)", r.privOnly},
 		{"default-denied partitions (direct seed refused, ops denied)", r.denied},
 		{"partitions given rows of both tenants routed through the parent", r.routed},
@@ -74,13 +72,9 @@ func (r report) Table() string {
 		{"tables with update privilege-denied (not attacked) / row-move probe ran", fmt.Sprintf("%d / %d", r.ops["update-denied"], r.ops["update-move"])},
 		{"failures", len(r.fails)},
 	}
-	rows = append(rows[:len(rows)-1], [2]any{"seed shapes refused by a constraint (listed in skipAllow)", len(r.skips)}, rows[len(rows)-1])
 	var b strings.Builder
 	for _, x := range rows {
 		fmt.Fprintf(&b, "\n  %-70s %v", x[0], x[1])
-	}
-	for _, k := range sortedSkips(r.skips) {
-		fmt.Fprintf(&b, "\n    skip: %s", k)
 	}
 	return b.String()
 }

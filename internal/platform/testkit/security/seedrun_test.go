@@ -39,9 +39,3 @@ func seedStmt(ctx context.Context, e env, s stmt, ws string) error {
 		return err
 	})
 }
-
-// tolerated: an integrity or value error of a generated row (check, unique, foreign key). It is not a policy refusal (42501).
-func tolerated(err error) bool {
-	s := state(err)
-	return strings.HasPrefix(s, "23") || strings.HasPrefix(s, "22")
-}
