@@ -4,7 +4,9 @@
 -- settings.Resolve and Set can read and write overrides (U20). Additive: nothing existing is altered.
 -- setting_defs is the INSTANCE registry mirror: no workspace_id, no RLS, no tenant write (the keys come from code, never from a tenant).
 -- settings is a tenant table: RLS (ENABLE and FORCE) with the DEC-1 policy and UNIQUE (workspace_id, id). The scope target (team, role, user) is a
--- polymorphic id: its existence check belongs to the owners of those tables (not built yet) and to the deletion hooks (settings.DeleteScope).
+-- polymorphic id (data-model 03 3.30 wants it validated by trigger: team or role in the workspace, user a member). Those tables (teams, roles, users,
+-- members) do not exist in this tree yet and are owned by other units, so the guard refuses every non-workspace scope (SQLSTATE 0A000) instead of
+-- accepting an unchecked target. The owner of those tables replaces the guard with the real validation and lifts the refusal (proposal in the PR).
 -- Scope validity, the lock rule and the value type class are rechecked by an invoker trigger against setting_defs (03 3.30); the trigger function is
 -- not SECURITY DEFINER, it runs as the writer, who may read setting_defs.
 -- Grants: the exact list is the grant block at the end of this file (and the PR table); nothing is granted to PUBLIC.
@@ -62,6 +64,9 @@ BEGIN
   END IF;
   IF NOT (NEW.scope_type = ANY (d.scopes)) THEN
     RAISE EXCEPTION 'setting % does not allow scope %', NEW.key, NEW.scope_type USING ERRCODE = '23514';
+  END IF;
+  IF NEW.scope_type <> 'workspace' THEN
+    RAISE EXCEPTION 'scope % has no validated target table yet', NEW.scope_type USING ERRCODE = '0A000';
   END IF;
   IF NEW.is_locked AND NOT d.lockable THEN
     RAISE EXCEPTION 'setting % is not lockable', NEW.key USING ERRCODE = '23514';

@@ -59,7 +59,7 @@ func try(tx pgx.Tx, sql string, args ...any) (int64, string) {
 func tenantWritesCheck(e *env, t testing.TB) string {
 	tx, done := inRole(e, t, "draqen_app", wsA.String())
 	defer done()
-	ins := `INSERT INTO settings (workspace_id, scope_type, scope_id, key, value) VALUES ($1, 'team', gen_random_uuid(), 'seed.flag', 'true')`
+	ins := `INSERT INTO settings (workspace_id, scope_type, scope_id, key, value) VALUES ($1, 'workspace', $1, 'tst.count', '5')`
 	var bad string
 	if _, st := try(tx, ins, wsB); st != "42501" {
 		bad += "insert for B: " + st + "; "
@@ -67,8 +67,8 @@ func tenantWritesCheck(e *env, t testing.TB) string {
 	if n, st := try(tx, ins, wsA); n != 1 || st != "" {
 		bad += fmt.Sprintf("own insert: %d %s; ", n, st)
 	}
-	for q, want := range map[string]int64{`UPDATE settings SET value = 'false' WHERE workspace_id = $1`: 1, `DELETE FROM settings WHERE workspace_id = $1`: 1} {
-		if n, st := try(tx, q, wsA); n != want || st != "" {
+	for _, q := range []string{`UPDATE settings SET value = 'false' WHERE workspace_id = $1 AND key = 'seed.flag'`, `DELETE FROM settings WHERE workspace_id = $1 AND key = 'seed.flag'`} {
+		if n, st := try(tx, q, wsA); n != 1 || st != "" {
 			bad += fmt.Sprintf("%s own: %d %s; ", q, n, st)
 		}
 	}

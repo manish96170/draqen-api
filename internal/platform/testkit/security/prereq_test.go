@@ -7,7 +7,7 @@ import "context"
 // seedPrereq lists registry rows a generated seed of a tenant table needs through a foreign key. The app role cannot write the registry,
 // so the declared owner step inserts it once before the seeds of the table (never a tenant row, never a row of the table under test).
 var seedPrereq = map[string]string{
-	"public.settings": `INSERT INTO public.setting_defs (key, category, value_type, json_schema, default_value, scopes) VALUES ('sec.probe', 'probe', 'json', '{}', '{}', '{workspace,team,project,role,user}') ON CONFLICT (key) DO NOTHING`,
+	"public.settings": `INSERT INTO public.setting_defs (key, category, value_type, json_schema, default_value, scopes) SELECT 'sec.probe.' || g, 'probe', 'json', '{}'::jsonb, '{}'::jsonb, '{workspace}'::text[] FROM generate_series(0, 63) g ON CONFLICT (key) DO NOTHING`,
 }
 
 func seedPrerequisites(ctx context.Context, e env, name string) error {
