@@ -6,6 +6,7 @@ import "bytes"
 var (
 	Normalize = normalize
 	CanonJSON = canonicalOf
+	AnchorKey = anchorKey
 )
 
 func canonicalOf(v any) (string, error) {

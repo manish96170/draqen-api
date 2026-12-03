@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/manish96170/draqen-api/internal/platform/audit"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
@@ -111,5 +113,24 @@ func TestConfigFailsClosedAndDefaults(t *testing.T) {
 	}
 	if _, err := audit.NewAnchorer(nil, audit.AnchorConfig{Retention: -time.Second}); err == nil {
 		t.Error("negative retention accepted")
+	}
+}
+
+// The anchor key is the UTC hour of the spec (06 12.3), also at month and year boundaries and for a timestamp given in another zone.
+func TestAnchorKeyIsTheUTCHour(t *testing.T) {
+	ws := uuid.MustParse("0194c0de-0000-7000-8000-000000000001")
+	zone := time.FixedZone("x", 5*3600+1800)
+	for _, tc := range []struct {
+		at   time.Time
+		want string
+	}{
+		{time.Date(2026, 12, 31, 23, 59, 59, 999999999, time.UTC), "2026/12/31/23"},
+		{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), "2027/01/01/00"},
+		{time.Date(2027, 3, 1, 3, 29, 59, 0, zone), "2027/02/28/21"},
+		{time.Date(2028, 2, 29, 12, 0, 0, 0, time.UTC), "2028/02/29/12"},
+	} {
+		if got, want := audit.AnchorKey(ws, tc.at), "anchors/"+ws.String()+"/"+tc.want+".json"; got != want {
+			t.Errorf("%v: got %s want %s", tc.at, got, want)
+		}
 	}
 }

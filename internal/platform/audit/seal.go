@@ -3,7 +3,8 @@
 // audit.write (SQL, merged) is the only writer of audit_log and inserts rows unsealed. The Sealer runs as draqen_system, takes the head row of one
 // workspace FOR UPDATE, and gives the oldest unsealed rows their workspace_seq, prev_hash, row_hash and sealed_at in batches of at most 5,000.
 // The Anchorer writes the head of the sealed chain to the object store (Audit bucket) and records it in audit_anchors. The Verifier recomputes the
-// chain from the rows and compares it with the anchors and, for a privileged caller, with the head. See the tamper model in the PR description.
+// chain from the rows and compares it with the anchors and, for a privileged caller, with the head. No Go name here is in a spec: every exported
+// identifier is a proposal awaiting the owner.
 package audit
 
 import (
