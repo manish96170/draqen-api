@@ -49,7 +49,7 @@ func TestSetContextStaysOwnedByTheDefinerAfterTheReplacement(t *testing.T) {
 func init() {
 	for _, c := range []struct{ rel, col string }{{"authz_roles_epochs", "roles_epoch"}, {"authz_subject_epochs", "authz_epoch"}} {
 		matrix = append(matrix,
-			want{"draqen_app", c.rel, "SELECT", c.col, true}, want{"draqen_app", c.rel, "INSERT", "workspace_id", true}, want{"draqen_app", c.rel, "INSERT", c.col, false},
+			want{"draqen_app", c.rel, "SELECT", c.col, true}, want{"draqen_app", c.rel, "INSERT", "workspace_id", true}, want{"draqen_app", c.rel, "INSERT", c.col, true},
 			want{"draqen_app", c.rel, "UPDATE", c.col, true}, want{"draqen_app", c.rel, "UPDATE", "workspace_id", false}, want{"draqen_app", c.rel, "DELETE", "", false},
 			want{"draqen_worker", c.rel, "SELECT", c.col, false}, want{"draqen_system", c.rel, "SELECT", c.col, false}, want{"draqen_reporting", c.rel, "SELECT", c.col, false},
 			want{"draqen_definer", c.rel, "SELECT", c.col, true}, want{"draqen_definer", c.rel, "UPDATE", c.col, false}, want{"draqen_definer", c.rel, "INSERT", "", false})

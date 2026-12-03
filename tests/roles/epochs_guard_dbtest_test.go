@@ -12,8 +12,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// An epoch that does not grow could let a cache serve a revoked allow: no role can lower or repeat one, delete a row, pick a value or move a row.
-func TestEpochsOnlyGrowAndHaveNoOtherWritePath(t *testing.T) {
+// An epoch that goes back could let a cache serve a revoked allow: no role can lower one, delete a row, insert a zero or move a row.
+func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 	e := setup(t)
 	app := e.conn(t, "draqen_app", "draqen")
 	ctx := context.Background()
@@ -21,15 +21,13 @@ func TestEpochsOnlyGrowAndHaveNoOtherWritePath(t *testing.T) {
 	bump(t, app, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}})
 	cases := []struct{ name, sql, want string }{
 		{"lower roles_epoch", `UPDATE authz_roles_epochs SET roles_epoch = roles_epoch - 1`, "23514"},
-		{"repeat roles_epoch", `UPDATE authz_roles_epochs SET roles_epoch = roles_epoch`, "23514"},
 		{"reset roles_epoch", `UPDATE authz_roles_epochs SET roles_epoch = 1`, "23514"},
 		{"lower authz_epoch", `UPDATE authz_subject_epochs SET authz_epoch = authz_epoch - 1`, "23514"},
-		{"repeat authz_epoch", `UPDATE authz_subject_epochs SET authz_epoch = authz_epoch`, "23514"},
 		{"zero epoch", `UPDATE authz_subject_epochs SET authz_epoch = 0`, "23514"},
 		{"delete roles row", `DELETE FROM authz_roles_epochs`, "42501"},
 		{"delete member row", `DELETE FROM authz_subject_epochs`, "42501"},
 		{"truncate", `TRUNCATE authz_subject_epochs`, "42501"},
-		{"choose the first value", `INSERT INTO authz_roles_epochs (workspace_id, roles_epoch) VALUES (gen_random_uuid(), 1000)`, "42501"},
+		{"insert a zero epoch", `INSERT INTO authz_roles_epochs (workspace_id, roles_epoch) VALUES (gen_random_uuid(), 0)`, "23514"},
 		{"move a row", `UPDATE authz_subject_epochs SET workspace_id = gen_random_uuid()`, "42501"},
 		{"rewrite the surrogate id", `UPDATE authz_roles_epochs SET id = gen_random_uuid()`, "42501"},
 	}

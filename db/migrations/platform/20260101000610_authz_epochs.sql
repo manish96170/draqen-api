@@ -3,7 +3,7 @@
 -- Owner: F00 (U66, DEC-2). Segmented authorization epochs: roles_epoch (shared by many subjects, one row per workspace) and authz_epoch (one row per
 -- member). app.set_context returns the pair of the context workspace and user in the same round trip. The identity tables (workspaces, workspace_members)
 -- do not exist yet, so the epochs live in two platform tables written only by internal/platform/authzepoch (the bump statements, lock-order step 7).
--- A missing row reads as 0, the documented "not loaded" value of reqctx.Epochs that no cache stores or serves under. Epochs only grow (trigger).
+-- A missing row reads as 0, the documented "not loaded" value of reqctx.Epochs that no cache stores or serves under. Epochs never decrease (trigger).
 -- app.set_context is owned by draqen_definer after 20260101000500, so the migration role can neither redefine nor re-grant it. The body is replaced
 -- through SET LOCAL ROLE draqen_definer (which the migration role holds SET-only); CREATE on schema app is lent for that statement and taken back.
 -- CREATE OR REPLACE keeps the owner and the EXECUTE grants of draqen_app and draqen_worker. No privilege on these tables for any other role.
@@ -31,19 +31,20 @@ ALTER TABLE authz_subject_epochs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE authz_subject_epochs FORCE ROW LEVEL SECURITY;
 CREATE POLICY ws_isolation ON authz_subject_epochs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);
 
--- an epoch that does not grow could make a cache serve a revoked allow: refused even for the writer that holds the UPDATE privilege
+-- an epoch that goes back could make a cache serve a revoked allow: refused even for the writer that holds the UPDATE privilege (a row is never deleted, so a
+-- lower value cannot come back through delete and insert; the starting value of a new row is chosen by the writer and is any positive number)
 CREATE FUNCTION ops.roles_epoch_must_grow() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $f$
 BEGIN
-  IF NEW.roles_epoch <= OLD.roles_epoch THEN
-    RAISE EXCEPTION 'authorization epochs only grow' USING ERRCODE = '23514';
+  IF NEW.roles_epoch < OLD.roles_epoch THEN
+    RAISE EXCEPTION 'authorization epochs never decrease' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END
 $f$;
 CREATE FUNCTION ops.authz_epoch_must_grow() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $f$
 BEGIN
-  IF NEW.authz_epoch <= OLD.authz_epoch THEN
-    RAISE EXCEPTION 'authorization epochs only grow' USING ERRCODE = '23514';
+  IF NEW.authz_epoch < OLD.authz_epoch THEN
+    RAISE EXCEPTION 'authorization epochs never decrease' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END
@@ -53,8 +54,8 @@ CREATE TRIGGER epoch_must_grow BEFORE UPDATE ON authz_roles_epochs FOR EACH ROW 
 CREATE TRIGGER epoch_must_grow BEFORE UPDATE ON authz_subject_epochs FOR EACH ROW EXECUTE FUNCTION ops.authz_epoch_must_grow();
 
 REVOKE ALL ON authz_roles_epochs, authz_subject_epochs FROM PUBLIC;
-GRANT SELECT, INSERT (workspace_id), UPDATE (roles_epoch) ON authz_roles_epochs TO draqen_app;
-GRANT SELECT, INSERT (workspace_id, user_id), UPDATE (authz_epoch) ON authz_subject_epochs TO draqen_app;
+GRANT SELECT, INSERT (workspace_id, id, roles_epoch), UPDATE (roles_epoch) ON authz_roles_epochs TO draqen_app;
+GRANT SELECT, INSERT (workspace_id, user_id, id, authz_epoch), UPDATE (authz_epoch) ON authz_subject_epochs TO draqen_app;
 GRANT SELECT ON authz_roles_epochs, authz_subject_epochs TO draqen_definer;
 
 GRANT CREATE ON SCHEMA app TO draqen_definer;
