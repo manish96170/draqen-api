@@ -1,0 +1,110 @@
+package ratelimit
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/manish96170/draqen-api/internal/platform/db"
+)
+
+// Statements go through batches, the sanctioned sink of platform code (rawsqllint sql-sink).
+type stmtKind int
+
+const (
+	kRead stmtKind = iota
+	kMerge
+)
+
+type pgStmt struct {
+	kind stmtKind
+	args []any
+}
+
+// queue is the one place a statement enters a batch; its SQL always comes from a constant at the call site (neonlint).
+func queue(b *pgx.Batch, sql string, args ...any) { b.Queue(sql, args...) }
+
+func queueKind(b *pgx.Batch, s pgStmt) {
+	if s.kind == kRead {
+		queue(b, readSQL, s.args...)
+		return
+	}
+	queue(b, mergeSQL, s.args...)
+}
+
+type pgRes struct {
+	level float64
+	at    time.Time
+	ok    bool // a row came back (a read of an absent bucket returns none)
+}
+
+// lockAndClaim is one round trip: the advisory locks in ascending order, then the receipt claims. A claim is true when the receipt is new.
+func lockAndClaim(ctx context.Context, tx db.Tx, ids []int64, claims []uuidArg) ([]bool, error) {
+	ids = slices.Clone(ids)
+	slices.Sort(ids)
+	ids = slices.Compact(ids)
+	out := make([]bool, len(claims))
+	if len(ids)+len(claims) == 0 {
+		return out, nil
+	}
+	b := &pgx.Batch{}
+	for _, id := range ids {
+		queue(b, `SELECT pg_advisory_xact_lock($1::bigint)`, id)
+	}
+	for _, c := range claims {
+		queue(b, claimSQL, c)
+	}
+	br := tx.SendBatch(ctx, b)
+	for range ids {
+		if _, err := br.Exec(); err != nil {
+			_ = br.Close()
+			return nil, err
+		}
+	}
+	for i := range claims {
+		var one int
+		switch err := br.QueryRow().Scan(&one); {
+		case err == nil:
+			out[i] = true
+		case !errors.Is(err, pgx.ErrNoRows):
+			_ = br.Close()
+			return nil, err
+		}
+	}
+	return out, br.Close()
+}
+
+func queryAll(ctx context.Context, tx db.Tx, stmts []pgStmt) ([]pgRes, error) {
+	out := make([]pgRes, len(stmts))
+	if len(stmts) == 0 {
+		return out, nil
+	}
+	b := &pgx.Batch{}
+	for _, s := range stmts {
+		queueKind(b, s)
+	}
+	br := tx.SendBatch(ctx, b)
+	for i := range stmts {
+		err := br.QueryRow().Scan(&out[i].level, &out[i].at)
+		switch {
+		case err == nil:
+			out[i].ok = true
+		case !errors.Is(err, pgx.ErrNoRows):
+			_ = br.Close()
+			return nil, err
+		}
+	}
+	return out, br.Close()
+}
+
+const (
+	readSQL  = `SELECT bucket_level, read_at FROM ops.limiter_read_bucket($1::uuid, $2::text, $3::text, $4::text)`
+	mergeSQL = `SELECT bucket_level, merged_at FROM ops.limiter_merge_bucket($1::uuid, $2::text, $3::text, $4::text, $5::float8, $6::float8, $7::float8)`
+)
+
+func mergeArgs(d Delta) []any {
+	return append(d.Key.sqlKey(), d.Cost, d.Capacity, d.Capacity/3600)
+}
