@@ -9,8 +9,6 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-type stateKey struct{}
-
 // state is what one transaction attempt has bumped so far (kept in TxInfo.Local, so a retry starts empty): the workspace row, and the member rows with
 // the highest one locked. It makes "once per transaction" and "ascending across calls" true for callers that bump in several steps.
 type state struct {
@@ -21,8 +19,14 @@ type state struct {
 }
 
 func stateOf(ti db.TxInfo) *state {
-	v, _ := ti.Local.LoadOrStore(stateKey{}, &state{bumped: map[uuid.UUID]bool{}})
-	return v.(*state)
+	ti.Local.Mu.Lock()
+	defer ti.Local.Mu.Unlock()
+	st, ok := ti.Local.V.(*state)
+	if !ok {
+		st = &state{bumped: map[uuid.UUID]bool{}}
+		ti.Local.V = st
+	}
+	return st
 }
 
 // plan drops the members already bumped and refuses a call that would lock the workspace row after a member row, or a member row below the highest one.

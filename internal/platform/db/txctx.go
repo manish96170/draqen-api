@@ -19,8 +19,14 @@ type TxInfo struct {
 	// Writes is true when the transaction can write (not ReadOnly): it may hold uncommitted access changes, so the shared authorization and visibility
 	// caches are neither read nor filled from it (F00-U66; the zero value of a hand-built TxInfo stays cacheable, WithTx and the fakes set it).
 	Writes bool
-	// Local is scratch space of this transaction attempt, created by WithTxInfo (authzepoch keeps its bump order there).
-	Local *sync.Map
+	// Local is the scratch slot of this transaction attempt, created by WithTxInfo (authzepoch keeps its bump order there).
+	Local *TxLocal
+}
+
+// TxLocal holds one value that lives and dies with a transaction attempt; Mu guards V.
+type TxLocal struct {
+	Mu sync.Mutex
+	V  any
 }
 
 type txInfoKey struct{}
@@ -28,7 +34,7 @@ type txInfoKey struct{}
 // WithTxInfo is called by the DB implementation (and the fake) after set_context, once per transaction attempt (retries start afresh).
 func WithTxInfo(ctx context.Context, ti TxInfo) context.Context {
 	if ti.Local == nil {
-		ti.Local = new(sync.Map)
+		ti.Local = new(TxLocal)
 	}
 	return context.WithValue(ctx, txInfoKey{}, ti)
 }
