@@ -110,7 +110,7 @@ func (v Verifier) Verify(ctx context.Context, q db.Querier, ws uuid.UUID) (Repor
 	var prev []byte
 	var cur cursor
 	for from := int64(1); ; from = cur.seq {
-		rows, err := q.Query(ctx, qChain, ws, from, page+1)
+		rows, err := q.Query(ctx, qChain, ws, from, page+2) // the boundary row of the last page, the page, and one row to know there is more
 		if err != nil {
 			return rep, err
 		}
