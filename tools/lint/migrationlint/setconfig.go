@@ -9,7 +9,7 @@ import (
 
 // setContextVersions are the migration versions that may define app.set_context, the only function allowed to call set_config
 // (data-model/01 3.0.1, F00 U58). F00-U66 (20260101000610) replaces the body with the real epoch reads (owner review).
-var setContextVersions = map[int64]bool{20260101000500: true, 20260101000610: true}
+var setContextVersions = map[int64]bool{20260101000500: true}
 
 // typeAlias folds the spellings of the same type so a definition and a GRANT/REVOKE signature compare equal.
 var typeAlias = map[string]string{"int": "integer", "int4": "integer", "int8": "bigint", "int2": "smallint", "bool": "boolean", "float8": "double", "float4": "real"}
@@ -22,7 +22,7 @@ var setContextGUCs = []string{"app.workspace_id", "app.user_id", "app.member_typ
 // createsSetContext reports whether t is CREATE [OR REPLACE] FUNCTION app.set_context(uuid, uuid, text, text, uuid, boolean) in one of the allowed
 // migrations. A function of the same name with another argument list (an overload), or the same function redefined in another file, is not.
 func createsSetContext(t []sqlscan.Token, f migrate.File) bool {
-	if !setContextVersions[int64(f.Version)] {
+	if !setContextVersions[int64(f.Version)] && !u66File(f) {
 		return false
 	}
 	for i := 1; i+1 < len(t); i++ {

@@ -88,7 +88,9 @@ func (c *composer) actorCtx(ctx context.Context, q db.Querier, ti db.TxInfo, a r
 		return t, nil
 	}
 	ep := ti.Epochs
-	if a.UserID != ti.User {
+	if ti.Writes {
+		ep = reqctx.Epochs{} // uncommitted access changes of a writing transaction never enter or leave the shared memo (F00-U66)
+	} else if a.UserID != ti.User {
 		var err error
 		if ep, err = c.loader.Epochs(ctx, q, a.WorkspaceID, a.UserID); err != nil {
 			return nil, err

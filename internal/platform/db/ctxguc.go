@@ -72,7 +72,7 @@ func ms(l int64) string { return strconv.FormatInt(l, 10) }
 
 // enter runs the first statement of an attempt and returns the ctx for the callback, carrying db.TxInfo of THIS transaction.
 func (d *impl) enter(ctx context.Context, tx pgx.Tx, p txPlan) (context.Context, error) {
-	ti := TxInfo{Q: querierOnly{tx}}
+	ti := TxInfo{Q: querierOnly{tx}, Writes: p.txo.AccessMode != pgx.ReadOnly}
 	l := p.limits
 	t := [3]string{ms(l.Stmt.Milliseconds()), ms(l.Lock.Milliseconds()), ms(l.IdleTx.Milliseconds())}
 	var s1, s2, s3 string

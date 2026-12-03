@@ -5,7 +5,7 @@
 -- the epochs live in one platform table written only by internal/platform/authzepoch (the bump statements, lock-order step 7): the row with the nil
 -- subject_id is the workspace row (roles_epoch), every other row belongs to one member (authz_epoch); the nil uuid sorts first, so the workspace row
 -- is also the first lock of an ascending batch. A missing row reads as 0, the documented "not loaded" value of reqctx.Epochs that no cache stores or
--- serves under. Epochs never decrease (trigger) and rows are never deleted by a runtime role.
+-- serves under. Epochs never decrease or jump (trigger) and rows are never deleted by a runtime role. The nil subject is the workspace row, never a member: a nil or NULL user has no member epoch (0).
 -- app.set_context is owned by draqen_definer after 20260101000500, so the migration role can neither redefine nor re-grant it. The body is replaced
 -- through SET LOCAL ROLE draqen_definer (which the migration role holds SET-only); CREATE on schema app is lent for that statement and taken back.
 -- CREATE OR REPLACE keeps the owner; the grant block is repeated in the same window (draqen_app and draqen_worker, nothing for PUBLIC).
@@ -23,18 +23,23 @@ ALTER TABLE authz_epochs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE authz_epochs FORCE ROW LEVEL SECURITY;
 CREATE POLICY ws_isolation ON authz_epochs USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);
 
--- an epoch that goes back could make a cache serve a revoked allow: refused even for the writer that holds the UPDATE privilege (a row is never deleted, so a
--- lower value cannot come back through delete and insert; the starting value of a new row is chosen by the writer and is any positive number)
+-- The context GUC is forgeable (data-model 01 3.0.1), so a session that sets it can reach the rows of another workspace through ws_isolation, here as on every
+-- tenant table. What it can do with them is therefore narrowed to what a bump does: a new row always starts at 1 (the written value is ignored), an update keeps
+-- the value or adds exactly 1. An epoch cannot go back (a cache could then serve a revoked allow), cannot jump, and cannot be pushed to the bigint limit (a
+-- victim's bumps would fail for good). A row is never deleted by a runtime role. A forged session can still raise a victim's epoch by one per statement, which
+-- only empties caches; closing that needs an authenticated workspace binding (proposal awaiting owner).
 CREATE FUNCTION ops.authz_epoch_must_grow() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $f$
 BEGIN
-  IF NEW.authz_epoch < OLD.authz_epoch THEN
-    RAISE EXCEPTION 'authorization epochs never decrease' USING ERRCODE = '23514';
+  IF TG_OP = 'INSERT' THEN
+    NEW.authz_epoch := 1;
+  ELSIF NEW.authz_epoch NOT IN (OLD.authz_epoch, OLD.authz_epoch + 1) THEN
+    RAISE EXCEPTION 'authorization epochs stay or grow by exactly one' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END
 $f$;
 REVOKE ALL ON FUNCTION ops.authz_epoch_must_grow() FROM PUBLIC;
-CREATE TRIGGER epoch_must_grow BEFORE UPDATE ON authz_epochs FOR EACH ROW EXECUTE FUNCTION ops.authz_epoch_must_grow();
+CREATE TRIGGER epoch_must_grow BEFORE INSERT OR UPDATE ON authz_epochs FOR EACH ROW EXECUTE FUNCTION ops.authz_epoch_must_grow();
 
 REVOKE ALL ON authz_epochs FROM PUBLIC;
 GRANT SELECT, INSERT (workspace_id, subject_id, id, authz_epoch), UPDATE (authz_epoch) ON authz_epochs TO draqen_app;
@@ -60,7 +65,8 @@ BEGIN
   -- one statement, one snapshot: both epochs of the same instant; ws_isolation (applies to the definer too) limits the read to the workspace just set
   RETURN QUERY SELECT
     coalesce((SELECT r.authz_epoch FROM public.authz_epochs r WHERE r.workspace_id = p_ws AND r.subject_id = '00000000-0000-0000-0000-000000000000'::uuid), 0)::bigint,
-    coalesce((SELECT s.authz_epoch FROM public.authz_epochs s WHERE s.workspace_id = p_ws AND s.subject_id = p_user), 0)::bigint;
+    coalesce((SELECT s.authz_epoch FROM public.authz_epochs s WHERE s.workspace_id = p_ws AND s.subject_id = p_user
+      AND p_user <> '00000000-0000-0000-0000-000000000000'::uuid), 0)::bigint;
 END
 $f$;
 -- the definer owns the function now, so the grant block runs in the same window (the migration role could not run it afterwards)

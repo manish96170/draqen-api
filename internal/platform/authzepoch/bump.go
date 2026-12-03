@@ -2,8 +2,9 @@
 // by many subjects) and authz_epoch (one row per member). app.set_context returns the pair of the transaction's workspace and user in the same round
 // trip; the authorization caches are keyed by that pair, so a bump committed with an access change is seen by the next transaction that starts.
 //
-// Bumps are lock-order step 7 (data-model/02 3.1): once per transaction, after the domain rows and audit.write and before ops.next_sync_id, the
-// workspace row first and the member rows after it, ascending by user. A bump is part of the transaction that changes access and commits with it.
+// Bumps are lock-order step 7 (data-model/02 3.1): after the domain rows and audit.write, before ops.next_sync_id, the workspace row first and the member
+// rows after it, ascending by user. They run on the transaction of db.TxInfo and nowhere else, so the bump commits or rolls back with the access change.
+// A transaction that can write never uses the shared authorization caches (TxInfo.Writes): what it loads may be uncommitted.
 package authzepoch
 
 import (
@@ -20,10 +21,13 @@ import (
 var (
 	// ErrNoTxContext: bumps and reads run inside WithTx (the epoch belongs to a transaction); there is no transaction in the ctx.
 	ErrNoTxContext = errors.New("authzepoch: no transaction context (db.TxInfo)")
-	// ErrForeignWorkspace: the transaction was opened for another workspace, so row-level security would refuse the statement anyway.
+	// ErrForeignWorkspace: the transaction was opened for another workspace.
 	ErrForeignWorkspace = errors.New("authzepoch: workspace differs from the transaction's workspace")
-	// ErrNilID: a nil workspace or user id is never an epoch key.
+	// ErrNilID: a nil workspace or member id is never an epoch key (the nil subject is the workspace row).
 	ErrNilID = errors.New("authzepoch: nil workspace or user id")
+	// ErrOutOfOrder: a later call would lock a member row below one this transaction already locked, or the workspace row after member rows. Two
+	// transactions doing that in opposite orders can deadlock: collect every affected member and call once.
+	ErrOutOfOrder = errors.New("authzepoch: bump out of lock order in this transaction; bump the workspace first and every member in one ascending call")
 )
 
 // Change says which epochs one access-changing transaction bumps. Roles covers what many subjects share (roles, role permissions, group definitions,
@@ -44,11 +48,12 @@ const rolesSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) VALUES ($1
 const subjectsSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) SELECT $1::uuid, t.u FROM unnest($2::uuid[]) AS t(u) ORDER BY t.u
  ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
 
-// Bump applies c in the transaction q belongs to: the workspace row first, then the member rows in ascending user order, so two transactions
-// that bump overlapping sets lock in the same order and cannot deadlock. A member without a row gets one (epoch 1; a missing row reads as 0,
-// "not loaded", which no cache stores). Duplicates count once. An empty Change does nothing.
-func Bump(ctx context.Context, q db.Querier, ws uuid.UUID, c Change) error {
-	if err := check(ctx, ws); err != nil {
+// Bump applies c on the transaction of the ctx (db.TxInfo.Q, never another querier): the workspace row first, then the member rows in ascending order.
+// Each row is bumped once per transaction: a row already bumped is skipped, and a call that would lock out of order is refused (ErrOutOfOrder) before
+// it runs anything. A member without a row gets one (epoch 1; a missing row reads as 0, "not loaded", which no cache stores). An empty Change does nothing.
+func Bump(ctx context.Context, ws uuid.UUID, c Change) error {
+	ti, err := txOf(ctx, ws)
+	if err != nil {
 		return err
 	}
 	users := slices.Clone(c.Subjects)
@@ -57,43 +62,50 @@ func Bump(ctx context.Context, q db.Querier, ws uuid.UUID, c Change) error {
 	if slices.Contains(users, uuid.Nil) {
 		return ErrNilID
 	}
-	if c.Roles {
-		if err := exec(ctx, q, rolesSQL, ws); err != nil {
+	st := stateOf(ti)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	users, err = st.plan(c.Roles, users)
+	if err != nil {
+		return err
+	}
+	if c.Roles && !st.roles {
+		if err := exec(ctx, ti.Q, rolesSQL, ws); err != nil {
 			return err
 		}
+		st.roles = true
 	}
 	for len(users) > 0 {
 		n := min(BatchSize, len(users))
-		if err := exec(ctx, q, subjectsSQL, ws, users[:n]); err != nil {
+		if err := exec(ctx, ti.Q, subjectsSQL, ws, users[:n]); err != nil {
 			return err
 		}
+		st.done(users[:n])
 		users = users[n:]
 	}
 	return nil
 }
 
-// BumpRoles is Bump(ctx, q, ws, Change{Roles: true}): a role, permission or group-definition change touches no member row.
-func BumpRoles(ctx context.Context, q db.Querier, ws uuid.UUID) error {
-	return Bump(ctx, q, ws, Change{Roles: true})
+// BumpRoles is Bump(ctx, ws, Change{Roles: true}): a role, permission or group-definition change touches no member row.
+func BumpRoles(ctx context.Context, ws uuid.UUID) error { return Bump(ctx, ws, Change{Roles: true}) }
+
+// BumpSubjects is Bump(ctx, ws, Change{Subjects: users}).
+func BumpSubjects(ctx context.Context, ws uuid.UUID, users ...uuid.UUID) error {
+	return Bump(ctx, ws, Change{Subjects: users})
 }
 
-// BumpSubjects is Bump(ctx, q, ws, Change{Subjects: users}).
-func BumpSubjects(ctx context.Context, q db.Querier, ws uuid.UUID, users ...uuid.UUID) error {
-	return Bump(ctx, q, ws, Change{Subjects: users})
-}
-
-// check requires a transaction of this workspace in the ctx (db.TxInfo, put there by WithTx after app.set_context).
-func check(ctx context.Context, ws uuid.UUID) error {
+// txOf requires a transaction of this workspace in the ctx (db.TxInfo, put there by WithTx after app.set_context).
+func txOf(ctx context.Context, ws uuid.UUID) (db.TxInfo, error) {
 	ti, ok := db.TxInfoFrom(ctx)
 	switch {
-	case !ok:
-		return ErrNoTxContext
+	case !ok || ti.Q == nil:
+		return ti, ErrNoTxContext
 	case ws == uuid.Nil:
-		return ErrNilID
+		return ti, ErrNilID
 	case ti.Workspace != ws:
-		return ErrForeignWorkspace
+		return ti, ErrForeignWorkspace
 	}
-	return nil
+	return ti, nil
 }
 
 // exec runs one statement as a one-statement batch, the sanctioned SQL sink of platform code (rawsqllint).

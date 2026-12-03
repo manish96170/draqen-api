@@ -36,7 +36,7 @@ func inTx(t testing.TB, c *pgx.Conn, ws uuid.UUID, f func(ctx context.Context, t
 func bump(t testing.TB, c *pgx.Conn, ws uuid.UUID, ch authzepoch.Change) {
 	t.Helper()
 	inTx(t, c, ws, func(ctx context.Context, tx pgx.Tx) {
-		if err := authzepoch.Bump(ctx, tx, ws, ch); err != nil {
+		if err := authzepoch.Bump(ctx, ws, ch); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -98,7 +98,7 @@ func TestBumpCommitsAndRollsBackWithItsTransaction(t *testing.T) {
 	ctx := context.Background()
 	tx, _ := app.Begin(ctx)
 	_, _ = tx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, wsA)
-	if err := authzepoch.BumpRoles(db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: tx}), tx, wsA); err != nil {
+	if err := authzepoch.BumpRoles(db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: tx}), wsA); err != nil {
 		t.Fatal(err)
 	}
 	if got := pair(t, other, wsA, userU); got.Roles != 0 {

@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -15,12 +16,20 @@ type TxInfo struct {
 	Workspace, User uuid.UUID
 	Epochs          reqctx.Epochs // zero for System transactions and actors without a membership row
 	Q               Querier
+	// Writes is true when the transaction can write (not ReadOnly): it may hold uncommitted access changes, so the shared authorization and visibility
+	// caches are neither read nor filled from it (F00-U66; the zero value of a hand-built TxInfo stays cacheable, WithTx and the fakes set it).
+	Writes bool
+	// Local is scratch space of this transaction attempt, created by WithTxInfo (authzepoch keeps its bump order there).
+	Local *sync.Map
 }
 
 type txInfoKey struct{}
 
 // WithTxInfo is called by the DB implementation (and the fake) after set_context, once per transaction attempt (retries start afresh).
 func WithTxInfo(ctx context.Context, ti TxInfo) context.Context {
+	if ti.Local == nil {
+		ti.Local = new(sync.Map)
+	}
 	return context.WithValue(ctx, txInfoKey{}, ti)
 }
 

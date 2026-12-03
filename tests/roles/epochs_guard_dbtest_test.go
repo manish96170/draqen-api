@@ -12,7 +12,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// An epoch that goes back could let a cache serve a revoked allow: no role can lower one, delete a row, insert a zero or move a row.
+// An epoch that goes back could let a cache serve a revoked allow: no role can lower one, jump it, delete a row or move a row.
 func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 	e := setup(t)
 	app := e.conn(t, "draqen_app", "draqen")
@@ -26,7 +26,7 @@ func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 		{"zero epoch", `UPDATE authz_epochs SET authz_epoch = 0`, "23514"},
 		{"delete a row", `DELETE FROM authz_epochs`, "42501"},
 		{"truncate", `TRUNCATE authz_epochs`, "42501"},
-		{"insert a zero epoch", `INSERT INTO authz_epochs (workspace_id, subject_id, authz_epoch) VALUES ('00000000-0000-0000-0000-00000000000a', gen_random_uuid(), 0)`, "23514"},
+		{"jump by two", `UPDATE authz_epochs SET authz_epoch = authz_epoch + 2`, "23514"},
 		{"move a row", `UPDATE authz_epochs SET workspace_id = gen_random_uuid()`, "42501"},
 		{"turn a member row into the workspace row", `UPDATE authz_epochs SET subject_id = '00000000-0000-0000-0000-000000000000' WHERE subject_id <> '00000000-0000-0000-0000-000000000000'`, "42501"},
 		{"rewrite the surrogate id", `UPDATE authz_epochs SET id = gen_random_uuid()`, "42501"},
@@ -97,8 +97,9 @@ func btoi(b bool) int {
 	return 0
 }
 
-// B02/item 56: set_context reads the epochs of the workspace it has just set, not of the GUC the session had before; the pair is two integers and
-// no row. The context is forgeable (01 3.0.1), so a session may ask for any workspace's pair: that is the limit, stated in the PR, and it reveals no row.
+// B02/item 56: set_context reads the epochs of the workspace it has just set, not of the GUC the session had before; The context is forgeable
+// (01 3.0.1): a session may ask for the pair of any workspace, and may reach its rows through ws_isolation as on every tenant table; what it can do
+// to them is limited to a bump (TestForgedContextCanOnlyBumpByOne).
 func TestSetContextReadsTheWorkspaceItSets(t *testing.T) {
 	e := setup(t)
 	app := e.conn(t, "draqen_app", "draqen")

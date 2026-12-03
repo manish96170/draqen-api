@@ -30,8 +30,8 @@ var (
 	rSync   = res{"workspace_sync", "workspace_sync WHERE workspace_id = current_setting('app.workspace_id')::uuid"}
 	rDraft  = res{"config draft", "lo_config_drafts WHERE id = 1"}
 	rConfig = res{"config epoch", "lo_config_epochs"}
-	rRoles  = res{"roles epoch", "lo_roles_epoch"}
-	rSubj   = res{"subject epoch 1", "lo_subject_epochs WHERE subject_id = 1"}
+	rRoles  = res{"roles epoch", "authz_epochs WHERE subject_id = '00000000-0000-0000-0000-000000000000'::uuid"}
+	rSubj   = res{"subject epoch 1", "authz_epochs WHERE subject_id = '00000000-0000-0000-0000-000000000001'::uuid"}
 )
 
 func rTeam(id int) res {
