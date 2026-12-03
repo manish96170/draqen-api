@@ -131,9 +131,11 @@ func TestSystemNilWorkspaceOnlyTables(t *testing.T) {
 	}
 }
 
-// B02: app.set_context returns (0, 0), the documented uncacheable sentinel, never a constant positive pair a cache could trust after a revocation.
-// The authz and visibility caches never store or serve under a zero pair (authz TestInvalidateAndZeroPair, visibility TestZeroEpochsAreNeverCached).
-func TestSetContextEpochsAreTheUncacheableSentinel(t *testing.T) {
+// B02 (U58) replaced by F00-U66: app.set_context returns (0, 0), the uncacheable "not loaded" value, only where no epoch row exists; the real pair is
+// proved in epochs_dbtest_test.go. The caches never store or serve under a zero pair (authz TestInvalidateAndZeroPair, visibility TestZeroEpochsAreNeverCached).
+// The stand-in guard of U58 (a test that failed when workspace_members appeared) becomes a second-source guard: the identity tables of F01 must not carry
+// their own roles_epoch or authz_epoch column while set_context reads authz_roles_epochs and authz_subject_epochs, or the two would drift.
+func TestSetContextMissingRowsAreTheUncacheableZero(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	for _, u := range []string{"draqen_app", "draqen_worker"} {
@@ -141,12 +143,13 @@ func TestSetContextEpochsAreTheUncacheableSentinel(t *testing.T) {
 		for i := 0; i < 3; i++ {
 			var re, ae int64
 			if err := c.QueryRow(ctx, `SELECT roles_epoch, authz_epoch FROM app.set_context($1, $2, 'internal', 'user')`, wsA, wsB).Scan(&re, &ae); err != nil || re != 0 || ae != 0 {
-				t.Fatalf("%s call %d: epochs %d %d (%v); a positive constant lets a revoked allow be cached", u, i, re, ae, err)
+				t.Fatalf("%s call %d: epochs %d %d (%v); without an epoch row a positive value lets a revoked allow be cached", u, i, re, ae, err)
 			}
 		}
 	}
 	var n int
-	if err := e.conn(t, "postgres", "draqen").QueryRow(ctx, `SELECT count(*) FROM pg_attribute WHERE attrelid = 'public.workspace_members'::regclass`).Scan(&n); err == nil {
-		t.Fatal("workspace_members exists now: set_context must read the real epochs (F00-U66) instead of the sentinel")
+	if err := e.conn(t, "postgres", "draqen").QueryRow(ctx, `SELECT count(*) FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid WHERE NOT a.attisdropped AND c.relnamespace = 'public'::regnamespace
+	  AND ((c.relname = 'workspaces' AND a.attname = 'roles_epoch') OR (c.relname = 'workspace_members' AND a.attname = 'authz_epoch'))`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("an identity table carries its own epoch column (%d, %v): set_context reads authz_roles_epochs and authz_subject_epochs; move the source of truth in one change (F00-U66)", n, err)
 	}
 }

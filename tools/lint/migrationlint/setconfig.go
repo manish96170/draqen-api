@@ -8,8 +8,8 @@ import (
 )
 
 // setContextVersions are the migration versions that may define app.set_context, the only function allowed to call set_config
-// (data-model/01 3.0.1, F00 U58). F00-U66 replaces the body with the real epoch reads and adds its own version here after owner review.
-var setContextVersions = map[int64]bool{20260101000500: true}
+// (data-model/01 3.0.1, F00 U58). F00-U66 (20260101000610) replaces the body with the real epoch reads (owner review).
+var setContextVersions = map[int64]bool{20260101000500: true, 20260101000610: true}
 
 // typeAlias folds the spellings of the same type so a definition and a GRANT/REVOKE signature compare equal.
 var typeAlias = map[string]string{"int": "integer", "int4": "integer", "int8": "bigint", "int2": "smallint", "bool": "boolean", "float8": "double", "float4": "real"}

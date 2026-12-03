@@ -73,6 +73,8 @@ func classify(st sqlscan.Stmt) (Info, bool) {
 			return Info{Kind: "role"}, true
 		}
 		return Info{}, false
+	case w == "reset" && word(t, 1) == "role" && len(t) == 2:
+		return Info{Kind: "role"}, true
 	case w == "drop" || w == "truncate" || w == "lock" || w == "comment" || w == "grant" || w == "revoke" || w == "analyze":
 		return Info{Kind: w}, true
 	case w == "insert" || w == "update" || w == "delete" || w == "with":
