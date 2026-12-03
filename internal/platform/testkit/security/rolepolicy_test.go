@@ -45,10 +45,22 @@ var rolePins = map[string]pin{
 	"public.rate_limit_buckets|system_buckets":  {"*", sys, "true", "true", true},
 }
 
-// optionalPins are pinned policies the contract phase may drop: a database that has not run the contract file still holds the policy (it must
-// match its pin exactly), one that has run it does not (the pin is then not demanded). Any other policy, and any change to the pinned one, still
-// fails. system_buckets: dropped by 20260101000640 once U97 landed; draqen_system has no privilege on the table either way.
-var optionalPins = map[string]bool{"public.rate_limit_buckets|system_buckets": true}
+// phasedPins are pinned policies a contract migration drops. Before that migration is recorded in platform.schema_migrations the policy must match
+// its pin exactly (and its absence fails); once it is recorded the policy must not exist (a resurrected one fails, whatever its text). The value is
+// the contract version. system_buckets: dropped by 20260101000640 once U97 landed; draqen_system has no privilege on the table either way.
+var phasedPins = map[string]int64{"public.rate_limit_buckets|system_buckets": contractVersion}
+
+const contractVersion = 20260101000640
+
+// contractRecorded reports whether the runner recorded the platform contract file of that version. The suite's pool is the app role, which cannot
+// read the migration table, so the declared owner step probes it (the statement fails when the row exists).
+func contractRecorded(e env, version int64) bool {
+	if e.owner == nil { // a run without the owner step (the privileged-role checks) cannot see the phase: the strict pin applies
+		return false
+	}
+	return e.owner(fmt.Sprintf(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM platform.schema_migrations WHERE module = 'platform' AND version = %d AND phase = 'contract' AND NOT dirty)
+ THEN RAISE EXCEPTION 'contract recorded'; END IF; END $$`, version)) != nil
+}
 
 // inertPolicy lists the pinned policies that are only harmless because of a state of the grants (see approvals). Empty since U97.
 var inertPolicy = map[string]string{}
@@ -64,6 +76,10 @@ func rolePolicyFailures(tabs []table) (f []string) {
 			key := t.full() + "|" + p.name
 			seen[key] = true
 			want, ok := rolePins[key]
+			if v, phased := phasedPins[key]; phased && t.Contracted && v != 0 {
+				f = append(f, key+": policy returned after the contract migration recorded in schema_migrations dropped it")
+				continue
+			}
 			got := pin{p.cmd, p.roles, p.qual, p.check, p.permissive}
 			switch {
 			case !ok:
@@ -74,9 +90,14 @@ func rolePolicyFailures(tabs []table) (f []string) {
 		}
 	}
 	for key := range rolePins {
-		if !seen[key] && !optionalPins[key] {
+		if !seen[key] && !contractedPin(tabs, key) {
 			f = append(f, key+": pinned policy is gone, renamed or now applies to the app role: review and update rolePins")
 		}
 	}
 	return f
+}
+
+func contractedPin(tabs []table, key string) bool {
+	_, phased := phasedPins[key]
+	return phased && len(tabs) > 0 && tabs[0].Contracted
 }

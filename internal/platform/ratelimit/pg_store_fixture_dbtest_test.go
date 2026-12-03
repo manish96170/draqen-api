@@ -73,7 +73,7 @@ func (e env) open(t testing.TB) db.DB {
 func (e env) store(t testing.TB) (*ratelimit.PgStore, *faultPool) {
 	t.Helper()
 	fp := &faultPool{DB: e.open(t)}
-	s, err := ratelimit.NewPgStore(fp)
+	s, err := ratelimit.NewPgStore(fp, ratelimit.WithOpaqueBatchIDs())
 	if err != nil {
 		t.Fatal(err)
 	}

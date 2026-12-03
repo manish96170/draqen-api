@@ -20,8 +20,8 @@ const (
 	maxAmount = 1e9 // the definer's bound on cost and capacity
 	// MaxBatchAge is the oldest UUIDv7 batch the store applies: below the 24 hour minimum retention of the receipts, so a replay is always recognised.
 	MaxBatchAge = 23 * time.Hour
-	// MaxClockSkew is how far ahead a UUIDv7 batch may be dated.
-	MaxClockSkew = 5 * time.Minute
+	// MaxClockSkew is how far ahead a UUIDv7 batch may be dated; with MaxBatchAge it stays below 24 hours.
+	MaxClockSkew = 55 * time.Minute
 )
 
 var kinds = map[SubjectKind]bool{"user": true, "app_user": true, "oauth_app": true, KindAggregate: true, "ip": true, "ui": true, "identifier": true}

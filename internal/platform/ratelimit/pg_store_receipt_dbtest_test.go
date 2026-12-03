@@ -46,25 +46,24 @@ func TestReceiptsCommitAtomicallyWithTheMerge(t *testing.T) {
 	}
 }
 
-// Horizon: a UUIDv7 batch older than MaxBatchAge or dated beyond MaxClockSkew ahead is dropped and counted, never applied, and answered with the
-// current levels; the receipt of any other batch answers for as long as its row exists (TestOpaqueAndFutureBatchesDedupeAfterAging).
-func TestUntrustedBatchesAreDroppedAndCounted(t *testing.T) {
+// Horizon: a UUIDv7 batch older than MaxBatchAge is dropped (not applied, answered with the current levels) and counted once the call is
+// acknowledged; one inside the window applies. A future-dated batch is refused, see TestFutureBatchIsRetriedNotAcknowledged.
+func TestStaleBatchesAreDroppedAndCounted(t *testing.T) {
 	e := startPG(t)
 	s, _ := e.store(t)
-	for _, at := range []time.Time{time.Now().Add(-ratelimit.MaxBatchAge - time.Minute), time.Now().Add(ratelimit.MaxClockSkew + time.Minute)} {
-		if _, err := s.Merge(bg, three(ids.NewAt(at).String())); err != nil {
-			t.Fatal(err)
-		}
-		row := ratelimit.UsageRow{Workspace: wsA, Hour: time.Now(), CredKind: "api_key", CredID: wsB, Endpoint: "GET /x", Requests: 1, Batch: ids.NewAt(at).String()}
-		if err := s.AddUsage(bg, []ratelimit.UsageRow{row}); err != nil {
-			t.Fatal(err)
-		}
+	stale := ids.NewAt(time.Now().Add(-ratelimit.MaxBatchAge - time.Minute)).String()
+	if _, err := s.Merge(bg, three(stale)); err != nil {
+		t.Fatal(err)
+	}
+	row := ratelimit.UsageRow{Workspace: wsA, Hour: time.Now(), CredKind: "api_key", CredID: wsB, Endpoint: "GET /x", Requests: 1, Batch: stale}
+	if err := s.AddUsage(bg, []ratelimit.UsageRow{row}); err != nil {
+		t.Fatal(err)
 	}
 	if e.scalar(t, `SELECT count(*) FROM rate_limit_buckets`) != 0 || len(usageRows(t, e)) != 0 {
 		t.Fatal("a dropped batch wrote")
 	}
-	if n := s.Dropped(); n != 8 {
-		t.Fatalf("dropped %d, want 8 (3 deltas and 1 usage row, twice)", n)
+	if n := s.Dropped(); n != 4 {
+		t.Fatalf("dropped %d, want 4 (3 deltas and 1 usage row)", n)
 	}
 	fresh := ids.NewAt(time.Now().Add(-ratelimit.MaxBatchAge + time.Minute)).String()
 	if _, err := s.Merge(bg, three(fresh)); err != nil || e.scalar(t, `SELECT count(*) FROM rate_limit_buckets`) != 3 {

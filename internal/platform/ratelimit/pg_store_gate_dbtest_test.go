@@ -64,7 +64,16 @@ func TestContractMigrationThroughTheRunnerAndGate(t *testing.T) {
 	if _, err := c.Exec(ctx, `INSERT INTO platform.app_releases (release, git_sha, min_compatible_release) VALUES ('0.0.2', 'x', '0.0.2')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := run("0.0.2", true); err != nil || policies() != 0 {
-		t.Fatalf("contract: %v, policies %d, want 0", err, policies())
+	recorded := func() (n int) {
+		if err := c.QueryRow(ctx, `SELECT count(*) FROM platform.schema_migrations WHERE module = 'platform' AND version = 20260101000640 AND phase = 'contract' AND NOT dirty`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if recorded() != 0 {
+		t.Fatal("the contract file is recorded before it ran")
+	}
+	if err := run("0.0.2", true); err != nil || policies() != 0 || recorded() != 1 {
+		t.Fatalf("contract: %v, policies %d, recorded %d, want 0 and 1 (the security suite reads this row)", err, policies(), recorded())
 	}
 }

@@ -58,12 +58,17 @@ func (r UsageRow) valid() error {
 }
 
 func (s *PgStore) AddUsage(ctx context.Context, rows []UsageRow) error {
-	groups := map[[2]string]map[pgUsageKey]UsageRow{}
+	groups, drops := map[[2]string]map[pgUsageKey]UsageRow{}, 0
 	for _, r := range rows {
 		if err := r.valid(); err != nil {
 			return err
 		}
-		if s.untrusted(r.Batch) {
+		stale, err := s.classify(r.Batch)
+		if err != nil {
+			return err
+		}
+		if stale {
+			drops++
 			continue
 		}
 		g := [2]string{r.Workspace.String(), r.Batch}
@@ -87,6 +92,7 @@ func (s *PgStore) AddUsage(ctx context.Context, rows []UsageRow) error {
 			return err
 		}
 	}
+	s.acknowledgeDrops(drops)
 	return nil
 }
 

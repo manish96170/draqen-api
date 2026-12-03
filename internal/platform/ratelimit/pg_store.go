@@ -21,17 +21,24 @@ type PgStore struct {
 	d       db.DB
 	clk     clock.Clock
 	dropped atomic.Int64
+	opaque  bool
+	onDrop  func(n int)
 }
 
-// Dropped counts the deltas and usage rows of batches the store resolved without applying them: a UUIDv7 batch older than MaxBatchAge or dated beyond MaxClockSkew
-// ahead. Its receipt may be gone or may never expire, so applying it could count it twice; it is dropped (loses rather than double counts) and
-// answered as a replay, so the engine moves on and later work is never blocked behind it. Wire it to a metric (proposal awaiting owner).
+// Dropped counts the deltas and usage rows of UUIDv7 batches older than MaxBatchAge that the store resolved without applying them, counted when
+// the call that resolved them was acknowledged (a failed call counts nothing). Such a batch is stale: its receipt may be gone, so applying it could
+// count it twice; it is dropped (loses rather than double counts) and answered as a replay, so the engine moves on. The loss is real (usage rows
+// are not recovered; a bucket has usually leaked, not provably): WithPgOnDrop reports it, to be wired to a metric and an alarm (owner proposal).
 func (s *PgStore) Dropped() int64 { return s.dropped.Load() }
 
-var (
-	_ Store    = (*PgStore)(nil)
-	_ Reserver = (*PgStore)(nil)
-)
+func (s *PgStore) acknowledgeDrops(n int) {
+	if n > 0 {
+		s.dropped.Add(int64(n))
+		if s.onDrop != nil {
+			s.onDrop(n)
+		}
+	}
+}
 
 // ErrInvalid is returned for input the store refuses before it reaches the database (the engine keeps and retries a refused batch, so
 // callers validate with the same bounds: 06 13.8, 13.10).
@@ -39,6 +46,13 @@ var ErrInvalid = errors.New("ratelimit: invalid store input")
 
 // PgOption configures a PgStore.
 type PgOption func(*PgStore)
+
+// WithPgOnDrop sets a callback that receives the number of dropped deltas and rows of every acknowledged call that dropped some.
+func WithPgOnDrop(fn func(n int)) PgOption { return func(s *PgStore) { s.onDrop = fn } }
+
+// WithOpaqueBatchIDs accepts batch ids that are not UUIDv7 (tests, conformance). Such an id has no age: it dedupes only while its receipt row exists,
+// and a replay after the inbox partition is dropped is applied again. Production uses ids.New (UUIDv7), the default.
+func WithOpaqueBatchIDs() PgOption { return func(s *PgStore) { s.opaque = true } }
 
 // WithPgClock sets the clock that ages batches (tests).
 func WithPgClock(c clock.Clock) PgOption { return func(s *PgStore) { s.clk = c } }
@@ -59,20 +73,33 @@ func (s *PgStore) system(ctx context.Context, fn func(context.Context, db.Tx) er
 	return s.d.WithTx(db.WithoutTxFence(ctx), db.TxOptions{System: true}, fn)
 }
 
-// untrusted reports a UUIDv7 batch (ids.New) whose time puts it outside what a receipt can still answer; a string that is not one has no time.
-// Opaque ids are accepted: they dedupe for as long as their receipt row exists (the retention of consumer_inbox, at least 24 hours).
-func (s *PgStore) untrusted(batch string) bool {
-	id, err := uuid.Parse(batch)
-	if err != nil || id.Version() != 7 {
-		return false
+// ErrBatchFuture: the UUIDv7 batch is dated more than MaxClockSkew ahead (a clock stepped back, with a monotonic id generator). It is fresh work, not
+// a stale replay, so it is not acknowledged: the caller retries the same batch and it is accepted when the clock catches up, nothing is lost.
+var ErrBatchFuture = errors.New("ratelimit: batch dated ahead of the clock, retry later")
+
+// classify decides what a batch id allows. stale: a UUIDv7 older than MaxBatchAge, dropped. A future one is ErrBatchFuture. An id that is not a
+// UUIDv7 is refused unless WithOpaqueBatchIDs. The receipt must outlive the id: MaxBatchAge plus MaxClockSkew is below the 24 hour minimum
+// retention of consumer_inbox (U85, UNVERIFIED).
+func (s *PgStore) classify(batch string) (stale bool, err error) {
+	if batch == "" {
+		return false, nil
+	}
+	id, perr := uuid.Parse(batch)
+	if perr != nil || id.Version() != 7 {
+		if s.opaque {
+			return false, nil
+		}
+		return false, invalid("a batch id must be a UUIDv7")
 	}
 	sec, nsec := id.Time().UnixTime()
 	age := s.clk.Now().Sub(time.Unix(sec, nsec))
-	if age > MaxBatchAge || -age > MaxClockSkew {
-		s.dropped.Add(1)
-		return true
+	switch {
+	case -age > MaxClockSkew:
+		return false, ErrBatchFuture
+	case age > MaxBatchAge:
+		return true, nil
 	}
-	return false
+	return false, nil
 }
 
 func invalid(format string, a ...any) error {
