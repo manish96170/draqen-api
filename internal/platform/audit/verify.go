@@ -10,6 +10,7 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
+	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
 // ErrChainBroken is returned with a Report whose Reason names the first defect. Infrastructure errors are returned as themselves.
@@ -37,6 +38,7 @@ type Verifier struct {
 	Store     objectstore.Store
 	PageSize  int
 	CheckHead bool
+	Placement *tenancy.Placement // VerifyDB outside single_db mode (db.TxOptions.Placement)
 }
 
 func bad(rep Report, seq int64, format string, a ...any) (Report, error) {
@@ -46,7 +48,7 @@ func bad(rep Report, seq int64, format string, a ...any) (Report, error) {
 
 // VerifyDB runs Verify in a read-only repeatable-read transaction of the system pool.
 func (v Verifier) VerifyDB(ctx context.Context, d db.DB, ws uuid.UUID) (rep Report, err error) {
-	err = d.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true, Isolation: "repeatable read"}, func(ctx context.Context, tx db.Tx) error {
+	err = d.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true, Isolation: "repeatable read", Placement: v.Placement}, func(ctx context.Context, tx db.Tx) error {
 		var e error
 		rep, e = v.Verify(ctx, tx, ws)
 		if errors.Is(e, ErrChainBroken) {
