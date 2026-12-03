@@ -27,7 +27,7 @@ func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 		{"delete roles row", `DELETE FROM authz_roles_epochs`, "42501"},
 		{"delete member row", `DELETE FROM authz_subject_epochs`, "42501"},
 		{"truncate", `TRUNCATE authz_subject_epochs`, "42501"},
-		{"insert a zero epoch", `INSERT INTO authz_roles_epochs (workspace_id, roles_epoch) VALUES (gen_random_uuid(), 0)`, "23514"},
+		{"insert a zero epoch", `INSERT INTO authz_roles_epochs (workspace_id, roles_epoch) VALUES ('00000000-0000-0000-0000-00000000000a', 0)`, "23514"},
 		{"move a row", `UPDATE authz_subject_epochs SET workspace_id = gen_random_uuid()`, "42501"},
 		{"rewrite the surrogate id", `UPDATE authz_roles_epochs SET id = gen_random_uuid()`, "42501"},
 	}
