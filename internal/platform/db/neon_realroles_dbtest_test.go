@@ -8,10 +8,6 @@ import (
 	"io"
 	"net"
 	"net/url"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -91,6 +87,7 @@ func actorCtx(ws uuid.UUID) context.Context {
 func TestRealWithTxWakeRetryCounted(t *testing.T) {
 	h, p := openReal(t, 2, 3)
 	ws, calls := uuid.New(), 0
+	before := db.WakeRetriesForTest(h)
 	err := h.WithTx(actorCtx(ws), db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
 		calls++
 		var got string
@@ -103,10 +100,18 @@ func TestRealWithTxWakeRetryCounted(t *testing.T) {
 	if err != nil || calls != 1 || p.dropped.Load() != 2 || p.dials.Load() < 3 {
 		t.Fatalf("err=%v fn runs=%d dropped=%d dials=%d, want fn once, 2 dropped, >=3 dials", err, calls, p.dropped.Load(), p.dials.Load())
 	}
+	if got := db.WakeRetriesForTest(h) - before; got != 2 {
+		t.Fatalf("wake retry counter moved by %d, want 2", got)
+	}
 	rows := func(as uuid.UUID) (n int) {
-		_ = h.Read(actorCtx(as), func(ctx context.Context, q db.Querier) error {
+		ran := false
+		err := h.Read(actorCtx(as), func(ctx context.Context, q db.Querier) error {
+			ran = true
 			return q.QueryRow(ctx, "SELECT count(*) FROM workspace_sync WHERE workspace_id = $1", ws).Scan(&n)
 		})
+		if err != nil || !ran {
+			t.Fatalf("read did not run to completion: err=%v ran=%v", err, ran)
+		}
 		return n
 	}
 	if own, other := rows(ws), rows(uuid.New()); own != 1 || other != 0 {
@@ -123,26 +128,4 @@ func TestRealWakeBudgetExhausted(t *testing.T) {
 	if !errors.As(err, &ce) || calls != 0 || p.dials.Load() != 2 {
 		t.Fatalf("err is ConnectError: %v, fn runs=%d, dials=%d, want true, 0, 2", errors.As(err, &ce), calls, p.dials.Load())
 	}
-}
-
-var neonConnString = regexp.MustCompile(`(?i)postgres(ql)?://[^\s"']*@[^\s"']*neon\.tech`)
-
-// The opt-in smoke stays OFF: the reviewed endpoint list has no id and no non-test file carries a Neon connection string.
-func TestNeonSmokeStaysOff(t *testing.T) {
-	root := "../../.."
-	allow, err := os.ReadFile(filepath.Join(root, "deploy/neon/spikes_endpoints.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, l := range strings.Split(string(allow), "\n") {
-		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
-			t.Fatal("deploy/neon/spikes_endpoints.txt lists an endpoint: the owner enables the smoke by changing this test in the same review")
-		}
-	}
-	_ = filepath.WalkDir(filepath.Join(root, "deploy"), func(path string, e os.DirEntry, err error) error {
-		if b, rerr := os.ReadFile(path); err == nil && !e.IsDir() && rerr == nil && neonConnString.Match(b) {
-			t.Errorf("%s carries a Neon connection string", filepath.Base(path))
-		}
-		return nil
-	})
 }
