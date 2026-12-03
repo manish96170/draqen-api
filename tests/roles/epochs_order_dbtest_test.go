@@ -46,16 +46,16 @@ func TestSeparateBumpCallsInOppositeOrderCannotDeadlock(t *testing.T) {
 	e := setup(t)
 	a, b := openPair(t, e)
 	c1, c2 := txCtxOf(a, wsA), txCtxOf(b, wsA)
-	if err := authzepoch.BumpSubjects(c1, wsA, userU); err != nil {
+	if err := authzepoch.BumpSubjects(c1, a, wsA, userU); err != nil {
 		t.Fatal(err)
 	}
-	if err := authzepoch.BumpSubjects(c2, wsA, userV); err != nil {
+	if err := authzepoch.BumpSubjects(c2, b, wsA, userV); err != nil {
 		t.Fatal(err)
 	}
 	errs := make(chan error, 2)
-	go func() { errs <- authzepoch.BumpSubjects(c1, wsA, userV) }() // ascending: waits for tx 2
+	go func() { errs <- authzepoch.BumpSubjects(c1, a, wsA, userV) }() // ascending: waits for tx 2
 	time.Sleep(300 * time.Millisecond)
-	if err := authzepoch.BumpSubjects(c2, wsA, userU); !errors.Is(err, authzepoch.ErrOutOfOrder) {
+	if err := authzepoch.BumpSubjects(c2, b, wsA, userU); !errors.Is(err, authzepoch.ErrOutOfOrder) {
 		t.Fatalf("the opposite order must be refused before it runs: %v", err)
 	}
 	_ = b.Rollback(context.Background())
@@ -70,7 +70,7 @@ func TestMemberBumpedOnceAcrossCalls(t *testing.T) {
 	app := e.conn(t, "draqen_app", "draqen")
 	inTx(t, app, wsA, func(ctx context.Context, tx pgx.Tx) {
 		for i := 0; i < 2; i++ {
-			if err := authzepoch.BumpSubjects(ctx, wsA, userU); err != nil {
+			if err := authzepoch.BumpSubjects(ctx, tx, wsA, userU); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -84,7 +84,7 @@ func TestMemberBumpedOnceAcrossCalls(t *testing.T) {
 func TestBumpFollowsTheTransactionOfTheContext(t *testing.T) {
 	e := setup(t)
 	a, b := openPair(t, e)
-	if err := authzepoch.BumpRoles(txCtxOf(a, wsA), wsA); err != nil {
+	if err := authzepoch.BumpRoles(txCtxOf(a, wsA), a, wsA); err != nil {
 		t.Fatal(err)
 	}
 	_ = a.Rollback(context.Background())
@@ -123,7 +123,7 @@ func TestOverlappingMemberBumpsDoNotDeadlock(t *testing.T) {
 				ctx := context.Background()
 				tx, _ := c.Begin(ctx)
 				_, _ = tx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, wsA)
-				err := authzepoch.BumpSubjects(db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: db.QuerierOfTx(tx)}), wsA, in...)
+				err := authzepoch.BumpSubjects(db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: db.QuerierOfTx(tx)}), tx, wsA, in...)
 				var pe *pgconn.PgError
 				if errors.As(err, &pe) && pe.Code == "40P01" {
 					dead.Add(1)

@@ -17,7 +17,7 @@ import (
 )
 
 // R2-B01: a bump rolled back with a savepoint leaves nothing in the transaction that could make the next bump a no-op: what a transaction raised is read
-// from the rows (bumped_txid), which a rollback to a savepoint undoes with the update. Both epochs, nested savepoints, release, and a committed access change.
+// from the rows (bumped_mark), which a rollback to a savepoint undoes with the update. Both epochs, nested savepoints, release, and a committed access change.
 func TestBumpAfterASavepointRollbackStillMovesTheEpochs(t *testing.T) {
 	e := setup(t)
 	app := e.conn(t, "draqen_app", "draqen")
@@ -36,14 +36,14 @@ func TestBumpAfterASavepointRollbackStillMovesTheEpochs(t *testing.T) {
 		}
 		c := txCtxOf(tx, wsA)
 		sp(t, tx, open...)
-		if err := authzepoch.Bump(c, wsA, ch); err != nil {
+		if err := authzepoch.Bump(c, tx, wsA, ch); err != nil {
 			t.Fatal(err)
 		}
 		sp(t, tx, "ROLLBACK TO a", "RELEASE a")
-		if err := authzepoch.Bump(c, wsA, ch); err != nil { // the revocation that survives is committed with this bump
+		if err := authzepoch.Bump(c, tx, wsA, ch); err != nil { // the revocation that survives is committed with this bump
 			t.Fatalf("%s: %v", name, err)
 		}
-		if err := authzepoch.Bump(c, wsA, ch); err != nil { // and a repeat is still skipped
+		if err := authzepoch.Bump(c, tx, wsA, ch); err != nil { // and a repeat is still skipped
 			t.Fatalf("%s: repeat: %v", name, err)
 		}
 		if err := tx.Commit(ctx); err != nil {
@@ -75,10 +75,10 @@ func TestPoolInTxInfoIsRejected(t *testing.T) {
 	}
 	defer pool.Close()
 	c := db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: pool})
-	if err := authzepoch.BumpRoles(c, wsA); !errors.Is(err, authzepoch.ErrNoTxContext) {
+	if err := authzepoch.BumpRoles(c, pool, wsA); !errors.Is(err, authzepoch.ErrNoTxContext) {
 		t.Fatalf("bump on a pool: %v", err)
 	}
-	if _, err := authzepoch.Read(c, wsA, userU); !errors.Is(err, authzepoch.ErrNoTxContext) {
+	if _, err := authzepoch.Read(c, pool, wsA, userU); !errors.Is(err, authzepoch.ErrNoTxContext) {
 		t.Fatalf("read on a pool: %v", err)
 	}
 	if got := pair(t, e.conn(t, "draqen_app", "draqen"), wsA, userU); got.Roles != 0 {

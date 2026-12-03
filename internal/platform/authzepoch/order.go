@@ -12,10 +12,10 @@ import (
 
 // orderSQL reads, from the rows themselves, the highest row this top-level transaction raised and which of the wanted rows it already raised. Rows raised
 // inside a savepoint that was rolled back are not there, so nothing stale survives a rollback. The workspace row is the nil subject, the lowest key.
-const orderSQL = `SELECT coalesce((SELECT o.subject_id::text FROM authz_epochs o WHERE o.workspace_id = $1::uuid AND o.bumped_txid = pg_current_xact_id()::text::bigint
+const orderSQL = `SELECT coalesce((SELECT o.subject_id::text FROM authz_epochs o WHERE o.workspace_id = $1::uuid AND o.bumped_mark = ops.authz_txmark()
  ORDER BY o.subject_id DESC LIMIT 1), '00000000-0000-0000-0000-000000000000'),
  coalesce((SELECT array_agg(a.subject_id::text) FROM authz_epochs a WHERE a.workspace_id = $1::uuid AND a.subject_id = ANY($2::uuid[])
- AND a.bumped_txid = pg_current_xact_id()::text::bigint), '{}'::text[])`
+ AND a.bumped_mark = ops.authz_txmark()), '{}'::text[])`
 
 // freshRows returns the wanted rows (ascending, the nil subject first when the workspace row is wanted) that this transaction has not raised yet, or
 // ErrOutOfOrder when the first of them sorts below a row it already raised: two transactions locking in opposite orders could deadlock.

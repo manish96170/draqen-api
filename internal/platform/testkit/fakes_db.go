@@ -114,7 +114,7 @@ func (d *DB) enter(ctx context.Context, opts db.TxOptions, tx *Tx) context.Conte
 	if ws == ([16]byte{}) {
 		ws = d.As.WorkspaceID
 	}
-	ti := db.TxInfo{Workspace: ws, User: d.As.UserID, Q: tx, Writes: !opts.ReadOnly}
+	ti := db.TxInfo{Workspace: ws, User: d.As.UserID, Q: tx, Writes: !opts.ReadOnly, Simulated: true}
 	if d.Members != nil && !opts.System {
 		ti.Epochs = d.Members.Epochs(ws, d.As.UserID)
 	}

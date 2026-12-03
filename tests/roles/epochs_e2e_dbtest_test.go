@@ -53,7 +53,7 @@ func TestRevocationBetweenTwoTransactionsOfOneRequest(t *testing.T) {
 		return ok, ep
 	}
 	if err := d.WithTx(ctx, db.TxOptions{}, func(c context.Context, tx db.Tx) error {
-		return authzepoch.Bump(c, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}})
+		return authzepoch.Bump(c, tx, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestRevocationBetweenTwoTransactionsOfOneRequest(t *testing.T) {
 	}
 	m.Revoke(wsA, userU, "issue.update")
 	if err := d.WithTx(reqctx.WithActor(context.Background(), reqctx.Actor{WorkspaceID: wsA, UserID: userV, MemberType: "internal", ActorType: "user"}), db.TxOptions{},
-		func(c context.Context, tx db.Tx) error { return authzepoch.BumpSubjects(c, wsA, userU) }); err != nil {
+		func(c context.Context, tx db.Tx) error { return authzepoch.BumpSubjects(c, tx, wsA, userU) }); err != nil {
 		t.Fatal(err)
 	}
 	ok2, ep2 := can()
@@ -86,10 +86,10 @@ func TestPairOfTheTransactionIsFixedAtItsStart(t *testing.T) {
 		if ti.Epochs != (reqctx.Epochs{}) {
 			t.Errorf("start %+v", ti.Epochs)
 		}
-		if err := authzepoch.Bump(c, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}}); err != nil {
+		if err := authzepoch.Bump(c, tx, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}}); err != nil {
 			t.Fatal(err)
 		}
-		now, err := authzepoch.Read(c, wsA, userU)
+		now, err := authzepoch.Read(c, tx, wsA, userU)
 		if err != nil || now != (reqctx.Epochs{Roles: 1, Subject: 1}) || now == ti.Epochs {
 			t.Errorf("read after bump %+v %v; must differ from the start pair so nothing is cached under it", now, err)
 		}

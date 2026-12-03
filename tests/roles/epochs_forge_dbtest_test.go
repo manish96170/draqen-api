@@ -21,7 +21,7 @@ func TestNilSubjectHasNoMemberEpoch(t *testing.T) {
 	app := e.conn(t, "draqen_app", "draqen")
 	bump(t, app, wsA, authzepoch.Change{Roles: true})
 	inTx(t, app, wsA, func(ctx context.Context, tx pgx.Tx) {
-		got, err := authzepoch.Read(ctx, wsA, uuid.Nil)
+		got, err := authzepoch.Read(ctx, tx, wsA, uuid.Nil)
 		if err != nil || got != (reqctx.Epochs{Roles: 1}) {
 			t.Errorf("Read(nil user) = %+v %v, want only the workspace epoch", got, err)
 		}
@@ -29,7 +29,8 @@ func TestNilSubjectHasNoMemberEpoch(t *testing.T) {
 	if got := pair(t, app, wsA, uuid.Nil); got != (reqctx.Epochs{Roles: 1}) {
 		t.Errorf("set_context with the nil uuid as user = %+v, want only the workspace epoch", got)
 	}
-	if err := authzepoch.BumpSubjects(txCtxOf(app2(t, e), wsA), wsA, uuid.Nil); !errors.Is(err, authzepoch.ErrNilID) {
+	tx2 := app2(t, e)
+	if err := authzepoch.BumpSubjects(txCtxOf(tx2, wsA), tx2, wsA, uuid.Nil); !errors.Is(err, authzepoch.ErrNilID) {
 		t.Errorf("bump of the nil subject: %v", err)
 	}
 }

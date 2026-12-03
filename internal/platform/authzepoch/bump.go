@@ -23,6 +23,9 @@ var (
 	ErrNoTxContext = errors.New("authzepoch: no transaction context (db.TxInfo)")
 	// ErrForeignWorkspace: the transaction was opened for another workspace.
 	ErrForeignWorkspace = errors.New("authzepoch: workspace differs from the transaction's workspace")
+	// ErrTxMismatch: the querier is not the transaction of the ctx (another transaction, a pool, a decorator that hides the transaction); the bump could commit
+	// without the access change it belongs to.
+	ErrTxMismatch = errors.New("authzepoch: the querier is not the transaction of the context")
 	// ErrNilID: a nil workspace or member id is never an epoch key (the nil subject is the workspace row).
 	ErrNilID = errors.New("authzepoch: nil workspace or user id")
 	// ErrOutOfOrder: a later call would lock a member row below one this transaction already locked, or the workspace row after member rows. Two
@@ -42,7 +45,7 @@ type Change struct {
 const BatchSize = 5000
 
 // The workspace row (roles_epoch) is the row of the nil subject; member rows have the member's user id (data-model 01 3.1.2, migration 20260101000610).
-// A row is raised once per transaction: freshRows (order.go) leaves out the rows the current top-level transaction already raised, read from bumped_txid,
+// A row is raised once per transaction: freshRows (order.go) leaves out the rows the current top-level transaction already raised, read from bumped_mark,
 // which lives in the row and so is undone with the bump by a rollback to a savepoint (state kept by the caller could not be).
 const rolesSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
  ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
@@ -50,13 +53,14 @@ const rolesSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) VALUES ($1
 const subjectsSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) SELECT $1::uuid, t.u FROM unnest($2::uuid[]) AS t(u) ORDER BY t.u
  ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
 
-// Bump applies c on the transaction of the ctx (db.TxInfo.Q, which must be a real transaction, never a pool or another querier): the workspace row first,
+// Bump applies c on q, which must be the transaction of the ctx (db.TxInfo.Q) and the one that holds the access change: a real transaction, the same
+// connection (a decorator or a savepoint handle of it is the same transaction), never a pool or another transaction (ErrTxMismatch): the workspace row first,
 // then the member rows in ascending order. Each row is raised once per transaction: the database skips a row this transaction already raised, and a call
 // that would lock a row below the highest one this transaction raised (or the workspace row after member rows) is refused (ErrOutOfOrder) before it runs
 // anything. Both checks read the rows themselves, so they follow a rollback to a savepoint. A member without a row gets one (epoch 1; a missing row
 // reads as 0, "not loaded", which no cache stores). An empty Change does nothing.
-func Bump(ctx context.Context, ws uuid.UUID, c Change) error {
-	ti, err := txOf(ctx, ws)
+func Bump(ctx context.Context, q db.Querier, ws uuid.UUID, c Change) error {
+	err := checkTx(ctx, q, ws)
 	if err != nil {
 		return err
 	}
@@ -69,18 +73,18 @@ func Bump(ctx context.Context, ws uuid.UUID, c Change) error {
 	if c.Roles {
 		want = append([]uuid.UUID{uuid.Nil}, want...)
 	}
-	if want, err = freshRows(ctx, ti.Q, ws, want); err != nil || len(want) == 0 {
+	if want, err = freshRows(ctx, q, ws, want); err != nil || len(want) == 0 {
 		return err
 	}
 	if want[0] == uuid.Nil {
-		if err := exec(ctx, ti.Q, rolesSQL, ws); err != nil {
+		if err := exec(ctx, q, rolesSQL, ws); err != nil {
 			return err
 		}
 		want = want[1:]
 	}
 	for len(want) > 0 {
 		n := min(BatchSize, len(want))
-		if err := exec(ctx, ti.Q, subjectsSQL, ws, want[:n]); err != nil {
+		if err := exec(ctx, q, subjectsSQL, ws, want[:n]); err != nil {
 			return err
 		}
 		want = want[n:]
@@ -88,26 +92,30 @@ func Bump(ctx context.Context, ws uuid.UUID, c Change) error {
 	return nil
 }
 
-// BumpRoles is Bump(ctx, ws, Change{Roles: true}): a role, permission or group-definition change touches no member row.
-func BumpRoles(ctx context.Context, ws uuid.UUID) error { return Bump(ctx, ws, Change{Roles: true}) }
-
-// BumpSubjects is Bump(ctx, ws, Change{Subjects: users}).
-func BumpSubjects(ctx context.Context, ws uuid.UUID, users ...uuid.UUID) error {
-	return Bump(ctx, ws, Change{Subjects: users})
+// BumpRoles is Bump(ctx, q, ws, Change{Roles: true}): a role, permission or group-definition change touches no member row.
+func BumpRoles(ctx context.Context, q db.Querier, ws uuid.UUID) error {
+	return Bump(ctx, q, ws, Change{Roles: true})
 }
 
-// txOf requires a transaction of this workspace in the ctx (db.TxInfo, put there by WithTx after app.set_context).
-func txOf(ctx context.Context, ws uuid.UUID) (db.TxInfo, error) {
+// BumpSubjects is Bump(ctx, q, ws, Change{Subjects: users}).
+func BumpSubjects(ctx context.Context, q db.Querier, ws uuid.UUID, users ...uuid.UUID) error {
+	return Bump(ctx, q, ws, Change{Subjects: users})
+}
+
+// checkTx requires a real transaction of this workspace in the ctx (db.TxInfo, put there by WithTx after app.set_context) and q to be that transaction.
+func checkTx(ctx context.Context, q db.Querier, ws uuid.UUID) error {
 	ti, ok := db.TxInfoFrom(ctx)
 	switch {
-	case !ok || db.TxOf(ti.Q) == nil:
-		return ti, ErrNoTxContext
+	case !ok || db.TxOf(ti.Q) == nil || db.TxOf(q) == nil:
+		return ErrNoTxContext
 	case ws == uuid.Nil:
-		return ti, ErrNilID
+		return ErrNilID
 	case ti.Workspace != ws:
-		return ti, ErrForeignWorkspace
+		return ErrForeignWorkspace
+	case !db.SameTx(ti.Q, q):
+		return ErrTxMismatch
 	}
-	return ti, nil
+	return nil
 }
 
 // exec runs one statement as a one-statement batch, the sanctioned SQL sink of platform code (rawsqllint).

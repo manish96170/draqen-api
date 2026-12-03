@@ -17,7 +17,7 @@ type call struct {
 }
 
 // rec is a pgx.Tx (the embedded nil interface makes it one; only SendBatch is implemented) that records the statements and plays the part of the rows
-// bumped_txid marks: the rows this transaction raised. savepointRollback forgets them like a rollback to a savepoint does.
+// bumped_mark marks: the rows this transaction raised. savepointRollback forgets them like a rollback to a savepoint does.
 type rec struct {
 	pgx.Tx
 	calls  []call
@@ -25,6 +25,15 @@ type rec struct {
 	row    [2]int64
 	raised []uuid.UUID
 	scan   func(dst ...any) error
+	conn   *pgx.Conn
+}
+
+// Conn names the transaction: one connection holds one transaction.
+func (r *rec) Conn() *pgx.Conn {
+	if r.conn == nil {
+		r.conn = new(pgx.Conn)
+	}
+	return r.conn
 }
 
 var ws = uuid.MustParse("00000000-0000-0000-0000-0000000000a1")

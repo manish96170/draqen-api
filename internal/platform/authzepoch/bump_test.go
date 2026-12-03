@@ -14,7 +14,7 @@ import (
 
 func TestRoleChangeBumpsOnlyTheWorkspaceRow(t *testing.T) {
 	q := &rec{}
-	if err := BumpRoles(inTx(q), ws); err != nil {
+	if err := BumpRoles(inTx(q), q, ws); err != nil {
 		t.Fatal(err)
 	}
 	if len(q.writes()) != 1 || !strings.Contains(q.writes()[0].sql, "VALUES") || strings.Contains(q.writes()[0].sql, "unnest") {
@@ -25,7 +25,7 @@ func TestRoleChangeBumpsOnlyTheWorkspaceRow(t *testing.T) {
 func TestGroupChangeBumpsMembersInOneAscendingDeduplicatedBatch(t *testing.T) {
 	q := &rec{}
 	in := ids(9, 3, 7, 3, 1, 9)
-	if err := BumpSubjects(inTx(q), ws, in...); err != nil {
+	if err := BumpSubjects(inTx(q), q, ws, in...); err != nil {
 		t.Fatal(err)
 	}
 	if len(q.writes()) != 1 || !strings.Contains(q.writes()[0].sql, "unnest") || strings.Contains(q.writes()[0].sql, "VALUES") {
@@ -52,7 +52,7 @@ func TestWorkspaceRowBeforeMemberRowsAndBatches(t *testing.T) {
 		many = append(many, u)
 	}
 	slices.Reverse(many)
-	if err := Bump(inTx(q), ws, Change{Roles: true, Subjects: many}); err != nil {
+	if err := Bump(inTx(q), q, ws, Change{Roles: true, Subjects: many}); err != nil {
 		t.Fatal(err)
 	}
 	if len(q.writes()) != 3 || !strings.Contains(q.writes()[0].sql, "VALUES") {
@@ -72,11 +72,11 @@ func TestBumpNeedsTheTransactionOfTheWorkspace(t *testing.T) {
 		ws   uuid.UUID
 		want error
 	}{"no tx": {context.Background(), ws, ErrNoTxContext}, "other workspace": {other, ws, ErrForeignWorkspace}, "nil workspace": {inTx(q), uuid.Nil, ErrNilID}} {
-		if err := BumpRoles(c.ctx, c.ws); !errors.Is(err, c.want) {
+		if err := BumpRoles(c.ctx, q, c.ws); !errors.Is(err, c.want) {
 			t.Errorf("%s: got %v, want %v", name, err, c.want)
 		}
 	}
-	if err := BumpSubjects(inTx(q), ws, uuid.Nil); !errors.Is(err, ErrNilID) {
+	if err := BumpSubjects(inTx(q), q, ws, uuid.Nil); !errors.Is(err, ErrNilID) {
 		t.Errorf("nil member: %v", err)
 	}
 	if len(q.writes()) != 0 {
@@ -87,7 +87,7 @@ func TestBumpNeedsTheTransactionOfTheWorkspace(t *testing.T) {
 func TestBumpErrorsStopTheSequence(t *testing.T) {
 	boom := errors.New("boom")
 	q := &rec{err: boom}
-	if err := Bump(inTx(q), ws, Change{Roles: true, Subjects: ids(1)}); !errors.Is(err, boom) || len(q.writes()) != 1 {
+	if err := Bump(inTx(q), q, ws, Change{Roles: true, Subjects: ids(1)}); !errors.Is(err, boom) || len(q.writes()) != 1 {
 		t.Fatalf("got %v after %d calls; the member rows must not be bumped after a failed workspace bump", err, len(q.writes()))
 	}
 }
