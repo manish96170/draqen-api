@@ -19,7 +19,7 @@ func (l *loader) isEmptyGen(path string) bool {
 	}
 	ents, err := os.ReadDir(filepath.Join(l.root, strings.TrimPrefix(path, l.mod+"/")))
 	if err != nil {
-		return false
+		return os.IsNotExist(err)
 	}
 	for _, e := range ents {
 		if strings.HasSuffix(e.Name(), ".go") {
@@ -29,12 +29,14 @@ func (l *loader) isEmptyGen(path string) bool {
 	return true
 }
 
-// markPending reports every file that imports a generated package which has not been generated.
+// markPending marks each such package pending, so go list never sees it and the generated-code error is the one reported, and
+// reports every file that imports a generated package which has not been generated.
 func (l *loader) markPending(fset *token.FileSet) {
 	for _, pk := range l.byPath {
 		for _, f := range pk.Files {
 			for _, im := range f.Imports {
 				if p, err := strconv.Unquote(im.Path.Value); err == nil && l.isEmptyGen(p) {
+					l.pending[p] = true
 					l.errs = append(l.errs, fmt.Sprintf("%s: imports %s, which is not generated (run make gen-platform)", fset.Position(f.Package).Filename, p))
 				}
 			}

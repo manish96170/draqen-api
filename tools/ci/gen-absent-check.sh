@@ -2,7 +2,9 @@
 # The lints must not depend on an exception for ungenerated code. On a copy of the tree (never the tree itself) the generated
 # event catalogue is removed: every typed lint must then fail (lockorderlint exit 1 with "unanalysed", the others exit 2), and
 # after `make gen-platform` on the copy every lint must pass. The allow file of lockorderlint must hold no row.
-# LINT_COPY_ROWS=1 adds the two removed rows back to the copy (mutation: the check must then fail).
+# neonlint must also exit 2 while the catalogue is absent.
+# LINT_COPY_ROWS=1 adds the two removed rows back to the copy; LINT_NEON_ABSENT_RC0=1 makes neonlint exit 0 while the catalogue is
+# absent (mutations: the check must then fail).
 set -u
 src=$(pwd)
 work=$(mktemp -d)
@@ -22,10 +24,15 @@ fi
 rm -f internal/gen/eventcat/*.go
 bin=$(mktemp -d "$work/bin.XXXXXX")
 for l in lockorderlint cachekeylint tenantctxlint neonlint; do go build -o "$bin/$l" "./tools/lint/$l" || { echo "$l: build failed"; fail=1; }; done
+if [ "${LINT_NEON_ABSENT_RC0:-}" = 1 ]; then
+  mv "$bin/neonlint" "$bin/neonlint.real"
+  printf '#!/bin/sh\n[ -f internal/gen/eventcat/events_gen.go ] || exit 0\nexec "%s" "$@"\n' "$bin/neonlint.real" > "$bin/neonlint"
+  chmod +x "$bin/neonlint"
+fi
 out=$("$bin/lockorderlint" -root . 2>&1); rc=$?
 want "lockorderlint, catalogue absent" 1 $rc
 printf '%s\n' "$out" | grep -q 'unanalysed [1-9]' || { echo "lockorderlint: no unanalysed item reported"; fail=1; }
-for l in cachekeylint tenantctxlint; do
+for l in cachekeylint tenantctxlint neonlint; do
   "$bin/$l" -root . >/dev/null 2>&1; want "$l, catalogue absent" 2 $?
 done
 go run ./tools/gen/eventcat -catalog catalogs-snapshot >/dev/null || { echo "generation failed"; fail=1; }
