@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
@@ -22,26 +23,39 @@ func TestReadReturnsThePair(t *testing.T) {
 	}
 }
 
-// M04: the SQL runs on the transaction of the ctx and on no other querier, by construction (there is no querier argument).
-func TestStatementsRunOnTheTransactionOfTheContext(t *testing.T) {
-	q, other := &rec{}, &rec{}
-	ctx := db.WithTxInfo(context.Background(), db.TxInfo{Workspace: ws, Q: q})
-	if err := Bump(ctx, ws, Change{Roles: true, Subjects: ids(1)}); err != nil {
-		t.Fatal(err)
+// R2-M02: the querier of the ctx must be a transaction; a pool or a fake querier would autocommit the bump and survive the rollback of the transaction.
+type pool struct{ db.Querier }
+
+func TestOnlyATransactionIsAccepted(t *testing.T) {
+	q := &rec{}
+	ctx := db.WithTxInfo(context.Background(), db.TxInfo{Workspace: ws, Q: pool{q}})
+	if err := BumpRoles(ctx, ws); !errors.Is(err, ErrNoTxContext) {
+		t.Fatalf("bump on a pool: %v", err)
 	}
-	if _, err := Read(ctx, ws, ids(1)[0]); err != nil {
-		t.Fatal(err)
-	}
-	if len(q.calls) != 3 || len(other.calls) != 0 {
-		t.Fatalf("calls on the transaction %d", len(q.calls))
+	if _, err := Read(ctx, ws, uuid.New()); !errors.Is(err, ErrNoTxContext) {
+		t.Fatalf("read on a pool: %v", err)
 	}
 	if err := BumpRoles(db.WithTxInfo(context.Background(), db.TxInfo{Workspace: ws}), ws); !errors.Is(err, ErrNoTxContext) {
 		t.Fatalf("a TxInfo without a querier: %v", err)
 	}
+	if len(q.calls) != 0 {
+		t.Fatalf("a refused call reached the database: %d", len(q.calls))
+	}
 }
 
-// M05: once per transaction and ascending across calls.
-func TestRepeatedMembersAreBumpedOncePerTransaction(t *testing.T) {
+// The SQL runs on the transaction of the ctx and on no other querier, by construction (there is no querier argument).
+func TestStatementsRunOnTheTransactionOfTheContext(t *testing.T) {
+	q, other := &rec{}, &rec{}
+	if err := Bump(inTx(q), ws, Change{Roles: true, Subjects: ids(1)}); err != nil {
+		t.Fatal(err)
+	}
+	if len(q.writes()) != 2 || len(other.calls) != 0 {
+		t.Fatalf("writes on the transaction %d, on another %d", len(q.writes()), len(other.calls))
+	}
+}
+
+// M05: once per transaction (the database skips a raised row) and ascending across calls.
+func TestRepeatedMembersAreRaisedOncePerTransaction(t *testing.T) {
 	q := &rec{}
 	ctx := inTx(q)
 	for _, in := range [][]uuid.UUID{ids(5), ids(5), ids(5, 7), ids(7)} {
@@ -50,11 +64,11 @@ func TestRepeatedMembersAreBumpedOncePerTransaction(t *testing.T) {
 		}
 	}
 	var got []uuid.UUID
-	for _, c := range q.calls {
+	for _, c := range q.writes() {
 		got = append(got, c.args[1].([]uuid.UUID)...)
 	}
 	if !slices.Equal(got, ids(5, 7)) {
-		t.Fatalf("members bumped %v, want each once in ascending order", got)
+		t.Fatalf("members written %v, want each once in ascending order", got)
 	}
 	if err := BumpRoles(ctx, ws); !errors.Is(err, ErrOutOfOrder) {
 		t.Fatalf("workspace row after member rows: %v", err)
@@ -67,14 +81,14 @@ func TestSeparateCallsMustStayAscending(t *testing.T) {
 	if err := BumpSubjects(ctx, ws, ids(9)...); err != nil {
 		t.Fatal(err)
 	}
-	n := len(q.calls)
-	if err := BumpSubjects(ctx, ws, ids(3)...); !errors.Is(err, ErrOutOfOrder) || len(q.calls) != n {
-		t.Fatalf("a lower member after a higher one must be refused before it runs: %v (%d calls)", err, len(q.calls)-n)
+	n := len(q.writes())
+	if err := BumpSubjects(ctx, ws, ids(3)...); !errors.Is(err, ErrOutOfOrder) || len(q.writes()) != n {
+		t.Fatalf("a lower member after a higher one must be refused before it runs: %v", err)
 	}
 	if err := BumpSubjects(ctx, ws, ids(9, 12)...); err != nil {
 		t.Fatalf("a higher member may follow: %v", err)
 	}
-	if err := BumpRoles(inTx(q), ws); err != nil || BumpRoles(inTx(q), ws) != nil {
+	if err := BumpRoles(inTx(&rec{}), ws); err != nil {
 		t.Fatalf("a fresh transaction starts empty: %v", err)
 	}
 }
@@ -87,7 +101,26 @@ func TestWorkspaceRowRepeatedAndFirstIsFine(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(q.calls) != 2 {
-		t.Fatalf("workspace row and member once: %d statements", len(q.calls))
+	if len(q.writes()) != 2 {
+		t.Fatalf("workspace row and member once: %d statements", len(q.writes()))
 	}
 }
+
+// R2-B01: what a transaction raised is read from the rows, so a rollback to a savepoint (the rows go back) lets the bump run again.
+func TestBumpRunsAgainAfterASavepointRollback(t *testing.T) {
+	q := &rec{}
+	ctx := inTx(q)
+	ch := Change{Roles: true, Subjects: ids(4, 6)}
+	if err := Bump(ctx, ws, ch); err != nil {
+		t.Fatal(err)
+	}
+	q.savepointRollback()
+	if err := Bump(ctx, ws, ch); err != nil {
+		t.Fatalf("after the rollback of the savepoint: %v", err)
+	}
+	if len(q.writes()) != 4 {
+		t.Fatalf("%d write statements, want the bump twice (workspace row and members each time)", len(q.writes()))
+	}
+}
+
+var _ pgx.Tx = (*rec)(nil)

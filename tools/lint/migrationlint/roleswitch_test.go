@@ -14,6 +14,7 @@ func TestRoleSwitchOnlyForTheSetContextWindow(t *testing.T) {
 	cases := []struct{ name, file, sql, want string }{
 		{"the window of U66", f610, "SET LOCAL ROLE draqen_definer;" + def + revoke + grant + "RESET ROLE;", ""},
 		{"another module, same version", "n/20260101000610_authz_epochs.sql", "SET LOCAL ROLE draqen_definer;RESET ROLE;", "role-privilege,role-privilege"},
+		{"contract lookalike", "platform/20260101000610_authz_epochs.contract.sql", "SET LOCAL ROLE draqen_definer;RESET ROLE;", "role-privilege,role-privilege"},
 		{"same module, another name", "platform/20260101000610_other.sql", "SET LOCAL ROLE draqen_definer;RESET ROLE;", "role-privilege,role-privilege"},
 		{"extra grant target", f610, "SET LOCAL ROLE draqen_definer;GRANT EXECUTE ON FUNCTION " + sig + ", ops.system_job_payload(uuid, text) TO draqen_app, draqen_worker;RESET ROLE;", "role-window"},
 		{"extra grantee", f610, "SET LOCAL ROLE draqen_definer;GRANT EXECUTE ON FUNCTION " + sig + " TO draqen_app, draqen_worker, draqen_system;RESET ROLE;", "role-window"},

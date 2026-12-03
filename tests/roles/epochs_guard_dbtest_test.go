@@ -29,6 +29,7 @@ func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 		{"jump by two", `UPDATE authz_epochs SET authz_epoch = authz_epoch + 2`, "23514"},
 		{"move a row", `UPDATE authz_epochs SET workspace_id = gen_random_uuid()`, "42501"},
 		{"turn a member row into the workspace row", `UPDATE authz_epochs SET subject_id = '00000000-0000-0000-0000-000000000000' WHERE subject_id <> '00000000-0000-0000-0000-000000000000'`, "42501"},
+		{"rewrite the transaction mark", `UPDATE authz_epochs SET bumped_txid = 0`, "42501"},
 		{"rewrite the surrogate id", `UPDATE authz_epochs SET id = gen_random_uuid()`, "42501"},
 	}
 	if _, err := app.Exec(ctx, `SELECT set_config('app.workspace_id', $1, false)`, wsA.String()); err != nil {

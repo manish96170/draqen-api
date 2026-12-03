@@ -65,7 +65,7 @@ func (c *composer) check(ctx context.Context, q db.Querier, r Request) (Spec, db
 	if ti.Workspace != a.WorkspaceID {
 		return Spec{}, ti, ErrInvalidRequest
 	}
-	return s, ti, nil
+	return s, ti, checkTx(ti, q)
 }
 
 // actorCtx serves the memo for the epoch pair of the transaction; a view-as request is never memoised and sees the intersection of the

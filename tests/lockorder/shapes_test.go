@@ -82,8 +82,8 @@ var (
 		return step{syncid.ClassTeamCounter, "UPDATE lo_team_counters SET n = n + 1 WHERE team_id = $1", a}
 	}
 	auditW       = step{syncid.ClassAudit, "SELECT audit.write('lockorder.test', 'log', 'success', 'issue', gen_random_uuid(), '{}'::jsonb)", nil}
-	rolesEpoch   = step{syncid.ClassEpoch, "INSERT INTO authz_epochs (workspace_id, subject_id) VALUES (current_setting('app.workspace_id')::uuid, '00000000-0000-0000-0000-000000000000'::uuid) ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1", nil}
-	subjectEpoch = step{syncid.ClassEpoch, "INSERT INTO authz_epochs (workspace_id, subject_id) SELECT current_setting('app.workspace_id')::uuid, t.u FROM unnest(ARRAY['00000000-0000-0000-0000-000000000001'::uuid]) AS t(u) ORDER BY t.u ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1", nil}
+	rolesEpoch   = step{syncid.ClassEpoch, shipped("rolesSQL"), nil}
+	subjectEpoch = step{syncid.ClassEpoch, shipped("subjectsSQL"), nil}
 	syncID       = step{syncid.ClassSync, "SELECT ops.next_sync_id(1)", nil}
 	after        = step{syncid.ClassInsertAfter, "INSERT INTO lo_history (workspace_id, sync_id, kind) SELECT current_setting('app.workspace_id')::uuid, 1, 'h'", nil}
 )

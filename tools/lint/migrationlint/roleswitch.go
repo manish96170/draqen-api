@@ -9,9 +9,9 @@ import (
 
 // u66File is the one migration that may run `SET LOCAL ROLE draqen_definer` ... `RESET ROLE` and redefine app.set_context after U58: app.set_context
 // is owned by draqen_definer, so the migration role (SET-only member, no inherit) can replace its body only as that role (F00-U66, owner approved).
-// The exception is bound to the module, the version and the name, not to a timestamp alone.
+// The exception is bound to the module, the version, the name and the expand phase, not to a timestamp alone (a `.contract.sql` lookalike has the same name).
 func u66File(f migrate.File) bool {
-	return f.Module == "platform" && f.Version == 20260101000610 && f.Name == "authz_epochs"
+	return f.Module == "platform" && f.Version == 20260101000610 && f.Name == "authz_epochs" && f.Phase == migrate.Expand
 }
 
 // setContextSig is the exact signature of the function; the two statements below are the only ones the definer window accepts besides its definition.

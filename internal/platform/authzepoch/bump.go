@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	// ErrNoTxContext: bumps and reads run inside WithTx (the epoch belongs to a transaction); there is no transaction in the ctx.
+	// ErrNoTxContext: bumps and reads run inside WithTx (the epoch belongs to a transaction); the ctx has no transaction (a pool or a fake is none).
 	ErrNoTxContext = errors.New("authzepoch: no transaction context (db.TxInfo)")
 	// ErrForeignWorkspace: the transaction was opened for another workspace.
 	ErrForeignWorkspace = errors.New("authzepoch: workspace differs from the transaction's workspace")
@@ -42,46 +42,48 @@ type Change struct {
 const BatchSize = 5000
 
 // The workspace row (roles_epoch) is the row of the nil subject; member rows have the member's user id (data-model 01 3.1.2, migration 20260101000610).
+// A row is raised once per transaction: freshRows (order.go) leaves out the rows the current top-level transaction already raised, read from bumped_txid,
+// which lives in the row and so is undone with the bump by a rollback to a savepoint (state kept by the caller could not be).
 const rolesSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
  ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
 
 const subjectsSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) SELECT $1::uuid, t.u FROM unnest($2::uuid[]) AS t(u) ORDER BY t.u
  ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
 
-// Bump applies c on the transaction of the ctx (db.TxInfo.Q, never another querier): the workspace row first, then the member rows in ascending order.
-// Each row is bumped once per transaction: a row already bumped is skipped, and a call that would lock out of order is refused (ErrOutOfOrder) before
-// it runs anything. A member without a row gets one (epoch 1; a missing row reads as 0, "not loaded", which no cache stores). An empty Change does nothing.
+// Bump applies c on the transaction of the ctx (db.TxInfo.Q, which must be a real transaction, never a pool or another querier): the workspace row first,
+// then the member rows in ascending order. Each row is raised once per transaction: the database skips a row this transaction already raised, and a call
+// that would lock a row below the highest one this transaction raised (or the workspace row after member rows) is refused (ErrOutOfOrder) before it runs
+// anything. Both checks read the rows themselves, so they follow a rollback to a savepoint. A member without a row gets one (epoch 1; a missing row
+// reads as 0, "not loaded", which no cache stores). An empty Change does nothing.
 func Bump(ctx context.Context, ws uuid.UUID, c Change) error {
 	ti, err := txOf(ctx, ws)
 	if err != nil {
 		return err
 	}
-	users := slices.Clone(c.Subjects)
-	slices.SortFunc(users, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
-	users = slices.Compact(users)
-	if slices.Contains(users, uuid.Nil) {
+	want := slices.Clone(c.Subjects)
+	slices.SortFunc(want, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
+	want = slices.Compact(want)
+	if slices.Contains(want, uuid.Nil) {
 		return ErrNilID
 	}
-	st := stateOf(ti)
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	users, err = st.plan(c.Roles, users)
-	if err != nil {
+	if c.Roles {
+		want = append([]uuid.UUID{uuid.Nil}, want...)
+	}
+	if want, err = freshRows(ctx, ti.Q, ws, want); err != nil || len(want) == 0 {
 		return err
 	}
-	if c.Roles && !st.roles {
+	if want[0] == uuid.Nil {
 		if err := exec(ctx, ti.Q, rolesSQL, ws); err != nil {
 			return err
 		}
-		st.roles = true
+		want = want[1:]
 	}
-	for len(users) > 0 {
-		n := min(BatchSize, len(users))
-		if err := exec(ctx, ti.Q, subjectsSQL, ws, users[:n]); err != nil {
+	for len(want) > 0 {
+		n := min(BatchSize, len(want))
+		if err := exec(ctx, ti.Q, subjectsSQL, ws, want[:n]); err != nil {
 			return err
 		}
-		st.done(users[:n])
-		users = users[n:]
+		want = want[n:]
 	}
 	return nil
 }
@@ -98,7 +100,7 @@ func BumpSubjects(ctx context.Context, ws uuid.UUID, users ...uuid.UUID) error {
 func txOf(ctx context.Context, ws uuid.UUID) (db.TxInfo, error) {
 	ti, ok := db.TxInfoFrom(ctx)
 	switch {
-	case !ok || ti.Q == nil:
+	case !ok || db.TxOf(ti.Q) == nil:
 		return ti, ErrNoTxContext
 	case ws == uuid.Nil:
 		return ti, ErrNilID

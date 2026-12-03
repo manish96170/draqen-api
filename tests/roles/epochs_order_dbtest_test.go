@@ -38,7 +38,7 @@ func openPair(t *testing.T, e *env) (a, b pgx.Tx) {
 }
 
 func txCtxOf(tx pgx.Tx, ws uuid.UUID) context.Context {
-	return db.WithTxInfo(context.Background(), db.TxInfo{Workspace: ws, Q: tx})
+	return db.WithTxInfo(context.Background(), db.TxInfo{Workspace: ws, Q: db.QuerierOfTx(tx)})
 }
 
 // M05: callers that bump in several steps cannot deadlock each other: the second step of the one that goes against the order is refused, not run.
@@ -123,7 +123,7 @@ func TestOverlappingMemberBumpsDoNotDeadlock(t *testing.T) {
 				ctx := context.Background()
 				tx, _ := c.Begin(ctx)
 				_, _ = tx.Exec(ctx, `SELECT app.set_context($1, NULL, 'internal', 'user')`, wsA)
-				err := authzepoch.BumpSubjects(db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: tx}), wsA, in...)
+				err := authzepoch.BumpSubjects(db.WithTxInfo(ctx, db.TxInfo{Workspace: wsA, Q: db.QuerierOfTx(tx)}), wsA, in...)
 				var pe *pgconn.PgError
 				if errors.As(err, &pe) && pe.Code == "40P01" {
 					dead.Add(1)

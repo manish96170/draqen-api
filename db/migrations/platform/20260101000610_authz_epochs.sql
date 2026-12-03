@@ -15,6 +15,7 @@ CREATE TABLE authz_epochs (
   subject_id uuid NOT NULL,
   id uuid NOT NULL DEFAULT gen_random_uuid(),
   authz_epoch bigint NOT NULL DEFAULT 1 CHECK (authz_epoch > 0),
+  bumped_txid bigint NOT NULL DEFAULT 0,
   PRIMARY KEY (workspace_id, subject_id),
   UNIQUE (workspace_id, id)
 ) WITH (fillfactor = 50, autovacuum_vacuum_scale_factor = 0, autovacuum_vacuum_threshold = 200);
@@ -28,12 +29,20 @@ CREATE POLICY ws_isolation ON authz_epochs USING (workspace_id = nullif(current_
 -- the value or adds exactly 1. An epoch cannot go back (a cache could then serve a revoked allow), cannot jump, and cannot be pushed to the bigint limit (a
 -- victim's bumps would fail for good). A row is never deleted by a runtime role. A forged session can still raise a victim's epoch by one per statement, which
 -- only empties caches; closing that needs an authenticated workspace binding (proposal awaiting owner).
+-- bumped_txid is the top-level transaction that last raised the row. It lives in the row, so it is undone with the update by a rollback to a savepoint:
+-- authzepoch bumps a row once per transaction (it leaves out the rows with bumped_txid = the current transaction) and checks the lock order against the rows this transaction
+-- raised, both from the database and not from state of the caller, which a savepoint would leave behind. Only this trigger writes it.
 CREATE FUNCTION ops.authz_epoch_must_grow() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $f$
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.authz_epoch := 1;
+    NEW.bumped_txid := pg_current_xact_id()::text::bigint;
   ELSIF NEW.authz_epoch NOT IN (OLD.authz_epoch, OLD.authz_epoch + 1) THEN
     RAISE EXCEPTION 'authorization epochs stay or grow by exactly one' USING ERRCODE = '23514';
+  ELSIF NEW.authz_epoch = OLD.authz_epoch THEN
+    NEW.bumped_txid := OLD.bumped_txid;
+  ELSE
+    NEW.bumped_txid := pg_current_xact_id()::text::bigint;
   END IF;
   RETURN NEW;
 END
@@ -42,7 +51,7 @@ REVOKE ALL ON FUNCTION ops.authz_epoch_must_grow() FROM PUBLIC;
 CREATE TRIGGER epoch_must_grow BEFORE INSERT OR UPDATE ON authz_epochs FOR EACH ROW EXECUTE FUNCTION ops.authz_epoch_must_grow();
 
 REVOKE ALL ON authz_epochs FROM PUBLIC;
-GRANT SELECT, INSERT (workspace_id, subject_id, id, authz_epoch), UPDATE (authz_epoch) ON authz_epochs TO draqen_app;
+GRANT SELECT, INSERT (workspace_id, subject_id, id, authz_epoch, bumped_txid), UPDATE (authz_epoch) ON authz_epochs TO draqen_app;
 GRANT SELECT ON authz_epochs TO draqen_definer;
 
 GRANT CREATE ON SCHEMA app TO draqen_definer;
