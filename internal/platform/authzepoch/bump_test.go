@@ -68,7 +68,7 @@ func TestRoleChangeBumpsOnlyTheWorkspaceRow(t *testing.T) {
 	if err := BumpRoles(inTx(q), q, ws); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.calls) != 1 || !strings.Contains(q.calls[0].sql, "authz_roles_epochs") || strings.Contains(q.calls[0].sql, "authz_subject_epochs") {
+	if len(q.calls) != 1 || !strings.Contains(q.calls[0].sql, "VALUES") || strings.Contains(q.calls[0].sql, "unnest") {
 		t.Fatalf("a role change must touch only roles_epoch: %+v", q.calls)
 	}
 }
@@ -79,7 +79,7 @@ func TestGroupChangeBumpsMembersInOneAscendingDeduplicatedBatch(t *testing.T) {
 	if err := BumpSubjects(inTx(q), q, ws, in...); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.calls) != 1 || !strings.Contains(q.calls[0].sql, "authz_subject_epochs") || strings.Contains(q.calls[0].sql, "authz_roles_epochs") {
+	if len(q.calls) != 1 || !strings.Contains(q.calls[0].sql, "unnest") || strings.Contains(q.calls[0].sql, "VALUES") {
 		t.Fatalf("a member change must touch only member rows, once: %+v", q.calls)
 	}
 	if got, want := q.calls[0].args[1].([]uuid.UUID), ids(1, 3, 7, 9); !slices.Equal(got, want) {
@@ -106,7 +106,7 @@ func TestWorkspaceRowBeforeMemberRowsAndBatches(t *testing.T) {
 	if err := Bump(inTx(q), q, ws, Change{Roles: true, Subjects: many}); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.calls) != 3 || !strings.Contains(q.calls[0].sql, "authz_roles_epochs") {
+	if len(q.calls) != 3 || !strings.Contains(q.calls[0].sql, "VALUES") {
 		t.Fatalf("want the workspace row first, then two member batches: %d calls", len(q.calls))
 	}
 	a, b := q.calls[1].args[1].([]uuid.UUID), q.calls[2].args[1].([]uuid.UUID)

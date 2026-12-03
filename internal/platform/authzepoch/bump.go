@@ -37,11 +37,12 @@ type Change struct {
 // BatchSize is the number of member rows one statement bumps; larger sets run as several statements in the same ascending order.
 const BatchSize = 5000
 
-const rolesSQL = `INSERT INTO authz_roles_epochs (workspace_id) VALUES ($1::uuid)
- ON CONFLICT (workspace_id) DO UPDATE SET roles_epoch = authz_roles_epochs.roles_epoch + 1`
+// The workspace row (roles_epoch) is the row of the nil subject; member rows have the member's user id (data-model 01 3.1.2, migration 20260101000610).
+const rolesSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+ ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
 
-const subjectsSQL = `INSERT INTO authz_subject_epochs (workspace_id, user_id) SELECT $1::uuid, t.u FROM unnest($2::uuid[]) AS t(u) ORDER BY t.u
- ON CONFLICT (workspace_id, user_id) DO UPDATE SET authz_epoch = authz_subject_epochs.authz_epoch + 1`
+const subjectsSQL = `INSERT INTO authz_epochs (workspace_id, subject_id) SELECT $1::uuid, t.u FROM unnest($2::uuid[]) AS t(u) ORDER BY t.u
+ ON CONFLICT (workspace_id, subject_id) DO UPDATE SET authz_epoch = authz_epochs.authz_epoch + 1`
 
 // Bump applies c in the transaction q belongs to: the workspace row first, then the member rows in ascending user order, so two transactions
 // that bump overlapping sets lock in the same order and cannot deadlock. A member without a row gets one (epoch 1; a missing row reads as 0,

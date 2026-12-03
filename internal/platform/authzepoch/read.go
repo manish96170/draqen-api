@@ -10,8 +10,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-const readSQL = `SELECT coalesce((SELECT r.roles_epoch FROM authz_roles_epochs r WHERE r.workspace_id = $1::uuid), 0),
- coalesce((SELECT s.authz_epoch FROM authz_subject_epochs s WHERE s.workspace_id = $1::uuid AND s.user_id = $2::uuid), 0)`
+const readSQL = `SELECT coalesce((SELECT r.authz_epoch FROM authz_epochs r WHERE r.workspace_id = $1::uuid AND r.subject_id = '00000000-0000-0000-0000-000000000000'::uuid), 0),
+ coalesce((SELECT s.authz_epoch FROM authz_epochs s WHERE s.workspace_id = $1::uuid AND s.subject_id = $2::uuid), 0)`
 
 // Read returns the epoch pair of one member as the transaction q sees it right now, in one statement (one snapshot). It is the implementation of
 // authz.SnapshotLoader.Epochs for a member other than the one app.set_context ran for (an Explain target, on_behalf_of): same transaction, same

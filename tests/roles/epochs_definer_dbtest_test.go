@@ -47,7 +47,7 @@ func TestSetContextStaysOwnedByTheDefinerAfterTheReplacement(t *testing.T) {
 
 // the grants of 20260101000610 as rows of the shared matrix (TestGrantMatrix, TestEveryRelationIsAccountedFor)
 func init() {
-	for _, c := range []struct{ rel, col string }{{"authz_roles_epochs", "roles_epoch"}, {"authz_subject_epochs", "authz_epoch"}} {
+	for _, c := range []struct{ rel, col string }{{"authz_epochs", "authz_epoch"}} {
 		matrix = append(matrix,
 			want{"draqen_app", c.rel, "SELECT", c.col, true}, want{"draqen_app", c.rel, "INSERT", "workspace_id", true}, want{"draqen_app", c.rel, "INSERT", c.col, true},
 			want{"draqen_app", c.rel, "UPDATE", c.col, true}, want{"draqen_app", c.rel, "UPDATE", "workspace_id", false}, want{"draqen_app", c.rel, "DELETE", "", false},

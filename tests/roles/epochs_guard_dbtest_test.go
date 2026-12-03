@@ -20,16 +20,16 @@ func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 	bump(t, app, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}})
 	bump(t, app, wsA, authzepoch.Change{Roles: true, Subjects: []uuid.UUID{userU}})
 	cases := []struct{ name, sql, want string }{
-		{"lower roles_epoch", `UPDATE authz_roles_epochs SET roles_epoch = roles_epoch - 1`, "23514"},
-		{"reset roles_epoch", `UPDATE authz_roles_epochs SET roles_epoch = 1`, "23514"},
-		{"lower authz_epoch", `UPDATE authz_subject_epochs SET authz_epoch = authz_epoch - 1`, "23514"},
-		{"zero epoch", `UPDATE authz_subject_epochs SET authz_epoch = 0`, "23514"},
-		{"delete roles row", `DELETE FROM authz_roles_epochs`, "42501"},
-		{"delete member row", `DELETE FROM authz_subject_epochs`, "42501"},
-		{"truncate", `TRUNCATE authz_subject_epochs`, "42501"},
-		{"insert a zero epoch", `INSERT INTO authz_roles_epochs (workspace_id, roles_epoch) VALUES ('00000000-0000-0000-0000-00000000000a', 0)`, "23514"},
-		{"move a row", `UPDATE authz_subject_epochs SET workspace_id = gen_random_uuid()`, "42501"},
-		{"rewrite the surrogate id", `UPDATE authz_roles_epochs SET id = gen_random_uuid()`, "42501"},
+		{"lower the workspace epoch", `UPDATE authz_epochs SET authz_epoch = authz_epoch - 1 WHERE subject_id = '00000000-0000-0000-0000-000000000000'`, "23514"},
+		{"reset an epoch", `UPDATE authz_epochs SET authz_epoch = 1`, "23514"},
+		{"lower a member epoch", `UPDATE authz_epochs SET authz_epoch = authz_epoch - 1 WHERE subject_id <> '00000000-0000-0000-0000-000000000000'`, "23514"},
+		{"zero epoch", `UPDATE authz_epochs SET authz_epoch = 0`, "23514"},
+		{"delete a row", `DELETE FROM authz_epochs`, "42501"},
+		{"truncate", `TRUNCATE authz_epochs`, "42501"},
+		{"insert a zero epoch", `INSERT INTO authz_epochs (workspace_id, subject_id, authz_epoch) VALUES ('00000000-0000-0000-0000-00000000000a', gen_random_uuid(), 0)`, "23514"},
+		{"move a row", `UPDATE authz_epochs SET workspace_id = gen_random_uuid()`, "42501"},
+		{"turn a member row into the workspace row", `UPDATE authz_epochs SET subject_id = '00000000-0000-0000-0000-000000000000' WHERE subject_id <> '00000000-0000-0000-0000-000000000000'`, "42501"},
+		{"rewrite the surrogate id", `UPDATE authz_epochs SET id = gen_random_uuid()`, "42501"},
 	}
 	if _, err := app.Exec(ctx, `SELECT set_config('app.workspace_id', $1, false)`, wsA.String()); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 		}
 	}
 	var re, ae int64
-	if err := app.QueryRow(ctx, `SELECT (SELECT roles_epoch FROM authz_roles_epochs), (SELECT authz_epoch FROM authz_subject_epochs)`).Scan(&re, &ae); err != nil || re != 2 || ae != 2 {
+	if err := app.QueryRow(ctx, `SELECT (SELECT authz_epoch FROM authz_epochs WHERE subject_id = '00000000-0000-0000-0000-000000000000'), (SELECT authz_epoch FROM authz_epochs WHERE subject_id <> '00000000-0000-0000-0000-000000000000')`).Scan(&re, &ae); err != nil || re != 2 || ae != 2 {
 		t.Fatalf("a refused write changed an epoch: %d %d %v", re, ae, err)
 	}
 }
@@ -50,7 +50,7 @@ func TestEpochsNeverDecreaseAndHaveNoOtherWritePath(t *testing.T) {
 func TestEpochTablesAreForAppAndDefinerOnly(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	for _, tbl := range []string{"authz_roles_epochs", "authz_subject_epochs"} {
+	for _, tbl := range []string{"authz_epochs"} {
 		for _, role := range []string{"draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"} {
 			if _, err := e.conn(t, role, "draqen").Exec(ctx, `SELECT * FROM `+tbl); sqlState(err) != "42501" {
 				t.Errorf("%s reads %s: %v", role, tbl, err)
@@ -75,12 +75,12 @@ func TestEpochRowsAreTenantIsolatedUnderEveryGUCState(t *testing.T) {
 		resetGUC(t, app)
 		_, _ = app.Exec(ctx, g.sql)
 		var a, b int
-		_ = app.QueryRow(ctx, `SELECT count(*) FILTER (WHERE workspace_id = $1), count(*) FILTER (WHERE workspace_id = $2) FROM authz_roles_epochs`, wsA, wsB).Scan(&a, &b)
-		wantA, wantB := btoi(g.name == "workspace A"), btoi(g.name == "workspace B")
+		_ = app.QueryRow(ctx, `SELECT count(*) FILTER (WHERE workspace_id = $1), count(*) FILTER (WHERE workspace_id = $2) FROM authz_epochs`, wsA, wsB).Scan(&a, &b)
+		wantA, wantB := 2*btoi(g.name == "workspace A"), 2*btoi(g.name == "workspace B")
 		if a != wantA || b != wantB {
 			t.Errorf("GUC %s: sees %d rows of A and %d of B", g.name, a, b)
 		}
-		for _, q := range []string{`INSERT INTO authz_subject_epochs (workspace_id, user_id) VALUES ($1, gen_random_uuid())`, `UPDATE authz_roles_epochs SET roles_epoch = roles_epoch + 1 WHERE workspace_id = $1`} {
+		for _, q := range []string{`INSERT INTO authz_epochs (workspace_id, subject_id) VALUES ($1, gen_random_uuid())`, `UPDATE authz_epochs SET authz_epoch = authz_epoch + 1 WHERE workspace_id = $1`} {
 			tag, err := app.Exec(ctx, q, wsA)
 			if g.name != "workspace A" && (sqlState(err) != "42501" && tag.RowsAffected() != 0) {
 				t.Errorf("GUC %s: wrote a row of A with %q: %v", g.name, q, err)
