@@ -69,3 +69,20 @@ func TestAnchorPlanningWaitsForTheWorkspaceLock(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The writer finishes a pending anchor before it makes another, so a written anchor after a pending one means a status was reset: a finding even
+// when roots and objects all match.
+func TestWrittenAnchorAfterPendingIsAFinding(t *testing.T) {
+	r := newRig(t)
+	ws, a := r.anchored(t, 2, 0)
+	r.clk.Advance(time.Hour)
+	r.seal(t, ws, 2)
+	if _, err := a.AnchorWorkspace(context.Background(), ws); err != nil {
+		t.Fatal(err)
+	}
+	r.e.attackAnchors(t, `UPDATE audit_anchors SET status = 'pending' WHERE workspace_id = $1 AND seq_to = 2`, ws)
+	rep, err := (audit.Verifier{Store: r.store, CheckHead: true}).VerifyDB(context.Background(), r.e.openDB(t), ws)
+	if err == nil || !strings.Contains(rep.Reason, "follows a pending one") {
+		t.Fatalf("%v %+v", err, rep)
+	}
+}
