@@ -1,12 +1,13 @@
 #!/bin/sh
 # Each bad fixture must make its compiled lint exit 1 and print the expected rule; each clean fixture must exit 0.
 # A build failure, a tool error (exit 2), a missing diagnostic or a Go toolchain below the go.mod floor fails the script.
-# Selectors exist only for lint-fixtures-mutations.sh: with LINT_MUTATION=1, LINT_ONLY limits the run to one known lint,
+# Selectors exist only for lint-fixtures-mutations.sh: with the --mutation argument, LINT_ONLY limits the run to one known lint,
 # LINT_SEEDED_BAD overrides the bad-fixture root and LINT_SEEDED_GOOD the clean one. Without it any selector is an error, and all
 # four lints must be accounted for, so an inherited variable cannot weaken the CI gate.
 set -u
-if [ "${LINT_MUTATION:-}" != 1 ] && [ -n "${LINT_ONLY:-}${LINT_SEEDED_BAD:-}${LINT_SEEDED_GOOD:-}" ]; then
-  echo "LINT_ONLY, LINT_SEEDED_BAD and LINT_SEEDED_GOOD are only for the mutation run (LINT_MUTATION=1)"; exit 1
+mutation=0; [ "${1:-}" != --mutation ] || mutation=1
+if [ "$mutation" != 1 ] && [ -n "${LINT_ONLY:-}${LINT_SEEDED_BAD:-}${LINT_SEEDED_GOOD:-}" ]; then
+  echo "LINT_ONLY, LINT_SEEDED_BAD and LINT_SEEDED_GOOD are only for the mutation run (--mutation)"; exit 1
 fi
 case "${LINT_ONLY:-}" in ""|tenantctxlint|cachekeylint|lockorderlint|neonlint) ;; *) echo "unknown LINT_ONLY '$LINT_ONLY'"; exit 1;; esac
 ran=0
