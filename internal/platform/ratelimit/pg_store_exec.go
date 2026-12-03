@@ -66,22 +66,42 @@ func lockAndClaim(ctx context.Context, tx db.Tx, ids []int64, claims []uuid.UUID
 		}
 	}
 	if len(claims) > 0 {
-		rows, err := br.Query()
-		for err == nil && rows.Next() {
-			var id uuid.UUID
-			if err = rows.Scan(&id); err == nil {
-				fresh[id] = true
-			}
-		}
-		if err == nil {
-			err = rows.Err()
-		}
-		if err != nil {
+		if err := scanIDs(br, fresh); err != nil {
 			_ = br.Close()
 			return nil, err
 		}
 	}
 	return fresh, br.Close()
+}
+
+func scanIDs(br pgx.BatchResults, into map[uuid.UUID]bool) error {
+	rows, err := br.Query()
+	for err == nil && rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id); err == nil {
+			into[id] = true
+		}
+	}
+	if err == nil {
+		err = rows.Err()
+	}
+	return err
+}
+
+// receiptsPresent names the receipts that exist (a read: no lock, no insert).
+func receiptsPresent(ctx context.Context, tx db.Tx, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	have := map[uuid.UUID]bool{}
+	if len(ids) == 0 {
+		return have, nil
+	}
+	b := &pgx.Batch{}
+	queue(b, haveSQL, ids)
+	br := tx.SendBatch(ctx, b)
+	if err := scanIDs(br, have); err != nil {
+		_ = br.Close()
+		return nil, err
+	}
+	return have, br.Close()
 }
 
 func queryAll(ctx context.Context, tx db.Tx, stmts []pgStmt) ([]pgRes, error) {

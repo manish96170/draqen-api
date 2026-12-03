@@ -82,3 +82,22 @@ func upsertUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, rows map[pgUsageKe
 	}
 	return br.Close()
 }
+
+// countStaleUsage counts the rows of stale batches that have no receipt (applied ones are not a loss).
+func (s *PgStore) countStaleUsage(ctx context.Context, stale map[[2]string]int) (lost int, err error) {
+	for g, n := range stale {
+		ws := uuid.MustParse(g[0])
+		var applied bool
+		err := s.d.WithTx(db.WithoutTxFence(ctx), db.TxOptions{Workspace: ws, ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
+			return scanOne(ctx, tx, `SELECT EXISTS (SELECT 1 FROM idempotency_keys WHERE workspace_id = $1 AND credential_ref = 'system' AND scope = $2 AND key = $3)`,
+				[]any{ws, usageScope, g[1]}, &applied)
+		})
+		if err != nil {
+			return 0, err
+		}
+		if !applied {
+			lost += n
+		}
+	}
+	return lost, nil
+}

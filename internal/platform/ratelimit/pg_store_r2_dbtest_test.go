@@ -129,18 +129,21 @@ func TestReplayOfAFutureDatedBatchAfterPartitionDropIsStale(t *testing.T) {
 	}
 }
 
-// A batch dated beyond the skew is refused with ErrBatchFuture, writes nothing, and is accepted once the clock has caught up.
-func TestFutureBatchIsRetriedNotAcknowledged(t *testing.T) {
+// A batch dated beyond the skew is applied (never held back) and counted as skewed once acknowledged; its replay applies nothing.
+func TestSkewedBatchIsAppliedOnceAndReported(t *testing.T) {
 	e := startPG(t)
 	_, fp := e.store(t)
 	clk := clock.Fake(time.Now())
-	s, _ := ratelimit.NewPgStore(fp, ratelimit.WithPgClock(clk))
+	reported := 0
+	s, _ := ratelimit.NewPgStore(fp, ratelimit.WithPgClock(clk), ratelimit.WithPgOnSkew(func(n int) { reported += n }))
 	d := []ratelimit.Delta{{Key: key(wsA, "ahead"), Cost: 2, Capacity: 1e6, Batch: ids.NewAt(clk.Now().Add(2 * time.Hour)).String()}}
-	if _, err := s.Merge(bg, d); !errors.Is(err, ratelimit.ErrBatchFuture) || e.scalar(t, `SELECT count(*) FROM rate_limit_buckets`) != 0 {
-		t.Fatalf("%v", err)
+	for i := 0; i < 2; i++ {
+		if _, err := s.Merge(bg, d); err != nil {
+			t.Fatal(err)
+		}
 	}
-	clk.Advance(90 * time.Minute)
-	if _, err := s.Merge(bg, d); err != nil || s.Dropped() != 0 {
-		t.Fatalf("%v", err)
+	e.ahead(t)
+	if got := e.level(t, s, d[0].Key); got != 2 || reported != 2 || s.Skewed() != 2 || s.Dropped() != 0 {
+		t.Fatalf("level %v, reported %d, skewed %d, dropped %d", got, reported, s.Skewed(), s.Dropped())
 	}
 }

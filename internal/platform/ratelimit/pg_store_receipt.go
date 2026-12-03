@@ -14,6 +14,7 @@ const (
 	receiptConsumer = "ratelimit.merge"
 	claimSQL        = `INSERT INTO consumer_inbox (consumer, event_id) SELECT 'ratelimit.merge', e FROM unnest($1::uuid[]) AS e
  WHERE NOT EXISTS (SELECT 1 FROM consumer_inbox WHERE consumer = 'ratelimit.merge' AND event_id = e AND workspace_id IS NULL) RETURNING event_id`
+	haveSQL = `SELECT e FROM unnest($1::uuid[]) AS e WHERE EXISTS (SELECT 1 FROM consumer_inbox WHERE consumer = 'ratelimit.merge' AND event_id = e AND workspace_id IS NULL)`
 )
 
 func receiptID(batch string, k BucketKey) uuid.UUID {

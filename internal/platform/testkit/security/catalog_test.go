@@ -109,7 +109,10 @@ func loadCatalog(ctx context.Context, e env) ([]table, error) {
 	}); err != nil {
 		return nil, fmt.Errorf("policy read failed (%s)", state(err))
 	}
-	contracted := contractRecorded(e, contractVersion)
+	contracted, err := contractRecorded(e, contractVersion)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]table, 0, len(tabs))
 	for _, t := range tabs {
 		t.Contracted = contracted

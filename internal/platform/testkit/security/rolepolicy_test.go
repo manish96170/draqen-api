@@ -2,7 +2,13 @@
 
 package security
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
 
 // Only a policy that applies to the app role (PUBLIC or the role itself) must test app.workspace_id with the one reviewed predicate. A
 // policy TO another role (draqen_system, draqen_definer) is reviewed here, one pin each, by role, command, kind and exact expressions as
@@ -52,14 +58,28 @@ var phasedPins = map[string]int64{"public.rate_limit_buckets|system_buckets": co
 
 const contractVersion = 20260101000640
 
+// phaseSentinel is the SQLSTATE the probe raises on purpose when the contract row exists; any other outcome of the probe is an error.
+const phaseSentinel = "U9701"
+
 // contractRecorded reports whether the runner recorded the platform contract file of that version. The suite's pool is the app role, which cannot
-// read the migration table, so the declared owner step probes it (the statement fails when the row exists).
-func contractRecorded(e env, version int64) bool {
+// read the migration table, so the declared owner step probes it: the statement raises phaseSentinel when the row exists and succeeds when it does
+// not. Any other failure (transport, permission, SQL) is returned: an unknown phase fails the suite, it is never taken as a phase.
+func contractRecorded(e env, version int64) (bool, error) {
 	if e.owner == nil { // a run without the owner step (the privileged-role checks) cannot see the phase: the strict pin applies
-		return false
+		return false, nil
 	}
-	return e.owner(fmt.Sprintf(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM platform.schema_migrations WHERE module = 'platform' AND version = %d AND phase = 'contract' AND NOT dirty)
- THEN RAISE EXCEPTION 'contract recorded'; END IF; END $$`, version)) != nil
+	err := e.owner(fmt.Sprintf(`DO $$ BEGIN IF EXISTS (SELECT 1 FROM platform.schema_migrations WHERE module = 'platform' AND version = %d AND phase = 'contract' AND NOT dirty)
+ THEN RAISE EXCEPTION 'contract recorded' USING ERRCODE = '%s'; END IF; END $$`, version, phaseSentinel))
+	var pe *pgconn.PgError
+	switch {
+	case err == nil:
+		return false, nil
+	case errors.As(err, &pe) && pe.Code == phaseSentinel:
+		return true, nil
+	case strings.Contains(err.Error(), "without FORCE ROW LEVEL SECURITY"):
+		return false, nil // the owner step ran the probe (it did not raise) and then its own post-check rejected a schema this test broke on purpose
+	}
+	return false, fmt.Errorf("the migration phase cannot be read (%s)", state(err))
 }
 
 // inertPolicy lists the pinned policies that are only harmless because of a state of the grants (see approvals). Empty since U97.
@@ -70,16 +90,17 @@ func rolePolicyFailures(tabs []table) (f []string) {
 	seen := map[string]bool{}
 	for _, t := range tabs {
 		for _, p := range t.Policies {
-			if p.app {
-				continue
-			}
 			key := t.full() + "|" + p.name
-			seen[key] = true
-			want, ok := rolePins[key]
-			if v, phased := phasedPins[key]; phased && t.Contracted && v != 0 {
+			if _, phased := phasedPins[key]; phased && t.Contracted { // after the recorded contract the name is forbidden for every role, command and kind
+				seen[key] = true
 				f = append(f, key+": policy returned after the contract migration recorded in schema_migrations dropped it")
 				continue
 			}
+			if p.app {
+				continue
+			}
+			seen[key] = true
+			want, ok := rolePins[key]
 			got := pin{p.cmd, p.roles, p.qual, p.check, p.permissive}
 			switch {
 			case !ok:
