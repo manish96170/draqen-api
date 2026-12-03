@@ -2,7 +2,11 @@
 
 package roles
 
-import "github.com/jackc/pgx/v5"
+import (
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
 
 const simple = pgx.QueryExecModeSimpleProtocol
 
@@ -47,7 +51,14 @@ var settingMutations = []settingMutation{
 	{"guard loses search_path", `ALTER FUNCTION settings_guard() RESET search_path`, `ALTER FUNCTION settings_guard() SET search_path = pg_catalog`},
 	{"EXECUTE on guard for app", `GRANT EXECUTE ON FUNCTION settings_guard() TO draqen_app`, `REVOKE EXECUTE ON FUNCTION settings_guard() FROM draqen_app`},
 	{"EXECUTE on guard for PUBLIC", `GRANT EXECUTE ON FUNCTION settings_guard() TO PUBLIC`, `REVOKE EXECUTE ON FUNCTION settings_guard() FROM PUBLIC`},
+	guardScopes("team"), guardScopes("project"), guardScopes("role"), guardScopes("user"),
 	{"setting_defs gains workspace_id", `ALTER TABLE setting_defs ADD COLUMN workspace_id uuid`, `ALTER TABLE setting_defs DROP COLUMN workspace_id`},
 	{"drop scope index", `DROP INDEX ix_settings_scope`, `CREATE INDEX ix_settings_scope ON settings (workspace_id, scope_type, scope_id)`},
 	{"drop key index", `DROP INDEX ix_settings_key`, `CREATE INDEX ix_settings_key ON settings (workspace_id, key)`},
+}
+
+// guardScopes relaxes the refusal of non-workspace scopes to also admit one scope type; the checks must notice (U96-R2-02)
+func guardScopes(scope string) settingMutation {
+	repl := strings.ReplaceAll("NOT IN ('workspace', '"+scope+"')", "'", "''")
+	return settingMutation{"guard admits " + scope + " scope", `DO $m$ BEGIN EXECUTE replace(pg_get_functiondef('settings_guard()'::regprocedure), '<> ''workspace''', '` + repl + `'); END $m$`, restoreGuard}
 }

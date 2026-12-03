@@ -6,7 +6,10 @@
 -- settings is a tenant table: RLS (ENABLE and FORCE) with the DEC-1 policy and UNIQUE (workspace_id, id). The scope target (team, role, user) is a
 -- polymorphic id (data-model 03 3.30 wants it validated by trigger: team or role in the workspace, user a member). Those tables (teams, roles, users,
 -- members) do not exist in this tree yet and are owned by other units, so the guard refuses every non-workspace scope (SQLSTATE 0A000) instead of
--- accepting an unchecked target. The owner of those tables replaces the guard with the real validation and lifts the refusal (proposal in the PR).
+-- accepting an unchecked target. DEFERRED, proposal awaiting owner: the card's acceptance for team, project, role and user overrides moves to the owner of
+-- those tables. Follow-up (merge gate before any non-workspace write is enabled): in the same change that creates the target tables, replace settings_guard()
+-- with the 3.30 validation (team or role belongs to the workspace, user is a workspace member, project belongs to it), lift the 0A000 refusal, and add
+-- real-role tests with valid, missing and foreign targets per scope. Never lift the refusal without the validation.
 -- Scope validity, the lock rule and the value type class are rechecked by an invoker trigger against setting_defs (03 3.30); the trigger function is
 -- not SECURITY DEFINER, it runs as the writer, who may read setting_defs.
 -- Grants: the exact list is the grant block at the end of this file (and the PR table); nothing is granted to PUBLIC.

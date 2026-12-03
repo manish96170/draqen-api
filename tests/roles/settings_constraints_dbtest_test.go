@@ -56,6 +56,14 @@ func constraintsCheck(e *env, t testing.TB) string {
 			bad += fmt.Sprintf("insert %v %v %v = %v lock=%v: state %q, want %q; ", k[0], "id", k[2], k[3], k[4], st, k[6])
 		}
 	}
+	// a key that registers every scope still cannot write a non-workspace scope: nonexistent, foreign-workspace and own-workspace ids (U96-R2-02)
+	for _, sc := range []string{"team", "project", "role", "user"} {
+		for _, id := range []any{other, wsA, wsB} {
+			if _, st := try(tx, insSetting, wsA, sc, id, "tst.multi", "true", false, 1); st != "0A000" {
+				bad += fmt.Sprintf("registered %s scope with id %v: state %q, want 0A000; ", sc, id, st)
+			}
+		}
+	}
 	if _, st := try(tx, `UPDATE settings SET value = '"x"' WHERE key = 'seed.flag'`); st != "23514" {
 		bad += "update to a wrong type: " + st + "; "
 	}

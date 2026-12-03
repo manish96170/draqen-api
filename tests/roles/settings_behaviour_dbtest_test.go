@@ -16,6 +16,7 @@ const seedFlagDef = `INSERT INTO setting_defs (key, category, value_type, json_s
 const testDefs = `INSERT INTO setting_defs (key, category, value_type, json_schema, default_value, scopes, lockable) VALUES
  ('tst.count', 'tst', 'int', '{"type":"integer"}', '1', '{workspace}', true), ('tst.fixed', 'tst', 'string', '{"type":"string"}', '"a"', '{workspace}', false),
  ('tst.ref', 'tst', 'uuid_ref', '{}', 'null', '{workspace,user}', true), ('tst.blob', 'tst', 'json', '{}', '{}', '{workspace}', true),
+ ('tst.multi', 'tst', 'bool', '{}', 'false', '{workspace,team,project,role,user}', true),
  ('tst.mode', 'tst', 'enum', '{"enum":["a","b"]}', '"a"', '{workspace}', true) ON CONFLICT DO NOTHING`
 
 // state is the GUC state of a session: "" (never set), "empty", or a workspace id.
