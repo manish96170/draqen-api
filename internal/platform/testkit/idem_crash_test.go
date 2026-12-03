@@ -71,7 +71,7 @@ func TestIdempotencyStaleOwnerIsFenced(t *testing.T) {
 	if err := runChunk(s, d, old.Claim, 0, &effects); !errors.Is(err, idempotency.ErrClaimLost) || len(effects) != 0 {
 		t.Fatalf("the stale owner's chunk must roll back: %v %v", err, effects)
 	}
-	for _, err := range []error{s.Complete(ctx, old.Claim, idempotency.Stored{}), s.Release(ctx, old.Claim), s.Extend(ctx, old.Claim), s.Withhold(ctx, old.Claim, 201)} {
+	for _, err := range []error{s.Complete(ctx, old.Claim, idempotency.Stored{Status: 200}), s.Release(ctx, old.Claim), s.Extend(ctx, old.Claim), s.Withhold(ctx, old.Claim, 201)} {
 		if !errors.Is(err, idempotency.ErrClaimLost) {
 			t.Fatalf("stale owner write accepted: %v", err)
 		}

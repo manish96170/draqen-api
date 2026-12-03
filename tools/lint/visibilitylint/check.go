@@ -14,38 +14,6 @@ import (
 	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
-// composes reports whether fn calls Compose(ctx, q, req) with the result bound to a resolved variable that is used again.
-// Bindings compare by object identity, so a shadowing name never counts; an unresolved name fails closed.
-func composes(fn *ast.FuncDecl, info *types.Info) bool {
-	uses := map[types.Object]int{}
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok {
-			if o := objOf(info, id); o != nil {
-				uses[o]++
-			}
-		}
-		return true
-	})
-	found := false
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		as, ok := n.(*ast.AssignStmt)
-		if !ok || len(as.Rhs) != 1 {
-			return true
-		}
-		c, ok := as.Rhs[0].(*ast.CallExpr)
-		if !ok || len(c.Args) != 3 {
-			return true
-		}
-		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Compose" {
-			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name != "_" && objOf(info, id) != nil && uses[objOf(info, id)] > 1 {
-				found = true
-			}
-		}
-		return true
-	})
-	return found
-}
-
 func objOf(info *types.Info, id *ast.Ident) types.Object {
 	if o := info.Defs[id]; o != nil {
 		return o

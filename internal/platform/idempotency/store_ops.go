@@ -103,14 +103,14 @@ func (s *store) Checkpoint(ctx context.Context, tx db.Tx, c Claim, index int, re
 var ErrInvalidStatus = errors.New("idempotency: status outside 100-599")
 
 func (s *store) Withhold(ctx context.Context, c Claim, status int) error {
-	if status < 100 || status > 599 {
+	if !ValidStatus(status) {
 		return ErrInvalidStatus
 	}
-	return s.claimOp(ctx, c, finishSQL, int16(status), true, nil, nil, nil, nil, nil, nil)
+	return s.claimOp(ctx, c, finishSQL, int16(status), true, nil, nil, nil, nil, nil, nil) //nolint:gosec // G115: ValidStatus bounded the value to 100-599 above
 }
 
 func (s *store) Complete(ctx context.Context, c Claim, st Stored) error {
-	if st.Status < 100 || st.Status > 599 {
+	if !ValidStatus(st.Status) {
 		return ErrInvalidStatus
 	}
 	if len(st.Body) > maxBody {
@@ -126,7 +126,7 @@ func (s *store) Complete(ctx context.Context, c Claim, st Stored) error {
 			return err
 		}
 	}
-	return s.claimOp(ctx, c, finishSQL, int16(st.Status), false, nilUUID(st.ResourceRef), nilInt(st.LastSyncID), nilUUID(st.ChangeGroupID),
+	return s.claimOp(ctx, c, finishSQL, int16(st.Status), false, nilUUID(st.ResourceRef), nilInt(st.LastSyncID), nilUUID(st.ChangeGroupID), //nolint:gosec // G115: ValidStatus bounded the value to 100-599 above
 		nilStr(st.ETag), body, hdr)
 }
 
