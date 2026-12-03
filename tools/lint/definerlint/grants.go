@@ -38,7 +38,8 @@ func (s *fnState) grant(st sqlscan.Stmt) bool {
 	if !rev && word(t, 0) != "grant" || on < 0 {
 		return false
 	}
-	isFn, bulk := kindWord(word(t, on+1)), seq(t[on:], "on", "all", "functions", "in", "schema") || seq(t[on:], "on", "all", "procedures", "in", "schema")
+	isFn, bulk := kindWord(word(t, on+1)), seq(t[on:], "on", "all", "functions", "in", "schema") || seq(t[on:], "on", "all", "procedures", "in", "schema") ||
+		seq(t[on:], "on", "all", "routines", "in", "schema")
 	if !isFn && !bulk {
 		return false
 	}
@@ -47,10 +48,11 @@ func (s *fnState) grant(st sqlscan.Stmt) bool {
 	}
 	var targets []*fn
 	if bulk {
-		schema, _ := qname(t, on+5)
-		for _, f := range s.m {
-			if strings.HasPrefix(f.name, strings.TrimPrefix(schema, "public.")+".") {
-				targets = append(targets, f)
+		for _, schema := range nameList(t, on+5) {
+			for _, f := range s.m {
+				if strings.HasPrefix(f.name, schema+".") {
+					targets = append(targets, f)
+				}
 			}
 		}
 	} else {

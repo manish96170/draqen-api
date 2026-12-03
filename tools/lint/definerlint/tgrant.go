@@ -44,15 +44,23 @@ func (s *tblState) grant(t tokens) {
 		return
 	}
 	i := on + 1
+	if schemas := bulkSchemas(t, on); schemas != nil {
+		s.apply(t, on, s.inSchemas(schemas))
+		return
+	}
 	if word(t, i) == "table" {
 		i++
 	} else if w := word(t, i); w == "function" || w == "procedure" || w == "routine" || w == "schema" || w == "sequence" || w == "all" ||
 		w == "database" || w == "type" || w == "domain" || w == "language" || w == "foreign" || w == "tablespace" || w == "large" || w == "parameter" {
 		return
 	}
+	s.apply(t, on, tableNames(t, i))
+}
+
+func (s *tblState) apply(t tokens, on int, tables []string) {
 	rev := word(t, 0) == "revoke"
 	ps := privList(t[:on])
-	for _, tbl := range tableNames(t, i) {
+	for _, tbl := range tables {
 		m := s.grants[tbl]
 		if m == nil {
 			m = map[string]bool{}

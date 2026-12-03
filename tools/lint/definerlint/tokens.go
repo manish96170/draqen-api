@@ -48,7 +48,7 @@ func seq(t tokens, ws ...string) bool {
 	return false
 }
 
-// qname reads `name` or `schema.name` at i; an unqualified name belongs to public. next is the index after it.
+// qname reads `name` or `schema.name` at i; an unqualified name belongs to defSchema (public unless a migration set search_path). next is the index after it.
 func qname(t tokens, i int) (string, int) {
 	id := func(j int) (string, bool) {
 		if j < len(t) && (t[j].Kind == sqlscan.Word || t[j].Kind == sqlscan.Ident) {
@@ -62,11 +62,11 @@ func qname(t tokens, i int) (string, int) {
 	}
 	if isPunct(t, i+1, ".") {
 		if b, ok := id(i + 2); ok {
-			return strings.ToLower(a) + "." + b, i + 3
+			return a + "." + b, i + 3
 		}
 		return "", i
 	}
-	return "public." + a, i + 1
+	return defSchema + "." + a, i + 1
 }
 
 // closing returns the index of the parenthesis that closes the one at i, or -1.
@@ -91,7 +91,7 @@ func nameList(t tokens, i int) []string {
 		if n == "" {
 			return out
 		}
-		out = append(out, strings.TrimPrefix(n, "public."))
+		out = append(out, strings.TrimPrefix(n, defSchema+"."))
 		if !isPunct(t, j, ",") {
 			return out
 		}

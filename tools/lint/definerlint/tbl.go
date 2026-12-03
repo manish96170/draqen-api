@@ -15,10 +15,11 @@ type tblState struct {
 	forced   map[string]bool
 	policies map[string]int
 	grants   map[string]map[string]bool // table -> grantee|privilege|column
+	known    map[string]bool            // every table created so far, for ALL TABLES IN SCHEMA
 }
 
 func newTblState() *tblState {
-	return &tblState{map[string]*part{}, map[string]bool{}, map[string]bool{}, map[string]int{}, map[string]map[string]bool{}}
+	return &tblState{map[string]*part{}, map[string]bool{}, map[string]bool{}, map[string]int{}, map[string]map[string]bool{}, map[string]bool{}}
 }
 
 // skipOpts steps over IF [NOT] EXISTS and ONLY.
@@ -70,6 +71,9 @@ func (s *tblState) create(rel string, st sqlscan.Stmt) {
 		return
 	}
 	n, j := qname(t, skipOpts(t, i+1))
+	if n != "" {
+		s.known[n] = true
+	}
 	if n != "" && seq(t[j:min(len(t), j+2)], "partition", "of") {
 		p, _ := qname(t, j+2)
 		s.parts[n] = &part{n, p, rel, st.Line}
@@ -82,6 +86,10 @@ func (s *tblState) alter(rel string, st sqlscan.Stmt) {
 		return
 	}
 	n, j := qname(t, skipOpts(t, 2))
+	if x := renamed(t, n, j); x != "" {
+		s.move(n, x)
+		return
+	}
 	for i := j; i < len(t); i++ {
 		switch {
 		case seq(t[i:min(len(t), i+2)], "attach", "partition"):
@@ -105,10 +113,8 @@ func (s *tblState) alter(rel string, st sqlscan.Stmt) {
 func (s *tblState) drop(t tokens) {
 	switch word(t, 1) {
 	case "table":
-		for _, n := range nameList(t, skipOpts(t, 2)) {
-			delete(s.parts, "public."+n)
-			delete(s.parts, n)
-			delete(s.grants, n)
+		for _, n := range tableNames(t, skipOpts(t, 2)) {
+			s.forget(n)
 		}
 	case "policy":
 		if i := indexWord(t, "on"); i > 0 {

@@ -15,7 +15,7 @@ type finding struct {
 
 func (f finding) String() string { return fmt.Sprintf("%s:%d: %s: %s", f.File, f.Line, f.Rule, f.Msg) }
 
-var wsName = regexp.MustCompile(`(^|_)(ws|workspace|workspace_id|workspaceid|tenant|tenant_id)$`)
+var wsName = regexp.MustCompile(`workspace|(^|_)(ws|tenant)(_|id|uuid|$)`)
 
 const definerRole = "draqen_definer"
 
@@ -24,6 +24,7 @@ const definerRole = "draqen_definer"
 func checkFns(s *fnState, complete bool) (out []finding, definers int) {
 	done := map[string]bool{}
 	found := map[string]bool{}
+	planned := map[string]string{} // a row without a signature admits exactly one function identity
 	for _, key := range s.order {
 		f := s.m[key]
 		if f == nil || done[key] || !f.definer {
@@ -35,8 +36,10 @@ func checkFns(s *fnState, complete bool) (out []finding, definers int) {
 		e := find(f.name, f.key)
 		if e == nil {
 			add("inventory", "SECURITY DEFINER function is not in the inventory of data-model/01 3.0.3 (add the row there and in inventory.go in the same PR)")
+		} else if first, dup := planned[e.Name]; dup && e.Sig == "" && first != f.key {
+			add("inventory", "second overload of "+e.Name+" (the row admits only "+first+"; pin the signature in the inventory row)")
 		} else {
-			found[e.Name] = true
+			found[e.Name], planned[e.Name] = true, f.key
 		}
 		out = append(out, checkAttrs(f, e)...)
 	}
@@ -62,8 +65,8 @@ func checkAttrs(f *fn, e *entry) []finding {
 	if f.owner != definerRole {
 		add("owner", "owner is not "+definerRole+" (ALTER FUNCTION ... OWNER TO "+definerRole+")")
 	}
-	if !f.hasVol {
-		add("volatility", "STABLE, VOLATILE or IMMUTABLE must be set explicitly")
+	if f.vol != "stable" && f.vol != "volatile" {
+		add("volatility", "STABLE or VOLATILE must be set explicitly (IMMUTABLE is not allowed for a definer function)")
 	}
 	if f.moved {
 		add("moved", "renamed or moved to another schema by ALTER; the inventory row cannot follow it")

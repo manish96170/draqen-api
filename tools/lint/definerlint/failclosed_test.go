@@ -83,7 +83,7 @@ func TestExitCodes(t *testing.T) {
 	}{
 		{repoRoot, 0, "analysed"},
 		{tree(t, map[string]string{"platform/20260101000900_a.sql": bad}), 1, "inventory"},
-		{tree(t, map[string]string{}), 2, ""},
+		{tree(t, map[string]string{}), 2, "INCOMPLETE"},
 	} {
 		cmd := exec.Command(os.Args[0], "-test.run=TestExitCodes")
 		cmd.Env = append(os.Environ(), "DEFINERLINT_RUN=1", "DEFINERLINT_ROOT="+c.root)

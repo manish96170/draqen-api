@@ -8,17 +8,18 @@ import (
 )
 
 type fn struct {
-	key, name       string
-	params          []param
-	definer, hasVol bool
-	sp              []string
-	hasSP           bool
-	owner           string
-	public          bool
-	grantees        map[string]bool
-	moved           bool
-	file            string
-	line            int
+	key, name string
+	params    []param
+	definer   bool
+	vol       string // stable, volatile or immutable; empty when not set
+	sp        []string
+	hasSP     bool
+	owner     string
+	public    bool
+	grantees  map[string]bool
+	moved     bool
+	file      string
+	line      int
 }
 
 type fnState struct {
@@ -57,7 +58,7 @@ func (s *fnState) create(rel string, st sqlscan.Stmt) (bool, error) {
 		s.m[key], s.order = f, append(s.order, key)
 	}
 	f.params, f.file, f.line = ps, rel, st.Line
-	f.definer, f.hasVol, f.hasSP, f.sp = false, false, false, nil
+	f.definer, f.vol, f.hasSP, f.sp = false, "", false, nil
 	applyAttrs(t[k:], f, false)
 	return true, nil
 }
@@ -69,7 +70,7 @@ func applyAttrs(t tokens, f *fn, alter bool) {
 		case "security":
 			f.definer = word(t, i+1) == "definer" || f.definer && word(t, i+1) != "invoker"
 		case "volatile", "stable", "immutable":
-			f.hasVol = true
+			f.vol = word(t, i)
 		case "set":
 			if word(t, i+1) == "search_path" {
 				f.hasSP, f.sp = true, searchPath(t, i+2)

@@ -21,12 +21,14 @@ type result struct {
 }
 
 var dynDDL = regexp.MustCompile(`(?i)\b(create|alter)\s+(or\s+replace\s+)?(function|procedure|routine)\b|\bpartition\s+of\b|\battach\s+partition\b`)
+var dynExec = regexp.MustCompile(`(?i)\bexecute\b`)
 
-// dynamic reports a body (a function or DO block) that issues function or partition DDL: its result cannot be read statically.
+// dynamic reports a body (a function or DO block) that issues function or partition DDL, or a DO block that runs dynamic SQL (EXECUTE):
+// its result cannot be read statically.
 func dynamic(st sqlscan.Stmt) bool {
 	isDo := word(st.Toks, 0) == "do"
 	for _, k := range st.Toks {
-		if (k.Kind == sqlscan.Dollar || isDo && k.Kind == sqlscan.String) && dynDDL.MatchString(k.Text) {
+		if (k.Kind == sqlscan.Dollar || isDo && k.Kind == sqlscan.String) && (dynDDL.MatchString(k.Text) || isDo && dynExec.MatchString(k.Text)) {
 			return true
 		}
 	}
@@ -37,9 +39,16 @@ func dynamic(st sqlscan.Stmt) bool {
 func analyse(files []srcFile, complete bool) (result, error) {
 	res := result{Files: len(files)}
 	fns, tbl := newFnState(), newTblState()
+	defSchema = "public"
 	for _, f := range files {
+		if pathLocal {
+			defSchema, pathLocal = "public", false
+		}
 		for _, st := range f.Stmts {
 			res.Stmts++
+			if err := sessionPath(f.Rel, st); err != nil {
+				return res, err
+			}
 			ok, err := fns.create(f.Rel, st)
 			if err == nil && !ok {
 				ok, err = fns.alter(f.Rel, st)
@@ -73,6 +82,11 @@ func analyse(files []srcFile, complete bool) (result, error) {
 func (r result) summary() string {
 	return fmt.Sprintf("definerlint: analysed %d files, %d statements, %d functions (%d SECURITY DEFINER), %d partitions; %d findings",
 		r.Files, r.Stmts, r.Funcs, r.Definers, r.Partitions, len(r.Findings))
+}
+
+// incomplete is the accounting of a run that stopped on a tool error: how far it got, never a verdict.
+func (r result) incomplete() string {
+	return fmt.Sprintf("definerlint: INCOMPLETE (tool error, not a clean result): %d files loaded, %d statements read before the error", r.Files, r.Stmts)
 }
 
 func rules(fs []finding) string {
