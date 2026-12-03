@@ -20,6 +20,8 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
     ELSIF r.base IN ('job_kinds', 'plans', 'feature_registry', 'plan_entitlements', 'workspace_plans', 'workspace_entitlement_overrides',
         'rate_limit_overrides', 'workspace_sync', 'audit_log', 'audit_payloads') THEN
       EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
+    ELSIF r.base = 'authz_epochs' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (authz_epoch) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
     ELSIF r.base = 'jobs' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
     ELSIF r.base = 'outbox' THEN
