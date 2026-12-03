@@ -23,6 +23,8 @@ var seedPlans = map[string]plan{
 	"public.audit_payloads":                  {sql: auditWrite, why: viaDefiner + " audit.write"},
 	"public.workspace_sync":                  {sql: `SELECT ops.next_sync_id(1)`, why: viaDefiner + " ops.next_sync_id"},
 	"public.consumer_inbox":                  {sql: `SELECT ops.claim_consumer_inbox('u29-probe', gen_random_uuid())`, why: viaDefiner + " ops.claim_consumer_inbox"},
+	"public.audit_chain_heads":               {owner: true, oneRow: true, why: viaOwner + " (written only by the sealer as draqen_system)"},
+	"public.audit_anchors":                   {owner: true, why: viaOwner + " (written only by the anchor writer as draqen_system; the app reads)"},
 	"public.daily_job_runs":                  {owner: true, why: viaOwner + " (system-only table)"},
 	"public.feature_flags":                   {owner: true, why: viaOwner + " (the app reads the view feature_flags_effective)"},
 	"public.rate_limit_buckets":              {owner: true, why: viaOwner + " (reached only through ops.limiter_* definer functions)"},

@@ -119,16 +119,6 @@ func TestRewrittenChainAndAnchorRowPassWithoutTheStore(t *testing.T) {
 	}
 }
 
-// RESIDUAL, pinned on purpose: rows sealed after the last anchor are protected only by the database. An attacker who rewrites them and the head is
-// not seen until the next anchor covers them. The anchor interval (one hour) bounds the window.
-func TestResidualRewriteAfterTheLastAnchorIsNotDetected(t *testing.T) {
-	r := newRig(t)
-	ws, _ := r.anchored(t, 4, 0)
-	r.seal(t, ws, 3)
-	r.rewrite(t, ws, 5)
-	verifyOK(t, r.e, ws, audit.Verifier{Store: r.store, CheckHead: true})
-}
-
 // Rows removed at the tail are seen through the anchor even without the head.
 func TestTailDeletionAfterAnchorIsDetected(t *testing.T) {
 	r := newRig(t)

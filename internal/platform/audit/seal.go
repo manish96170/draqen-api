@@ -27,7 +27,7 @@ const MaxBatch = 5000
 type Config struct {
 	BatchSize      int // rows per head lock and transaction, 1 to MaxBatch, default MaxBatch
 	MaxBatches     int // batches per workspace and run, default 20
-	MaxWorkspaces  int // workspaces per run, default 1000
+	MaxWorkspaces  int // workspaces per page of a run (a run walks every page), default 1000
 	Placement      *tenancy.Placement
 	Clock          clock.Clock
 	WorkspaceError func(ws uuid.UUID, err error) // optional; a failing workspace never stops the others
@@ -80,29 +80,9 @@ func sysTx(cfg Config) db.TxOptions {
 // Run seals the workspaces that have unsealed rows, oldest first. A workspace that fails (a head that does not match its rows, a row with no
 // canonical form) is counted and reported and the chain of that workspace stays untouched; the others go on. It returns the first error.
 func (s *Sealer) Run(ctx context.Context) (Result, error) {
-	var ids []uuid.UUID
-	err := s.d.WithTx(ctx, sysTx(s.cfg), func(ctx context.Context, tx db.Tx) error {
-		ids = ids[:0]
-		rows, err := tx.Query(ctx, qUnsealedWS, s.cfg.MaxWorkspaces)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id uuid.UUID
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return Result{}, err
-	}
 	var res Result
 	var first error
-	for _, ws := range ids {
+	err := eachWorkspace(ctx, s.d, s.cfg, qUnsealedWS, func(ws uuid.UUID) bool {
 		n, b, err := s.SealWorkspace(ctx, ws)
 		res.Rows, res.Batches, res.Workspaces = res.Rows+n, res.Batches+b, res.Workspaces+1
 		if err != nil {
@@ -114,10 +94,11 @@ func (s *Sealer) Run(ctx context.Context) (Result, error) {
 			if first == nil {
 				first = fmt.Errorf("workspace %s: %w", ws, err)
 			}
-			if ctx.Err() != nil {
-				break
-			}
 		}
+		return ctx.Err() == nil
+	})
+	if err != nil {
+		return res, err
 	}
 	return res, first
 }

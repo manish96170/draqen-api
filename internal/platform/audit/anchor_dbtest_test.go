@@ -39,7 +39,7 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) anchorer(t *testing.T, s objectstore.Store, retention time.Duration) *audit.Anchorer {
 	t.Helper()
-	a, err := audit.NewAnchorer(r.e.openDB(t), audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: s, Retention: retention})
+	a, err := audit.NewAnchorer(r.e.openDB(t), audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: s, Retention: retention, WORMSink: retention == 0})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestAnchorCoversSealedRowsOnly(t *testing.T) {
 	ws := uuid.New()
 	r.seal(t, ws, 5)
 	r.e.seed(t, ws, 3, 1)
-	a := r.anchorer(t, r.store, 24*time.Hour)
+	a := r.anchorer(t, r.store, audit.MinRetention)
 	if wrote, err := a.AnchorWorkspace(context.Background(), ws); err != nil || !wrote {
 		t.Fatalf("wrote=%v err=%v", wrote, err)
 	}
@@ -93,7 +93,7 @@ func TestAnchorCoversSealedRowsOnly(t *testing.T) {
 	var status string
 	var count int64
 	var lock *time.Time
-	if err := r.e.admin.QueryRow(context.Background(), `SELECT status, row_count, object_lock_until FROM audit_anchors WHERE workspace_id=$1`, ws).Scan(&status, &count, &lock); err != nil || status != "written" || count != 5 || lock == nil || !lock.Equal(t0.Add(24*time.Hour)) {
+	if err := r.e.admin.QueryRow(context.Background(), `SELECT status, row_count, object_lock_until FROM audit_anchors WHERE workspace_id=$1`, ws).Scan(&status, &count, &lock); err != nil || status != "written" || count != 5 || lock == nil || !lock.Equal(t0.Add(audit.MinRetention)) {
 		t.Fatalf("%s %d %v %v", status, count, lock, err)
 	}
 	if wrote, err := a.AnchorWorkspace(context.Background(), ws); err != nil || wrote {

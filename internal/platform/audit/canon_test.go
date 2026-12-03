@@ -95,7 +95,7 @@ func TestCanonicalFormRules(t *testing.T) {
 			t.Errorf("%s\n got %s\nwant %s (%v)", in, got, want, err)
 		}
 	}
-	for _, in := range []string{`1.5`, `1e3`, `9007199254740993`, `{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":1}}}}}}}}}`} {
+	for _, in := range []string{`1.5`, `9007199254740993`, `{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":{"a":1}}}}}}}}}`} {
 		var v any
 		d := json.NewDecoder(strings.NewReader(in))
 		d.UseNumber()
@@ -116,5 +116,28 @@ func TestCanonicalFormRules(t *testing.T) {
 	}
 	if _, err := fixture().Hash(make([]byte, 31), 1); !errors.Is(err, audit.ErrNotCanonical) {
 		t.Error("a short previous hash was accepted")
+	}
+}
+
+// jsonb keeps the spelling of a number (1.0, 1.00, 1e0) while treating it as equal to 1, and audit.check_metadata accepts them: every spelling of
+// an integer hashes as that integer; a fraction, a huge exponent or a value beyond 2^53 has no form and is refused.
+func TestIntegerSpellingsShareOneForm(t *testing.T) {
+	for _, in := range []string{`1`, `1.0`, `1.00`, `1e0`, `1E0`, `10e-1`, `0.1e1`, `100e-2`} {
+		var v any
+		d := json.NewDecoder(strings.NewReader(in))
+		d.UseNumber()
+		_ = d.Decode(&v)
+		if got, err := audit.CanonJSON(v); err != nil || got != "1" {
+			t.Errorf("%s: %q %v", in, got, err)
+		}
+	}
+	for _, in := range []string{`1.5`, `1e31`, `1e-31`, `1e99999999999`, `9007199254740993.0`, `0.30000000000000004`} {
+		var v any
+		d := json.NewDecoder(strings.NewReader(in))
+		d.UseNumber()
+		_ = d.Decode(&v)
+		if _, err := audit.CanonJSON(v); !errors.Is(err, audit.ErrNotCanonical) {
+			t.Errorf("%s accepted: %v", in, err)
+		}
 	}
 }

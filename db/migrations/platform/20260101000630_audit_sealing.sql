@@ -79,3 +79,9 @@ GRANT SELECT ON audit_anchors TO draqen_app;
 -- the inputs of row_hash that the system role could not read yet (workspace_seq and the hashes it already reads)
 GRANT SELECT (payload_hash, actor_type, actor_id, on_behalf_of_user_id, action, level, category, target_type, target_id, outcome, metadata)
   ON audit_log, audit_log_default, audit_log_2026_11, audit_log_2026_12, audit_log_2027_01, audit_log_2027_02 TO draqen_system;
+
+-- the registry rows of the two ticks of internal/platform/audit (Ticks): the hourly sealer and the nightly catch-up of 06 12.1. The kinds are
+-- scheduler ticks, run inline in the leader; nothing enqueues a job of these kinds.
+INSERT INTO job_kinds (key, queue, owner_domain, cadence, schedule_class, run_mode, max_attempts, timeout_s, supports_dry_run, description) VALUES
+  ('system.audit_seal', 'jobs-maintenance', '06', 'hourly', 'T', 'inline', 5, 960, false, 'audit.seal: per workspace with unsealed audit rows, assign workspace_seq, prev_hash, row_hash and sealed_at in batches of 5,000 (draqen_system), then write the anchors'),
+  ('system.audit_seal_catchup', 'jobs-maintenance', '06', 'nightly', 'T', 'inline', 5, 960, false, 'audit.seal nightly catch-up: the same with ten times the batches per workspace');

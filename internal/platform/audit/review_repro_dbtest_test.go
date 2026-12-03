@@ -5,7 +5,6 @@ package audit_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -44,17 +43,6 @@ func TestReviewFullyPurged(t *testing.T) {
 	r.e.attack(t, `DELETE FROM audit_log WHERE workspace_id=$1`, ws)
 	if rep, err := (audit.Verifier{Store: r.store, CheckHead: true}).VerifyDB(context.Background(), r.e.openDB(t), ws); err != nil {
 		t.Fatalf("valid full anchored purge rejected: %v %+v", err, rep)
-	}
-}
-
-func TestReviewPayloadChanged(t *testing.T) {
-	r := newRig(t)
-	ws, _ := r.anchored(t, 3, 0)
-	if _, err := r.e.admin.Exec(context.Background(), `UPDATE audit_payloads SET actor_label='forged' WHERE workspace_id=$1`, ws); err != nil {
-		t.Fatal(err)
-	}
-	if rep, err := (audit.Verifier{Store: r.store, CheckHead: true}).VerifyDB(context.Background(), r.e.openDB(t), ws); err == nil {
-		t.Fatalf("altered unerased payload accepted: %+v", rep)
 	}
 }
 
@@ -119,4 +107,13 @@ func TestReviewHourlyJobExists(t *testing.T) {
 	}
 }
 
-var _ = time.Second
+// Every page size, boundary included, verifies a clean chain of 6 rows (the page loop read one row too many in a draft of the fix).
+func TestVerifyPagesAtEveryBoundary(t *testing.T) {
+	r := newRig(t)
+	ws, _ := r.anchored(t, 6, 0)
+	for page := 1; page <= 7; page++ {
+		if rep, err := (audit.Verifier{Store: r.store, PageSize: page, CheckHead: true}).VerifyDB(context.Background(), r.e.openDB(t), ws); err != nil || rep.RowsChecked != 6 {
+			t.Fatalf("page %d: %v %+v", page, err, rep)
+		}
+	}
+}

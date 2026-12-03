@@ -119,7 +119,7 @@ func TestParallelAnchorersWriteOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for range 8 {
-		a := r.anchorer(t, r.store, time.Hour)
+		a := r.anchorer(t, r.store, audit.MinRetention)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -148,7 +148,7 @@ func TestRetentionWithoutObjectLockFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.anchorer(t, st, time.Hour).AnchorWorkspace(context.Background(), ws); err == nil || r.anchorStatus(t, ws) != "pending" {
+	if _, err := r.anchorer(t, st, audit.MinRetention).AnchorWorkspace(context.Background(), ws); err == nil || r.anchorStatus(t, ws) != "pending" {
 		t.Fatalf("err=%v status=%q", err, r.anchorStatus(t, ws))
 	}
 }

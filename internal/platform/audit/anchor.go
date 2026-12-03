@@ -17,12 +17,21 @@ import (
 // later anchor is created for the workspace until an operator resolves it (a planted or altered object is exactly what the anchor exists to show).
 var ErrAnchorConflict = errors.New("audit: anchor object exists with another body")
 
-// AnchorConfig adds the store and the object-lock term to Config. Retention 0 writes without a lock (on-prem sinks without object lock); a
-// positive term needs the store capability object_lock and fails closed without it. The store must support conditional_put.
+// MinRetention is the shortest object-lock term of an anchor (F22 RULE-6: compliance retention of at least one year).
+const MinRetention = 365 * 24 * time.Hour
+
+// ErrLockReceipt: the store's receipt for an anchor object does not show the requested retention.
+var ErrLockReceipt = errors.New("audit: anchor object is not locked as required")
+
+// AnchorConfig adds the store and the object-lock term to Config. Retention must be at least MinRetention and the store must support object_lock
+// and conditional_put; the receipt of every put is checked against the term. WORMSink is the one explicit opt-out: the deployment asserts that the
+// store is a write-once sink that needs no lock term (an on-prem WORM share); it is a proposal awaiting owner and the verifier then cannot see a
+// lock. Without Retention and without WORMSink the constructor fails.
 type AnchorConfig struct {
 	Config
 	Store     objectstore.Store
 	Retention time.Duration
+	WORMSink  bool
 }
 
 // Anchorer writes one anchor per workspace and hour over sealed rows only.
@@ -33,39 +42,19 @@ type Anchorer struct {
 
 func NewAnchorer(d db.DB, cfg AnchorConfig) (*Anchorer, error) {
 	c, err := normalize(cfg.Config)
-	if d == nil || cfg.Store == nil || cfg.Retention < 0 || err != nil {
-		return nil, errors.New("audit: anchorer needs a database, a store, a non-negative retention and valid limits")
+	if d == nil || cfg.Store == nil || cfg.Retention < 0 || (cfg.Retention < MinRetention && !cfg.WORMSink) || err != nil {
+		return nil, errors.New("audit: anchorer needs a database, a store, a retention of at least one year (or an explicit WORM sink) and valid limits")
 	}
 	cfg.Config = c
 	return &Anchorer{d: d, cfg: cfg}, nil
 }
 
 // Run anchors every workspace whose sealed head is ahead of its last written anchor, or that has an unfinished anchor. One failing workspace
-// does not stop the others; the first error is returned.
+// does not stop the others and cannot starve them (eachWorkspace); the first error is returned.
 func (a *Anchorer) Run(ctx context.Context) (Result, error) {
-	var ids []uuid.UUID
-	err := a.d.WithTx(ctx, sysTx(a.cfg.Config), func(ctx context.Context, tx db.Tx) error {
-		ids = ids[:0]
-		rows, err := tx.Query(ctx, qAnchorWS, a.cfg.MaxWorkspaces)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id uuid.UUID
-			if err := rows.Scan(&id); err != nil {
-				return err
-			}
-			ids = append(ids, id)
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return Result{}, err
-	}
 	var res Result
 	var first error
-	for _, ws := range ids {
+	err := eachWorkspace(ctx, a.d, a.cfg.Config, qAnchorWS, func(ws uuid.UUID) bool {
 		res.Workspaces++
 		wrote, err := a.AnchorWorkspace(ctx, ws)
 		if wrote {
@@ -78,6 +67,10 @@ func (a *Anchorer) Run(ctx context.Context) (Result, error) {
 				first = fmt.Errorf("workspace %s: %w", ws, err)
 			}
 		}
+		return ctx.Err() == nil
+	})
+	if err != nil {
+		return res, err
 	}
 	return res, first
 }

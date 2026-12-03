@@ -99,7 +99,7 @@ func TestAnchorStatementFailureLeavesNoHalfAnchor(t *testing.T) {
 	r := newRig(t)
 	count := func(k int32, ws uuid.UUID) (*faultDB, error) {
 		fd := &faultDB{DB: r.e.openDB(t), k: k}
-		a, err := audit.NewAnchorer(fd, audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: r.store})
+		a, err := audit.NewAnchorer(fd, audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: r.store, WORMSink: true})
 		if err != nil {
 			t.Fatal(err)
 		}

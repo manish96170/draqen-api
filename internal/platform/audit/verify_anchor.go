@@ -22,6 +22,7 @@ type anchorRow struct {
 	root, prev   []byte
 	bucket, key  string
 	status       string
+	version      *string
 	written      bool
 	bodyBytes    []byte
 	bodyChecksum []byte
@@ -36,7 +37,7 @@ func readAnchors(ctx context.Context, q db.Querier, ws uuid.UUID) ([]anchorRow, 
 	var out []anchorRow
 	for rows.Next() {
 		var a anchorRow
-		if err := rows.Scan(&a.id, &a.ws, &a.at, &a.from, &a.to, &a.n, &a.root, &a.prev, &a.bucket, &a.key, &a.status); err != nil {
+		if err := rows.Scan(&a.id, &a.ws, &a.at, &a.from, &a.to, &a.n, &a.root, &a.prev, &a.bucket, &a.key, &a.status, &a.version); err != nil {
 			return nil, err
 		}
 		a.written = a.status == "written"
@@ -49,42 +50,65 @@ func readAnchors(ctx context.Context, q db.Querier, ws uuid.UUID) ([]anchorRow, 
 	return out, rows.Err()
 }
 
-func anchorEnding(all []anchorRow, seq int64) *anchorRow {
+// anchorEnding finds the anchor that ends at seq. A pending anchor is evidence like a written one (its root must match the chain); only a
+// written anchor may stand for a purged prefix. A failed anchor is never evidence.
+func anchorEnding(all []anchorRow, seq int64, writtenOnly bool) *anchorRow {
 	for i := range all {
-		if all[i].written && all[i].to == seq {
+		if all[i].to == seq && all[i].status != "failed" && (all[i].written || !writtenOnly) {
 			return &all[i]
 		}
 	}
 	return nil
 }
 
-// checkAnchors tests what needs no chain rows: the links between written anchors, and (with a store) that each object equals the body rebuilt from
-// its row and that the store holds no anchor object of this workspace that the database does not know.
+func lastWritten(all []anchorRow) *anchorRow {
+	var l *anchorRow
+	for i := range all {
+		if all[i].written {
+			l = &all[i]
+		}
+	}
+	return l
+}
+
+// checkAnchors tests what needs no chain rows. A failed anchor is a finding. Pending and written anchors must link to each other, a written one may
+// not follow a pending one (a demotion would otherwise hide it), and with a store each object must equal the body rebuilt from its row (a pending
+// anchor whose object is not there yet is the one allowed absence); the store may hold no object of this workspace that the database does not know.
 func (v Verifier) checkAnchors(ctx context.Context, rep Report, all []anchorRow, ws uuid.UUID) (Report, error) {
 	var prev *anchorRow
 	for i := range all {
 		a := &all[i]
-		if !a.written {
-			continue
+		switch {
+		case a.status == "failed":
+			rep.AnchorMismatch = true
+			return bad(rep, a.to, "anchor ending at %d is failed", a.to)
+		case a.written && prev != nil && !prev.written:
+			rep.AnchorMismatch = true
+			return bad(rep, a.to, "written anchor ending at %d follows a pending one", a.to)
 		}
-		rep.AnchorsChecked++
+		if a.written {
+			rep.AnchorsChecked++
+		} else {
+			rep.PendingAnchors++
+		}
 		if (prev == nil && (a.from != 1 || a.prev != nil)) || (prev != nil && (a.from != prev.to+1 || !bytes.Equal(a.prev, prev.bodyChecksum))) {
 			rep.AnchorMismatch = true
-			r, e := bad(rep, a.to, "anchor ending at %d does not follow the previous anchor", a.to)
-			return r, e
+			return bad(rep, a.to, "anchor ending at %d does not follow the previous anchor", a.to)
 		}
 		prev = a
 		if v.Store == nil {
 			continue
 		}
-		body, err := readObject(ctx, v.Store, a)
-		if err != nil || !bytes.Equal(body, a.bodyBytes) {
+		body, info, err := readObject(ctx, v.Store, a)
+		switch {
+		case errors.Is(err, ports.ErrNotFound) && !a.written:
+			continue
+		case err != nil && !errors.Is(err, ports.ErrNotFound):
+			return rep, err
+		case err != nil || !bytes.Equal(body, a.bodyBytes), a.version != nil && info.VersionID != "" && info.VersionID != *a.version,
+			v.RequireLock && a.written && info.RetainUntil.Before(a.at.Add(MinRetention)):
 			rep.AnchorMismatch = true
-			if err != nil && !errors.Is(err, ports.ErrNotFound) {
-				return rep, err
-			}
-			r, e := bad(rep, a.to, "anchor object of sequence %d is missing or differs from its row", a.to)
-			return r, e
+			return bad(rep, a.to, "anchor object of sequence %d is missing, differs from its row, or is not locked as required", a.to)
 		}
 	}
 	if v.Store == nil {
@@ -93,11 +117,18 @@ func (v Verifier) checkAnchors(ctx context.Context, rep Report, all []anchorRow,
 	return v.checkStrays(ctx, rep, all, ws)
 }
 
-func readObject(ctx context.Context, s objectstore.Store, a *anchorRow) ([]byte, error) {
-	rc, _, err := s.Get(ctx, objectstore.Bucket(a.bucket), a.key, objectstore.GetOpts{})
+// readObject reads the exact version the database recorded. A store that cannot serve it is an error, not a reason to read the latest object (a
+// newer version or a delete marker could hide the original). No recorded version means a sink without versions, which must hold one object per key.
+func readObject(ctx context.Context, s objectstore.Store, a *anchorRow) ([]byte, objectstore.Info, error) {
+	var o objectstore.GetOpts
+	if a.version != nil {
+		o.VersionID = *a.version
+	}
+	rc, info, err := s.Get(ctx, objectstore.Bucket(a.bucket), a.key, o)
 	if err != nil {
-		return nil, err
+		return nil, objectstore.Info{}, err
 	}
 	defer rc.Close()
-	return io.ReadAll(io.LimitReader(rc, 1<<20))
+	b, err := io.ReadAll(io.LimitReader(rc, 1<<20))
+	return b, info, err
 }

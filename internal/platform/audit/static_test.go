@@ -58,9 +58,13 @@ func TestStatementsNameNeitherPayloadsNorSyncIDs(t *testing.T) {
 	src := sources(t)
 	for f, s := range src {
 		lit := literals(t, f)
-		for _, banned := range []string{"audit_payloads", "next_sync_id", "audit.write", "session_id", "request_id", "elevation_id", "SELECT *"} {
-			if strings.Contains(lit, banned) {
-				t.Errorf("%s names %s in a literal", f, banned)
+		banned := []string{"audit_payloads", "next_sync_id", "audit.write", "session_id", "request_id", "elevation_id", "SELECT *"}
+		for _, b := range banned {
+			if b == "audit_payloads" && (f == "verify_sql.go" || f == "verify_payload.go") {
+				continue // the verifier's own statement, read as the caller's role; every other file, the sealer's included, must not name it
+			}
+			if strings.Contains(lit, b) {
+				t.Errorf("%s names %s in a literal", f, b)
 			}
 		}
 		if strings.Contains(s, "NextSyncID") {
