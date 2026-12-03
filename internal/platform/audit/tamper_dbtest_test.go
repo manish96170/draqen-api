@@ -5,6 +5,7 @@ package audit_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -72,11 +73,16 @@ func argsFor(q, sql string, args []any) []any {
 	return nil
 }
 
-func expectBroken(t *testing.T, e *env, ws uuid.UUID, v audit.Verifier, seq int64) audit.Report {
+func expectBroken(t *testing.T, e *env, ws uuid.UUID, v audit.Verifier, seq int64, reason ...string) audit.Report {
 	t.Helper()
 	rep, err := v.VerifyDB(context.Background(), e.openDB(t), ws)
 	if !errors.Is(err, audit.ErrChainBroken) || rep.OK() || rep.FirstBadSeq != seq {
 		t.Fatalf("want a broken chain at %d, got err=%v report=%+v", seq, err, rep)
+	}
+	for _, r := range reason {
+		if !strings.Contains(rep.Reason, r) {
+			t.Fatalf("reason %q does not contain %q", rep.Reason, r)
+		}
 	}
 	return rep
 }
@@ -125,7 +131,11 @@ func TestTamperIsDetected(t *testing.T) {
 			ws := chain(t, e, 6)
 			verifyOK(t, e, ws, audit.Verifier{CheckHead: true})
 			e.attack(t, tc.sql, ws)
-			expectBroken(t, e, ws, audit.Verifier{CheckHead: true}, tc.bad)
+			var why []string
+			if tc.name == "delete a middle row" {
+				why = append(why, "deleted, duplicated or reordered") // the sequence check, not only the hashes, names it
+			}
+			expectBroken(t, e, ws, audit.Verifier{CheckHead: true}, tc.bad, why...)
 		})
 	}
 }
