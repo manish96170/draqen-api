@@ -91,7 +91,7 @@ func (r *run) sqlFiles(rel string, request bool) error {
 			}
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(filepath.Clean(p)) //nolint:gosec // G122, G703: trusted local tree walked by a dev tool, no untrusted writer swaps paths
 		if err != nil {
 			return err
 		}

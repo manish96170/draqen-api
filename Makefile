@@ -88,3 +88,6 @@ seed: ## deterministic seed (PROFILE=tiny|small|large)
 # so a named volume, even one with a 64-hex name, is kept. Never runs `docker volume prune` / `system prune`.
 docker-clean-volumes: ## list dangling anonymous Docker volumes; CONFIRM=1 removes them
 	@sh tools/ci/docker-clean-volumes.sh
+
+lint-golangci: ## golangci-lint zero-findings gate with a known-bad fixture self-test (pinned version)
+	sh tools/ci/golangci.sh

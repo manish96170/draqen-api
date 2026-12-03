@@ -15,10 +15,10 @@ import (
 
 // composes reports whether fn calls Compose(ctx, q, req) with the result bound to a name that is used again.
 func composes(fn *ast.FuncDecl) bool {
-	uses := map[*ast.Object]int{}
+	uses := map[string]int{}
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id.Obj != nil {
-			uses[id.Obj]++
+		if id, ok := n.(*ast.Ident); ok {
+			uses[id.Name]++
 		}
 		return true
 	})
@@ -33,7 +33,7 @@ func composes(fn *ast.FuncDecl) bool {
 			return true
 		}
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Compose" {
-			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Obj != nil && uses[id.Obj] > 1 {
+			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name != "_" && uses[id.Name] > 1 {
 				found = true
 			}
 		}
@@ -82,7 +82,7 @@ var (
 // checkSQLC checks the queries of one sqlc file: a read of a registered table needs a visible_* predicate
 // or `-- visibility:exempt <reason>` (testing-strategy 5.4).
 func checkSQLC(root, rel string, re *regexp.Regexp, tables map[string]string) ([]finding, error) {
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(root, rel)))
 	if err != nil {
 		return nil, err
 	}

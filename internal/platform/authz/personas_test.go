@@ -13,7 +13,6 @@ type env struct {
 	team          uuid.UUID
 	wsOff, setOff bool
 	entOff        []string
-	system        bool
 }
 
 type persona struct {

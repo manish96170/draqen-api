@@ -29,7 +29,7 @@ func TestGoldenAndCounts(t *testing.T) {
 	}
 	got, _ := os.ReadFile(out)
 	if update {
-		os.WriteFile("testdata/registries_gen.golden", got, 0o644)
+		_ = os.WriteFile("testdata/registries_gen.golden", got, 0o644)
 	}
 	want, _ := os.ReadFile("testdata/registries_gen.golden")
 	if !bytes.Equal(got, want) {
@@ -62,7 +62,7 @@ func TestCheckMode(t *testing.T) {
 	if err := run(args, &bytes.Buffer{}); err != nil {
 		t.Fatalf("fresh output reported drift: %v", err)
 	}
-	os.WriteFile(out, []byte("package gen\n"), 0o644)
+	_ = os.WriteFile(out, []byte("package gen\n"), 0o644)
 	if err := run(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale output: %v", err)
 	}

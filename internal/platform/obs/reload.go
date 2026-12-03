@@ -100,7 +100,7 @@ func (r *Reloader) refresh(ctx context.Context) {
 			return
 		}
 		if l, err := ParseLevel(got.s); err == nil {
-			r.lvl.Store(int32(l))
+			r.lvl.Store(int32(l)) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 		}
 	case <-ctx.Done():
 	}

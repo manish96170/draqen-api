@@ -35,7 +35,7 @@ type wireCursor struct {
 // FilterHash binds a cursor to the filter and order it was issued for (fnv64, hex).
 func FilterHash(filter, order, dir string) string {
 	h := fnv.New64a()
-	fmt.Fprintf(h, "%s\x00%s\x00%s", filter, order, dir)
+	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s", filter, order, dir)
 	return fmt.Sprintf("%016x", h.Sum64())
 }
 

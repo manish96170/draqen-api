@@ -87,14 +87,14 @@ func LoadAllow(root, file, lint string) (Allow, error) {
 // A malformed row, an expired row, a duplicate, a missing path or an unknown lint is an error. A missing file is an empty list.
 func LoadAllowAt(root, file, lint string, now time.Time) (Allow, error) {
 	a := Allow{Cap: map[string]int{}, hit: map[string]bool{}, sites: map[rowKey]*siteRow{}}
-	f, err := os.Open(filepath.Join(root, file))
+	f, err := os.Open(filepath.Clean(filepath.Join(root, file)))
 	if os.IsNotExist(err) {
 		return a, nil
 	}
 	if err != nil {
 		return a, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	seen := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
@@ -133,7 +133,7 @@ func LoadAllowAt(root, file, lint string, now time.Time) (Allow, error) {
 // CheckGrowth fails when the list holds more rows than the approved baseline in tools/lint/allow.baseline
 // (lines `<list> <rows>`). A list without a baseline entry may hold no rows.
 func CheckGrowth(root, list string, rows int) error {
-	data, _ := os.ReadFile(filepath.Join(root, "tools/lint/allow.baseline"))
+	data, _ := os.ReadFile(filepath.Clean(filepath.Join(root, "tools/lint/allow.baseline")))
 	base := 0
 	for _, l := range strings.Split(string(data), "\n") {
 		if f := strings.Fields(l); len(f) == 2 && f[0] == list {

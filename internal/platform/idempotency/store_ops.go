@@ -100,7 +100,7 @@ func (s *store) Checkpoint(ctx context.Context, tx db.Tx, c Claim, index int, re
 }
 
 func (s *store) Withhold(ctx context.Context, c Claim, status int) error {
-	return s.claimOp(ctx, c, finishSQL, int16(status), true, nil, nil, nil, nil, nil, nil)
+	return s.claimOp(ctx, c, finishSQL, int16(status), true, nil, nil, nil, nil, nil, nil) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 }
 
 func (s *store) Complete(ctx context.Context, c Claim, st Stored) error {
@@ -117,7 +117,7 @@ func (s *store) Complete(ctx context.Context, c Claim, st Stored) error {
 			return err
 		}
 	}
-	return s.claimOp(ctx, c, finishSQL, int16(st.Status), false, nilUUID(st.ResourceRef), nilInt(st.LastSyncID), nilUUID(st.ChangeGroupID),
+	return s.claimOp(ctx, c, finishSQL, int16(st.Status), false, nilUUID(st.ResourceRef), nilInt(st.LastSyncID), nilUUID(st.ChangeGroupID), //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 		nilStr(st.ETag), body, hdr)
 }
 

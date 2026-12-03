@@ -40,7 +40,7 @@ var (
 
 	rAll, rRead, rNone, rTeam, rDenyLbl, rOwn, rStat, rCust, rGuest = nid(10), nid(11), nid(12), nid(13), nid(14), nid(15), nid(16), nid(17), nid(18)
 	tm0, tm1, tm2, tm3                                              = nid(30), nid(31), nid(32), nid(33)
-	lblX, orgA, cust1, uAdmin                                       = nid(61), nid(81), nid(51), nid(99)
+	lblX, orgA, cust1                                               = nid(61), nid(81), nid(51)
 )
 
 var atoms = []string{"issue.read", "comment.read.external", "comment.read.internal", "project.read", "customer.read"}
@@ -69,13 +69,12 @@ func allowAtoms(scope string, sid uuid.UUID, conds []authz.Cond, as ...string) [
 }
 
 type world struct {
-	mu            sync.Mutex
-	ws            *authz.WorkspaceSnapshot
-	actors        map[uuid.UUID]*authz.ActorSnapshot
-	epochs        map[uuid.UUID]reqctx.Epochs
-	acLoads       int
-	wsLoads       int
-	block, signal chan struct{}
+	mu      sync.Mutex
+	ws      *authz.WorkspaceSnapshot
+	actors  map[uuid.UUID]*authz.ActorSnapshot
+	epochs  map[uuid.UUID]reqctx.Epochs
+	acLoads int
+	wsLoads int
 }
 
 func (w *world) Workspace(context.Context, db.Querier, uuid.UUID) (*authz.WorkspaceSnapshot, error) {

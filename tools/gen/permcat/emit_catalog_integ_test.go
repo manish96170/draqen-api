@@ -35,12 +35,12 @@ func runGenerated(t *testing.T, catalog, allowed string, wantCount string) {
 	}
 	for _, f := range []string{"atoms_gen.go", catalogFile} {
 		b, _ := os.ReadFile(filepath.Join(dir, f))
-		os.WriteFile(filepath.Join(dir, f), bytes.ReplaceAll(b, []byte("package permcat"), []byte("package "+name)), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, f), bytes.ReplaceAll(b, []byte("package permcat"), []byte("package "+name)), 0o644)
 	}
 	tpl, _ := os.ReadFile("testdata/catalog_integ.go.txt")
 	tpl = bytes.ReplaceAll(tpl, []byte("PKGNAME"), []byte(name))
 	tpl = bytes.ReplaceAll(tpl, []byte("ALLOWED"), []byte(allowed))
-	os.WriteFile(filepath.Join(dir, "gen_test.go"), tpl, 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "gen_test.go"), tpl, 0o644)
 	replace := map[string]string{}
 	for _, f := range []string{"atoms_gen.go", catalogFile, "gen_test.go"} {
 		replace[filepath.Join(root, "internal", "gen", name, f)] = filepath.Join(dir, f)

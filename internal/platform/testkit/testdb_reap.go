@@ -31,7 +31,7 @@ var reapTimeout = 20 * time.Second
 func reapOut(args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), reapTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd := exec.CommandContext(ctx, "docker", args...) //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	cmd.WaitDelay = time.Second
 	return cmd.Output()
 }

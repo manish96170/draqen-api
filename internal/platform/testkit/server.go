@@ -128,7 +128,7 @@ func (s *Server) Do(t testing.TB, a TestActor, method, path string, body any) Re
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)

@@ -110,7 +110,8 @@ func TestIdempotencyCheckpointValidation(t *testing.T) {
 			return s.Checkpoint(cx, tx, c, i, []byte(b))
 		})
 	}
-	if cp(0, "a") != nil || cp(0, "a") != nil {
+	first, second := cp(0, "a"), cp(0, "a")
+	if first != nil || second != nil {
 		t.Fatal("same index and bytes must be a no-op")
 	}
 	if err := cp(0, "other"); !errors.Is(err, idempotency.ErrCheckpointConflict) {

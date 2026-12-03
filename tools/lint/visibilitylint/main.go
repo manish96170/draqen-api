@@ -52,7 +52,7 @@ var (
 
 // loadRegistry returns table (lower case) -> entity name; ok is false when the file is absent.
 func loadRegistry(path string) (tables map[string]string, ok bool, err error) {
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		if os.IsNotExist(err) {
 			err = nil

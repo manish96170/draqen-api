@@ -64,7 +64,7 @@ func buildTemplate(ctx context.Context, c *cluster) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.WithoutCancel(ctx))
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	r, err := migrate.New(migrate.NewPgStore(conn, nil), os.DirFS(root), migrate.Options{Release: "0.0.1"})
 	if err != nil {
 		return err
@@ -95,7 +95,7 @@ func (c *cluster) adminExec(ctx context.Context, sql string) error {
 	if err != nil {
 		return errors.New("testkit: admin connection failed")
 	}
-	defer conn.Close(context.WithoutCancel(ctx))
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	_, err = conn.Exec(ctx, sql, pgx.QueryExecModeSimpleProtocol)
 	return err
 }
@@ -106,7 +106,7 @@ func readRolesScript() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b, err := os.ReadFile(filepath.Join(root, "..", "..", "deploy", "sql", "draqen_roles.sql"))
+	b, err := os.ReadFile(filepath.Clean(filepath.Join(root, "..", "..", "deploy", "sql", "draqen_roles.sql")))
 	if err != nil {
 		return "", errors.New("testkit: deploy/sql/draqen_roles.sql not found")
 	}

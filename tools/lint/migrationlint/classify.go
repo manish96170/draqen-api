@@ -16,7 +16,6 @@ type Info struct {
 }
 
 var createObjects = map[string]bool{"schema": true, "extension": true, "type": true, "view": true, "function": true, "procedure": true, "trigger": true, "sequence": true, "domain": true}
-var createMods = map[string]bool{"or": true, "replace": true, "unique": true, "temp": true, "temporary": true, "unlogged": true, "global": true, "local": true, "recursive": true, "materialized": true, "constraint": true}
 var alterOther = map[string]bool{"policy": true, "sequence": true, "type": true, "index": true, "view": true, "function": true, "procedure": true, "schema": true, "extension": true, "domain": true}
 var txnWords = map[string]bool{"begin": true, "commit": true, "rollback": true, "start": true, "savepoint": true, "release": true, "end": true, "abort": true, "prepare": true}
 
