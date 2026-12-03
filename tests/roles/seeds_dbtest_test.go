@@ -30,12 +30,16 @@ var seeds = map[string]string{
 	"rate_limit_overrides":            `INSERT INTO rate_limit_overrides (id, workspace_id, subject_kind, reason) VALUES (gen_random_uuid(), $1, 'workspace', 'r')`,
 	"api_usage_hourly":                `INSERT INTO api_usage_hourly (workspace_id, hour, credential_kind, credential_id, endpoint) VALUES ($1, '2026-11-24 10:00:00+00', 'api_key', gen_random_uuid(), 'e')`,
 	"feature_flags":                   `INSERT INTO feature_flags (id, key, workspace_id) VALUES (gen_random_uuid(), 'f', $1)`,
+	"settings":                        `INSERT INTO settings (workspace_id, scope_type, scope_id, key, value) VALUES ($1, 'workspace', $1, 'seed.flag', 'true')`,
 }
 
 func (e *env) seed(t testing.TB) {
 	t.Helper()
 	su := e.conn(t, "postgres", "draqen")
 	// the superuser bypasses RLS, so these inserts do not need a context
+	if _, err := su.Exec(context.Background(), seedFlagDef); err != nil {
+		t.Fatalf("seed setting_defs: %v", err)
+	}
 	for tbl, q := range seeds {
 		for _, ws := range []uuid.UUID{wsA, wsB} {
 			if _, err := su.Exec(context.Background(), q, ws); err != nil {

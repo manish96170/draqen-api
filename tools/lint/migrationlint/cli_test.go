@@ -30,7 +30,7 @@ func TestCommandRefusesReviewerProbes(t *testing.T) {
 			t.Fatal(err)
 		}
 		if c.sql != "" {
-			p := filepath.Join(root, "db", "migrations", "platform", "20260101000600_probe.sql")
+			p := filepath.Join(root, "db", "migrations", "platform", "20991231235959_probe.sql")
 			if err := os.WriteFile(p, []byte(hdr+c.sql), 0o600); err != nil {
 				t.Fatal(err)
 			}
