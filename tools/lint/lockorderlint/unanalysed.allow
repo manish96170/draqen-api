@@ -1,5 +1,2 @@
 # Items the lint could not analyse and a reviewer accepted. Format: kind TAB name TAB reason. A trailing ? on the kind lets an entry match nothing.
-# The generated eventcat catalogue is not committed (internal/gen/eventcat holds a .gitkeep): without `go run ./tools/gen/eventcat` the eventcat
-# configuration of the events package cannot type-check. After generation it is analysed and this entry is not needed.
-package?	internal/platform/events [eventcat]	generated internal/gen/eventcat is absent from a bare checkout; the default configuration of the same package is analysed
-package?	internal/platform/events [dbtest+eventcat]	generated internal/gen/eventcat is absent from a bare checkout; the dbtest configuration of the events package (added by the queue adapter dbtests, F00-U14) hits the same gap; the other configurations of the package are analysed
+# No row is needed for generated code: CI runs `make gen-platform` before the lints, and a tree without internal/gen is reported as unanalysed.
