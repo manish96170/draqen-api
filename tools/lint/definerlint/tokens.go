@@ -48,7 +48,7 @@ func seq(t tokens, ws ...string) bool {
 	return false
 }
 
-// qname reads `name` or `schema.name` at i; an unqualified name belongs to defSchema (public unless a migration set search_path). next is the index after it.
+// qname reads `name` or `schema.name` at i; an unqualified name belongs to public, and is refused after a search_path change (nameErr); a quoted name with a dot is refused too. next is the index after it.
 func qname(t tokens, i int) (string, int) {
 	id := func(j int) (string, bool) {
 		if j < len(t) && (t[j].Kind == sqlscan.Word || t[j].Kind == sqlscan.Ident) {
@@ -60,13 +60,21 @@ func qname(t tokens, i int) (string, int) {
 	if !ok {
 		return "", i
 	}
+	for _, k := range t[i:min(len(t), i+3)] {
+		if k.Kind == sqlscan.Ident && strings.Contains(k.Text, ".") {
+			nameErr = "a quoted identifier containing a dot cannot be analysed (the lint keys objects as schema.name)"
+		}
+	}
 	if isPunct(t, i+1, ".") {
 		if b, ok := id(i + 2); ok {
 			return a + "." + b, i + 3
 		}
 		return "", i
 	}
-	return defSchema + "." + a, i + 1
+	if pathSet {
+		nameErr = "unqualified name after a search_path change: qualify the schema"
+	}
+	return "public." + a, i + 1
 }
 
 // closing returns the index of the parenthesis that closes the one at i, or -1.
@@ -87,11 +95,14 @@ func closing(t tokens, i int) int {
 func nameList(t tokens, i int) []string {
 	var out []string
 	for {
+		saved := pathSet
+		pathSet = false // roles and schema names are not resolved through the search_path
 		n, j := qname(t, i)
+		pathSet = saved
 		if n == "" {
 			return out
 		}
-		out = append(out, strings.TrimPrefix(n, defSchema+"."))
+		out = append(out, strings.TrimPrefix(n, "public."))
 		if !isPunct(t, j, ",") {
 			return out
 		}

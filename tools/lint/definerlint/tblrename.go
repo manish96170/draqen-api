@@ -35,6 +35,9 @@ func (s *tblState) move(old, to string) {
 func renamed(t tokens, n string, j int) string {
 	schema, base, _ := strings.Cut(n, ".")
 	var x string
+	if j+2 < len(t) && strings.Contains(t[j+2].Text, ".") {
+		nameErr = "a new name containing a dot cannot be analysed"
+	}
 	switch {
 	case word(t, j) == "rename" && word(t, j+1) == "to" && j+2 < len(t):
 		x = schema + "." + t[j+2].Text

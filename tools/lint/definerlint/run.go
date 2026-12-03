@@ -23,12 +23,14 @@ type result struct {
 var dynDDL = regexp.MustCompile(`(?i)\b(create|alter)\s+(or\s+replace\s+)?(function|procedure|routine)\b|\bpartition\s+of\b|\battach\s+partition\b`)
 var dynExec = regexp.MustCompile(`(?i)\bexecute\b`)
 
-// dynamic reports a body (a function or DO block) that issues function or partition DDL, or a DO block that runs dynamic SQL (EXECUTE):
-// its result cannot be read statically.
+// dynamic reports code (a DO block, a function or a procedure) that issues function or partition DDL or runs dynamic SQL (EXECUTE): what a
+// migration does by calling it cannot be read statically, so any such body is refused.
 func dynamic(st sqlscan.Stmt) bool {
-	isDo := word(st.Toks, 0) == "do"
-	for _, k := range st.Toks {
-		if (k.Kind == sqlscan.Dollar || isDo && k.Kind == sqlscan.String) && (dynDDL.MatchString(k.Text) || isDo && dynExec.MatchString(k.Text)) {
+	t := st.Toks
+	isDo := word(t, 0) == "do"
+	code := isDo || word(t, 0) == "create" && (kindWord(word(t, 1)) || seq(t[:min(len(t), 4)], "or", "replace") && kindWord(word(t, 3)))
+	for _, k := range t {
+		if (k.Kind == sqlscan.Dollar || code && k.Kind == sqlscan.String) && (dynDDL.MatchString(k.Text) || code && dynExec.MatchString(k.Text)) {
 			return true
 		}
 	}
@@ -39,13 +41,11 @@ func dynamic(st sqlscan.Stmt) bool {
 func analyse(files []srcFile, complete bool) (result, error) {
 	res := result{Files: len(files)}
 	fns, tbl := newFnState(), newTblState()
-	defSchema = "public"
+	pathSet = false
 	for _, f := range files {
-		if pathLocal {
-			defSchema, pathLocal = "public", false
-		}
 		for _, st := range f.Stmts {
 			res.Stmts++
+			nameErr = ""
 			if err := sessionPath(f.Rel, st); err != nil {
 				return res, err
 			}
@@ -66,6 +66,9 @@ func analyse(files []srcFile, complete bool) (result, error) {
 				res.Findings = append(res.Findings, finding{f.Rel, st.Line, "dynamic-ddl", "function or partition DDL inside a body cannot be checked; write it as a plain statement"})
 			}
 			tbl.feed(f.Rel, st)
+			if nameErr != "" {
+				return res, fmt.Errorf("%s:%d: %s", f.Rel, st.Line, nameErr)
+			}
 		}
 	}
 	var d []finding

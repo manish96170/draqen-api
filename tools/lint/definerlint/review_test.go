@@ -70,7 +70,7 @@ func TestReviewFindings(t *testing.T) {
 		"U59-07 bulk functions":     {map[string]string{extraFile: mhead + "GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public, ops TO PUBLIC;\n"}, "public-execute"},
 		"U59-08 duplicate version":  {map[string]string{"platform/20260101000530_a.sql": mhead + "SELECT 1;\n", "platform/20260101000530_z.sql": mhead + "SELECT 2;\n"}, "error:duplicate version"},
 		"U59-08 unknown module dir": {map[string]string{"unknown/20260101000530_a.sql": mhead + "SELECT 1;\n"}, "error:not a module"},
-		"U59-11 unqualified alter":  {map[string]string{extraFile: mhead + "SET search_path = ops, pg_catalog;\nALTER FUNCTION claim_consumer_inbox(text, uuid) SECURITY INVOKER;\n"}, "inventory-missing"},
+		"U59-11 unqualified alter":  {map[string]string{extraFile: mhead + "SET search_path = ops, pg_catalog;\nALTER FUNCTION claim_consumer_inbox(text, uuid) SECURITY INVOKER;\n"}, "error:unqualified"},
 		"U59-12 immutable":          {map[string]string{extraFile: mhead + fnSQL("auth", "resolve_share", "token_hash bytea", "bytea", "IMMUTABLE", "draqen_public")}, "volatility"},
 	}
 	for name, c := range cases {

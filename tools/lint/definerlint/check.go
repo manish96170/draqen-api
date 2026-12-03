@@ -24,7 +24,6 @@ const definerRole = "draqen_definer"
 func checkFns(s *fnState, complete bool) (out []finding, definers int) {
 	done := map[string]bool{}
 	found := map[string]bool{}
-	planned := map[string]string{} // a row without a signature admits exactly one function identity
 	for _, key := range s.order {
 		f := s.m[key]
 		if f == nil || done[key] || !f.definer {
@@ -36,16 +35,17 @@ func checkFns(s *fnState, complete bool) (out []finding, definers int) {
 		e := find(f.name, f.key)
 		if e == nil {
 			add("inventory", "SECURITY DEFINER function is not in the inventory of data-model/01 3.0.3 (add the row there and in inventory.go in the same PR)")
-		} else if first, dup := planned[e.Name]; dup && e.Sig == "" && first != f.key {
-			add("inventory", "second overload of "+e.Name+" (the row admits only "+first+"; pin the signature in the inventory row)")
 		} else {
-			found[e.Name], planned[e.Name] = true, f.key
+			found[e.Name] = true
+			if e.Sig == "" {
+				add("inventory", "the argument types of this inventory row are not fixed by the contract; get an owner-approved signature in data-model/01 3.0.3 and inventory.go")
+			}
 		}
 		out = append(out, checkAttrs(f, e)...)
 	}
 	if complete {
 		for _, e := range inventory {
-			if e.Sig != "" && !found[e.Name] {
+			if e.Shipped && !found[e.Name] {
 				out = append(out, finding{"db/migrations", 1, "inventory-missing", e.Sig + " is listed as shipped but no migration defines it as SECURITY DEFINER"})
 			}
 		}

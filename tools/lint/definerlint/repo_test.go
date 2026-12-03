@@ -28,7 +28,7 @@ func TestAccountingCountsTheTree(t *testing.T) {
 	}
 	built := 0
 	for _, e := range inventory {
-		if e.Sig != "" {
+		if e.Shipped {
 			built++
 		}
 	}
@@ -78,7 +78,7 @@ func TestInventoryMatchesSecuritySuite(t *testing.T) {
 	}
 	mine := map[string]bool{}
 	for _, e := range inventory {
-		if e.Sig != "" {
+		if e.Shipped {
 			mine[e.Sig] = true
 		}
 	}

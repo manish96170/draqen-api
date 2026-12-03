@@ -19,7 +19,7 @@ func load(root string) ([]srcFile, error) {
 	}
 	var out []srcFile
 	for _, f := range files {
-		name := fmt.Sprintf("%d_%s", f.Version, f.Name)
+		name := fmt.Sprintf("%014d_%s", f.Version, f.Name)
 		if f.Phase == migrate.Contract {
 			name += ".contract"
 		}

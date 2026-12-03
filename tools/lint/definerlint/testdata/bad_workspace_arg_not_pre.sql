@@ -1,5 +1,5 @@
--- expect: workspace-arg
--- a non-PRE function of a later unit takes the workspace
+-- expect: inventory,workspace-arg
+-- a non-PRE function of a later unit takes the workspace (its signature is not pinned either)
 -- +module: platform
 -- +phase: expand
 -- +goose Up

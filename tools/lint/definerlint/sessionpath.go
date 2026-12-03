@@ -7,44 +7,28 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/migrate/sqlscan"
 )
 
-// defSchema is the schema an unqualified name resolves to: the first real schema of the search_path a migration has set, else public.
-var defSchema = "public"
+// Name resolution is only modelled for the default search_path, where an unqualified name is in public. Once a migration changes the
+// search_path (SET, SET LOCAL, set_config, ALTER ROLE or DATABASE ... SET) the change is kept for the rest of the run, and an unqualified
+// object name after it is a tool error: guessing the schema would attribute ALTER, GRANT and DROP to the wrong object.
+var (
+	pathSet bool
+	nameErr string // set by qname for a name the lint cannot attribute
+)
 
-// pathLocal: the last SET was SET LOCAL, which ends with its file.
-var pathLocal bool
-
-// sessionPath follows SET [SESSION|LOCAL] search_path, RESET search_path and set_config('search_path', ...) between statements. A value it
-// cannot read is an error: guessing public would attribute ALTER, GRANT and DROP to the wrong object.
+// sessionPath records a statement that changes the search_path, and refuses the DDL whose effect on later statements it cannot follow.
 func sessionPath(rel string, st sqlscan.Stmt) error {
 	t := st.Toks
-	i := 1
 	switch {
-	case word(t, 0) == "reset" && word(t, 1) == "search_path" || word(t, 0) == "reset" && word(t, 1) == "all":
-		defSchema = "public"
-		return nil
-	case word(t, 0) != "set":
+	case word(t, 0) == "alter" && word(t, 1) == "default" && word(t, 2) == "privileges":
+		return fmt.Errorf("%s:%d: ALTER DEFAULT PRIVILEGES cannot be analysed (it grants on objects created later); grant explicitly", rel, st.Line)
+	case word(t, 0) == "set" && (word(t, 1) == "search_path" || word(t, 2) == "search_path"),
+		word(t, 0) == "alter" && (has(t, "search_path")) && !kindWord(word(t, 1)):
+		pathSet = true
+	case word(t, 0) != "create" && word(t, 0) != "alter":
 		for _, k := range t {
 			if k.Kind == sqlscan.String && strings.EqualFold(k.Text, "search_path") && has(t, "set_config") {
-				return fmt.Errorf("%s:%d: set_config('search_path', ...) cannot be analysed; use SET search_path", rel, st.Line)
+				pathSet = true
 			}
-		}
-		return nil
-	}
-	if w := word(t, i); w == "session" || w == "local" {
-		i, pathLocal = i+1, w == "local"
-	}
-	if word(t, i) != "search_path" {
-		return nil
-	}
-	sp := searchPath(t, i+1)
-	defSchema = "public"
-	for _, p := range sp {
-		switch {
-		case strings.HasPrefix(p, "<"):
-			return fmt.Errorf("%s:%d: search_path value cannot be read", rel, st.Line)
-		case p != "pg_catalog" && p != "pg_temp" && p != "$user" && p != "":
-			defSchema = p
-			return nil
 		}
 	}
 	return nil
