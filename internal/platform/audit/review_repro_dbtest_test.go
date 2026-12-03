@@ -100,7 +100,8 @@ func TestReviewPoisonStarvation(t *testing.T) {
 	}
 }
 
-func TestReviewHourlyJobExists(t *testing.T) {
+// Registry only: the rows describe the two ticks; they do not show that anything runs them (see TestEverySchedulerIsBuiltWithTheAuditTicks).
+func TestAuditJobKindsAreRegistered(t *testing.T) {
 	e := sharedEnv(t)
 	if e.count(t, `SELECT count(*) FROM job_kinds WHERE key IN ('audit.seal','system.audit_seal') AND cadence='hourly' AND enabled`) == 0 {
 		t.Fatal("no enabled hourly audit sealer job kind exists")
