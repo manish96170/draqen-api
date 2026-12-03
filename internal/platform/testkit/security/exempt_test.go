@@ -116,11 +116,8 @@ func TestExemptionNeedsAllFourFields(t *testing.T) {
 func TestRemovalTestsFireWhenTheReasonEnds(t *testing.T) {
 	cases := []struct{ name, sql, want string }{
 		{"system role gains a privilege on rate_limit_buckets", `GRANT SELECT ON public.rate_limit_buckets TO draqen_system`,
-			"removal test of inertPolicy:public.rate_limit_buckets|system_buckets fails, the reason no longer holds: draqen_system gained a privilege"},
+			"removal test of seedPlan:public.rate_limit_buckets fails, the reason no longer holds: draqen_system gained a privilege"},
 		{"system role gains a column privilege on rate_limit_buckets", `GRANT UPDATE (level) ON public.rate_limit_buckets TO draqen_system`, "draqen_system gained a privilege"},
-		{"app role gains a privilege on rate_limit_buckets", `GRANT SELECT ON public.rate_limit_buckets TO draqen_app`, "the app role gained a privilege on public.rate_limit_buckets"},
-		{"tenant-facing app policy appears on rate_limit_buckets", `CREATE POLICY tenant_read ON public.rate_limit_buckets FOR SELECT TO draqen_app USING (true)`, "a tenant-facing policy appeared on public.rate_limit_buckets"},
-		{"the inert policy is dropped", `DROP POLICY system_buckets ON public.rate_limit_buckets`, "policy system_buckets is gone: remove the entry"},
 		{"a registry gains a tenant policy", `ALTER TABLE public.plans ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON public.plans USING (true)`,
 			"removal test of exempt:public.plans fails, the reason no longer holds: public.plans gained row level security or a tenant policy"},
 		{"a registry gains a tenant column", `ALTER TABLE public.job_kinds ADD COLUMN workspace_id uuid; ALTER TABLE public.job_kinds ENABLE ROW LEVEL SECURITY; ALTER TABLE public.job_kinds FORCE ROW LEVEL SECURITY; ` + pol("ws_isolation", "public.job_kinds"), "removal test of exempt:public.job_kinds fails, the reason no longer holds: public.job_kinds gained a workspace_id column"},

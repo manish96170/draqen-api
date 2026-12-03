@@ -37,9 +37,9 @@ func pgLimiterLanded() bool {
 	return pgLimiterLandedIn(filepath.Join(repoRoot(), "internal", "platform", "ratelimit"))
 }
 
-func TestU97PredicateIsFalseNowAndFlipsOnAFixture(t *testing.T) {
-	if pgLimiterLanded() {
-		t.Fatal("F00-U97 marker found in internal/platform/ratelimit: remove the rate_limit_buckets exemptions")
+func TestU97PredicateFlipsOnAFixtureAndTheMarkerLanded(t *testing.T) {
+	if !pgLimiterLanded() {
+		t.Fatal("F00-U97 marker missing in internal/platform/ratelimit: the Postgres store of the limiter landed with it")
 	}
 	cases := []struct {
 		name  string

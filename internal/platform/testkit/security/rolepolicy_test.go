@@ -45,11 +45,11 @@ var rolePins = map[string]pin{
 	"public.rate_limit_buckets|system_buckets":  {"*", sys, "true", "true", true},
 }
 
-// inertPolicy lists the pinned policies that are only harmless because of a state of the grants (see approvals): a USING (true) policy
-// TO draqen_system, left in place until a contract migration may drop it.
-var inertPolicy = map[string]string{
-	"public.rate_limit_buckets|system_buckets": "USING (true) TO draqen_system stays in the catalogue (the expand migration 520 may not DROP it) and is inert: draqen_system has no privilege on the table",
-}
+// inertPolicy lists the pinned policies that are only harmless because of a state of the grants (see approvals). Empty since U97: the Postgres
+// store landed and the contract migration 20260101000640 drops system_buckets. The pin above stays while the testkit template (expand files
+// only, release 0.0.1) still holds the policy: it goes with the day the template applies contract files, and draqen_system has no privilege on
+// the table either way (ratelimit TestSystemAndAppHaveNoPrivilegeOnRateLimitBuckets, tests/roles).
+var inertPolicy = map[string]string{}
 
 // rolePolicyFailures checks every policy that does not apply to the app role against its pin, and every pin against the catalogue.
 func rolePolicyFailures(tabs []table) (f []string) {
