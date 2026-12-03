@@ -89,3 +89,33 @@ func TestEventApprovalsFailTheRun(t *testing.T) {
 	defer func() { approvals[k] = a }()
 	mustContain(t, listed(t, e), "exempt entry public.plans needs a live approval")
 }
+
+// U97-02: with the marker in place no exemption bound to U97 survives, and one that did would fail the run.
+func TestNoU97ExemptionSurvivesTheMarker(t *testing.T) {
+	if !pgLimiterLanded() {
+		t.Fatal("marker missing")
+	}
+	for k := range events {
+		t.Errorf("event %s survives: the U97 exemptions end with the marker", k)
+	}
+	if len(inertPolicy) != 0 {
+		t.Errorf("inert policies remain: %v", inertPolicy)
+	}
+	const k = "seedPlan:public.rate_limit_buckets"
+	events[k] = event{"F00-U97 lands", pgLimiterLanded}
+	defer delete(events, k)
+	_, e := newEnv(t, testkit.Options{})
+	mustContain(t, listed(t, e), `approval `+k+`: event "F00-U97 lands" occurred: remove the exemption`)
+}
+
+// U97-07: the suite accepts the catalogue after the contract file (the policy gone) and still rejects any other system policy.
+func TestSuiteAcceptsTheContractedSchema(t *testing.T) {
+	sql, err := os.ReadFile(filepath.Join(repoRoot(), "db", "migrations", "platform", "20260101000640_system_buckets_drop.contract.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := staticMutated(t, string(sql)); len(f) > 0 {
+		t.Fatalf("the suite rejects the schema after the contract migration: %v", f)
+	}
+	mustContain(t, staticMutated(t, string(sql)+`;CREATE POLICY rogue ON public.rate_limit_buckets TO draqen_system USING (true)`), "public.rate_limit_buckets|rogue: policy TO draqen_system is not pinned")
+}

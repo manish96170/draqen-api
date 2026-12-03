@@ -58,7 +58,7 @@ func claimUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, batch string, rows 
 		return false, err
 	}
 	if !same {
-		return false, invalid("batch id %q reused with different usage rows", batch)
+		return false, invalid("a batch id was reused with different usage rows")
 	}
 	return true, nil
 }

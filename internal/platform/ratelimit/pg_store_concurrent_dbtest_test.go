@@ -104,19 +104,25 @@ func TestOverlappingKeySetsInOppositeOrdersDoNotDeadlock(t *testing.T) {
 }
 
 // The same batch replayed concurrently applies once: the check and the insert of the receipt are ordered by the bucket's advisory lock.
+// Eight rounds, each released together, so the race window is hit and not left to luck.
 func TestConcurrentReplayOfOneBatchAppliesOnce(t *testing.T) {
 	e := startPG(t)
 	s, _ := e.store(t)
-	k := key(wsA, "dup")
-	noErr(t, parallel(30, func(int) error {
-		_, err := s.Merge(bg, []ratelimit.Delta{{Key: k, Cost: 5, Capacity: 1e6, Batch: "same"}})
-		return err
-	}))
-	e.ahead(t)
-	if got := e.level(t, s, k); got != 5 {
-		t.Fatalf("level %v, want 5: the batch was applied more than once", got)
+	for round := 0; round < 8; round++ {
+		k, batch := key(wsA, fmt.Sprint("dup", round)), fmt.Sprint("same", round)
+		start := make(chan struct{})
+		go func() { time.Sleep(200 * time.Millisecond); close(start) }()
+		noErr(t, parallel(16, func(int) error {
+			<-start
+			_, err := s.Merge(bg, []ratelimit.Delta{{Key: k, Cost: 5, Capacity: 1e6, Batch: batch}})
+			return err
+		}))
+		e.ahead(t)
+		if got := e.level(t, s, k); got != 5 {
+			t.Fatalf("round %d: level %v, want 5: the batch was applied more than once", round, got)
+		}
 	}
-	if n := e.scalar(t, `SELECT count(*) FROM consumer_inbox WHERE consumer = 'ratelimit.merge'`); n != 1 {
-		t.Fatalf("%d receipts, want 1", n)
+	if n := e.scalar(t, `SELECT count(*) FROM consumer_inbox WHERE consumer = 'ratelimit.merge'`); n != 8 {
+		t.Fatalf("%d receipts, want 8", n)
 	}
 }

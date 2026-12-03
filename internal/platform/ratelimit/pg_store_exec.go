@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -41,21 +42,21 @@ type pgRes struct {
 	ok    bool // a row came back (a read of an absent bucket returns none)
 }
 
-// lockAndClaim is one round trip: the advisory locks in ascending order, then the receipt claims. A claim is true when the receipt is new.
-func lockAndClaim(ctx context.Context, tx db.Tx, ids []int64, claims []uuidArg) ([]bool, error) {
+// lockAndClaim is one round trip: the advisory locks in ascending order, then the receipt claim. The result names the receipts that are new.
+func lockAndClaim(ctx context.Context, tx db.Tx, ids []int64, claims []uuid.UUID) (map[uuid.UUID]bool, error) {
 	ids = slices.Clone(ids)
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
-	out := make([]bool, len(claims))
+	fresh := map[uuid.UUID]bool{}
 	if len(ids)+len(claims) == 0 {
-		return out, nil
+		return fresh, nil
 	}
 	b := &pgx.Batch{}
 	for _, id := range ids {
 		queue(b, `SELECT pg_advisory_xact_lock($1::bigint)`, id)
 	}
-	for _, c := range claims {
-		queue(b, claimSQL, c)
+	if len(claims) > 0 {
+		queue(b, claimSQL, claims)
 	}
 	br := tx.SendBatch(ctx, b)
 	for range ids {
@@ -64,17 +65,23 @@ func lockAndClaim(ctx context.Context, tx db.Tx, ids []int64, claims []uuidArg) 
 			return nil, err
 		}
 	}
-	for i := range claims {
-		var one int
-		switch err := br.QueryRow().Scan(&one); {
-		case err == nil:
-			out[i] = true
-		case !errors.Is(err, pgx.ErrNoRows):
+	if len(claims) > 0 {
+		rows, err := br.Query()
+		for err == nil && rows.Next() {
+			var id uuid.UUID
+			if err = rows.Scan(&id); err == nil {
+				fresh[id] = true
+			}
+		}
+		if err == nil {
+			err = rows.Err()
+		}
+		if err != nil {
 			_ = br.Close()
 			return nil, err
 		}
 	}
-	return out, br.Close()
+	return fresh, br.Close()
 }
 
 func queryAll(ctx context.Context, tx db.Tx, stmts []pgStmt) ([]pgRes, error) {

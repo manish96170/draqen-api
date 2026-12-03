@@ -52,15 +52,17 @@ func (s *PgStore) Reserve(ctx context.Context, rs []Reservation) ([]Reserved, er
 		}
 		for _, i := range ord {
 			r := rs[i]
-			cur, err := queryAll(ctx, tx, []pgStmt{{kRead, r.Key.sqlKey()}})
+			// A merge of cost 0 first: it leaks the bucket at the rate of THIS capacity and stores that capacity, so the room below is the room the
+			// grant is merged into (the read definer leaks at the stored, possibly older, rate).
+			cur, err := queryAll(ctx, tx, []pgStmt{{kMerge, mergeArgs(Delta{Key: r.Key, Capacity: r.Capacity})}})
 			if err != nil {
 				return err
 			}
-			grant := math.Max(0, math.Min(r.Want, r.Capacity-cur[0].level))
-			d := Delta{Key: r.Key, Cost: grant, Capacity: r.Capacity}
-			m, err := queryAll(ctx, tx, []pgStmt{{kMerge, mergeArgs(d)}})
-			if err != nil {
-				return err
+			grant, m := math.Max(0, math.Min(r.Want, r.Capacity-cur[0].level)), cur
+			if grant > 0 {
+				if m, err = queryAll(ctx, tx, []pgStmt{{kMerge, mergeArgs(Delta{Key: r.Key, Cost: grant, Capacity: r.Capacity})}}); err != nil {
+					return err
+				}
 			}
 			out[i] = Reserved{Key: r.Key, Granted: grant, Level: m[0].level, At: m[0].at}
 		}

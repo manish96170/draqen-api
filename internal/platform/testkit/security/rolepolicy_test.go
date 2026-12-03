@@ -45,10 +45,12 @@ var rolePins = map[string]pin{
 	"public.rate_limit_buckets|system_buckets":  {"*", sys, "true", "true", true},
 }
 
-// inertPolicy lists the pinned policies that are only harmless because of a state of the grants (see approvals). Empty since U97: the Postgres
-// store landed and the contract migration 20260101000640 drops system_buckets. The pin above stays while the testkit template (expand files
-// only, release 0.0.1) still holds the policy: it goes with the day the template applies contract files, and draqen_system has no privilege on
-// the table either way (ratelimit TestSystemAndAppHaveNoPrivilegeOnRateLimitBuckets, tests/roles).
+// optionalPins are pinned policies the contract phase may drop: a database that has not run the contract file still holds the policy (it must
+// match its pin exactly), one that has run it does not (the pin is then not demanded). Any other policy, and any change to the pinned one, still
+// fails. system_buckets: dropped by 20260101000640 once U97 landed; draqen_system has no privilege on the table either way.
+var optionalPins = map[string]bool{"public.rate_limit_buckets|system_buckets": true}
+
+// inertPolicy lists the pinned policies that are only harmless because of a state of the grants (see approvals). Empty since U97.
 var inertPolicy = map[string]string{}
 
 // rolePolicyFailures checks every policy that does not apply to the app role against its pin, and every pin against the catalogue.
@@ -72,7 +74,7 @@ func rolePolicyFailures(tabs []table) (f []string) {
 		}
 	}
 	for key := range rolePins {
-		if !seen[key] {
+		if !seen[key] && !optionalPins[key] {
 			f = append(f, key+": pinned policy is gone, renamed or now applies to the app role: review and update rolePins")
 		}
 	}

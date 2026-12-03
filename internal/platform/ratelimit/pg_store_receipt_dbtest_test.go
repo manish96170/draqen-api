@@ -41,48 +41,34 @@ func TestReceiptsCommitAtomicallyWithTheMerge(t *testing.T) {
 	if m[0].Level != 1 || m[1].Level != 2 || m[2].Level != 3 {
 		t.Fatalf("replay returned %+v, want the stored levels, not a second application", m)
 	}
-	if n := e.scalar(t, `SELECT count(*) FROM consumer_inbox WHERE consumer = 'ratelimit.merge' AND workspace_id IS NULL`); n != 1 {
-		t.Fatalf("%d receipts, want 1 (one per flush, NULL workspace)", n)
-	}
-	if _, err := s.Merge(bg, three("b")[:2]); err != nil {
-		t.Fatal(err)
-	}
-	if n := e.scalar(t, `SELECT count(*) FROM consumer_inbox WHERE consumer = 'ratelimit.merge'`); n != 2 {
-		t.Fatalf("the same batch id over another set of buckets is another receipt: %d", n)
+	if n := e.scalar(t, `SELECT count(*) FROM consumer_inbox WHERE consumer = 'ratelimit.merge' AND workspace_id IS NULL`); n != 3 {
+		t.Fatalf("%d receipts, want 3 (one per bucket of the batch, NULL workspace)", n)
 	}
 }
 
-// Horizon: a UUIDv7 batch older than MaxBatchAge is refused (a replay could double count); a receipt older than 24 hours no longer dedupes.
-func TestReceiptHorizon(t *testing.T) {
+// Horizon: a UUIDv7 batch older than MaxBatchAge or dated beyond MaxClockSkew ahead is dropped and counted, never applied, and answered with the
+// current levels; the receipt of any other batch answers for as long as its row exists (TestOpaqueAndFutureBatchesDedupeAfterAging).
+func TestUntrustedBatchesAreDroppedAndCounted(t *testing.T) {
 	e := startPG(t)
 	s, _ := e.store(t)
-	old := ids.NewAt(time.Now().Add(-ratelimit.MaxBatchAge - time.Minute)).String()
-	if _, err := s.Merge(bg, three(old)); !errors.Is(err, ratelimit.ErrBatchExpired) {
-		t.Fatalf("old batch: %v", err)
-	}
-	if err := s.AddUsage(bg, []ratelimit.UsageRow{{Workspace: wsA, Hour: time.Now(), CredKind: "api_key", CredID: wsB, Endpoint: "GET /x", Requests: 1, Batch: old}}); !errors.Is(err, ratelimit.ErrBatchExpired) {
-		t.Fatalf("old usage batch: %v", err)
-	}
-	if e.scalar(t, `SELECT count(*) FROM rate_limit_buckets`) != 0 {
-		t.Fatal("a refused batch wrote")
-	}
-	k := key(wsA, "h")
-	d := []ratelimit.Delta{{Key: k, Cost: 4, Capacity: 1e6, Batch: "x"}}
-	for i := 0; i < 2; i++ {
-		if _, err := s.Merge(bg, d); err != nil {
+	for _, at := range []time.Time{time.Now().Add(-ratelimit.MaxBatchAge - time.Minute), time.Now().Add(ratelimit.MaxClockSkew + time.Minute)} {
+		if _, err := s.Merge(bg, three(ids.NewAt(at).String())); err != nil {
+			t.Fatal(err)
+		}
+		row := ratelimit.UsageRow{Workspace: wsA, Hour: time.Now(), CredKind: "api_key", CredID: wsB, Endpoint: "GET /x", Requests: 1, Batch: ids.NewAt(at).String()}
+		if err := s.AddUsage(bg, []ratelimit.UsageRow{row}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	e.ahead(t)
-	if got := e.level(t, s, k); got != 4 {
-		t.Fatalf("within the window: %v", got)
+	if e.scalar(t, `SELECT count(*) FROM rate_limit_buckets`) != 0 || len(usageRows(t, e)) != 0 {
+		t.Fatal("a dropped batch wrote")
 	}
-	e.exec(t, `UPDATE consumer_inbox SET processed_at = now() - interval '25 hours' WHERE consumer = 'ratelimit.merge'`)
-	if _, err := s.Merge(bg, d); err != nil {
-		t.Fatal(err)
+	if n := s.Dropped(); n != 8 {
+		t.Fatalf("dropped %d, want 8 (3 deltas and 1 usage row, twice)", n)
 	}
-	if got := e.level(t, s, k); got != 8 {
-		t.Fatalf("past the window the receipt is gone and the batch applies again (the documented horizon): %v", got)
+	fresh := ids.NewAt(time.Now().Add(-ratelimit.MaxBatchAge + time.Minute)).String()
+	if _, err := s.Merge(bg, three(fresh)); err != nil || e.scalar(t, `SELECT count(*) FROM rate_limit_buckets`) != 3 {
+		t.Fatalf("a batch inside the window must apply: %v", err)
 	}
 }
 

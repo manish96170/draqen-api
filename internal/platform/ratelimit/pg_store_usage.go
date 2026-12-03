@@ -42,7 +42,7 @@ type pgUsageKey struct {
 
 func (r UsageRow) valid() error {
 	if r.Workspace == uuid.Nil || len(r.Batch) > 255 || r.Endpoint == "" || !slices.Contains([]string{"api_key", "oauth", "app_user", "anonymous"}, r.CredKind) {
-		return invalid("usage row of workspace %v, batch %q, kind %q", r.Workspace, r.Batch, r.CredKind)
+		return invalid("usage row with a missing or unknown workspace, endpoint or credential kind, or a batch id over 255 bytes")
 	}
 	for _, v := range []int64{r.Requests, r.Cost, r.MaxCost, r.Throttled, r.Errors} {
 		if v < 0 {
@@ -63,8 +63,8 @@ func (s *PgStore) AddUsage(ctx context.Context, rows []UsageRow) error {
 		if err := r.valid(); err != nil {
 			return err
 		}
-		if s.batchExpired(r.Batch) {
-			return ErrBatchExpired
+		if s.untrusted(r.Batch) {
+			continue
 		}
 		g := [2]string{r.Workspace.String(), r.Batch}
 		if groups[g] == nil {
@@ -97,6 +97,9 @@ func mergeUsage(a, b UsageRow) UsageRow {
 	sat := func(x, y int64) int64 { return x + min(y, math.MaxInt64-x) }
 	a.Requests, a.Cost = sat(a.Requests, b.Requests), sat(a.Cost, b.Cost)
 	a.Throttled, a.Errors, a.MaxCost = sat(a.Throttled, b.Throttled), sat(a.Errors, b.Errors), max(a.MaxCost, b.MaxCost)
+	for _, c := range []*int64{&a.Requests, &a.Throttled, &a.Errors, &a.MaxCost} { // the integer columns saturate before they are narrowed
+		*c = min(*c, maxIntColumn)
+	}
 	if b.UserID != uuid.Nil {
 		a.UserID = b.UserID
 	}

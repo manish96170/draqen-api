@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,9 +18,15 @@ import (
 // One system transaction merges every bucket of a flush: the bucket locks are taken first in one sorted order, so two flushes of overlapping
 // bucket sets never deadlock, and the receipts of a replayed Batch commit with their effect (pg_store_receipt.go).
 type PgStore struct {
-	d   db.DB
-	clk clock.Clock
+	d       db.DB
+	clk     clock.Clock
+	dropped atomic.Int64
 }
+
+// Dropped counts the deltas and usage rows of batches the store resolved without applying them: a UUIDv7 batch older than MaxBatchAge or dated beyond MaxClockSkew
+// ahead. Its receipt may be gone or may never expire, so applying it could count it twice; it is dropped (loses rather than double counts) and
+// answered as a replay, so the engine moves on and later work is never blocked behind it. Wire it to a metric (proposal awaiting owner).
+func (s *PgStore) Dropped() int64 { return s.dropped.Load() }
 
 var (
 	_ Store    = (*PgStore)(nil)
@@ -29,9 +36,6 @@ var (
 // ErrInvalid is returned for input the store refuses before it reaches the database (the engine keeps and retries a refused batch, so
 // callers validate with the same bounds: 06 13.8, 13.10).
 var ErrInvalid = errors.New("ratelimit: invalid store input")
-
-// ErrBatchExpired: the batch is older than the receipt horizon, so a replay could be counted twice. It is refused instead.
-var ErrBatchExpired = errors.New("ratelimit: batch older than the receipt horizon, refused (it could be counted twice)")
 
 // PgOption configures a PgStore.
 type PgOption func(*PgStore)
@@ -55,14 +59,20 @@ func (s *PgStore) system(ctx context.Context, fn func(context.Context, db.Tx) er
 	return s.d.WithTx(db.WithoutTxFence(ctx), db.TxOptions{System: true}, fn)
 }
 
-// batchExpired reads the time of a UUIDv7 batch id (ids.New): a string that is not one has no age and is never refused.
-func (s *PgStore) batchExpired(batch string) bool {
+// untrusted reports a UUIDv7 batch (ids.New) whose time puts it outside what a receipt can still answer; a string that is not one has no time.
+// Opaque ids are accepted: they dedupe for as long as their receipt row exists (the retention of consumer_inbox, at least 24 hours).
+func (s *PgStore) untrusted(batch string) bool {
 	id, err := uuid.Parse(batch)
 	if err != nil || id.Version() != 7 {
 		return false
 	}
 	sec, nsec := id.Time().UnixTime()
-	return s.clk.Now().Sub(time.Unix(sec, nsec)) > MaxBatchAge
+	age := s.clk.Now().Sub(time.Unix(sec, nsec))
+	if age > MaxBatchAge || -age > MaxClockSkew {
+		s.dropped.Add(1)
+		return true
+	}
+	return false
 }
 
 func invalid(format string, a ...any) error {

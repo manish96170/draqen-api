@@ -2,18 +2,19 @@ package ratelimit
 
 import (
 	"context"
-	"sort"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
 type pgStep struct {
-	i     int // index of the delta
-	lock  int64
-	write bool
-	batch string
-	stmt  pgStmt
+	i       int // index of the delta
+	lock    int64
+	write   bool
+	receipt uuid.UUID // the receipt of this batch and bucket, nil without a batch
+	stmt    pgStmt
 }
 
 func (s *PgStore) plan(deltas []Delta) ([]pgStep, error) {
@@ -22,12 +23,12 @@ func (s *PgStore) plan(deltas []Delta) ([]pgStep, error) {
 		if err := d.valid(); err != nil {
 			return nil, err
 		}
-		if s.batchExpired(d.Batch) {
-			return nil, ErrBatchExpired
+		st := pgStep{i: i, lock: d.Key.lockID(), write: d.Cost != 0 || d.Batch != "", stmt: pgStmt{kMerge, mergeArgs(d)}}
+		if d.Batch != "" {
+			st.receipt = receiptID(d.Batch, d.Key)
 		}
-		st := pgStep{i: i, lock: d.Key.lockID(), write: d.Cost != 0 || d.Batch != "", batch: d.Batch, stmt: pgStmt{kMerge, mergeArgs(d)}}
-		if !st.write { // zero cost and no batch: a read (the lease of a cold bucket), no lock and no write
-			st.stmt = pgStmt{kRead, d.Key.sqlKey()}
+		if !st.write || s.untrusted(d.Batch) { // a read (the lease of a cold bucket), or a batch that is dropped: no lock and no write
+			st.write, st.receipt, st.stmt = false, uuid.Nil, pgStmt{kRead, d.Key.sqlKey()}
 		}
 		steps[i] = st
 	}
@@ -36,7 +37,8 @@ func (s *PgStore) plan(deltas []Delta) ([]pgStep, error) {
 
 // Merge applies every delta in one system transaction (all or nothing) and returns one Merged per Delta in input order. A delta with no cost
 // and no Batch is a read (the lease of a cold bucket) and returns level 0 and a zero time for an absent bucket. Round trip one takes the
-// bucket locks in ascending order and claims the receipt of each batch; round trip two merges the new batches and only reads the replayed ones.
+// bucket locks in ascending order and claims the receipt of each batch and bucket; round trip two merges the new ones and only reads the
+// replayed ones. A batch the store cannot resolve (untrusted) is read, counted in Dropped, and not applied.
 func (s *PgStore) Merge(ctx context.Context, deltas []Delta) ([]Merged, error) {
 	out := make([]Merged, len(deltas))
 	if len(deltas) == 0 {
@@ -48,37 +50,27 @@ func (s *PgStore) Merge(ctx context.Context, deltas []Delta) ([]Merged, error) {
 	}
 	err = s.system(ctx, func(ctx context.Context, tx db.Tx) error {
 		var locks []int64
-		byBatch := map[string][]BucketKey{}
+		var claims []uuid.UUID
 		for _, st := range steps {
 			if st.write {
 				locks = append(locks, st.lock)
 			}
-			if st.batch != "" {
-				byBatch[st.batch] = append(byBatch[st.batch], deltas[st.i].Key)
+			if st.receipt != uuid.Nil {
+				claims = append(claims, st.receipt)
 			}
-		}
-		names := make([]string, 0, len(byBatch))
-		for b := range byBatch {
-			names = append(names, b)
-		}
-		sort.Strings(names)
-		claims := make([]uuidArg, len(names))
-		for i, b := range names {
-			claims[i] = receiptID(b, byBatch[b])
 		}
 		fresh, err := lockAndClaim(ctx, tx, locks, claims)
 		if err != nil {
 			return err
 		}
-		replayed := map[string]bool{}
-		for i, b := range names {
-			replayed[b] = !fresh[i]
-		}
 		stmts := make([]pgStmt, len(steps))
 		for j, st := range steps {
 			stmts[j] = st.stmt
-			if st.batch != "" && replayed[st.batch] {
-				stmts[j] = pgStmt{kRead, deltas[st.i].Key.sqlKey()}
+			if st.receipt != uuid.Nil {
+				if !fresh[st.receipt] { // applied before, or earlier in this call
+					stmts[j] = pgStmt{kRead, deltas[st.i].Key.sqlKey()}
+				}
+				delete(fresh, st.receipt)
 			}
 		}
 		res, err := queryAll(ctx, tx, stmts)
