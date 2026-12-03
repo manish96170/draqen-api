@@ -83,7 +83,7 @@ func applyAttrs(t tokens, f *fn, alter bool) {
 			}
 		case "owner":
 			if alter && word(t, i+1) == "to" && i+2 < len(t) {
-				f.owner = strings.ToLower(t[i+2].Text)
+				f.owner = t[i+2].Text
 			}
 		case "rename":
 			f.moved = f.moved || alter

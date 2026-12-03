@@ -61,7 +61,7 @@ func TestReviewFindings(t *testing.T) {
 		files map[string]string
 		rule  string // a finding rule, or "error:text" for a tool error
 	}{
-		"U59-01 dynamic format":     {map[string]string{extraFile: mhead + "DO $$ BEGIN EXECUTE format('CREATE %s ops.sneaky() RETURNS int LANGUAGE sql SECURITY DEFINER AS %L', 'FUNCTION', 'SELECT 1'); END $$;\n"}, "dynamic-ddl"},
+		"U59-01 dynamic format":     {map[string]string{extraFile: mhead + "DO $$ BEGIN EXECUTE format('CREATE %s ops.sneaky() RETURNS int LANGUAGE sql SECURITY DEFINER AS %L', 'FUNCTION', 'SELECT 1'); END $$;\n"}, "error:not recognised"},
 		"U59-02 quoted schema":      {map[string]string{extraFile: mhead + fnSQL(`"OPS"`, "claim_consumer_inbox", "p_consumer text, p_event uuid", "text, uuid", "VOLATILE", "draqen_app")}, "inventory"},
 		"U59-03 planned overload":   {map[string]string{extraFile: mhead + fnSQL("auth", "resolve_share", "token_hash bytea", "bytea", "STABLE", "draqen_public") + strings.SplitN(fnSQL("auth", "resolve_share", "token_hash bytea, unused text", "bytea, text", "STABLE", "draqen_public"), "\n", 2)[1]}, "inventory"},
 		"U59-04 workspace name":     {map[string]string{extraFile: mhead + fnSQL("auth", "redeem_voucher_by_id", "voucher_id text, p_workspace_uuid uuid", "text, uuid", "VOLATILE", "draqen_app")}, "workspace-arg"},

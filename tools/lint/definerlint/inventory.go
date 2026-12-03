@@ -1,7 +1,5 @@
 package main
 
-import "strings"
-
 // entry is one row of the definer inventory (data-model/01 3.0.3). Sig is the exact identity (schema.name(argument types)) the contract
 // fixes; an empty Sig is a row whose argument types the contract does not fix yet, and no function can match it (it is reported until the
 // owner approves a signature). Shipped marks a function a migration already defines. PRE marks a function that runs before the tenant
@@ -84,7 +82,7 @@ func find(name, sig string) *entry {
 
 func (e *entry) allows(role string) bool {
 	for _, r := range e.Grantees {
-		if strings.EqualFold(r, role) {
+		if r == role {
 			return true
 		}
 	}

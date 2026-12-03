@@ -1,0 +1,123 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/manish96170/draqen-api/internal/platform/migrate/sqlscan"
+)
+
+// The lint accepts only statement forms it understands; any other statement is a tool error (exit 2) with the statement quoted. A form
+// is recognised when the lint either models what it does to the security state (functions, tables, partitions, grants) or knows it cannot
+// change it (indexes, policies, comments, inserts). This list is the whole trust boundary of the text-based scanner.
+
+// allowedStmts are reviewed exceptions: exact statements that run code, with owner and reason.
+var allowedStmts = []struct{ sql, owner, reason string }{
+	{"SELECT ops.check_roles()", "F00-U35 (migration 500)", "role-graph self check; its body is a recognised function of this tree"},
+	{"SELECT ops.check_roles(true)", "F00-U35 (migration 500)", "the same check at the end of the roles migration"},
+}
+
+func norm(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+func quote(s string) string {
+	if s = norm(s); len(s) > 100 {
+		s = s[:100] + "..."
+	}
+	return s
+}
+
+func oneOf(w string, ws ...string) bool {
+	for _, x := range ws {
+		if w == x {
+			return true
+		}
+	}
+	return false
+}
+
+// checkForm returns an error for a statement that is not one of the recognised forms.
+func checkForm(rel string, st sqlscan.Stmt) error {
+	t := st.Toks
+	ok := false
+	switch word(t, 0) {
+	case "create":
+		ok = createForm(t)
+	case "alter":
+		ok = alterForm(t)
+	case "drop":
+		ok = oneOf(word(t, 1), "table", "function", "procedure", "routine", "policy", "index", "view", "trigger")
+	case "grant", "revoke":
+		ok = grantForm(t)
+	case "insert":
+		ok = word(t, 1) == "into"
+	case "comment":
+		ok = word(t, 1) == "on"
+	case "set":
+		ok = word(t, 1) == "search_path" || oneOf(word(t, 1), "session", "local") && word(t, 2) == "search_path"
+	case "select":
+		for _, a := range allowedStmts {
+			ok = ok || norm(st.Src) == a.sql
+		}
+	}
+	if !ok {
+		return fmt.Errorf("%s:%d: statement form not recognised by definerlint (%q); use a recognised form or add a reviewed row to allowedStmts", rel, st.Line, quote(st.Src))
+	}
+	return nil
+}
+
+func createForm(t tokens) bool {
+	i := 1
+	if seq(t[:min(len(t), 3)], "create", "or", "replace") {
+		i = 3
+	}
+	switch w := word(t, i); {
+	case oneOf(w, "function", "procedure", "table", "index", "policy", "schema", "trigger", "view"):
+		return true
+	case oneOf(w, "unlogged", "temp", "temporary"):
+		return word(t, i+1) == "table"
+	case w == "unique":
+		return word(t, i+1) == "index"
+	}
+	return false
+}
+
+func alterForm(t tokens) bool {
+	switch word(t, 1) {
+	case "function", "procedure", "routine", "view":
+		return true
+	case "table":
+		_, j := qname(t, skipOpts(t, 2))
+		for depth, start, i := 0, j, j; i <= len(t); i++ {
+			switch {
+			case i < len(t) && isPunct(t, i, "("):
+				depth++
+			case i < len(t) && isPunct(t, i, ")"):
+				depth--
+			case i == len(t) || depth == 0 && isPunct(t, i, ","):
+				if i == start || !oneOf(word(t, start), "enable", "disable", "force", "no", "attach", "detach", "rename", "set", "add", "alter", "drop", "validate", "owner") {
+					return false
+				}
+				if word(t, start) == "no" && word(t, start+1) != "force" {
+					return false
+				}
+				start = i + 1
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func grantForm(t tokens) bool {
+	on := onIndex(t)
+	if on < 0 {
+		return false // role membership
+	}
+	switch w := word(t, on+1); {
+	case oneOf(w, "table", "function", "procedure", "routine", "schema", "sequence"):
+		return true
+	case w == "all":
+		return oneOf(word(t, on+2), "tables", "functions", "procedures", "routines", "sequences") && seq(t[on+3:min(len(t), on+5)], "in", "schema")
+	}
+	return !oneOf(word(t, on+1), "database", "type", "domain", "language", "foreign", "tablespace", "large", "parameter", "")
+}
