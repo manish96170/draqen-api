@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,12 +14,15 @@ import (
 	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
-// composes reports whether fn calls Compose(ctx, q, req) with the result bound to a name that is used again.
-func composes(fn *ast.FuncDecl) bool {
-	uses := map[string]int{}
+// composes reports whether fn calls Compose(ctx, q, req) with the result bound to a resolved variable that is used again.
+// Bindings compare by object identity, so a shadowing name never counts; an unresolved name fails closed.
+func composes(fn *ast.FuncDecl, info *types.Info) bool {
+	uses := map[types.Object]int{}
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
-			uses[id.Name]++
+			if o := objOf(info, id); o != nil {
+				uses[o]++
+			}
 		}
 		return true
 	})
@@ -33,7 +37,7 @@ func composes(fn *ast.FuncDecl) bool {
 			return true
 		}
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Compose" {
-			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name != "_" && uses[id.Name] > 1 {
+			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Name != "_" && objOf(info, id) != nil && uses[objOf(info, id)] > 1 {
 				found = true
 			}
 		}
@@ -42,11 +46,27 @@ func composes(fn *ast.FuncDecl) bool {
 	return found
 }
 
+func objOf(info *types.Info, id *ast.Ident) types.Object {
+	if o := info.Defs[id]; o != nil {
+		return o
+	}
+	return info.Uses[id]
+}
+
+// resolve type-checks one file, tolerating unresolved imports, to bind each identifier to its object.
+func resolve(fset *token.FileSet, file *ast.File) *types.Info {
+	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	conf := types.Config{Error: func(error) {}, FakeImportC: true}
+	_, _ = conf.Check(file.Name.Name, fset, []*ast.File{file}, info)
+	return info
+}
+
 func checkFile(root, rel string, re *regexp.Regexp, tables map[string]string) ([]finding, error) {
 	fset, file, err := lintkit.Parse(root, rel)
 	if err != nil {
 		return nil, err
 	}
+	info := resolve(fset, file)
 	var out []finding
 	for _, d := range file.Decls {
 		fn, ok := d.(*ast.FuncDecl)
@@ -66,7 +86,7 @@ func checkFile(root, rel string, re *regexp.Regexp, tables map[string]string) ([
 			}
 			return true
 		})
-		if hit != "" && !composes(fn) {
+		if hit != "" && !composes(fn, info) {
 			out = append(out, fmt.Sprintf("%s:%d: visibility: %s reads %s table %s without Composer.Compose",
 				rel, fset.Position(fn.Pos()).Line, fn.Name.Name, tables[hit], hit))
 		}
