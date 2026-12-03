@@ -16,28 +16,34 @@ import (
 // ErrChainBroken is returned with a Report whose Reason names the first defect. Infrastructure errors are returned as themselves.
 var ErrChainBroken = errors.New("audit: hash chain is broken")
 
+// ErrIncomplete is returned with a Report that found no defect but could not rule one out: a pending anchor whose object is not visible (a delete
+// marker over a locked version looks the same), or payloads that cannot be recomputed. It is never a success.
+var ErrIncomplete = errors.New("audit: verification is incomplete")
+
 // Report is the outcome of one verification (the fields of audit_verifications, 06 12.4). An intact report proves only what its flags say was
 // compared: StoreChecked (anchors against the object store, the trust root), HeadChecked, PayloadsChecked; UnanchoredRows are sealed rows that no
 // anchor covers yet, so nothing outside the database vouches for them.
 type Report struct {
-	RowsChecked    int64
-	FirstSeq       int64 // first and last sequence read (0 when the workspace has no sealed row)
-	LastSeq        int64
-	FirstBadSeq    int64 // 0 when the chain is intact or the defect has no row
-	Reason         string
-	AnchorsChecked int // written anchors
-	PendingAnchors int // anchors whose object may not exist yet; checked as evidence like the written ones
-	AnchorMismatch bool
-	StoreChecked   bool
-	HeadChecked    bool
-	UnanchoredRows int64
+	RowsChecked      int64
+	FirstSeq         int64 // first and last sequence read (0 when the workspace has no sealed row)
+	LastSeq          int64
+	FirstBadSeq      int64 // 0 when the chain is intact or the defect has no row
+	Reason           string
+	AnchorsChecked   int // written anchors
+	PendingAnchors   int // anchors whose object may not exist yet; checked as evidence like the written ones
+	AnchorMismatch   bool
+	StoreChecked     bool
+	HeadChecked      bool
+	UnanchoredRows   int64 // sealed rows no written anchor covers; with no written anchor, every retained row
+	IncompleteReason string
 
 	PayloadsChecked                                       bool // CheckPayloads ran; the three counters then cover every audit row
 	PayloadsVerified, PayloadsErased, PayloadsUnavailable int64
 }
 
-// OK reports an intact chain; callers must also look at the flags above.
-func (r Report) OK() bool { return r.Reason == "" }
+// OK reports a chain that is intact and fully compared. An Incomplete report (IncompleteReason set) found no defect but could not rule one out; it is
+// not OK and Verify returns ErrIncomplete with it.
+func (r Report) OK() bool { return r.Reason == "" && r.IncompleteReason == "" }
 
 // Verifier recomputes a workspace chain. Store is the anchor store (nil: anchors are read from the database only, StoreChecked stays false);
 // CheckHead needs the SELECT of draqen_system on audit_chain_heads and a repeatable-read snapshot (VerifyDB gives both). CheckPayloads recomputes
@@ -58,10 +64,15 @@ func bad(rep Report, seq int64, format string, a ...any) (Report, error) {
 }
 
 func orBroken(rep Report, err error) error {
-	if err == nil && !rep.OK() {
+	switch {
+	case err != nil:
+		return err
+	case rep.Reason != "":
 		return fmt.Errorf("%w: %s", ErrChainBroken, rep.Reason)
+	case rep.IncompleteReason != "":
+		return fmt.Errorf("%w: %s", ErrIncomplete, rep.IncompleteReason)
 	}
-	return err
+	return nil
 }
 
 // VerifyDB runs Verify in a read-only repeatable-read transaction of the system pool.
@@ -69,7 +80,7 @@ func (v Verifier) VerifyDB(ctx context.Context, d db.DB, ws uuid.UUID) (rep Repo
 	err = d.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true, Isolation: "repeatable read", Placement: v.Placement}, func(ctx context.Context, tx db.Tx) error {
 		var e error
 		rep, e = v.Verify(ctx, tx, ws)
-		if errors.Is(e, ErrChainBroken) {
+		if errors.Is(e, ErrChainBroken) || errors.Is(e, ErrIncomplete) {
 			return nil
 		}
 		return e
@@ -100,7 +111,7 @@ func (v Verifier) Verify(ctx context.Context, q db.Querier, ws uuid.UUID) (Repor
 	if err != nil {
 		return rep, err
 	}
-	if rep, err = v.checkAnchors(ctx, rep, anchors, ws); err != nil || !rep.OK() {
+	if rep, err = v.checkAnchors(ctx, rep, anchors, ws); err != nil || rep.Reason != "" {
 		return rep, orBroken(rep, err)
 	}
 	page := v.PageSize
@@ -144,7 +155,11 @@ func (v Verifier) Verify(ctx context.Context, q db.Querier, ws uuid.UUID) (Repor
 			return rep, orBroken(rep, err)
 		}
 		if !more {
-			return v.finish(ctx, q, rep, anchors, ws, prev)
+			rep, err = v.finish(ctx, q, rep, anchors, ws, prev)
+			if err == nil && v.CheckPayloads && rep.PayloadsUnavailable > 0 {
+				rep.IncompleteReason = fmt.Sprintf("%d payloads cannot be recomputed (dropped or with before/after): their content is not verified", rep.PayloadsUnavailable)
+			}
+			return rep, orBroken(rep, err)
 		}
 	}
 }

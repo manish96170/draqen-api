@@ -74,9 +74,11 @@ func TestAnchorEvidenceTamperIsDetected(t *testing.T) {
 	v := func(r *rig) audit.Verifier { return audit.Verifier{Store: r.store, CheckHead: true} }
 	cases := map[string]func(r *rig, ws uuid.UUID){
 		"object deleted": func(r *rig, ws uuid.UUID) {
+			r.unlock()
 			_ = r.store.Delete(ctx, objectstore.Audit, fmt.Sprintf("anchors/%s/2026/12/03/10.json", ws))
 		},
 		"object altered": func(r *rig, ws uuid.UUID) {
+			r.unlock()
 			_, _ = r.store.Put(ctx, objectstore.Audit, fmt.Sprintf("anchors/%s/2026/12/03/10.json", ws), strings.NewReader("{}"), objectstore.PutOpts{})
 		},
 		"object planted without a row": func(r *rig, ws uuid.UUID) {

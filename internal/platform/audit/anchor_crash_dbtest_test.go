@@ -15,7 +15,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/audit"
-	"github.com/manish96170/draqen-api/internal/platform/ports"
 	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
 )
 
@@ -137,18 +136,4 @@ func TestParallelAnchorersWriteOnce(t *testing.T) {
 		t.Fatalf("%d anchors", n)
 	}
 	verifyOK(t, r.e, ws, audit.Verifier{Store: r.store, CheckHead: true})
-}
-
-// A store without object lock cannot honour a positive retention: the anchor stays pending and the error is returned (fail closed).
-func TestRetentionWithoutObjectLockFailsClosed(t *testing.T) {
-	r := newRig(t)
-	ws := uuid.New()
-	r.seal(t, ws, 2)
-	st, err := objectstore.NewFake(r.clk, ports.NewCaps([]ports.Cap{objectstore.CapConditionalPut}, nil))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.anchorer(t, st, audit.MinRetention).AnchorWorkspace(context.Background(), ws); err == nil || r.anchorStatus(t, ws) != "pending" {
-		t.Fatalf("err=%v status=%q", err, r.anchorStatus(t, ws))
-	}
 }

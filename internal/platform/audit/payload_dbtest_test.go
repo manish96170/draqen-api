@@ -4,6 +4,7 @@ package audit_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -88,14 +89,14 @@ func TestPayloadErasureAndUnavailable(t *testing.T) {
 		ok        bool
 		erased    int64
 		unavail   int64
-	}{{"erased", erase, true, 3, 0}, {"dropped", `DELETE FROM audit_payloads WHERE workspace_id = $1`, true, 0, 3}} {
+	}{{"erased", erase, true, 3, 0}, {"dropped", `DELETE FROM audit_payloads WHERE workspace_id = $1`, false, 0, 3}} {
 		r2 := newRig(t)
 		w := filled(t, r2, 3)
 		if _, err := r2.e.admin.Exec(ctx, tc.sql, w); err != nil {
 			t.Fatal(err)
 		}
 		rep, err := appVerify(t, r2, w, payloadVerifier(r2))
-		if (err == nil) != tc.ok || rep.PayloadsErased != tc.erased || rep.PayloadsUnavailable != tc.unavail || rep.PayloadsVerified != 0 {
+		if (err == nil) != tc.ok || (!tc.ok && !errors.Is(err, audit.ErrIncomplete)) || rep.PayloadsErased != tc.erased || rep.PayloadsUnavailable != tc.unavail || rep.PayloadsVerified != 0 {
 			t.Fatalf("%s: %v %+v", tc.name, err, rep)
 		}
 	}
@@ -110,8 +111,8 @@ func TestPayloadErasureAndUnavailable(t *testing.T) {
 	if _, err := r3.e.admin.Exec(ctx, `UPDATE audit_payloads SET after = '{"x":1}' WHERE workspace_id = $1`, w3); err != nil {
 		t.Fatal(err)
 	}
-	if rep, err := appVerify(t, r3, w3, payloadVerifier(r3)); err != nil || rep.PayloadsUnavailable != 2 || rep.PayloadsVerified != 0 {
-		t.Fatalf("before/after has no canonical form yet and must be counted as unavailable: %v %+v", err, rep)
+	if rep, err := appVerify(t, r3, w3, payloadVerifier(r3)); !errors.Is(err, audit.ErrIncomplete) || rep.OK() || rep.PayloadsUnavailable != 2 || rep.PayloadsVerified != 0 {
+		t.Fatalf("before/after has no canonical form yet: counted as unavailable and the result is incomplete, never a success: %v %+v", err, rep)
 	}
 }
 

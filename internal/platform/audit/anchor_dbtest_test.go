@@ -37,14 +37,21 @@ func newRig(t *testing.T) *rig {
 	return &rig{e: sharedEnv(t), clk: clk, store: st}
 }
 
+// anchorer builds the anchor writer; retention 0 means the minimum, because there is no unlocked mode. A test that deletes or overwrites an
+// anchor object first moves the clock past the lock (r.unlock).
 func (r *rig) anchorer(t *testing.T, s objectstore.Store, retention time.Duration) *audit.Anchorer {
 	t.Helper()
-	a, err := audit.NewAnchorer(r.e.openDB(t), audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: s, Retention: retention, WORMSink: retention == 0})
+	if retention == 0 {
+		retention = audit.MinRetention
+	}
+	a, err := audit.NewAnchorer(r.e.openDB(t), audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: s, Retention: retention})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return a
 }
+
+func (r *rig) unlock() { r.clk.Advance(audit.MinRetention + time.Hour) }
 
 func (r *rig) seal(t *testing.T, ws uuid.UUID, n int) {
 	t.Helper()

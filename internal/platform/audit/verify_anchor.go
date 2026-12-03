@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -102,6 +103,9 @@ func (v Verifier) checkAnchors(ctx context.Context, rep Report, all []anchorRow,
 		body, info, err := readObject(ctx, v.Store, a)
 		switch {
 		case errors.Is(err, ports.ErrNotFound) && !a.written:
+			// A pending anchor has no object only before its put. A delete marker over a locked version looks the same through this port, and a
+			// database owner can demote a written anchor and clear its version: the absence is not evidence, so the result is incomplete.
+			rep.IncompleteReason = fmt.Sprintf("pending anchor ending at %d has no visible object: a hidden version cannot be ruled out", a.to)
 			continue
 		case err != nil && !errors.Is(err, ports.ErrNotFound):
 			return rep, err

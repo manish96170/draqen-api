@@ -5,13 +5,13 @@ package audit_test
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/audit"
+	"github.com/manish96170/draqen-api/internal/platform/ports"
 	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
 )
 
@@ -94,17 +94,14 @@ func TestR2ValidLongDecimalMetadata(t *testing.T) {
 
 func TestR2MutableSinkAsWORM(t *testing.T) {
 	r := newRig(t)
-	ws := uuid.New()
-	r.seal(t, ws, 2)
-	a, err := audit.NewAnchorer(r.e.openDB(t), audit.AnchorConfig{Config: audit.Config{Clock: r.clk}, Store: r.store, WORMSink: true})
+	mutable, err := objectstore.NewFake(r.clk, ports.NewCaps([]ports.Cap{objectstore.CapConditionalPut}, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := a.AnchorWorkspace(context.Background(), ws); err != nil || !ok {
-		t.Fatal(ok, err)
-	}
-	key := fmt.Sprintf("anchors/%s/2026/12/03/10.json", ws)
-	if _, err := r.store.Put(context.Background(), objectstore.Audit, key, strings.NewReader("{}"), objectstore.PutOpts{}); err == nil {
-		t.Fatal("WORMSink assertion accepted a mutable unlocked store and its anchor was overwritten")
+	for name, c := range map[string]audit.AnchorConfig{"no retention": {Store: r.store}, "mutable store with a year": {Store: mutable, Retention: audit.MinRetention}, "mutable store, no retention": {Store: mutable}} {
+		c.Config = audit.Config{Clock: r.clk}
+		if _, err := audit.NewAnchorer(r.e.openDB(t), c); err == nil {
+			t.Errorf("%s: an anchor writer for a store that cannot lock was accepted", name)
+		}
 	}
 }

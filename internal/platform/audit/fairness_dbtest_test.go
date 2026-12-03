@@ -51,7 +51,7 @@ func TestFailingWorkspacesDoNotStarveOthers(t *testing.T) {
 	if e.count(t, `SELECT count(*) FROM audit_log WHERE workspace_id=$1 AND sealed_at IS NOT NULL`, good) != 2 {
 		t.Fatal("the healthy workspace stayed unsealed behind 4 failing ones with a page of 1")
 	}
-	a, err := audit.NewAnchorer(e.openDB(t), audit.AnchorConfig{Config: audit.Config{MaxWorkspaces: 1, Clock: r.clk}, Store: r.store, WORMSink: true})
+	a, err := audit.NewAnchorer(e.openDB(t), audit.AnchorConfig{Config: audit.Config{MaxWorkspaces: 1, Clock: r.clk}, Store: r.store, Retention: audit.MinRetention})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,8 +17,8 @@ const (
 
 // Ticks returns the hourly tick (seal every workspace with unsealed rows, then write the anchors) and the nightly catch-up (a sealer allowed ten
 // times the batches per workspace, then the anchors). Both are idempotent, as a scheduler tick must be: a replayed slot seals and anchors what is
-// left. The wiring into a binary (scheduler.New with these ticks, the process roles) belongs to the bootstrap unit (U23/U24); until it lands
-// nothing calls this outside the tests, and the hourly exposure of 06 12.1 is not in force (the PR says so).
+// left. NOT WIRED: no binary builds a scheduler with these ticks yet (U23/U24, batch 8), so nothing runs them outside tests and the hourly
+// cadence of 06 12.1 is not in force. TestEverySchedulerIsBuiltWithTheAuditTicks fails the day a file builds a scheduler without passing them.
 func Ticks(s *Sealer, a *Anchorer) ([]scheduler.Tick, error) {
 	if s == nil || a == nil {
 		return nil, errors.New("audit: ticks need a sealer and an anchor writer")

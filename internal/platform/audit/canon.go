@@ -7,10 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/big"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 	"unicode/utf16"
 )
@@ -62,21 +60,6 @@ func canonJSON(b *bytes.Buffer, v any, depth int) error {
 		return fmt.Errorf("%w: %T", ErrNotCanonical, v)
 	}
 	return nil
-}
-
-// integerOf reads a JSON number that PostgreSQL's jsonb may have kept in another spelling (1.0, 1.00, 1e0, 10e-1: jsonb equals them to 1, and
-// audit.check_metadata accepts them) and returns its integer value. Anything else, a fraction or a value beyond 2^53, has no canonical form here.
-func integerOf(x json.Number) (int64, error) {
-	if i := strings.IndexAny(string(x), "eE"); i >= 0 {
-		if e, err := strconv.Atoi(string(x)[i+1:]); err != nil || e > 30 || e < -30 {
-			return 0, fmt.Errorf("%w: number %q", ErrNotCanonical, string(x))
-		}
-	}
-	r, ok := new(big.Rat).SetString(string(x))
-	if len(x) > 40 || !ok || !r.IsInt() || r.Num().CmpAbs(big.NewInt(1<<53)) > 0 {
-		return 0, fmt.Errorf("%w: number %q", ErrNotCanonical, string(x))
-	}
-	return r.Num().Int64(), nil
 }
 
 func canonObject(b *bytes.Buffer, m map[string]any, depth int) error {

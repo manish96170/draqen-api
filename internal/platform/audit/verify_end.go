@@ -47,7 +47,7 @@ func (v Verifier) finish(ctx context.Context, q db.Querier, rep Report, all []an
 	lw := lastWritten(all)
 	purged := rep.RowsChecked == 0 && lw != nil
 	for _, a := range all {
-		if a.status != "failed" && a.to > rep.LastSeq && !(purged && a.to == lw.to) {
+		if a.status != "failed" && a.to > rep.LastSeq && !(purged && a.to <= lw.to) {
 			rep.AnchorMismatch = true
 			return bad(rep, a.to, "anchor ends at sequence %d but the chain ends at %d", a.to, rep.LastSeq)
 		}
@@ -59,8 +59,11 @@ func (v Verifier) finish(ctx context.Context, q db.Querier, rep Report, all []an
 	if half != 0 {
 		return bad(rep, 0, "%d rows carry chain columns without a sequence", half)
 	}
-	if lw != nil && rep.RowsChecked > 0 {
+	switch {
+	case lw != nil && rep.RowsChecked > 0:
 		rep.UnanchoredRows = rep.LastSeq - lw.to
+	case rep.RowsChecked > 0:
+		rep.UnanchoredRows = rep.RowsChecked
 	}
 	if purged && !v.CheckHead {
 		return bad(rep, lw.to, "every sealed row is gone: only the chain head can tell a retention purge from a wipe (CheckHead)")
