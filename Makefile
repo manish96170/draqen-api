@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-lines lint-platform lint-fixtures catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes
+.PHONY: help lint lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -46,8 +46,14 @@ lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/migrationlint -base $(or $(BASE),origin/main)
 
 # Compiled lints must exit 1 with the expected rule on the bad fixtures and 0 on the clean ones; build or tool errors fail.
-lint-fixtures: ## tenantctxlint and cachekeylint must fail on their bad fixtures
+lint-fixtures: ## tenantctxlint, cachekeylint, lockorderlint and neonlint must fail on their bad fixtures
 	tools/ci/lint-fixtures.sh
+
+lint-fixtures-mutations: ## every mutation of lint-fixtures.sh must fail it (prints the kill list)
+	tools/ci/lint-fixtures-mutations.sh
+
+lint-gen-absent: ## typed lints fail closed on a copy without generated code and pass once it is generated
+	tools/ci/gen-absent-check.sh
 
 test: ## unit tests (race, shuffle)
 	go test -race -shuffle=on -short ./...
