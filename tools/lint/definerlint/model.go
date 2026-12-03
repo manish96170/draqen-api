@@ -25,7 +25,7 @@ func buildModel(fns *fnState, tbl *tblState) model {
 		m.Definers = append(m.Definers, fmt.Sprintf("%s|%s|%t|%s", strings.TrimPrefix(f.key, "public."), f.owner, f.public, strings.Join(gs, ",")))
 	}
 	for n := range tbl.parts {
-		m.Partitions = append(m.Partitions, fmt.Sprintf("%s|%t", n, tbl.enabled[n] && tbl.forced[n]))
+		m.Partitions = append(m.Partitions, fmt.Sprintf("%s|%t|%d", n, tbl.enabled[n] && tbl.forced[n], len(tbl.policies[n])))
 	}
 	sort.Strings(m.Definers)
 	sort.Strings(m.Partitions)

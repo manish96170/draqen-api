@@ -24,7 +24,11 @@ const definersSQL = `SELECT p.oid::regprocedure::text || '|' || pg_get_userbyid(
 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE p.prosecdef AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'`
 
-const partitionsSQL = `SELECT n.nspname || '.' || c.relname || '|' || (c.relrowsecurity AND c.relforcerowsecurity)::text
+// grantableSQL counts ACL entries with grant option on functions and relations of user schemas: the model records none.
+const grantableSQL = `SELECT (SELECT count(*) FROM pg_proc p, aclexplode(p.proacl) a WHERE a.is_grantable AND p.pronamespace::regnamespace::text !~ '^(pg_|information_schema)')
+ + (SELECT count(*) FROM pg_class c, aclexplode(c.relacl) a WHERE a.is_grantable AND c.relnamespace::regnamespace::text !~ '^(pg_|information_schema)')`
+
+const partitionsSQL = `SELECT n.nspname || '.' || c.relname || '|' || (c.relrowsecurity AND c.relforcerowsecurity)::text || '|' || (SELECT count(*) FROM pg_policy WHERE polrelid = c.oid)::text
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relispartition AND c.relkind IN ('r', 'p', 'f') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_%'`
 
@@ -89,6 +93,10 @@ func TestModelMatchesPostgres(t *testing.T) {
 	res, err := lint(repoRoot)
 	if err != nil {
 		t.Fatal(err)
+	}
+	var grantable int
+	if err := conn.QueryRow(context.Background(), grantableSQL).Scan(&grantable); err != nil || grantable != 0 {
+		t.Fatalf("ACL entries with grant option: %d (%v); the model does not record delegable grants", grantable, err)
 	}
 	for _, c := range []struct {
 		what, sql string

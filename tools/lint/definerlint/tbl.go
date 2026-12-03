@@ -13,13 +13,13 @@ type tblState struct {
 	parts    map[string]*part
 	enabled  map[string]bool
 	forced   map[string]bool
-	policies map[string]int
+	policies map[string]map[string]bool // table -> policy names
 	grants   map[string]map[string]bool // table -> grantee|privilege|column
 	known    map[string]bool            // every table created so far, for ALL TABLES IN SCHEMA
 }
 
 func newTblState() *tblState {
-	return &tblState{map[string]*part{}, map[string]bool{}, map[string]bool{}, map[string]int{}, map[string]map[string]bool{}, map[string]bool{}}
+	return &tblState{map[string]*part{}, map[string]bool{}, map[string]bool{}, map[string]map[string]bool{}, map[string]map[string]bool{}, map[string]bool{}}
 }
 
 // skipOpts steps over IF [NOT] EXISTS and ONLY.
@@ -57,7 +57,10 @@ func (s *tblState) create(rel string, st sqlscan.Stmt) {
 	if word(t, 1) == "policy" {
 		if i := indexWord(t, "on"); i > 0 {
 			n, _ := qname(t, i+1)
-			s.policies[n]++
+			if s.policies[n] == nil {
+				s.policies[n] = map[string]bool{}
+			}
+			s.policies[n][t[2].Text] = true
 		}
 		return
 	}
@@ -119,7 +122,9 @@ func (s *tblState) drop(t tokens) {
 	case "policy":
 		if i := indexWord(t, "on"); i > 0 {
 			n, _ := qname(t, i+1)
-			s.policies[n]--
+			if k := skipOpts(t, 2); k < len(t) {
+				delete(s.policies[n], t[k].Text) // DROP POLICY IF EXISTS of an absent policy changes nothing
+			}
 		}
 	}
 }

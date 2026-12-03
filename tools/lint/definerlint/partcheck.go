@@ -17,7 +17,7 @@ func checkParts(s *tblState) []finding {
 		if !s.enabled[n] || !s.forced[n] {
 			add("partition-rls", "partition of "+short(p.parent)+" lacks ENABLE and FORCE ROW LEVEL SECURITY (a table owner would bypass the parent's policy)")
 		}
-		if s.policies[n] > 0 {
+		if len(s.policies[n]) > 0 {
 			add("partition-policy", "partition has a policy of its own; rows are reached only through "+short(p.parent))
 		}
 		missing, extra := diff(s.grants[p.parent], s.grants[n]), diff(s.grants[n], s.grants[p.parent])

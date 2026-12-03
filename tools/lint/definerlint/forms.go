@@ -14,7 +14,7 @@ import (
 // allowedStmts are reviewed exceptions: exact statements that run code, with owner and reason.
 var allowedStmts = []struct{ sql, owner, reason string }{
 	{"SELECT ops.check_roles()", "F00-U35 (migration 500)", "role-graph self check; its body is a recognised function of this tree"},
-	{"SELECT ops.check_roles(true)", "F00-U35 (migration 500)", "the same check at the end of the roles migration"},
+	{"SELECT ops.check_roles(true)", "F00-U35 (migrations 500 and 520)", "the same check at the end of the roles and limiter-grants migrations"},
 }
 
 func norm(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -39,6 +39,11 @@ func oneOf(w string, ws ...string) bool {
 func checkForm(rel string, st sqlscan.Stmt) error {
 	t := st.Toks
 	ok := false
+	for _, k := range t {
+		if (k.Kind == sqlscan.Word || k.Kind == sqlscan.Ident) && k.Text == "set_config" {
+			return fmt.Errorf("%s:%d: set_config in a statement can change name resolution while the migration runs and cannot be analysed (%q)", rel, st.Line, quote(st.Src))
+		}
+	}
 	switch word(t, 0) {
 	case "create":
 		ok = createForm(t)
@@ -112,6 +117,9 @@ func grantForm(t tokens) bool {
 	on := onIndex(t)
 	if on < 0 {
 		return false // role membership
+	}
+	if word(t, 0) == "grant" && (seq(t, "with", "grant", "option") || has(t, "granted")) {
+		return false // a delegable grant lets the grantee widen access; the model records no grant option
 	}
 	switch w := word(t, on+1); {
 	case oneOf(w, "table", "function", "procedure", "routine", "schema", "sequence"):
