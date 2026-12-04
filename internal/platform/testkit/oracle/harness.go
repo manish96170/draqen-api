@@ -54,6 +54,7 @@ func (r *Registry) Register(e Endpoint) error {
 		r.rejected = append(r.rejected, Finding{Endpoint: e.Name, Kind: KindFixture, Detail: err.Error()})
 		return err
 	}
+	e.Fixture = e.Fixture.freeze()
 	r.eps = append(r.eps, e)
 	return nil
 }

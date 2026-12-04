@@ -17,7 +17,7 @@ func TestSensitiveTextNeverReported(t *testing.T) { // U57-08
 	}
 	s := newSt()
 	f := s.fixture()
-	f.Hide = func(context.Context) error { return errors.New(secret) }
+	f.Hide = func(context.Context, string) error { return errors.New(secret) }
 	rep := run1(t, doStatus(404, nil), f)
 	fail := func(context.Context, Request) (Response, error) { return Response{}, errors.New(secret) }
 	rep2 := run1(t, fail, newSt().fixture())

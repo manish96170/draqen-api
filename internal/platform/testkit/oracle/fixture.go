@@ -36,21 +36,23 @@ const idToken = "{id}"
 
 // Fixture describes one hidden resource. Op is one operation and actor (method, path, headers, body) with idToken where the id goes; the
 // hidden and absent requests are built from it, so they differ only in the id. Reset restores the state without the hidden resource and
-// runs before and after every run; HiddenExists and AbsentExists are privileged checks (not through the API under test) that the hidden
-// resource really exists after Hide and the absent id never does.
+// runs before and after every run. Hide creates the resource with the given id and Exists is the privileged check (not through the API under
+// test) for the given id; the harness calls both with the very ids it puts in the requests, and re-checks Exists before every pair. The
+// callbacks stay a trusted boundary: a Hide or Exists that lies defeats the oracle. Register stores a frozen copy of the fixture.
 type Fixture struct {
-	Op                         Request
-	HiddenID, AbsentID         string
-	Reset, Hide                func(ctx context.Context) error
-	Observe                    func(ctx context.Context) (Observation, error)
-	HiddenExists, AbsentExists func(ctx context.Context) (bool, error)
-	NotApplicable              map[Dimension]string
+	Op                 Request
+	HiddenID, AbsentID string
+	Reset              func(ctx context.Context) error
+	Hide               func(ctx context.Context, id string) error
+	Exists             func(ctx context.Context, id string) (bool, error)
+	Observe            func(ctx context.Context) (Observation, error)
+	NotApplicable      map[Dimension]string
 }
 
 func (f *Fixture) validate() error {
 	switch {
-	case f.Reset == nil || f.Hide == nil || f.Observe == nil || f.HiddenExists == nil || f.AbsentExists == nil:
-		return fmt.Errorf("fixture needs Reset, Hide, Observe, HiddenExists and AbsentExists")
+	case f.Reset == nil || f.Hide == nil || f.Observe == nil || f.Exists == nil:
+		return fmt.Errorf("fixture needs Reset, Hide, Observe and Exists")
 	case f.Op.Method == "" || !strings.HasPrefix(f.Op.Path, "/"):
 		return fmt.Errorf("fixture needs an operation with a method and a path")
 	case !strings.Contains(f.Op.Path, idToken) && !bytes.Contains(f.Op.Body, []byte(idToken)):
@@ -58,12 +60,24 @@ func (f *Fixture) validate() error {
 	case f.HiddenID == "" || f.AbsentID == "" || f.HiddenID == f.AbsentID:
 		return fmt.Errorf("hidden and absent ids must be set and differ")
 	}
+	if len(f.NotApplicable) >= len(dimensions) {
+		return fmt.Errorf("at least one dimension must be observed; all are declared not applicable")
+	}
 	for d, why := range f.NotApplicable {
 		if why == "" || !slices.Contains(dimensions, d) {
 			return fmt.Errorf("not-applicable dimension %q needs a known name and a reason", d)
 		}
 	}
 	return nil
+}
+
+// freeze copies the configuration so later changes by the caller cannot reach a registered fixture.
+func (f *Fixture) freeze() *Fixture {
+	c := *f
+	c.Op.Header = f.Op.Header.Clone()
+	c.Op.Body = bytes.Clone(f.Op.Body)
+	c.NotApplicable = maps.Clone(f.NotApplicable)
+	return &c
 }
 
 func (f *Fixture) requests() (hidden, absent Request) {

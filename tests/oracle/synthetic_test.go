@@ -76,10 +76,9 @@ func (w *world) endpoint(name string) oracle.Endpoint {
 	return oracle.Endpoint{Name: name, Synthetic: true, Do: w.do, Fixture: &oracle.Fixture{
 		Op:       oracle.Request{Method: http.MethodGet, Path: "/issues/{id}", Header: http.Header{"Authorization": {"actor"}}},
 		HiddenID: "h1", AbsentID: "x9",
-		Reset:        func(context.Context) error { w.hidden = false; return nil },
-		Hide:         func(context.Context) error { w.hidden = w.leak != "noop-hide"; return nil },
-		HiddenExists: func(context.Context) (bool, error) { return w.hidden, nil },
-		AbsentExists: func(context.Context) (bool, error) { return false, nil },
-		Observe:      w.observe,
+		Reset:   func(context.Context) error { w.hidden = false; return nil },
+		Hide:    func(_ context.Context, id string) error { w.hidden = w.leak != "noop-hide" && id == "h1"; return nil },
+		Exists:  func(_ context.Context, id string) (bool, error) { return id == "h1" && w.hidden, nil },
+		Observe: w.observe,
 	}}
 }

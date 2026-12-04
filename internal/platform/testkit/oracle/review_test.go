@@ -11,7 +11,7 @@ import (
 
 func TestNoopHideFails(t *testing.T) { // U57-01
 	s := newSt()
-	s.hide = func(*st) {}
+	s.hide = func(*st, string) {}
 	rep := run1(t, doStatus(404, nil), s.fixture())
 	if !rep.Has(KindFixture) || rep.Compared != 0 {
 		t.Fatalf("a Hide that creates nothing must fail: %s", rep)
@@ -43,7 +43,7 @@ func TestRepeatedRunsAreFresh(t *testing.T) { // U57-01
 func TestPreexistingHiddenFails(t *testing.T) { // U57-01
 	f := newSt().fixture()
 	f.Reset = func(context.Context) error { return nil }
-	f.HiddenExists = func(context.Context) (bool, error) { return true, nil }
+	f.Exists = func(context.Context, string) (bool, error) { return true, nil }
 	if rep := run1(t, doStatus(404, nil), f); !rep.Has(KindFixture) {
 		t.Fatal(rep)
 	}
@@ -79,7 +79,7 @@ func TestObservationIsSnapshotted(t *testing.T) { // U57-03
 		shared = newSt().obs(nil)
 		s := newSt()
 		s.obs = func(*st) Observation { return shared }
-		s.hide = func(x *st) { x.hidden = true; m() }
+		s.hide = func(x *st, _ string) { x.hidden = true; m() }
 		if rep := run1(t, doStatus(404, nil), s.fixture()); !rep.Failed() {
 			t.Errorf("%s: in-place change after capture went unnoticed", n)
 		}

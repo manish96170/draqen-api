@@ -11,22 +11,21 @@ import (
 type st struct {
 	hidden bool
 	obs    func(st *st) Observation
-	hide   func(st *st)
+	hide   func(st *st, id string)
 }
 
 func (s *st) fixture() *Fixture {
 	return &Fixture{
 		Op: Request{Method: "GET", Path: "/a/{id}", Header: http.Header{"Authorization": {"actor"}}}, HiddenID: "h", AbsentID: "x",
-		Reset:        func(context.Context) error { s.hidden = false; return nil },
-		Hide:         func(context.Context) error { s.hide(s); return nil },
-		HiddenExists: func(context.Context) (bool, error) { return s.hidden, nil },
-		AbsentExists: func(context.Context) (bool, error) { return false, nil },
-		Observe:      func(context.Context) (Observation, error) { return s.obs(s), nil },
+		Reset:   func(context.Context) error { s.hidden = false; return nil },
+		Hide:    func(_ context.Context, id string) error { s.hide(s, id); return nil },
+		Exists:  func(_ context.Context, id string) (bool, error) { return id == "h" && s.hidden, nil },
+		Observe: func(context.Context) (Observation, error) { return s.obs(s), nil },
 	}
 }
 
 func newSt() *st {
-	return &st{hide: func(s *st) { s.hidden = true }, obs: func(*st) Observation {
+	return &st{hide: func(s *st, id string) { s.hidden = id == "h" }, obs: func(*st) Observation {
 		return Observation{Counts: map[string]int{"n": 1}, Groups: map[string]map[string]int{"g": {"a": 1}}, Order: []string{"a"}, Cursors: []string{"c"}, MovedTo: map[string]string{}}
 	}}
 }
@@ -59,7 +58,10 @@ func TestBaselinePasses(t *testing.T) {
 func TestRegisterRefusals(t *testing.T) {
 	do := doStatus(404, nil)
 	mut := map[string]func(f *Fixture){
-		"noreset": func(f *Fixture) { f.Reset = nil }, "nohide": func(f *Fixture) { f.Hide = nil }, "noexists": func(f *Fixture) { f.HiddenExists = nil },
+		"noreset": func(f *Fixture) { f.Reset = nil }, "nohide": func(f *Fixture) { f.Hide = nil }, "noexists": func(f *Fixture) { f.Exists = nil },
+		"allexempt": func(f *Fixture) {
+			f.NotApplicable = map[Dimension]string{DimCounts: "r", DimGroups: "r", DimOrder: "r", DimCursors: "r", DimMovedTo: "r"}
+		},
 		"noplaceholder": func(f *Fixture) { f.Op.Path = "/a/b" }, "sameid": func(f *Fixture) { f.AbsentID = f.HiddenID }, "nomethod": func(f *Fixture) { f.Op.Method = "" },
 		"naNoReason": func(f *Fixture) { f.NotApplicable = map[Dimension]string{DimOrder: ""} }, "naUnknown": func(f *Fixture) { f.NotApplicable = map[Dimension]string{"x": "r"} },
 	}

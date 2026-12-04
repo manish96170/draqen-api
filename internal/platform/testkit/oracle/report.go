@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -109,8 +110,8 @@ func CompareTiming(name string, hidden, absent time.Duration, strict bool) []Fin
 
 func timed(ctx context.Context, do Doer, r Request, now func() time.Time) (Response, time.Duration, error) {
 	t := now()
-	resp, err := do(ctx, r)
-	return resp, now().Sub(t), err
+	resp, err := do(ctx, Request{Method: r.Method, Path: r.Path, Header: r.Header.Clone(), Body: bytes.Clone(r.Body)})
+	return own(resp), now().Sub(t), err
 }
 
 func median(d []time.Duration) time.Duration {

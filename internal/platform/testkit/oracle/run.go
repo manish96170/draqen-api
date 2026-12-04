@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"time"
@@ -19,26 +20,28 @@ func runOne(ctx context.Context, e Endpoint, o Options) (out []Finding, ran bool
 		}
 		return err == nil
 	}
-	exists := func(what string, hidden, want bool) bool {
-		fn := f.AbsentExists
-		if hidden {
-			fn = f.HiddenExists
+	controls := func(stage string, hiddenWant bool) bool {
+		for _, c := range []struct {
+			who, id string
+			want    bool
+		}{{"hidden", f.HiddenID, hiddenWant}, {"absent", f.AbsentID, false}} {
+			got, err := f.Exists(ctx, c.id)
+			if !step(stage+": "+c.who+" check", err) {
+				return false
+			}
+			if got != c.want {
+				bad(KindFixture, "%s: %s resource exists=%t, want %t", stage, c.who, got, c.want)
+				return false
+			}
 		}
-		got, err := fn(ctx)
-		if !step(what, err) {
-			return false
-		}
-		if got != want {
-			bad(KindFixture, "%s: exists=%t, want %t", what, got, want)
-		}
-		return got == want
+		return true
 	}
 	defer func() {
 		if !step("reset after run", f.Reset(ctx)) {
 			ran = false
 		}
 	}()
-	if !step("reset before run", f.Reset(ctx)) || !exists("hidden before Hide", true, false) || !exists("absent before Hide", false, false) {
+	if !step("reset before run", f.Reset(ctx)) || !controls("before Hide", false) {
 		return out, false
 	}
 	before, err := f.Observe(ctx)
@@ -46,7 +49,7 @@ func runOne(ctx context.Context, e Endpoint, o Options) (out []Finding, ran bool
 		return out, false
 	}
 	before = snapshot(before)
-	if !step("hide", f.Hide(ctx)) || !exists("hidden after Hide", true, true) || !exists("absent after Hide", false, false) {
+	if !step("hide", f.Hide(ctx, f.HiddenID)) || !controls("after Hide", true) {
 		return out, false
 	}
 	after, err := f.Observe(ctx)
@@ -61,13 +64,12 @@ func runOne(ctx context.Context, e Endpoint, o Options) (out []Finding, ran bool
 		}
 	}
 	out = append(out, CompareObservations(e.Name, before, after)...)
-	fs, ok := compareRequests(ctx, e, o)
-	out = append(out, fs...)
-	return out, ok
+	fs, ok := compareRequests(ctx, e, o, func() bool { return controls("during comparison", true) })
+	return append(out, fs...), ok
 }
 
-// compareRequests sends the hidden and absent requests o.Samples times and compares each pair and the timing classes.
-func compareRequests(ctx context.Context, e Endpoint, o Options) (out []Finding, ok bool) {
+// compareRequests sends the hidden and absent requests o.Samples times and compares each pair and the timing classes. check runs after every pair, so a resource that vanishes or a request that changes state cannot go unnoticed.
+func compareRequests(ctx context.Context, e Endpoint, o Options, check func() bool) (out []Finding, ok bool) {
 	bad := func(format string, err error) {
 		out = append(out, Finding{Endpoint: e.Name, Kind: KindError, Detail: fmt.Sprintf(format, err)})
 	}
@@ -86,6 +88,14 @@ func compareRequests(ctx context.Context, e Endpoint, o Options) (out []Finding,
 		}
 		out = append(out, CompareResponses(e.Name, h, a)...)
 		ht, at = append(ht, hd), append(at, ad)
+		if !check() {
+			return out, false
+		}
 	}
 	return append(out, CompareTiming(e.Name, median(ht), median(at), o.StrictTiming)...), true
+}
+
+// own copies a response so a Doer that reuses its buffers or header map cannot change an answer already taken.
+func own(r Response) Response {
+	return Response{Status: r.Status, Header: r.Header.Clone(), Body: bytes.Clone(r.Body)}
 }
