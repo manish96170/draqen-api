@@ -61,7 +61,7 @@ M=[
 ("unit","loads not coalesced","cache_flight.go","if f, ok := c.flights[k]; ok {","if f, ok := c.flights[k]; ok && false {","TestConcurrentMissesShareOneLoad"),
 ("unit","a flight is joined across Invalidate","resolve_load.go","flightKey{ws, ep, fence}","flightKey{ws, ep, 0}","TestFlightsRespectInvalidationAndCancellation"),
 ("db","savepoint rollback still commits","set_guard.go","return l.verify(ctx, tx) })","return nil })","TestSavepointRollbackOfASettingsWriteRefusesTheCommit"),
-("db","repeated staged version not detected","set_guard.go","w.version <= prev.version || !prev.exists","false","TestSavepointRollbackThenDifferentRewriteRefusesTheCommit"),
+("db","repeated staged version not detected","set_guard.go","w.version <= prev.version || !prev.exists","w.version < 0 && prev.version < 0","TestSavepointRollbackThenDifferentRewriteRefusesTheCommit"),
 ("db","exact JSON comparison lost","set.go","v, err := decodeExact(raw)","var v any\n\terr := json.Unmarshal(raw, &v)","TestAdjacentLargeIntegersAreTwoWrites"),
 
 ]
