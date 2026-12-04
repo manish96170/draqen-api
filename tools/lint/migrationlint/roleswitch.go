@@ -56,7 +56,7 @@ func isDefinerSwitch(t []sqlscan.Token) (on, off bool) {
 func (w *roleWindow) switchOK(t []sqlscan.Token, f migrate.File) string {
 	on, off := isDefinerSwitch(t)
 	switch {
-	case !u66File(f) || !(on || off):
+	case !u66File(f) || (!on && !off):
 		return "role switching is refused"
 	case on && w.open:
 		return "SET LOCAL ROLE inside an open role window"
