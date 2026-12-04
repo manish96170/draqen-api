@@ -1,7 +1,7 @@
 package typedkit
 
 import (
-	"go/ast"
+	"fmt"
 	"go/token"
 	"go/types"
 	"os"
@@ -10,31 +10,16 @@ import (
 	"strings"
 )
 
-// A file with a //go:build constraint may import a generated package under internal/gen that is not committed and has not been
-// generated (an empty directory): the build tag keeps a plain checkout compiling. That one case cannot be resolved and is
-// tolerated: the import is empty and type errors inside that file are ignored. Every other unresolved import is an error.
+// There is no exception for generated code: an import of a package under internal/gen that holds no Go file (generation has not
+// run, or failed) is an error naming the fix, whatever build constraint the importing file carries. CI generates before the lints.
 
-func hasConstraint(f *ast.File) bool {
-	for _, g := range f.Comments {
-		if g.Pos() >= f.Package {
-			break
-		}
-		for _, c := range g.List {
-			if strings.HasPrefix(c.Text, "//go:build ") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (l *loader) isPending(path string) bool {
+func (l *loader) isEmptyGen(path string) bool {
 	if !strings.HasPrefix(path, l.mod+"/internal/gen/") {
 		return false
 	}
 	ents, err := os.ReadDir(filepath.Join(l.root, strings.TrimPrefix(path, l.mod+"/")))
 	if err != nil {
-		return false
+		return os.IsNotExist(err)
 	}
 	for _, e := range ents {
 		if strings.HasSuffix(e.Name(), ".go") {
@@ -44,17 +29,15 @@ func (l *loader) isPending(path string) bool {
 	return true
 }
 
-// markPending records the files that import a not-yet-generated package under a build constraint.
+// markPending marks each such package pending, so go list never sees it and the generated-code error is the one reported, and
+// reports every file that imports a generated package which has not been generated.
 func (l *loader) markPending(fset *token.FileSet) {
 	for _, pk := range l.byPath {
 		for _, f := range pk.Files {
-			if !hasConstraint(f) {
-				continue
-			}
 			for _, im := range f.Imports {
-				if p, err := strconv.Unquote(im.Path.Value); err == nil && l.isPending(p) {
+				if p, err := strconv.Unquote(im.Path.Value); err == nil && l.isEmptyGen(p) {
 					l.pending[p] = true
-					l.tolerated[fset.Position(f.Package).Filename] = true
+					l.errs = append(l.errs, fmt.Sprintf("%s: imports %s, which is not generated (run make gen-platform)", fset.Position(f.Package).Filename, p))
 				}
 			}
 		}
@@ -63,9 +46,6 @@ func (l *loader) markPending(fset *token.FileSet) {
 
 func (l *loader) record(e error) {
 	if te, ok := e.(types.Error); ok {
-		if l.tolerated[te.Fset.Position(te.Pos).Filename] {
-			return
-		}
 		// Every file is loaded whatever its build constraints, so files for different platforms or tags legitimately declare
 		// the same name; the first declaration still resolves, so nothing is left untyped.
 		if strings.Contains(te.Msg, "redeclared in this block") || strings.Contains(te.Msg, "other declaration of") {
