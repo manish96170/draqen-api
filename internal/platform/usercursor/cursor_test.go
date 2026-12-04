@@ -119,3 +119,24 @@ func TestSinceSeesChangesThroughItsOwnCursor(t *testing.T) {
 		t.Fatalf("a user without a cursor row: (%d, %v, %v)", cur, changed, err)
 	}
 }
+
+// U65-1: a transaction context whose transaction ended is stale even when a new transaction runs on the same connection. The connection alone does not
+// identify a transaction, so a call whose context transaction is closed is refused and reaches no statement of the new transaction.
+func TestStaleTransactionContextOnAReusedConnection(t *testing.T) {
+	old := &rec{}
+	ctx := inTx(old)
+	old.closed = true
+	fresh := &rec{conn: old.Conn()}
+	if n, err := Bump(ctx, fresh, ws, user); !errors.Is(err, ErrTxMismatch) || n != 0 {
+		t.Fatalf("Bump: %d, %v, want ErrTxMismatch", n, err)
+	}
+	if _, err := Read(ctx, fresh, ws, user); !errors.Is(err, ErrTxMismatch) {
+		t.Fatalf("Read: %v, want ErrTxMismatch", err)
+	}
+	if _, _, err := Since(ctx, fresh, ws, user, 0); !errors.Is(err, ErrTxMismatch) {
+		t.Fatalf("Since: %v, want ErrTxMismatch", err)
+	}
+	if len(fresh.calls) != 0 {
+		t.Fatalf("a stale context reached the new transaction: %d statements", len(fresh.calls))
+	}
+}

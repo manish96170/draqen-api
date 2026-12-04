@@ -38,5 +38,8 @@ func one(ctx context.Context, q db.Querier, sql string, args ...any) (n int64, e
 	if cerr := br.Close(); err == nil {
 		err = cerr
 	}
+	if errors.Is(err, pgx.ErrTxClosed) {
+		err = ErrTxMismatch
+	}
 	return n, err
 }

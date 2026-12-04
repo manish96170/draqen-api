@@ -42,6 +42,8 @@ var cursorMutations = []settingMutation{
 	{"trigger lets a cursor step back", cursorFn + `$f$ BEGIN IF TG_OP = 'INSERT' THEN NEW.seq := 1; ELSIF NEW.seq > OLD.seq + 1 THEN RAISE EXCEPTION 'x' USING ERRCODE = '23514'; END IF; RETURN NEW; END $f$`, restoreGuard},
 	{"trigger lets a cursor jump", cursorFn + `$f$ BEGIN IF TG_OP = 'INSERT' THEN NEW.seq := 1; ELSIF NEW.seq < OLD.seq THEN RAISE EXCEPTION 'x' USING ERRCODE = '23514'; END IF; RETURN NEW; END $f$`, restoreGuard},
 	{"trigger keeps the written start value", cursorFn + `$f$ BEGIN IF TG_OP = 'UPDATE' AND NEW.seq <> OLD.seq + 1 THEN RAISE EXCEPTION 'x' USING ERRCODE = '23514'; END IF; RETURN NEW; END $f$`, restoreGuard},
+	{"trigger keeps the caller's id", cursorFn + `$f$ BEGIN IF TG_OP = 'INSERT' THEN NEW.seq := 1; ELSIF NEW.seq <> OLD.seq AND NEW.seq - 1 <> OLD.seq THEN RAISE EXCEPTION 'x' USING ERRCODE = '23514'; END IF; RETURN NEW; END $f$`, restoreGuard},
+	{"trigger overflows at the maximum", cursorFn + `$f$ BEGIN IF TG_OP = 'INSERT' THEN NEW.seq := 1; NEW.id := gen_random_uuid(); ELSIF NEW.seq NOT IN (OLD.seq, OLD.seq + 1) THEN RAISE EXCEPTION 'x' USING ERRCODE = '23514'; END IF; RETURN NEW; END $f$`, restoreGuard},
 	{"trigger becomes SECURITY DEFINER", `ALTER FUNCTION ops.user_cursor_must_grow() SECURITY DEFINER`, `ALTER FUNCTION ops.user_cursor_must_grow() SECURITY INVOKER`},
 	{"trigger loses search_path", `ALTER FUNCTION ops.user_cursor_must_grow() RESET search_path`, `ALTER FUNCTION ops.user_cursor_must_grow() SET search_path = pg_catalog`},
 	{"EXECUTE on the trigger for app", `GRANT EXECUTE ON FUNCTION ops.user_cursor_must_grow() TO draqen_app`, `REVOKE EXECUTE ON FUNCTION ops.user_cursor_must_grow() FROM draqen_app`},

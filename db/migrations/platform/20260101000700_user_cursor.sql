@@ -6,7 +6,7 @@
 -- Two policies: ws_isolation (DEC-1 form, permissive) and user_only (restrictive, the row's user must be the context user, app.user_id). The context GUCs are
 -- forgeable (data-model 01 3.0.1), so user_only is a bug guard like ws_isolation, not authentication; what a forged session can do with the rows is narrowed
 -- to what a bump does: a new row starts at 1 (the written value is ignored), an update keeps the value or adds exactly 1 (no step back, no jump; a keep is what the generic suite's control update does), nobody deletes,
--- the key columns never change. The cursor carries no payload and no entity id: it is not a second sync channel.
+-- the key columns never change, and the id is always chosen by the database (a caller-chosen id would let a unique-index conflict reveal the id of another user's row). The cursor carries no payload and no entity id: it is not a second sync channel.
 -- INSERT names every column, as for authz_epochs: the trigger fixes the start value, so naming seq grants no choice, and the generic security suite inserts
 -- every column of a table. Grants: the exact list is the grant block at the end of this file (and the PR table); nothing is granted to PUBLIC, draqen_worker, draqen_system or any
 -- other role. Not decided here (proposal awaiting owner): worker jobs that change a member's private state (snooze wake-up) and the workspace purge need
@@ -31,7 +31,8 @@ CREATE FUNCTION ops.user_cursor_must_grow() RETURNS trigger LANGUAGE plpgsql SET
 BEGIN
   IF TG_OP = 'INSERT' THEN
     NEW.seq := 1;
-  ELSIF NEW.seq NOT IN (OLD.seq, OLD.seq + 1) THEN
+    NEW.id := gen_random_uuid();
+  ELSIF NEW.seq <> OLD.seq AND NEW.seq - 1 <> OLD.seq THEN
     RAISE EXCEPTION 'a user cursor stays or grows by exactly one' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;

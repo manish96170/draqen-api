@@ -39,30 +39,33 @@ var (
 // private changes of different users never wait for each other and never touch the workspace sync counter. A transaction that changes several private
 // rows of one member bumps once; a second bump is harmless (the cursor only grows, by exactly one per call).
 func Bump(ctx context.Context, q db.Querier, ws, user uuid.UUID) (int64, error) {
-	if err := checkTx(ctx, q, ws, user); err != nil {
+	tq, err := checkTx(ctx, q, ws, user)
+	if err != nil {
 		return 0, err
 	}
-	return bump(ctx, q, ws, user)
+	return bump(ctx, tq, ws, user)
 }
 
 // Read returns the cursor of user as the transaction q sees it right now; a member without a row has 0 ("nothing private changed yet").
 func Read(ctx context.Context, q db.Querier, ws, user uuid.UUID) (int64, error) {
-	if err := checkTx(ctx, q, ws, user); err != nil {
+	tq, err := checkTx(ctx, q, ws, user)
+	if err != nil {
 		return 0, err
 	}
-	return read(ctx, q, ws, user)
+	return read(ctx, tq, ws, user)
 }
 
 // Since compares the cursor a client holds with the server's: changed is true when private state moved after since. A negative since is ErrBadCursor and a
 // since above the server's cursor is ErrCursorAhead (the client must resync); both return no verdict.
-func Since(ctx context.Context, q db.Querier, ws, user uuid.UUID, since int64) (cur int64, changed bool, err error) {
-	if err = checkTx(ctx, q, ws, user); err != nil {
+func Since(ctx context.Context, q db.Querier, ws, user uuid.UUID, since int64) (cur int64, changed bool, _ error) {
+	tq, err := checkTx(ctx, q, ws, user)
+	if err != nil {
 		return 0, false, err
 	}
 	if since < 0 {
 		return 0, false, ErrBadCursor
 	}
-	if cur, err = read(ctx, q, ws, user); err != nil {
+	if cur, err = read(ctx, tq, ws, user); err != nil {
 		return 0, false, err
 	}
 	if since > cur {
@@ -71,20 +74,23 @@ func Since(ctx context.Context, q db.Querier, ws, user uuid.UUID, since int64) (
 	return cur, cur > since, nil
 }
 
-// checkTx requires a real transaction of this workspace and user in the ctx (db.TxInfo, put there by WithTx after app.set_context) and q to be it.
-func checkTx(ctx context.Context, q db.Querier, ws, user uuid.UUID) error {
+// checkTx requires a real transaction of this workspace and user in the ctx (db.TxInfo, put there by WithTx after app.set_context) and q to be it, and
+// returns the context's own handle: the statement runs there. A connection holds one transaction at a time, so q on the connection of the context proves
+// "same connection" only; a context whose transaction ended while another one runs on that connection is caught because the ended handle refuses every
+// statement (pgx.ErrTxClosed, mapped to ErrTxMismatch in store.go), so nothing reaches the new transaction.
+func checkTx(ctx context.Context, q db.Querier, ws, user uuid.UUID) (db.Querier, error) {
 	ti, ok := db.TxInfoFrom(ctx)
 	switch {
 	case !ok || db.TxOf(ti.Q) == nil || db.TxOf(q) == nil:
-		return ErrNoTxContext
+		return nil, ErrNoTxContext
 	case ws == uuid.Nil || user == uuid.Nil:
-		return ErrNilID
+		return nil, ErrNilID
 	case ti.Workspace != ws:
-		return ErrForeignWorkspace
+		return nil, ErrForeignWorkspace
 	case ti.User != user:
-		return ErrForeignUser
+		return nil, ErrForeignUser
 	case !db.SameTx(ti.Q, q):
-		return ErrTxMismatch
+		return nil, ErrTxMismatch
 	}
-	return nil
+	return ti.Q, nil
 }

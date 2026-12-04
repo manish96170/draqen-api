@@ -22,10 +22,11 @@ type call struct {
 // rec is a pgx.Tx (the embedded nil interface makes it one; only SendBatch is implemented) that records the statements and plays one cursor row.
 type rec struct {
 	pgx.Tx
-	calls []call
-	seq   int64 // 0: no row
-	err   error
-	conn  *pgx.Conn
+	calls  []call
+	seq    int64 // 0: no row
+	err    error
+	conn   *pgx.Conn
+	closed bool // the transaction ended (commit or rollback): every statement fails like pgx.ErrTxClosed
 }
 
 // Conn names the transaction: one connection holds one transaction.
@@ -54,8 +55,13 @@ type results struct {
 	r *rec
 }
 
-func (x results) QueryRow() pgx.Row { return row{x.r} }
-func (x results) Close() error      { return nil }
+func (x results) QueryRow() pgx.Row {
+	if x.r.closed {
+		return row{&rec{err: pgx.ErrTxClosed}}
+	}
+	return row{x.r}
+}
+func (x results) Close() error { return nil }
 
 func (r *rec) SendBatch(_ context.Context, b *pgx.Batch) pgx.BatchResults {
 	for _, q := range b.QueuedQueries {

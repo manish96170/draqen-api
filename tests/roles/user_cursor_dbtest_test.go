@@ -53,6 +53,8 @@ var cursorChecks = append(append([]sCheck{}, cursorStructure...),
 	sCheck{"no cross-read between users, workspaces and bare sessions", isolationCheck},
 	sCheck{"forged writes are refused or have no effect", forgeryCheck},
 	sCheck{"the trigger fixes the start value and the step", triggerCheck},
+	sCheck{"a hidden cursor id cannot be probed through the unique index", idOracleCheck},
+	sCheck{"keep and increment at the bigint maximum", maxCheck},
 	sCheck{"the cursor never allocates a sync_id nor writes a shared row", noSyncCheck},
 	sCheck{"bump, read and since on the real roles; savepoint rollback; concurrency", apiCheck})
 
