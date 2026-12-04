@@ -24,6 +24,7 @@ var exempt = map[string]string{
 	"public.job_kinds":           "global registry of job kinds, no tenant column, app SELECT only",
 	"public.instance_config":     "instance configuration, no tenant column, no app privilege (the app reads instance_config_public)",
 	"public.licenses":            "instance license record, no tenant column, no app privilege",
+	"public.setting_defs":        "instance registry mirror of the settings keys, no tenant column, app SELECT only (data-model 03 3.29)",
 }
 
 // tenantishCol lists the columns of an exempt relation whose name looks tenant-scoped but is not an isolation key (table|column).
