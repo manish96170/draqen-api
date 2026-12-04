@@ -25,7 +25,7 @@ func load(root string) ([]srcFile, error) {
 		}
 		name += ".sql"
 		rel := "db/migrations/" + f.Module + "/" + name
-		b, err := os.ReadFile(path.Join(dir, f.Module, name))
+		b, err := os.ReadFile(path.Join(dir, f.Module, name)) //nolint:gosec // G304: dir is the lint's own migrations root and name comes from the parsed migration list
 		if err != nil {
 			return nil, err
 		}

@@ -26,6 +26,7 @@ func analyse(files []srcFile, complete bool) (result, error) {
 	fns, tbl := newFnState(), newTblState()
 	pathSet = false
 	for _, f := range files {
+		fns.role = false
 		for _, st := range f.Stmts {
 			res.Stmts++
 			nameErr = ""
@@ -39,6 +40,11 @@ func analyse(files []srcFile, complete bool) (result, error) {
 				res.Findings = append(res.Findings, *fd)
 			}
 			sessionPath(st)
+			if isDefinerWindow(st.Src) {
+				fns.role = true
+			} else if isRoleReset(st.Src) {
+				fns.role = false
+			}
 			ok, err := fns.create(f.Rel, st)
 			if err == nil && !ok {
 				ok, err = fns.alter(f.Rel, st)

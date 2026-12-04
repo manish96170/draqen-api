@@ -17,6 +17,14 @@ var allowedStmts = []struct{ sql, owner, reason string }{
 	{"SELECT ops.check_roles(true)", "F00-U35 (migrations 500 and 520)", "the same check at the end of the roles and limiter-grants migrations"},
 }
 
+// The role window of the authz-epoch migration: the only role switch the lint accepts. Functions created inside it are owned by the
+// definer role; the window ends at RESET ROLE or at the end of the file (SET LOCAL ends with the transaction).
+func isDefinerWindow(src string) bool {
+	return strings.EqualFold(norm(src), "SET LOCAL ROLE "+definerRole)
+}
+
+func isRoleReset(src string) bool { return strings.EqualFold(norm(src), "RESET ROLE") }
+
 func norm(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func quote(s string) string {
@@ -57,8 +65,10 @@ func checkForm(rel string, st sqlscan.Stmt) error {
 		ok = word(t, 1) == "into"
 	case "comment":
 		ok = word(t, 1) == "on"
+	case "reset":
+		ok = isRoleReset(st.Src)
 	case "set":
-		ok = word(t, 1) == "search_path" || oneOf(word(t, 1), "session", "local") && word(t, 2) == "search_path"
+		ok = isDefinerWindow(st.Src) || word(t, 1) == "search_path" || oneOf(word(t, 1), "session", "local") && word(t, 2) == "search_path"
 	case "select":
 		for _, a := range allowedStmts {
 			ok = ok || norm(st.Src) == a.sql

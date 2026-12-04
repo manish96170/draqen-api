@@ -25,7 +25,8 @@ type fn struct {
 type fnState struct {
 	m     map[string]*fn
 	order []string
-	seen  int // CREATE FUNCTION and PROCEDURE statements analysed
+	seen  int  // CREATE FUNCTION and PROCEDURE statements analysed
+	role  bool // inside SET LOCAL ROLE definer ... RESET ROLE: created functions are owned by the definer
 }
 
 func newFnState() *fnState { return &fnState{m: map[string]*fn{}} }
@@ -60,6 +61,9 @@ func (s *fnState) create(rel string, st sqlscan.Stmt) (bool, error) {
 	f.params, f.file, f.line = ps, rel, st.Line
 	f.definer, f.vol, f.hasSP, f.sp = false, "", false, nil
 	applyAttrs(t[k:], f, false)
+	if s.role {
+		f.owner = definerRole
+	}
 	return true, nil
 }
 
@@ -96,7 +100,7 @@ func searchPath(t tokens, i int) []string {
 	if word(t, i) == "from" {
 		return []string{"<from current>"}
 	}
-	if !(isPunct(t, i, "=") || word(t, i) == "to") {
+	if !isPunct(t, i, "=") && word(t, i) != "to" {
 		return []string{"<unreadable>"}
 	}
 	var out []string
