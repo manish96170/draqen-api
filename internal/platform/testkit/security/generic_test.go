@@ -22,6 +22,7 @@ var overrides = map[string]map[string]string{
 	"public.rate_limit_buckets":              {"subject_kind": "'user'"},
 	"public.rate_limit_overrides":            {"subject_kind": "'workspace'", "subject_id": "gen_random_uuid()"},
 	"public.workspace_entitlement_overrides": {"feature_key": "(SELECT key FROM public.feature_registry ORDER BY key OFFSET {n} LIMIT 1)"},
+	"public.settings":                        {"scope_type": "'workspace'", "scope_id": "$1::uuid", "key": "'sec.probe.{n}'", "value": "'1'::jsonb", "version": "1"},
 	"public.usage_events":                    {"kind": "'warning_80'", "behavior": "'paused'"},
 	"public.idempotency_keys":                {"state": "'in_progress'"},
 	"public.workspace_plans":                 {"source": "'manual'", "status": "'active'", "seat_policy": "'all_active_humans'", "billing_cycle": "'month'", "plan_key": "'free'", "seats": "1"},

@@ -46,4 +46,12 @@ var matrix = []want{
 	{"draqen_definer", "audit_log", "INSERT", "", true}, {"draqen_definer", "audit_log", "UPDATE", "action", false}, {"draqen_definer", "audit_log", "DELETE", "", false},
 	{"draqen_definer", "instance_config", "SELECT", "value", true}, {"draqen_definer", "instance_config", "SELECT", "value_enc", false},
 	{"draqen_definer", "instance_config", "SELECT", "value_dek_wrapped", false}, {"draqen_definer", "feature_flags", "SELECT", "description", false}, {"draqen_definer", "feature_flags", "UPDATE", "is_enabled", false},
+	{"draqen_app", "settings", "SELECT", "value", true}, {"draqen_app", "settings", "INSERT", "", true}, {"draqen_app", "settings", "DELETE", "", true},
+	{"draqen_app", "settings", "UPDATE", "value", true}, {"draqen_app", "settings", "UPDATE", "is_locked", true}, {"draqen_app", "settings", "UPDATE", "key", false},
+	{"draqen_app", "settings", "UPDATE", "scope_id", false}, {"draqen_app", "settings", "UPDATE", "workspace_id", false}, {"draqen_app", "settings", "UPDATE", "id", false},
+	{"draqen_system", "settings", "SELECT", "value", false}, {"draqen_system", "settings", "INSERT", "", false}, {"draqen_system", "settings", "UPDATE", "value", false}, {"draqen_system", "settings", "DELETE", "", false},
+	{"draqen_worker", "settings", "SELECT", "value", false}, {"draqen_authn", "settings", "SELECT", "value", false}, {"draqen_public", "settings", "SELECT", "value", false}, {"draqen_reporting", "settings", "SELECT", "value", false},
+	{"draqen_app", "setting_defs", "SELECT", "default_value", true}, {"draqen_app", "setting_defs", "INSERT", "", false}, {"draqen_app", "setting_defs", "UPDATE", "category", false}, {"draqen_app", "setting_defs", "DELETE", "", false},
+	{"draqen_system", "setting_defs", "SELECT", "key", false}, {"draqen_system", "setting_defs", "INSERT", "", false}, {"draqen_system", "setting_defs", "UPDATE", "default_value", false}, {"draqen_system", "setting_defs", "DELETE", "", false},
+	{"draqen_worker", "setting_defs", "SELECT", "key", false}, {"draqen_authn", "setting_defs", "SELECT", "key", false}, {"draqen_public", "setting_defs", "SELECT", "key", false}, {"draqen_reporting", "setting_defs", "SELECT", "key", false},
 }
