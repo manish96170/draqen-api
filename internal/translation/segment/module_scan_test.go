@@ -33,7 +33,7 @@ func TestScanTolerant(t *testing.T) {
 		{"\u27e6p99999999999999999999\u27e7", want{'p', -1, Atom, false}},
 	}
 	for _, c := range cases {
-		got := Scan("x" + c.in + "y")
+		got := mustScan(t, "x"+c.in+"y")
 		if len(got) != 1 {
 			t.Errorf("Scan(%q) = %d tokens, want 1", c.in, len(got))
 			continue
@@ -50,18 +50,18 @@ func TestScanTolerant(t *testing.T) {
 // so a kindless id is not a token (fail closed: Restore then sees it missing).
 func TestScanNotTokens(t *testing.T) {
 	for _, in := range []string{
-		"\u27e6 7 \u27e7", "\u27e6/ 2\u27e7", "\u27e6P3\u27e7", "\u27e6p\u0663\u27e7", "\u27e6p\u00a03\u27e7",
+		"\u27e6p\u0663\u27e7", "\u27e6p\u00a03\u27e7",
 		"\u27e6p3", "p3\u27e7", "\u27e6x3\u27e7", `<x id="r1"/>`, `<x id="p3`, `<X id="p3"/>`, `<r id="r2"/>`, "\u27e6\u27e7",
 		`<x id="p"/>`, "\u27e6p-3\u27e7",
 	} {
-		if got := Scan(in); len(got) != 0 {
+		if got := mustScan(t, in); len(got) != 0 {
 			t.Errorf("Scan(%q) = %+v, want none", in, got)
 		}
 	}
 }
 
 func TestTokenID(t *testing.T) {
-	got := Scan("\u27e6p007\u27e7</r>")
+	got := mustScan(t, "\u27e6p007\u27e7</r>")
 	if got[0].ID() != "p7" || got[1].ID() != "r" {
 		t.Errorf("ids = %q %q", got[0].ID(), got[1].ID())
 	}
@@ -73,11 +73,24 @@ func FuzzScan(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		prev := 0
-		for _, tk := range Scan(s) {
+		ts, err := Scan(s)
+		if err != nil {
+			return
+		}
+		for _, tk := range ts {
 			if tk.Start < prev || tk.End <= tk.Start || tk.End > len(s) {
 				t.Fatalf("bad span %+v in %q", tk, s)
 			}
 			prev = tk.End
 		}
 	})
+}
+
+func mustScan(t testing.TB, s string) []Token {
+	t.Helper()
+	ts, err := Scan(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ts
 }

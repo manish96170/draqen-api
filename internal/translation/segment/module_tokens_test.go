@@ -100,7 +100,7 @@ func TestRoundTripSeededCorpus(t *testing.T) {
 
 func checkRoundTrip(t *testing.T, m Mode, s string, wants []want) {
 	t.Helper()
-	got := Scan(s)
+	got := mustScan(t, s)
 	if len(got) != len(wants) {
 		t.Fatalf("mode %v %q: %d tokens, want %d", m, s, len(got), len(wants))
 	}

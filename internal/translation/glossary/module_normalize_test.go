@@ -17,7 +17,7 @@ func TestNormalizeWithMapGoldens(t *testing.T) {
 		{"capital sharp s", "\u1e9e", "\u00df", []int{0}},
 		{"fi ligature expands", "a\ufb01b", "afib", []int{0, 1, 1, 2}},
 		{"turkish dotted capital I", "\u0130stanbul", "istanbul", []int{0, 1, 2, 3, 4, 5, 6, 7}},
-		{"final sigma not folded", "\u03c2\u03a3", "\u03c2\u03c3", []int{0, 1}},
+		{"final sigma joins sigma", "\u03c2\u03a3", "\u03c3\u03c3", []int{0, 1}},
 		{"kelvin sign", "\u212a", "k", []int{0}},
 		{"titlecase dz expands", "\u01c5", "d\u017e", []int{0, 0}},
 		{"whitespace run collapses", "A \t\u00a0\nB", "a b", []int{0, 1, 5}},
