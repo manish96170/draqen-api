@@ -51,8 +51,10 @@ func TestResourceMustSurviveTheComparison(t *testing.T) { // R2-03
 		}
 		return newSt().obs(x)
 	}
-	if rep := run1(t, doStatus(404, nil), s.fixture()); !rep.Has(KindFixture) || rep.Compared != 0 {
-		t.Fatalf("observation side effect: %s", rep)
+	sent := 0
+	counting := func(c context.Context, r Request) (Response, error) { sent++; return doStatus(404, nil)(c, r) }
+	if rep := run1(t, counting, s.fixture()); !rep.Has(KindFixture) || rep.Compared != 0 || sent != 0 {
+		t.Fatalf("observation side effect must stop the run before the first request (sent %d): %s", sent, rep)
 	}
 	s = newSt()
 	calls := 0

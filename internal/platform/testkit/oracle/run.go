@@ -68,13 +68,16 @@ func runOne(ctx context.Context, e Endpoint, o Options) (out []Finding, ran bool
 	return append(out, fs...), ok
 }
 
-// compareRequests sends the hidden and absent requests o.Samples times and compares each pair and the timing classes. check runs after every pair, so a resource that vanishes or a request that changes state cannot go unnoticed.
+// compareRequests sends the hidden and absent requests o.Samples times and compares each pair and the timing classes. check runs before the first pair and after every pair, so a resource that vanishes or a request that changes state cannot go unnoticed.
 func compareRequests(ctx context.Context, e Endpoint, o Options, check func() bool) (out []Finding, ok bool) {
 	bad := func(format string, err error) {
 		out = append(out, Finding{Endpoint: e.Name, Kind: KindError, Detail: fmt.Sprintf(format, err)})
 	}
 	hr, ar := e.Fixture.requests()
 	var ht, at []time.Duration
+	if !check() {
+		return out, false
+	}
 	for range o.Samples {
 		h, hd, err := timed(ctx, e.Do, hr, o.Now)
 		if err != nil {
@@ -94,6 +97,9 @@ func compareRequests(ctx context.Context, e Endpoint, o Options, check func() bo
 	}
 	return append(out, CompareTiming(e.Name, median(ht), median(at), o.StrictTiming)...), true
 }
+
+// copyResponse is a variable only so a test can make the copy slow.
+var copyResponse = own
 
 // own copies a response so a Doer that reuses its buffers or header map cannot change an answer already taken.
 func own(r Response) Response {

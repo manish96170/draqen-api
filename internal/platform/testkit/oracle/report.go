@@ -109,9 +109,11 @@ func CompareTiming(name string, hidden, absent time.Duration, strict bool) []Fin
 }
 
 func timed(ctx context.Context, do Doer, r Request, now func() time.Time) (Response, time.Duration, error) {
+	in := Request{Method: r.Method, Path: r.Path, Header: r.Header.Clone(), Body: bytes.Clone(r.Body)}
 	t := now()
-	resp, err := do(ctx, Request{Method: r.Method, Path: r.Path, Header: r.Header.Clone(), Body: bytes.Clone(r.Body)})
-	return own(resp), now().Sub(t), err
+	resp, err := do(ctx, in)
+	d := now().Sub(t)
+	return copyResponse(resp), d, err
 }
 
 func median(d []time.Duration) time.Duration {
