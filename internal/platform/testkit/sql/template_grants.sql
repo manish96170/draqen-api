@@ -22,6 +22,8 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
     ELSIF r.base = 'authz_epochs' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (authz_epoch) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+    ELSIF r.base = 'user_cursors' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (seq) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
     ELSIF r.base = 'settings' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (value, is_locked, locked_by_id, version, updated_by_id) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
