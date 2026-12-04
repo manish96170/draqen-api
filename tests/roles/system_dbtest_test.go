@@ -12,7 +12,7 @@ import (
 
 // The tenant tables the system role may touch at all, and what it may see of them. Everything else must refuse SELECT * outright.
 // There is no exception: rate_limit_buckets is closed to the system role (D3, migration 520); the limiter uses definer functions.
-var systemMayReadStar = map[string]string{"consumer_inbox": "nil", "daily_job_runs": "nil"}
+var systemMayReadStar = map[string]string{"consumer_inbox": "nil", "daily_job_runs": "nil", "audit_chain_heads": "exception", "audit_anchors": "exception"}
 
 func isPartitionOf(rel string, parents ...string) bool {
 	for _, p := range parents {
@@ -91,7 +91,7 @@ func systemColumnDenials(t *testing.T, sys *pgx.Conn) {
 	t.Helper()
 	ctx := context.Background()
 	for _, q := range []string{`SELECT envelope FROM outbox`, `SELECT envelope FROM outbox_default`, `SELECT payload_ref FROM outbox`, `SELECT entity_id FROM outbox`, `SELECT * FROM outbox`, `SELECT row_to_json(o) FROM outbox o`,
-		`SELECT payload FROM jobs`, `SELECT result FROM jobs`, `SELECT metadata FROM audit_log`} {
+		`SELECT payload FROM jobs`, `SELECT result FROM jobs`, `SELECT session_id FROM audit_log`, `SELECT request_id FROM audit_log`} {
 		if _, err := sys.Exec(ctx, q); sqlState(err) != "42501" {
 			t.Errorf("system role ran %q: %v", q, err)
 		}

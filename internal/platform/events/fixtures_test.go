@@ -118,13 +118,6 @@ func (r *rec) OnCommit(f func(context.Context)) {
 	r.mu.Unlock()
 }
 
-// commit runs the OnCommit hooks like db.WithTx after a successful commit.
-func (r *rec) commit(ctx context.Context) {
-	for _, h := range r.hooks {
-		h(ctx)
-	}
-}
-
 var _ db.Tx = (*rec)(nil)
 
 var (

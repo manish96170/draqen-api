@@ -134,7 +134,7 @@ func TestCleanupDropsDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cn.Close(context.Background())
+	defer func() { _ = cn.Close(context.Background()) }()
 	if err := cn.QueryRow(context.Background(), `SELECT count(*) FROM pg_database WHERE datname = $1`, d.Name).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("database left behind: %d %v", n, err)
 	}

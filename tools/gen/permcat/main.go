@@ -35,7 +35,7 @@ func run(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	src, err := os.ReadFile(file)
+	src, err := os.ReadFile(filepath.Clean(file))
 	if err != nil {
 		return fmt.Errorf("read catalogue: %w (pass -catalog)", err)
 	}
@@ -60,6 +60,6 @@ func run(args []string, stdout io.Writer) error {
 	if err := writeOrCheck(filepath.Join(filepath.Dir(*out), catalogFile), cdata, *check); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "permcat: %d atoms, %d entitlement keys\n", len(cat.Atoms), len(cat.Entitlements))
+	_, _ = fmt.Fprintf(stdout, "permcat: %d atoms, %d entitlement keys\n", len(cat.Atoms), len(cat.Entitlements))
 	return nil
 }

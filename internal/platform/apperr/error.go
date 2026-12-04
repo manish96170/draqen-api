@@ -66,7 +66,7 @@ func Forbidden(d authz.Decision) *Error { return New(CodeForbidden, "") }
 func ForbiddenExplained(d authz.Decision) *Error {
 	e := New(CodeForbidden, "")
 	if d.Reason != "" {
-		e.ext("why", d.Reason)
+		_ = e.ext("why", d.Reason)
 	}
 	return e
 }
@@ -75,7 +75,7 @@ func ForbiddenExplained(d authz.Decision) *Error {
 func Conflict(current any) *Error {
 	e := New(CodeConflict, "")
 	if current != nil {
-		e.ext("current", current)
+		_ = e.ext("current", current)
 	}
 	return e
 }

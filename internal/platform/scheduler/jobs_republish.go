@@ -111,7 +111,7 @@ func pending(ctx context.Context, tx db.Tx, skip, tripped []uuid.UUID) ([]Pendin
 	b := &pgx.Batch{}
 	b.Queue(pendingSQL, jobsBatch, jobsMinAge, skip, tripped, jobsScan)
 	br := tx.SendBatch(ctx, b)
-	defer br.Close()
+	defer func() { _ = br.Close() }()
 	rows, err := br.Query()
 	if err != nil {
 		return nil, err

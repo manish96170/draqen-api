@@ -10,10 +10,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
 )
+
+// randCellAt is a deterministic allow cell on a project, used to push a member above 24 clauses (dbtest only: the untagged lint sees no user).
+func randCellAt(i int) authz.Cell {
+	return authz.Cell{Atom: "issue.read", Effect: "allow", ScopeType: "project", ScopeID: nid(7000 + i)}
+}
 
 func u16(id uuid.UUID) any {
 	if id == uuid.Nil {

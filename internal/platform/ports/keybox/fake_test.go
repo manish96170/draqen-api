@@ -112,7 +112,7 @@ func TestNoKeyMaterialInErrorsOrFormatting(t *testing.T) {
 	plain, wrapped, _ := f.GenerateDEK(ctx, "kek-a", nil)
 	_, err := f.Unwrap(ctx, "kek-a", wrapped, []byte("other"))
 	out := fmt.Sprintf("%v %+v %#v %v", f, f, f, err)
-	for _, secret := range []string{string(plain), string(wrapped), fmt.Sprintf("%x", plain), fmt.Sprint(plain)} {
+	for _, secret := range []string{string(plain), string(wrapped), fmt.Sprintf("%x", plain), fmt.Sprintf("%v", plain)} {
 		if strings.Contains(out, secret) {
 			t.Fatalf("key material in %q", out)
 		}

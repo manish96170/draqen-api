@@ -2,9 +2,7 @@ package typedkit
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,16 +30,14 @@ func TestReviewedStartupRows(t *testing.T) {
 
 func declared(t *testing.T, dir, name string) bool {
 	t.Helper()
-	pkgs, err := parser.ParseDir(token.NewFileSet(), dir, func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	files, err := parseGoFiles(token.NewFileSet(), dir, func(name string) bool { return !strings.HasSuffix(name, "_test.go") })
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range pkgs {
-		for _, f := range p.Files {
-			for _, d := range f.Decls {
-				if fd, ok := funcName(d); ok && fd == name {
-					return true
-				}
+	for _, f := range files {
+		for _, d := range f.Decls {
+			if fd, ok := funcName(d); ok && fd == name {
+				return true
 			}
 		}
 	}

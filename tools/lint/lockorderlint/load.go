@@ -35,7 +35,7 @@ func readSources(root string) (*source, error) {
 		return nil, err
 	}
 	src := &source{root: abs, mod: typedkit.DefaultModule, fset: token.NewFileSet(), files: map[string]*ast.File{}, cache: map[string]map[string]string{}}
-	if b, err := os.ReadFile(filepath.Join(abs, "go.mod")); err == nil {
+	if b, err := os.ReadFile(filepath.Clean(filepath.Join(abs, "go.mod"))); err == nil {
 		src.hasMod = true
 		if m := modRE.FindSubmatch(b); m != nil {
 			src.mod = string(m[1])

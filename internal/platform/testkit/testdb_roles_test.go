@@ -18,7 +18,7 @@ func TestPrivilegedRolesRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx)
+	defer func() { _ = admin.Close(ctx) }()
 	for _, s := range []string{
 		`CREATE ROLE dq_bypass_` + sfx + ` LOGIN PASSWORD 'pw1' BYPASSRLS`,
 		`CREATE ROLE dq_member_` + sfx + ` LOGIN PASSWORD 'pw2'`,
@@ -58,7 +58,7 @@ func TestPrivilegedRolesRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cn.Close(ctx)
+	defer func() { _ = cn.Close(ctx) }()
 	if err := CheckAppRole(ctx, cn); err != nil {
 		t.Fatalf("draqen_app must pass: %v", err)
 	}

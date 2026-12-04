@@ -57,6 +57,6 @@ func (c CLI) scaffold(dir, phase string, args []string, out io.Writer) error {
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
-	fmt.Fprintln(out, path)
+	_, _ = fmt.Fprintln(out, path)
 	return werr
 }

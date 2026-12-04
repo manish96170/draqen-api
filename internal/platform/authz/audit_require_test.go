@@ -22,8 +22,8 @@ func TestDeniedSecurityAtomIsAudited(t *testing.T) {
 	if len(a.rows) != 2 || a.rows[0]["atom"] != "issue.delete" || a.rows[0]["reason"] != "no_grant" || a.rows[0]["user_id"] != user.String() {
 		t.Fatalf("audit rows %+v", a.rows)
 	}
-	e.Can(txCtx(user, epA), act, "rule.manage.team", authz.Scope{}) // audit level log: not audited
-	e.Can(txCtx(user, epA), act, "issue.update", authz.Scope{})     // allowed: not audited
+	_, _ = e.Can(txCtx(user, epA), act, "rule.manage.team", authz.Scope{}) // audit level log: not audited
+	_, _ = e.Can(txCtx(user, epA), act, "issue.update", authz.Scope{})     // allowed: not audited
 	if len(a.rows) != 2 {
 		t.Fatalf("only denied security atoms are audited: %d rows", len(a.rows))
 	}
@@ -82,19 +82,19 @@ func TestRequireRendering(t *testing.T) {
 	}
 	w.entOff["custom_roles"] = true
 	e.Invalidate(wsID)
-	if e.Require(ctx, act, "role.manage", authz.Scope{}, false); got != (rendered{"entitlement", "custom_roles"}) {
+	if _ = e.Require(ctx, act, "role.manage", authz.Scope{}, false); got != (rendered{"entitlement", "custom_roles"}) {
 		t.Errorf("%+v", got)
 	}
 	w.settingOff = true
 	lead := actorSnap(user, rLead, "internal")
 	w.actors[user] = lead
 	e.InvalidateActor(wsID, user)
-	if e.Require(ctx, act, "rule.manage.team", authz.Scope{}, false); got != (rendered{"setting", "rules.leads_can_manage"}) {
+	if _ = e.Require(ctx, act, "rule.manage.team", authz.Scope{}, false); got != (rendered{"setting", "rules.leads_can_manage"}) {
 		t.Errorf("%+v", got)
 	}
 	w.actors[user] = actorSnap(user, rView, "internal") // no authz.explain.self: generic 403, no why
 	e.InvalidateActor(wsID, user)
-	if e.Require(ctx, act, "issue.update", authz.Scope{}, false); got != (rendered{"forbidden", ""}) {
+	if _ = e.Require(ctx, act, "issue.update", authz.Scope{}, false); got != (rendered{"forbidden", ""}) {
 		t.Errorf("a viewer must not get extensions.why: %+v", got)
 	}
 }
@@ -111,7 +111,7 @@ func TestAuditDetailsCarryNoSnapshotData(t *testing.T) {
 	w, act := devWorld()
 	a := &fakeAudit{}
 	e := newEngine(t, w, clock.Fake(t0), func(d *authz.Deps) { d.Auditor = a })
-	e.Can(txCtx(user, epA), act, "issue.delete", authz.Scope{TeamID: uuid.New(), Attrs: authz.Attrs{StatusCategory: "marker-secret"}})
+	_, _ = e.Can(txCtx(user, epA), act, "issue.delete", authz.Scope{TeamID: uuid.New(), Attrs: authz.Attrs{StatusCategory: "marker-secret"}})
 	for k, v := range a.rows[0] {
 		if s, ok := v.(string); ok && s == "marker-secret" {
 			t.Fatalf("detail %q leaks the resource attributes", k)

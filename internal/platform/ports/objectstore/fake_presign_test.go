@@ -83,11 +83,11 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 			defer wg.Done()
 			k := fmt.Sprintf("k/%d", i)
 			ctx := context.Background()
-			f.Put(ctx, Files, k, strings.NewReader("x"), PutOpts{})
-			f.List(ctx, Files, "k/", "", 10)
-			f.Head(ctx, Files, k)
-			f.PresignGet(ctx, Files, k, time.Minute, GetOpts{})
-			f.Delete(ctx, Files, k)
+			_, _ = f.Put(ctx, Files, k, strings.NewReader("x"), PutOpts{})
+			_, _, _ = f.List(ctx, Files, "k/", "", 10)
+			_, _ = f.Head(ctx, Files, k)
+			_, _ = f.PresignGet(ctx, Files, k, time.Minute, GetOpts{})
+			_ = f.Delete(ctx, Files, k)
 			f.Caps().Flags["junk"] = true
 		}()
 	}

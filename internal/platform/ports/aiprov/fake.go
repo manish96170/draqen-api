@@ -122,7 +122,7 @@ func (f *Fake) vector(model, in string) []float32 {
 	var norm float64
 	for i := range v {
 		h := sha256.Sum256([]byte(model + "\x00" + in + "\x00" + string(rune(i))))
-		v[i] = float32(int32(binary.BigEndian.Uint32(h[:4]))) / float32(math.MaxInt32)
+		v[i] = float32(int32(binary.BigEndian.Uint32(h[:4]))) / float32(math.MaxInt32) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 		norm += float64(v[i]) * float64(v[i])
 	}
 	for i := range v {
