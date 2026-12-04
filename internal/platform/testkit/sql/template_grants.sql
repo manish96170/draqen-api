@@ -10,7 +10,7 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       WHERE c.relkind IN ('r', 'p') AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
       /*fixture-only*/ AND c.relacl IS NULL LOOP
     CONTINUE WHEN r.base IN ('support_access_grants', 'instance_operator_scopes', 'local_credentials', 'permission_atoms', 'schema_migrations', 'app_releases',
-      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses');
+      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads');
     SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
       WHERE attrelid = r.oid AND attnum > 0 AND NOT attisdropped
         AND attname NOT IN ('secret_enc', 'private_key_enc') AND attname !~ '(token|key|verifier).*hash';
@@ -18,7 +18,7 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
     IF r.base = 'workspace_account_state' THEN
       EXECUTE format('GRANT SELECT (state, scope_type, scope_id, effective_from, expires_at) ON %I.%I TO draqen_app', r.nspname, r.relname);
     ELSIF r.base IN ('job_kinds', 'plans', 'feature_registry', 'plan_entitlements', 'workspace_plans', 'workspace_entitlement_overrides',
-        'rate_limit_overrides', 'workspace_sync', 'audit_log', 'audit_payloads', 'setting_defs') THEN
+        'rate_limit_overrides', 'workspace_sync', 'audit_log', 'audit_payloads', 'audit_anchors', 'setting_defs') THEN
       EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
     ELSIF r.base = 'authz_epochs' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (authz_epoch) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
