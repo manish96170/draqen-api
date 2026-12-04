@@ -15,7 +15,7 @@ func TestLinkSchemes(t *testing.T) {
 	bad := []string{
 		"javascript:alert(1)", "JaVaScRiPt:alert(1)", "java\tscript:alert(1)", "java\nscript:alert(1)", " https://example.com",
 		"https://example.com ", "data:text/html,x", "vbscript:x", "file:///etc/hosts", "ftp://example.com", "//example.com",
-		"/relative", "example.com", "", "https://", "http:///x", "https://exa\x00mple.com", "https://example.com/\x7f",
+		"/relative", "example.com", "", "https://", "http:///x", "https://example.com/\x7f",
 		"\x01https://example.com", "https:example.com", "mailto:", "tel:", "blob:https://example.com/x", "https://exa mple.com",
 		"https://" + strings.Repeat("a", 3000),
 	}

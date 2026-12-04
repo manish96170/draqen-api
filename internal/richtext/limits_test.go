@@ -80,9 +80,10 @@ func TestJSONLimit(t *testing.T) {
 	}
 	_, err := run(t, ProfileDocument, pad(2<<20+1))
 	wantErr(t, err, "richtext_too_large", "")
-	_, err = Normalize(pad(200), Options{Profile: ProfileDocument, MaxBytes: 100})
+	n := len(base)
+	_, err = Normalize(pad(n+1), Options{Profile: ProfileDocument, MaxBytes: n})
 	wantErr(t, err, "richtext_too_large", "")
-	if _, err = Normalize(pad(100), Options{Profile: ProfileDocument, MaxBytes: 100}); err != nil {
+	if _, err = Normalize(pad(n), Options{Profile: ProfileDocument, MaxBytes: n}); err != nil {
 		t.Fatalf("input at MaxBytes rejected: %v", err)
 	}
 }
