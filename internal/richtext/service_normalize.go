@@ -132,8 +132,8 @@ func (w *walker) container(m, out map[string]any, typ string, sp spec, path stri
 	if sp.first != "" && len(kids) > 0 && kids[0].(map[string]any)["type"] != sp.first {
 		return nil, bad(path+".content[0]", codeUnknownNode)
 	}
-	if kids = mergeText(kids); typ == "table" && !gridFits(kids) {
-		return nil, bad(path+".content", codeTooLarge)
+	if kids = mergeText(kids); typ == "table" && gridCode(kids) != "" {
+		return nil, bad(path+".content", gridCode(kids))
 	}
 	if typ == "doc" {
 		for len(kids) > 0 && isEmptyPara(kids[len(kids)-1]) {

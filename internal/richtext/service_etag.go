@@ -12,8 +12,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Etag is hex(sha256(canonical)[:16]) (32 hex characters) of the canonical stored envelope {"doc":...,"schema":n}, "" for an
-// empty doc. Key order and whitespace of d.Doc do not matter; a doc that does not parse is hashed as it is.
+// Etag is hex(sha256(canonical envelope {"doc":...,"schema":n})[:16]), "" for an empty doc; an unparseable doc is hashed raw.
 func Etag(d Doc) string {
 	raw := bytes.TrimSpace(d.Doc)
 	if len(raw) == 0 || string(raw) == "null" {
@@ -28,8 +27,7 @@ func Etag(d Doc) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// parseStrict decodes one JSON value. It rejects duplicate keys, invalid UTF-8, lone surrogate escapes, NUL characters,
-// trailing data and nesting deeper than maxNest.
+// parseStrict decodes one JSON value; rejects duplicate keys, bad UTF-8, lone surrogates, NUL, trailing data, deep nesting.
 func parseStrict(in []byte) (any, error) {
 	if !utf8.Valid(in) || !surrogatesOK(in) {
 		return nil, bad("", codeBadAttr)
@@ -121,8 +119,9 @@ func (w *walker) text(m, out map[string]any, path, parent string) (map[string]an
 	return out, nil
 }
 
-// gridFits places the cells of a canonical table on its logical grid (colspan, rowspan): every row must fit maxCols columns.
-func gridFits(rows []any) bool {
+// gridCode places a canonical table's cells on its grid: wider than maxCols is too large, a colspan crossing a column still
+// covered by an earlier rowspan overlaps (bad attribute); "" is valid.
+func gridCode(rows []any) string {
 	occ := make([]int, maxCols) // rows still covered per column
 	span := func(a map[string]any, k string) int { n, _ := a[k].(int64); return max(int(n), 1) }
 	for _, r := range rows {
@@ -133,10 +132,13 @@ func gridFits(rows []any) bool {
 			}
 			cs, rs := span(a, "colspan"), span(a, "rowspan")
 			if col+cs > maxCols {
-				return false
+				return codeTooLarge
 			}
 			for i := col; i < col+cs; i++ {
-				occ[i] = max(occ[i], rs)
+				if occ[i] > 0 {
+					return codeBadAttr
+				}
+				occ[i] = rs
 			}
 			col += cs
 		}
@@ -144,5 +146,5 @@ func gridFits(rows []any) bool {
 			occ[i] = max(occ[i]-1, 0)
 		}
 	}
-	return true
+	return ""
 }

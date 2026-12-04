@@ -108,3 +108,32 @@ func TestInteriorBlankBlocksKeepTheirSeparators(t *testing.T) {
 
 // rawTxt writes the text unescaped, so the input is as small as the text (json.Marshal would write < as six bytes).
 func rawTxt(s string) string { return `{"type":"text","text":"` + s + `"}` }
+
+func TestTableOverlappingSpansAreRejected(t *testing.T) {
+	cell := func(attrs string) string {
+		return `{"type":"tableCell","attrs":` + attrs + `,"content":[` + para() + `]}`
+	}
+	tbl := func(rows ...[]string) []byte {
+		var rs []string
+		for _, r := range rows {
+			rs = append(rs, `{"type":"tableRow","content":[`+strings.Join(r, ",")+`]}`)
+		}
+		return env(docOf(`{"type":"table","content":[` + strings.Join(rs, ",") + `]}`))
+	}
+	// row 2 starts in column 0 and its colspan crosses column 1, which row 1's rowspan still occupies
+	_, err := run(t, ProfileDocument, tbl([]string{cell(`{}`), cell(`{"rowspan":2}`)}, []string{cell(`{"colspan":20}`)}))
+	wantErr(t, err, "richtext_bad_attr", "doc.content[0].content")
+	// the same shape without the crossing is a valid table
+	_, err = run(t, ProfileDocument, tbl([]string{cell(`{}`), cell(`{"rowspan":2}`)}, []string{cell(`{}`)}))
+	if err != nil {
+		t.Fatalf("valid spans rejected: %v", err)
+	}
+	// near the limit: 19 columns plus a rowspan column, the next row fills the other 19 exactly
+	_, err = run(t, ProfileDocument, tbl([]string{cell(`{"colspan":19}`), cell(`{"rowspan":2}`)}, []string{cell(`{"colspan":19}`)}))
+	if err != nil {
+		t.Fatalf("near-limit grid rejected: %v", err)
+	}
+	// one more column than the grid holds
+	_, err = run(t, ProfileDocument, tbl([]string{cell(`{"colspan":19}`), cell(`{"rowspan":2}`)}, []string{cell(`{"colspan":20}`)}))
+	wantErr(t, err, "richtext_bad_attr", "")
+}
