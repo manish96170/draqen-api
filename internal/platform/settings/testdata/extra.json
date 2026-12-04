@@ -1,0 +1,7 @@
+[
+ {"key":"team.inherit.workflow","category":"team","value_type":"bool","json_schema":{"type":"boolean"},"default_value":true,"scopes":["team"],"lockable":false},
+ {"key":"service_desk.sender_name_mode","category":"service_desk","value_type":"enum","json_schema":{"enum":["team","project"]},"default_value":"team","scopes":["workspace","team","project"]},
+ {"key":"test.layout","category":"test","value_type":"json","json_schema":{"type":"object"},"default_value":{"v":1,"sections":[]},"scopes":["workspace","role","user"],"lockable":true},
+ {"key":"test.fixed","category":"test","value_type":"int","json_schema":{"type":"integer"},"default_value":5,"scopes":["workspace"],"lockable":false},
+ {"key":"test.capped","category":"test","value_type":"int","json_schema":{"type":"integer","minimum":1048576,"maximum":26214400},"default_value":10485760,"scopes":["workspace"],"instance_max":{"max":9437184}}
+]
