@@ -19,6 +19,8 @@ import (
 const (
 	loadSQL       = `SELECT workspace_id, kind, payload FROM jobs WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 	loadSystemSQL = `SELECT ops.system_job_payload($1, $2)`
+	startSQL      = `UPDATE jobs SET attempts = greatest(attempts, $3::int), started_at = coalesce(started_at, $4::timestamptz)
+	  WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 )
 
 // rowError marks a failure of the payload read itself (as against the transaction, role or event machinery around it).
@@ -34,16 +36,29 @@ func (p *PG) load(ctx context.Context, d Delivery, c claim, now time.Time) (payl
 			if e := rowSQL(ctx, tx, loadSystemSQL, c.id, c.token).Scan(&payload); e != nil {
 				return rowError{e}
 			}
-			return nil
+			return p.start(ctx, tx, c, now)
 		}
 		var ws uuid.UUID
 		var kind string
 		if e := rowSQL(ctx, tx, loadSQL, c.id, c.token).Scan(&ws, &kind, &payload); e != nil {
 			return rowError{e}
 		}
+		if e := p.start(ctx, tx, c, now); e != nil {
+			return e
+		}
 		return p.lifeTx(ctx, tx, p.lifeOf(d, c, "started", "", now))
 	})
 	return payload, err
+}
+
+// start charges the attempt and stamps the first start in the payload-load transaction: it commits with the payload read and job.started,
+// or not at all. Zero rows means the lease was lost meanwhile (not a failure of the row's payload).
+func (p *PG) start(ctx context.Context, tx db.Tx, c claim, now time.Time) error {
+	tag, err := execSQL(ctx, tx, startSQL, c.id, c.token, c.attempts, now)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = ErrLeaseLost
+	}
+	return err
 }
 
 // loadFailed decides what a failed load costs. A failure of the payload read of this row (not infrastructure) is a failed attempt: the row
@@ -77,13 +92,14 @@ func isInfra(err error) bool {
 	return false
 }
 
-// release hands a claim back after an infrastructure failure: the attempt it consumed is returned (nothing ran), fenced by the same token.
+// release hands a claim back after an infrastructure failure: nothing ran, so the row returns to its state before the claim (attempts and
+// started_at restored, whichever side of the start the lost outcome fell), fenced by the same token.
 func (p *PG) release(c claim) {
 	ctx, cancel := context.WithTimeout(context.Background(), ioTimeout)
 	defer cancel()
 	_ = p.db.WithTx(ctx, p.system(), func(ctx context.Context, tx db.Tx) error {
-		_, err := execSQL(ctx, tx, `UPDATE jobs SET state = 'queued', attempts = attempts - 1, locked_by = NULL, locked_until = NULL
-		  WHERE id = $1 AND locked_by = $2 AND state = 'running'`, c.id, c.token)
+		_, err := execSQL(ctx, tx, `UPDATE jobs SET state = 'queued', attempts = least(attempts, $3::int), started_at = $4::timestamptz,
+		  locked_by = NULL, locked_until = NULL WHERE id = $1 AND locked_by = $2 AND state = 'running'`, c.id, c.token, c.attempts-1, c.prevStart)
 		return err
 	})
 }

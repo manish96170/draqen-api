@@ -15,7 +15,7 @@ import (
 // transaction then takes the advisory lock of its (queue, workspace, group) and re-checks the gate in a fresh statement before claimUpd
 // moves it to running. The lock is held until the claim commits, so a second claimer of the group waits, then sees the running row and
 // the gate refuses (review B01: a single-statement gate could not see an uncommitted claim or an uncommitted earlier enqueue).
-const candSQL = `SELECT j.id, j.workspace_id, j.group_key FROM jobs j
+const candSQL = `SELECT j.id, j.workspace_id, j.group_key, j.started_at FROM jobs j
   WHERE j.queue = $1 AND j.state = 'queued' AND j.run_at <= $2
     AND (j.workspace_id IS NULL OR NOT (j.workspace_id = ANY($3::uuid[])))
     AND ` + groupGate + `
@@ -31,10 +31,12 @@ const groupLockSQL = `SELECT pg_advisory_xact_lock(` + groupKeyExpr + `)`
 
 const recheckSQL = `SELECT 1 FROM jobs j WHERE j.id = $1 AND j.state = 'queued' AND ` + groupGate
 
-const claimUpd = `UPDATE jobs u SET state = 'running', attempts = u.attempts + 1, locked_by = $4 || ':' || gen_random_uuid()::text,
-  locked_until = $3, heartbeat_at = $2, started_at = coalesce(u.started_at, $2)
+// The claim charges no attempt and stamps no start: both happen in the payload-load transaction (startSQL), together with job.started,
+// so a claim whose work never started (a lost commit, a failed hand-back) costs nothing when the lease expires. attempts is returned
+// as the value the claim will have once started.
+const claimUpd = `UPDATE jobs u SET state = 'running', locked_by = $3 || ':' || gen_random_uuid()::text, locked_until = $2
 WHERE u.id = $1 AND u.state = 'queued'
-RETURNING u.locked_by, u.workspace_id, u.kind, u.group_key, u.idempotency_key, u.attempts, u.max_attempts, u.backoff_s, u.request_id,
+RETURNING u.locked_by, u.workspace_id, u.kind, u.group_key, u.idempotency_key, u.attempts + 1, u.max_attempts, u.backoff_s, u.request_id,
   u.chain_id, u.chain_depth, u.requested_by_id`
 
 // claim is what the system role learns about a claimed row: lifecycle columns and trace ids, never the payload.
@@ -45,6 +47,7 @@ type claim struct {
 	kind          string
 	group, dedupe string
 	attempts, max int
+	prevStart     *time.Time // started_at before the claim, restored by release
 	backoff       time.Duration
 	trace         Trace
 }
@@ -93,7 +96,7 @@ func (p *PG) claimTx(ctx context.Context, tx db.Tx, queue string, now time.Time,
 		ws *uuid.UUID
 		gk *string
 	)
-	if e := rowSQL(ctx, tx, candSQL, queue, now, skip).Scan(&c.id, &ws, &gk); e != nil {
+	if e := rowSQL(ctx, tx, candSQL, queue, now, skip).Scan(&c.id, &ws, &gk, &c.prevStart); e != nil {
 		if e == pgx.ErrNoRows {
 			return claim{}, false, false, nil
 		}
@@ -124,7 +127,7 @@ func (p *PG) markRunning(ctx context.Context, tx db.Tx, c *claim, now time.Time)
 		backS         int
 		depth         *int16
 	)
-	err := rowSQL(ctx, tx, claimUpd, c.id, now, now.Add(p.cfg.Lease), p.cfg.WorkerID).
+	err := rowSQL(ctx, tx, claimUpd, c.id, now.Add(p.cfg.Lease), p.cfg.WorkerID).
 		Scan(&c.token, &ws, &c.kind, &gk, &ik, &c.attempts, &c.max, &backS, &rid, &chain, &depth, &by)
 	if err != nil {
 		return err

@@ -17,9 +17,9 @@ const (
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 	deadSQL = `UPDATE jobs SET state = 'dead', finished_at = $3, last_error = $4, locked_by = NULL, locked_until = NULL
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running'`
-	nackSQL = `UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
-	  run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE $3::timestamptz END,
-	  finished_at = CASE WHEN attempts >= max_attempts THEN $4::timestamptz ELSE NULL END, last_error = $5, locked_by = NULL, locked_until = NULL
+	nackSQL = `UPDATE jobs SET attempts = greatest(attempts, $6::int), state = CASE WHEN greatest(attempts, $6::int) >= max_attempts THEN 'dead' ELSE 'queued' END,
+	  run_at = CASE WHEN greatest(attempts, $6::int) >= max_attempts THEN run_at ELSE $3::timestamptz END,
+	  finished_at = CASE WHEN greatest(attempts, $6::int) >= max_attempts THEN $4::timestamptz ELSE NULL END, last_error = $5, locked_by = NULL, locked_until = NULL
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running' RETURNING state`
 	extendSQL = `UPDATE jobs SET locked_until = $3, heartbeat_at = $4 WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 )
@@ -53,7 +53,7 @@ func (p *PG) transition(ctx context.Context, tx db.Tx, c claim, mode string, del
 		tag, e := execSQL(ctx, tx, deadSQL, c.id, c.token, now, reason)
 		n, state, err = tag.RowsAffected(), "dead", e
 	default:
-		e := rowSQL(ctx, tx, nackSQL, c.id, c.token, now.Add(delay), now, reason).Scan(&state)
+		e := rowSQL(ctx, tx, nackSQL, c.id, c.token, now.Add(delay), now, reason, c.attempts).Scan(&state)
 		if e == nil {
 			n = 1
 		} else if !noRows(e) {
