@@ -113,7 +113,7 @@ func TestPlanMemoIsPerCredentialAndPair(t *testing.T) {
 	}
 	w.actors[user].Epochs = reqctx.Epochs{Roles: 5, Subject: 8}
 	w.actors[user].BaseRoleID = rView2
-	e.Plan(txCtx(user, reqctx.Epochs{Roles: 5, Subject: 8}), act, "issue.update")
+	_, _ = e.Plan(txCtx(user, reqctx.Epochs{Roles: 5, Subject: 8}), act, "issue.update")
 	p3, _ := e.Plan(txCtx(user, reqctx.Epochs{Roles: 5, Subject: 8}), act, "issue.update")
 	if _, d := p3.Trivial(); !d {
 		t.Fatal("new pair must compile a new plan")

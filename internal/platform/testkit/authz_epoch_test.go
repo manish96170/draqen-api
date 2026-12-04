@@ -33,7 +33,8 @@ func canIn(t *testing.T, d *DB, a *Authorizer, atom string) bool {
 func TestAuthzEpochIsReadPerTransaction(t *testing.T) {
 	m := &Members{}
 	d, a := &DB{Members: m, As: member}, &Authorizer{Members: m}
-	if !canIn(t, d, a, "issue.update") || !canIn(t, d, a, "issue.update") || a.Loads() != 1 {
+	first, second := canIn(t, d, a, "issue.update"), canIn(t, d, a, "issue.update")
+	if !first || !second || a.Loads() != 1 {
 		t.Fatalf("same pair must be served from cache (loads=%d)", a.Loads())
 	}
 	m.Revoke(ws, member.UserID, "issue.update")

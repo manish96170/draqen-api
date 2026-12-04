@@ -25,7 +25,7 @@ func badTimeout(t []sqlscan.Token, f migrate.File, long bool) string {
 	if m == nil {
 		return "the timeout is not a duration literal"
 	}
-	if n, _ := strconv.Atoi(m[1]); n == 0 && !(f.NoTx && long) {
+	if n, _ := strconv.Atoi(m[1]); n == 0 && (!f.NoTx || !long) {
 		return "a zero (infinite) timeout needs a `-- +notx` file and `-- +long-running: reason`"
 	}
 	return ""

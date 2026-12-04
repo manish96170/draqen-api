@@ -22,7 +22,7 @@ func TestUnreadableRegistryDirIsAnError(t *testing.T) {
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	if _, _, err := gen(t, root); err == nil {
 		t.Fatal("unreadable registry directory must fail")
 	}

@@ -70,7 +70,7 @@ func (w *world) mutatesParam(fn *types.Func, idx int) bool {
 	if fd == nil || fd.decl.Body == nil || idx >= sig.Params().Len() || sig.Variadic() && idx >= sig.Params().Len()-1 {
 		return false
 	}
-	pk := key + string(rune('0'+idx))
+	pk := key + string(rune('0'+idx)) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 	if v, seen := w.mut[pk]; seen {
 		return v
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/format"
 	"os"
+	"path/filepath"
 )
 
 func emit(events []Event) ([]byte, error) {
@@ -41,9 +42,9 @@ func emit(events []Event) ([]byte, error) {
 // writeOrCheck writes the output, or in check mode reports drift against it.
 func writeOrCheck(path string, data []byte, check bool) error {
 	if !check {
-		return os.WriteFile(path, data, 0o644)
+		return os.WriteFile(path, data, 0o600)
 	}
-	cur, err := os.ReadFile(path)
+	cur, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return fmt.Errorf("drift: %s is missing; run `go run ./tools/gen/eventcat`", path)
 	}

@@ -123,7 +123,12 @@ func TestPromptNeverInErrorsAndConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := 0; i < 16; i++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); f.Complete(ctx, req()); f.Embed(ctx, "m", []string{"a"}); f.Probe(ctx) }()
+		go func() {
+			defer wg.Done()
+			_, _ = f.Complete(ctx, req())
+			_, _ = f.Embed(ctx, "m", []string{"a"})
+			_ = f.Probe(ctx)
+		}()
 	}
 	wg.Wait()
 	if err := f.Caps().Validate(KnownCaps(), nil); err != nil {

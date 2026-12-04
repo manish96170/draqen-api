@@ -11,14 +11,14 @@ import (
 // loadAllow reads rows `path | reason: ... | owner: ...`. Rows without a reason are rejected.
 func loadAllow(root, path string) (map[string]bool, error) {
 	allow := map[string]bool{}
-	f, err := os.Open(filepath.Join(root, path))
+	f, err := os.Open(filepath.Clean(filepath.Join(root, path)))
 	if os.IsNotExist(err) {
 		return allow, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
 		line := strings.TrimSpace(sc.Text())

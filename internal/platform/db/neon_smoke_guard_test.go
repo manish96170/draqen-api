@@ -1,10 +1,8 @@
 package db
 
 import (
-	"bufio"
 	"errors"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 )
@@ -29,21 +27,6 @@ func prodLooking(s string) bool {
 		}
 	}
 	return false
-}
-
-func loadAllow(path string) []string {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	var out []string
-	for sc := bufio.NewScanner(f); sc.Scan(); {
-		if l := strings.TrimSpace(sc.Text()); l != "" && !strings.HasPrefix(l, "#") {
-			out = append(out, l)
-		}
-	}
-	return out
 }
 
 // check returns errSkip when the smoke is not enabled, and a fixed-text refusal when it is enabled against anything that is not the

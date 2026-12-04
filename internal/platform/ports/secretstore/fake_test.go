@@ -71,7 +71,7 @@ func TestGetSetCopiesAndErrors(t *testing.T) {
 
 func TestValueAndPathNeverInErrorsOrFormatting(t *testing.T) {
 	f, _ := NewFake()
-	f.Set("file:///etc/draqen/secrets/db", []byte("s3cr3t-value"))
+	_ = f.Set("file:///etc/draqen/secrets/db", []byte("s3cr3t-value"))
 	_, e1 := f.Get(ctx, "file:///etc/draqen/secrets/other")
 	_, e2 := f.Get(ctx, "ssm://not\nvalid")
 	c, cancel := context.WithCancel(ctx)
@@ -93,7 +93,7 @@ func TestConcurrentUseIsRaceFree(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			ref := fmt.Sprintf("env://K%d", i)
-			f.Set(ref, []byte("v"))
+			_ = f.Set(ref, []byte("v"))
 			if v, err := f.Get(ctx, ref); err != nil || string(v) != "v" {
 				t.Error("get after set")
 			}

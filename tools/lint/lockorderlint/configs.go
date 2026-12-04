@@ -69,7 +69,7 @@ func (c config) String() string { return c.goos + "+" + strings.Join(c.tags, ","
 func (src *source) configs() ([]config, error) {
 	custom, oses := map[string]bool{}, map[string]bool{runtime.GOOS: true}
 	for _, rel := range src.rels {
-		b, err := os.ReadFile(filepath.Join(src.root, rel))
+		b, err := os.ReadFile(filepath.Clean(filepath.Join(src.root, rel)))
 		if err != nil {
 			return nil, err
 		}

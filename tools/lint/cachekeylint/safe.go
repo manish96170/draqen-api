@@ -121,5 +121,5 @@ func (w *world) safeParam(o types.Object, refused bool, pr paramRef, seen map[ty
 }
 
 func (w *world) callersKnown(fn *types.Func) bool {
-	return len(w.sites[fn]) > 0 && !w.escaped[fn] && !(fn.Type().(*types.Signature).Recv() != nil && w.iface[fn.Name()])
+	return len(w.sites[fn]) > 0 && !w.escaped[fn] && (fn.Type().(*types.Signature).Recv() == nil || !w.iface[fn.Name()])
 }

@@ -12,7 +12,7 @@ import (
 func TestFlushOnSizeTrigger(t *testing.T) {
 	r := newRig(t, func(d *usage.Deps) { d.FlushAt = 3 })
 	r.m.Start()
-	defer r.m.Close(bg)
+	defer func() { _ = r.m.Close(bg) }()
 	r.m.Add(bg, ws, "emails_sent", "", 1)
 	r.m.Add(bg, ws, "emails_sent", "", 1)
 	if r.s.batchCount() != 0 {
@@ -28,7 +28,7 @@ func TestFlushOnSizeTrigger(t *testing.T) {
 func TestFlushOnTimeTrigger(t *testing.T) {
 	r := newRig(t, nil)
 	r.m.Start()
-	defer r.m.Close(bg)
+	defer func() { _ = r.m.Close(bg) }()
 	r.m.Add(bg, ws, "emails_sent", "", 1)
 	if r.s.batchCount() != 0 {
 		t.Fatal("flushed before the tick")
@@ -59,7 +59,7 @@ func TestNoGoroutineLeak(t *testing.T) {
 		r.m.Start()
 		r.m.Start()
 		r.m.Add(bg, ws, "emails_sent", "", 1)
-		r.m.Close(bg)
+		_ = r.m.Close(bg)
 	}
 	for i := 0; i < 50 && runtime.NumGoroutine() > before; i++ {
 		time.Sleep(10 * time.Millisecond)
@@ -72,13 +72,13 @@ func TestNoGoroutineLeak(t *testing.T) {
 func TestUsedAddsBufferToCachedTotalAndSurvivesFlush(t *testing.T) {
 	r := newRig(t, nil)
 	r.m.Add(bg, ws, "emails_sent", "", 10)
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	r.m.Add(bg, ws, "emails_sent", "", 3)
 	if got := r.m.Used(bg, ws, "emails_sent", ""); got != 13 {
 		t.Fatalf("Used = %d, want 13", got)
 	}
 	r.m.Add(bg, ws, "emails_sent", "", 1)
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	if got := r.m.Used(bg, ws, "emails_sent", ""); got != 14 {
 		t.Fatalf("Used after flush = %d (stale cache not dropped?)", got)
 	}
@@ -95,7 +95,7 @@ func TestUsedCountsRowsInFlight(t *testing.T) {
 	r := newRig(t, nil)
 	r.s.gate = make(chan struct{})
 	r.m.Add(bg, ws, "emails_sent", "", 5)
-	go r.m.Flush(context.Background())
+	go func() { _ = r.m.Flush(context.Background()) }()
 	deadline := time.Now().Add(5 * time.Second)
 	for r.m.Used(bg, ws, "emails_sent", "") != 5 && time.Now().Before(deadline) {
 		runtime.Gosched()

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -56,7 +57,7 @@ func run(root, base string) ([]finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(path.Join(dir, migrate.ModulesFile))
+	data, err := os.ReadFile(filepath.Clean(path.Join(dir, migrate.ModulesFile)))
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +146,7 @@ func loadModule(dir, module string) ([]item, []finding, error) {
 			out = append(out, finding{rel, 1, "stray-file", "only .sql migration files belong here"})
 			continue
 		}
-		b, err := os.ReadFile(path.Join(dir, module, e.Name()))
+		b, err := os.ReadFile(filepath.Clean(path.Join(dir, module, e.Name())))
 		if err != nil {
 			return nil, nil, err
 		}

@@ -18,7 +18,7 @@ func Bridge(hostPort, prefix string) (network, container string, cleanup func(),
 	if _, p, e := net.SplitHostPort(hostPort); e == nil {
 		port = p
 	}
-	out, err := exec.Command("docker", "ps", "--filter", "publish="+port, "--format", "{{.Names}}").Output()
+	out, err := exec.Command("docker", "ps", "--filter", "publish="+port, "--format", "{{.Names}}").Output() //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -29,14 +29,14 @@ func Bridge(hostPort, prefix string) (network, container string, cleanup func(),
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
 	network = prefix + "net-" + hex.EncodeToString(b)
-	if out, err := exec.Command("docker", "network", "create", "--label", LabelKey+"=1", network).CombinedOutput(); err != nil {
+	if out, err := exec.Command("docker", "network", "create", "--label", LabelKey+"=1", network).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 		return "", "", nil, errors.New("dockerargs: cannot create network: " + strings.TrimSpace(string(out)))
 	}
 	cleanup = func() {
-		_ = exec.Command("docker", "network", "disconnect", "-f", network, names[0]).Run()
-		_ = exec.Command("docker", "network", "rm", network).Run()
+		_ = exec.Command("docker", "network", "disconnect", "-f", network, names[0]).Run() //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
+		_ = exec.Command("docker", "network", "rm", network).Run()                         //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	}
-	if out, err := exec.Command("docker", "network", "connect", network, names[0]).CombinedOutput(); err != nil {
+	if out, err := exec.Command("docker", "network", "connect", network, names[0]).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 		cleanup()
 		return "", "", nil, errors.New("dockerargs: cannot connect network: " + strings.TrimSpace(string(out)))
 	}

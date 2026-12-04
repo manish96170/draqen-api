@@ -15,7 +15,7 @@ const allowFile = "tools/lint/lockorderlint/unanalysed.allow"
 func acknowledge(root string, out []finding, un []unan) ([]finding, []unan, int, error) {
 	allowed, optional := map[unan]bool{}, map[unan]bool{}
 	used := map[unan]bool{}
-	if b, err := os.ReadFile(filepath.Join(root, allowFile)); err == nil {
+	if b, err := os.ReadFile(filepath.Clean(filepath.Join(root, allowFile))); err == nil {
 		for i, line := range strings.Split(string(b), "\n") {
 			if line = strings.TrimSpace(line); line == "" || strings.HasPrefix(line, "#") {
 				continue
