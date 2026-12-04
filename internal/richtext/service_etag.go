@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"strings"
 	"unicode/utf8"
@@ -13,8 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// Etag is hex(sha256(canonical)[:16]) of a stored doc (32 hex characters), "" for an empty doc. Key order and whitespace of
-// d.Doc do not matter; a doc that does not parse is hashed as it is.
+// Etag is hex(sha256(canonical)[:16]) (32 hex characters) of the canonical stored envelope {"doc":...,"schema":n}, "" for an
+// empty doc. Key order and whitespace of d.Doc do not matter; a doc that does not parse is hashed as it is.
 func Etag(d Doc) string {
 	raw := bytes.TrimSpace(d.Doc)
 	if len(raw) == 0 || string(raw) == "null" {
@@ -22,7 +21,7 @@ func Etag(d Doc) string {
 	}
 	if v, err := parseStrict(raw); err == nil {
 		var b bytes.Buffer
-		encode(&b, v)
+		encode(&b, map[string]any{"schema": int64(d.Schema), "doc": v})
 		raw = b.Bytes()
 	}
 	sum := sha256.Sum256(raw)
@@ -122,25 +121,28 @@ func (w *walker) text(m, out map[string]any, path, parent string) (map[string]an
 	return out, nil
 }
 
-func isEmptyPara(n any) bool {
-	m := n.(map[string]any)
-	_, has := m["content"]
-	return m["type"] == "paragraph" && !has
-}
-
-// mergeText joins adjacent text nodes that carry equal marks.
-func mergeText(kids []any) []any {
-	var out []any
-	for _, k := range kids {
-		cur := k.(map[string]any)
-		if n := len(out); n > 0 && cur["type"] == "text" {
-			prev := out[n-1].(map[string]any)
-			if prev["type"] == "text" && fmt.Sprint(prev["marks"]) == fmt.Sprint(cur["marks"]) {
-				prev["text"] = prev["text"].(string) + cur["text"].(string)
-				continue
+// gridFits places the cells of a canonical table on its logical grid (colspan, rowspan): every row must fit maxCols columns.
+func gridFits(rows []any) bool {
+	occ := make([]int, maxCols) // rows still covered per column
+	span := func(a map[string]any, k string) int { n, _ := a[k].(int64); return max(int(n), 1) }
+	for _, r := range rows {
+		col := 0
+		for _, c := range r.(map[string]any)["content"].([]any) {
+			a, _ := c.(map[string]any)["attrs"].(map[string]any)
+			for ; col < maxCols && occ[col] > 0; col++ {
 			}
+			cs, rs := span(a, "colspan"), span(a, "rowspan")
+			if col+cs > maxCols {
+				return false
+			}
+			for i := col; i < col+cs; i++ {
+				occ[i] = max(occ[i], rs)
+			}
+			col += cs
 		}
-		out = append(out, k)
+		for i := range occ {
+			occ[i] = max(occ[i]-1, 0)
+		}
 	}
-	return out
+	return true
 }

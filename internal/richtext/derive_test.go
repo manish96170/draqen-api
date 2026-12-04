@@ -46,7 +46,7 @@ func TestIDsAreUniqueAndInDocumentOrder(t *testing.T) {
 func TestTextOfInlineNodes(t *testing.T) {
 	in := docOf(para(`{"type":"mention","attrs":{"user_id":"`+u1+`"}}`, txt("|"), `{"type":"emoji","attrs":{"shortcode":"+1"}}`), `{"type":"horizontalRule"}`, para(txt("z")))
 	d, err := run(t, ProfileDocument, env(in))
-	if err != nil || d.Text != "|:+1:\nz" {
+	if err != nil || d.Text != "|:+1:\n\nz" {
 		t.Fatalf("text %q, %v", d.Text, err)
 	}
 }

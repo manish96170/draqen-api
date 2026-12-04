@@ -67,6 +67,6 @@
  ],
  "name": "accept_ids_and_inline_nodes",
  "profile": "issue_field",
- "want_canonical": "{\"content\":[{\"content\":[{\"text\":\"see \",\"type\":\"text\"},{\"attrs\":{\"label\":\"Ada\",\"user_id\":\"22222222-2222-4222-8222-222222222222\"},\"type\":\"mention\"},{\"text\":\" in \",\"type\":\"text\"},{\"attrs\":{\"issue_id\":\"33333333-3333-4333-8333-333333333333\",\"label\":\"DQ-1\"},\"type\":\"issueLink\"},{\"type\":\"hardBreak\"},{\"attrs\":{\"shortcode\":\"tada\"},\"type\":\"emoji\"}],\"type\":\"paragraph\"},{\"content\":[{\"attrs\":{\"alt\":\"shot\",\"file_id\":\"44444444-4444-4444-8444-444444444444\",\"width\":100},\"type\":\"image\"}],\"type\":\"paragraph\"}],\"type\":\"doc\"}",
- "want_text": "see @Ada in DQ-1\n:tada:\nshot"
+ "want_canonical": "{\"content\":[{\"content\":[{\"text\":\"see \",\"type\":\"text\"},{\"attrs\":{\"user_id\":\"22222222-2222-4222-8222-222222222222\"},\"type\":\"mention\"},{\"text\":\" in \",\"type\":\"text\"},{\"attrs\":{\"issue_id\":\"33333333-3333-4333-8333-333333333333\"},\"type\":\"issueLink\"},{\"type\":\"hardBreak\"},{\"attrs\":{\"shortcode\":\"tada\"},\"type\":\"emoji\"}],\"type\":\"paragraph\"},{\"content\":[{\"attrs\":{\"alt\":\"shot\",\"file_id\":\"44444444-4444-4444-8444-444444444444\",\"width\":100},\"type\":\"image\"}],\"type\":\"paragraph\"}],\"type\":\"doc\"}",
+ "want_text": "see  in \n:tada:\nshot"
 }

@@ -8,8 +8,8 @@ import (
 
 const helloCanonical = `{"content":[{"content":[{"text":"hello","type":"text"}],"type":"paragraph"}],"type":"doc"}`
 
-// Independent vector: printf '%s' <helloCanonical> | shasum -a 256 | cut -c1-32
-const helloEtag = "b1cf2d153ebd04880d02c4e0cd3f5cdc"
+// Independent vector over the stored envelope: printf '%s' '{"doc":<helloCanonical>,"schema":1}' | shasum -a 256 | cut -c1-32
+const helloEtag = "17870e13c5d89916560ce7e951b36ae4"
 
 func TestEtagVector(t *testing.T) {
 	if got := Etag(Doc{Schema: 1, Doc: json.RawMessage(helloCanonical)}); got != helloEtag {

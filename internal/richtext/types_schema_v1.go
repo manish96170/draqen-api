@@ -130,3 +130,19 @@ func (w *walker) marks(raw any, path string, inCode bool) ([]any, error) {
 	})
 	return out, nil
 }
+
+func (w *walker) keys(m map[string]any, typ string, sp spec, path string) error {
+	for _, k := range sortedKeys(m) {
+		switch {
+		case k == "type" || k == "attrs":
+		case k == "text" && typ == "text":
+		case k == "marks" && typ == "text":
+		case k == "marks":
+			return bad(path+".marks", codeUnknownMark)
+		case k == "content" && sp.kids != nil:
+		default:
+			return bad(path+"."+k, codeBadAttr)
+		}
+	}
+	return nil
+}

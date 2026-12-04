@@ -21,11 +21,7 @@ func Normalize(in []byte, o Options) (Derived, error) {
 	if o.Profile < ProfileIssueField || o.Profile > ProfileDocument {
 		return Derived{}, errors.New("richtext: unknown profile")
 	}
-	limit := maxJSON
-	if o.MaxBytes > 0 && o.MaxBytes < limit {
-		limit = o.MaxBytes
-	}
-	if len(in) > limit {
+	if len(in) > maxJSON || (o.MaxBytes > 0 && len(in) > o.MaxBytes) {
 		return Derived{}, bad("", codeTooLarge)
 	}
 	v, err := parseStrict(in)
@@ -68,7 +64,9 @@ func Normalize(in []byte, o Options) (Derived, error) {
 	}
 	d.Preview = preview(d.Text)
 	var b bytes.Buffer
-	encode(&b, root)
+	if encode(&b, root); wireSize(b.Bytes()) > maxJSON {
+		return Derived{}, bad("doc", codeTooLarge)
+	}
 	d.Canonical.Doc = b.Bytes()
 	return d, nil
 }
@@ -134,7 +132,9 @@ func (w *walker) container(m, out map[string]any, typ string, sp spec, path stri
 	if sp.first != "" && len(kids) > 0 && kids[0].(map[string]any)["type"] != sp.first {
 		return nil, bad(path+".content[0]", codeUnknownNode)
 	}
-	kids = mergeText(kids)
+	if kids = mergeText(kids); typ == "table" && !gridFits(kids) {
+		return nil, bad(path+".content", codeTooLarge)
+	}
 	if typ == "doc" {
 		for len(kids) > 0 && isEmptyPara(kids[len(kids)-1]) {
 			kids = kids[:len(kids)-1]

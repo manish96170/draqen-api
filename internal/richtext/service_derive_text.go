@@ -3,13 +3,15 @@ package richtext
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// textOf derives the plain text of a canonical node: blocks are joined by a newline, table cells by a tab, a hardBreak is a
-// newline; mentions and links contribute their label, an emoji its :shortcode:, an image its alt text.
+// textOf derives the plain text of a canonical node: blocks are joined by a newline (an empty block keeps its separator),
+// table cells by a tab, a hardBreak is a newline; an emoji is :shortcode:, an image its alt text. Mentions and issue links
+// contribute nothing: client labels are never stored or indexed (RULE-5), the viewer's read resolves them.
 func textOf(n map[string]any) string {
 	typ, _ := n["type"].(string)
 	attrs, _ := n["attrs"].(map[string]any)
@@ -19,13 +21,8 @@ func textOf(n map[string]any) string {
 		return str(n, "text")
 	case "hardBreak":
 		return "\n"
-	case "mention":
-		if l := str(attrs, "label"); l != "" {
-			return "@" + l
-		}
-		return ""
-	case "issueLink", "image":
-		return str(attrs, "label") + str(attrs, "alt")
+	case "image":
+		return str(attrs, "alt")
 	case "emoji":
 		return ":" + str(attrs, "shortcode") + ":"
 	}
@@ -40,9 +37,7 @@ func textOf(n map[string]any) string {
 	parts := make([]string, 0, len(kids))
 	for _, k := range kids {
 		km, _ := k.(map[string]any)
-		if s := textOf(km); s != "" || sep == "\t" {
-			parts = append(parts, s)
-		}
+		parts = append(parts, textOf(km))
 	}
 	return strings.Join(parts, sep)
 }
@@ -81,8 +76,10 @@ func encode(b *bytes.Buffer, v any) {
 	case json.Number:
 		b.WriteString(x.String())
 	case string:
-		s, _ := json.Marshal(x)
-		b.Write(s)
+		enc := json.NewEncoder(b)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(x)
+		b.Truncate(b.Len() - 1) // the encoder's newline
 	case []any:
 		b.WriteByte('[')
 		for i, e := range x {
@@ -106,18 +103,43 @@ func encode(b *bytes.Buffer, v any) {
 	}
 }
 
-func (w *walker) keys(m map[string]any, typ string, sp spec, path string) error {
-	for _, k := range sortedKeys(m) {
-		switch {
-		case k == "type" || k == "attrs":
-		case k == "text" && typ == "text":
-		case k == "marks" && typ == "text":
-		case k == "marks":
-			return bad(path+".marks", codeUnknownMark)
-		case k == "content" && sp.kids != nil:
-		default:
-			return bad(path+"."+k, codeBadAttr)
+func isEmptyPara(n any) bool {
+	m := n.(map[string]any)
+	_, has := m["content"]
+	return m["type"] == "paragraph" && !has
+}
+
+// mergeText joins adjacent text nodes that carry equal marks, one buffer per run (linear work).
+func mergeText(kids []any) []any {
+	var out []any
+	var run []byte
+	flush := func() {
+		if run != nil {
+			out[len(out)-1].(map[string]any)["text"] = string(run)
+			run = nil
 		}
 	}
-	return nil
+	for _, k := range kids {
+		cur := k.(map[string]any)
+		if n := len(out); n > 0 && cur["type"] == "text" {
+			prev := out[n-1].(map[string]any)
+			if prev["type"] == "text" && fmt.Sprint(prev["marks"]) == fmt.Sprint(cur["marks"]) {
+				if run == nil {
+					run = []byte(prev["text"].(string))
+				}
+				run = append(run, cur["text"].(string)...)
+				continue
+			}
+		}
+		flush()
+		out = append(out, k)
+	}
+	flush()
+	return out
+}
+
+// wireSize is the size of the envelope around doc as encoding/json writes it, which escapes < > & as six bytes each. The
+// canonical output must stay under maxJSON in that form so that Normalize accepts its own marshalled output (idempotence).
+func wireSize(doc []byte) int {
+	return len(`{"schema":1,"doc":}`) + len(doc) + 5*(bytes.Count(doc, []byte("<"))+bytes.Count(doc, []byte(">"))+bytes.Count(doc, []byte("&")))
 }

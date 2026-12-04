@@ -76,8 +76,11 @@ func (w *walker) attr(key string, v any) (any, error) {
 		return str(v, 20, "+#-")
 	case "shortcode":
 		return str(v, 64, "_+-")
-	case "alt", "label":
+	case "alt":
 		return str(v, 300, "")
+	case "label": // validated, never stored: RULE-5 resolves labels per viewer at read time
+		_, err := str(v, 300, "")
+		return nil, err
 	case "file_id", "user_id", "issue_id", "mark_id":
 		return w.id(strings.TrimSuffix(key, "_id"), v)
 	}
