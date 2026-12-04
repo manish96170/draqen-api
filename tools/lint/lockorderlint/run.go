@@ -73,7 +73,7 @@ func analyse(root string) (res result, err error) {
 			continue
 		}
 		if err != nil {
-			return res, err
+			return res, withFailures(fails, err)
 		}
 		for _, r := range rels {
 			covered[r] = true
@@ -135,4 +135,12 @@ func uncovered(rels []string, covered map[string]bool) (un []unan) {
 		}
 	}
 	return un
+}
+
+// withFailures keeps the type errors already collected from earlier configurations next to a later fatal failure.
+func withFailures(fails []string, err error) error {
+	if len(fails) == 0 {
+		return err
+	}
+	return errors.New(strings.Join(fails, "\n") + "\n" + err.Error())
 }

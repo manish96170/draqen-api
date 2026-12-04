@@ -43,4 +43,5 @@ kill "neonlint exits 0 while the catalogue is absent" 'neonlint, catalogue absen
 for l in cachekeylint tenantctxlint neonlint; do
   kill "$l: unrelated exit 2 while the catalogue is absent" "$l: output does not name the ungenerated package" env LINT_ABSENT_MUTANT=$l:2 sh tools/ci/gen-absent-check.sh
 done
+kill "loader mutations script rejects a broken toolchain" 'BASELINE' env GOFLAGS=-nosuchflag sh tools/ci/lint-loaders-mutations.sh
 exit $survived

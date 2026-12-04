@@ -56,3 +56,15 @@ func TestEveryBuildConfigurationIsReported(t *testing.T) {
 		}
 	}
 }
+
+func TestLaterLoadFailureKeepsEarlierConfigurationErrors(t *testing.T) {
+	_, err := analyse("testdata/mixed")
+	if err == nil {
+		t.Fatal("no error")
+	}
+	for _, want := range []string{"[default]", "missingDefault", "nonexistent"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
+	}
+}
