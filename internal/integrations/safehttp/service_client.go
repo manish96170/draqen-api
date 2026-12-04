@@ -96,7 +96,9 @@ func newWith(cfg Config, dial dialFunc) (*Client, error) {
 func (c *Client) Close() { c.tr.CloseIdleConnections() }
 
 // Do sends req. Errors carry ErrHostBlocked, ErrTLSFailed, ErrBreakerOpen, ErrRetryAfter, ErrTooManyRedirects or
-// ErrResponseTooLarge where they apply; the URL is stripped from transport errors so tokens in queries do not leak.
+// ErrResponseTooLarge where they apply (ErrRetryAfter means nothing was sent). A redirect whose response carries
+// Retry-After is returned as is, not followed: the request was sent, so it is never replayed, and later calls to the host
+// are gated until the wait has passed; the URL is stripped from transport errors so tokens in queries do not leak.
 func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	if req == nil || req.URL == nil {
 		return nil, blocked("no request")
@@ -122,7 +124,7 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	}
 	c.rg.note(host, resp.StatusCode, resp.Header)
 	c.br.record(tk, resp.StatusCode < http.StatusInternalServerError)
-	if e := resp.Header.Get("Content-Encoding"); e != "" && !strings.EqualFold(e, "identity") {
+	if encoded(resp.Header) {
 		_ = resp.Body.Close()
 		return nil, ErrEncoding
 	}

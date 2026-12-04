@@ -27,7 +27,24 @@ func (l *limited) Read(p []byte) (int, error) {
 		return n, l.err
 	}
 	l.left -= int64(n)
+	if err != nil && err != io.EOF {
+		err = bodyError(err)
+		l.err = err
+	}
 	return n, err
 }
 
-func (l *limited) Close() error { return l.rc.Close() }
+func (l *limited) Close() error {
+	if err := l.rc.Close(); err != nil {
+		return bodyError(err)
+	}
+	return nil
+}
+
+// bodyError reduces a body read or close failure to a fixed reason: socket addresses never reach the caller.
+func bodyError(err error) error {
+	if r := failReason(err); r != "connect" {
+		return transport(r)
+	}
+	return transport("read")
+}

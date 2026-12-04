@@ -9,9 +9,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // newTLS11Rig serves TLS 1.0-1.1 only on loopback; the dial hook sends every pinned address there.
@@ -93,31 +91,6 @@ func TestUnsolicitedContentEncodingIsRefused(t *testing.T) {
 	if _, err := r.get(t, "https://example.com/"); !errors.Is(err, ErrEncoding) {
 		t.Fatalf("got %v, want ErrEncoding", err)
 	}
-}
-
-func TestRedirectFollowedAfterRetryAfterElapsed(t *testing.T) {
-	var first atomic.Bool
-	r := newRig(t, http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		if req.URL.Path == "/next" {
-			ok(w, req)
-			return
-		}
-		if first.CompareAndSwap(false, true) {
-			w.Header().Set("Retry-After", "10")
-		}
-		w.Header().Set("Location", "/next")
-		w.WriteHeader(http.StatusFound)
-	}), nil)
-	var ra *RetryAfterError
-	if _, err := r.get(t, "https://example.com/"); !errors.As(err, &ra) {
-		t.Fatalf("got %v, want RetryAfterError", err)
-	}
-	r.clk.Advance(10 * time.Second)
-	resp, err := r.get(t, "https://example.com/")
-	if err != nil {
-		t.Fatalf("after the wait: %v", err)
-	}
-	_ = resp.Body.Close()
 }
 
 func TestBodylessStatusesIgnoreDeclaredLength(t *testing.T) {

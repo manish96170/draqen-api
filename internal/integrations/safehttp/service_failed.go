@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // prepare clones the request and drops any caller Accept-Encoding, so the transport negotiates gzip itself and decodes it
@@ -13,6 +14,19 @@ func prepare(req *http.Request) *http.Request {
 	r := req.Clone(req.Context())
 	r.Header.Del("Accept-Encoding")
 	return r
+}
+
+// encoded reports a response that names any coding other than identity in any Content-Encoding field value (the
+// transport removes the header when it decoded gzip itself, so a remaining coding is one nobody decoded).
+func encoded(h http.Header) bool {
+	for _, v := range h.Values("Content-Encoding") {
+		for _, c := range strings.Split(v, ",") {
+			if c = strings.TrimSpace(c); c != "" && !strings.EqualFold(c, "identity") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasBody reports whether a response to method with status can carry a body (so its declared length matters).

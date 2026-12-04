@@ -17,7 +17,11 @@ func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
 	}
 	if r := req.Response; r != nil {
 		c.rg.note(host, r.StatusCode, r.Header)
-		return c.rg.check(host)
+		if c.rg.check(host) != nil {
+			// The request was already sent and may have had effect: hand the redirect response back instead of
+			// following it or replaying the request. Calls to this host are gated until the wait has passed.
+			return http.ErrUseLastResponse
+		}
 	}
 	return nil
 }
