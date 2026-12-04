@@ -77,7 +77,7 @@ func (r *run) planFor() (*plan, error) {
 		return nil, err
 	}
 	if stop {
-		if d.Allow {
+		if d = r.live(d); d.Allow {
 			return allowAllPlan(), nil
 		}
 		return denyAllPlan(), nil
@@ -95,7 +95,7 @@ func (r *run) planFor() (*plan, error) {
 			if f := r.info.Entitlement; f != "" && !r.e.d.Entitlements.Has(r.ctx, r.actor.WorkspaceID, f) {
 				return denyAllPlan(), nil
 			}
-			if r.actor.Credential.ExpiredAt(r.e.d.Clock.Now()) {
+			if r.credExpired() {
 				return denyAllPlan(), nil
 			}
 			return p, nil
@@ -106,6 +106,9 @@ func (r *run) planFor() (*plan, error) {
 		return nil, err
 	}
 	p, err := r.compile()
+	if err == nil && r.credExpired() {
+		return denyAllPlan(), nil
+	}
 	if err == nil && memo && r.as.Epochs == ep {
 		putUntil(r.e.c, r.e.c.plans, maxActors, g, r.actor.WorkspaceID, r.actor.UserID, k, p, now, r.planUntil())
 	}

@@ -17,17 +17,28 @@ func (r *run) planUntil() time.Time {
 	return first
 }
 
-// enterLive is enter behind the credential expiry check, so system actors and instance admins are bound by it too. The transaction
-// boundary check still runs first. An expired credential is "credential_scope" (the closed reason list has no expiry reason).
+// enterLive is enter followed by the credential expiry check, so system actors and instance admins are bound by it too and the
+// transaction and workspace errors of enter keep their precedence. An expired credential is "credential_scope" (the closed reason
+// list has no expiry reason).
 func (r *run) enterLive() (Decision, bool, error) {
-	if r.actor.Credential.ExpiredAt(r.e.d.Clock.Now()) {
-		if err := r.txGuard(); err != nil {
-			return Decision{}, true, err
-		}
-		r.step("5.credential")
-		return r.deny("credential_scope"), true, nil
+	d, stop, err := r.enter()
+	if err != nil || !r.credExpired() {
+		return d, stop, err
 	}
-	return r.enter()
+	r.step("5.credential")
+	return r.deny("credential_scope"), true, nil
+}
+
+// credExpired reads the clock afresh: resolution may block (loads, entitlement checks) after the first check.
+func (r *run) credExpired() bool { return r.actor.Credential.ExpiredAt(r.e.d.Clock.Now()) }
+
+// live is the last step before an allow leaves the engine: a credential that expired during resolution turns it into a deny.
+func (r *run) live(d Decision) Decision {
+	if d.Allow && r.credExpired() {
+		r.step("5.credential")
+		return r.deny("credential_scope")
+	}
+	return d
 }
 
 // expiryKey makes the credential expiry part of the plan key: credentials with different expiry never share a cache entry.
@@ -35,5 +46,5 @@ func expiryKey(c reqctx.Credential) string {
 	if c.ExpiresAt.IsZero() {
 		return "|"
 	}
-	return "|" + strconv.FormatInt(c.ExpiresAt.UnixNano(), 10)
+	return "|" + strconv.FormatInt(c.ExpiresAt.Unix(), 10) + "." + strconv.Itoa(c.ExpiresAt.Nanosecond())
 }

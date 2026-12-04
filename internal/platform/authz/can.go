@@ -83,7 +83,7 @@ func (e *engine) decide(ctx context.Context, actor reqctx.Actor, atom string, re
 	if err != nil {
 		return Decision{}, r, err
 	}
-	return d, r, nil
+	return r.live(d), r, nil
 }
 
 func (e *engine) Can(ctx context.Context, actor reqctx.Actor, atom string, res Scope) (Decision, error) {
