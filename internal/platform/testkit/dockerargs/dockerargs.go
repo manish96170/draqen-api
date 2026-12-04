@@ -29,7 +29,7 @@ func HostID() string {
 // ProcStart returns the start time of process pid as unix seconds, read from the local `ps`. It is compared only with another reading of
 // the same process on the same host, never with a daemon timestamp, so clock skew between client and daemon cannot matter.
 func ProcStart(pid int) (int64, bool) {
-	cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+	cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid)) //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	cmd.Env = append(cmd.Environ(), "LC_ALL=C", "TZ=UTC")
 	out, err := cmd.Output()
 	if err != nil {

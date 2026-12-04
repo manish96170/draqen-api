@@ -118,7 +118,7 @@ func (s *scanner) word() error {
 		return errors.New("BEGIN ATOMIC bodies are not supported")
 	}
 	if lw == "u" && strings.HasPrefix(s.src[j:], "&\"") {
-		return errors.New("U&\"...\" identifiers are not supported")
+		return errors.New("unicode-escape (U&\"...\") identifiers are not supported")
 	}
 	s.add(Word, lw, j)
 	return nil
@@ -129,7 +129,7 @@ func (s *scanner) dollar() error {
 	for j < len(s.src) && (identPart(s.src[j]) && s.src[j] != '$') {
 		j++
 	}
-	if j < len(s.src) && s.src[j] == '$' && (j == s.i+1 || !(s.src[s.i+1] >= '0' && s.src[s.i+1] <= '9')) {
+	if j < len(s.src) && s.src[j] == '$' && (j == s.i+1 || (s.src[s.i+1] < '0' || s.src[s.i+1] > '9')) {
 		tag := s.src[s.i : j+1]
 		end := strings.Index(s.src[j+1:], tag)
 		if end < 0 {

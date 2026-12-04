@@ -21,7 +21,7 @@ func ReadMerged(catalog, name string, verify bool) (file string, src []byte, err
 		}
 	}
 	file = filepath.Join(catalog, name)
-	if src, err = os.ReadFile(file); err != nil {
+	if src, err = os.ReadFile(filepath.Clean(file)); err != nil {
 		return file, nil, fmt.Errorf("read catalogue: %w (pass -catalog)", err)
 	}
 	return file, src, nil

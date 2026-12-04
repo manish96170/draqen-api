@@ -44,11 +44,11 @@ func TestThresholdEventSurvivesRetriesAndRestartOnce(t *testing.T) {
 	r := newRig(t, nil)
 	r.n.fail = 6
 	r.m.Add(bg, ws, "rule_evaluations", "", 100)
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	if len(r.n.sent) != 0 {
 		t.Fatal("notifier failed, nothing should be recorded yet")
 	}
-	r.m.Flush(bg) // no new usage: the failed crossings are retried
+	_ = r.m.Flush(bg) // no new usage: the failed crossings are retried
 	if got := kinds(r.n); len(got) != 3 {
 		t.Fatalf("after retries: %v", got)
 	}
@@ -59,7 +59,7 @@ func TestThresholdEventSurvivesRetriesAndRestartOnce(t *testing.T) {
 		return m
 	}()
 	r2.m.Add(bg, ws, "rule_evaluations", "", 1)
-	r2.m.Flush(bg)
+	_ = r2.m.Flush(bg)
 	if got := kinds(r.n); len(got) != 3 {
 		t.Fatalf("duplicate events after restart: %v", got)
 	}
@@ -71,13 +71,13 @@ func TestThresholdEdges(t *testing.T) {
 	})
 	r.m.Gauge(bg, ws, "seats_active", 0)
 	r.m.Gauge(bg, ws, "teams_active", 50) // no limit row: unlimited, no events
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	if len(r.n.sent) != 0 {
 		t.Fatalf("used 0 or unlimited must not emit: %v", kinds(r.n))
 	}
 	r.m.Gauge(bg, ws, "seats_active", 1) // limit 0, used 1: reached
 	r.m.Gauge(bg, ws, "issues_active", 5)
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	if got := kinds(r.n); len(got) != 3 {
 		t.Fatalf("limit 0 must reach all steps once, huge limit none: %v", got)
 	}

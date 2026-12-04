@@ -50,7 +50,7 @@ func rawArg(e ast.Expr, im lintkit.Imports, depth int) bool {
 		if b, ok := x.(*ast.BinaryExpr); ok && b.Op != token.ADD {
 			return false
 		}
-		return isSQL(literals(x.(ast.Expr)))
+		return isSQL(literals(x))
 	case *ast.CallExpr:
 		pkgs, name := im.Ref(x.Fun)
 		return name == "Sprintf" && len(pkgs) == 1 && pkgs[0] == "fmt" && isSQL(literals(x))

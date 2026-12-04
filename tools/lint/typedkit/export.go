@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -48,7 +49,7 @@ func (l *loader) resolveExports() error {
 		if f == "" {
 			return nil, fmt.Errorf("no export data for %s", path)
 		}
-		return os.Open(f)
+		return os.Open(filepath.Clean(f))
 	})
 	return nil
 }

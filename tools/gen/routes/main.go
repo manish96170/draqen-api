@@ -24,37 +24,37 @@ func run(args []string, stdout, stderr *os.File) int {
 	}
 	files, err := expand(*in)
 	if err != nil {
-		fmt.Fprintln(stderr, "routes:", err)
+		_, _ = fmt.Fprintln(stderr, "routes:", err)
 		return 2
 	}
 	p := &Problems{}
 	entries := Load(files, *prefix, p)
 	p.sorted()
 	for _, w := range p.Warnings {
-		fmt.Fprintln(stderr, "warning:", w)
+		_, _ = fmt.Fprintln(stderr, "warning:", w)
 	}
 	for _, e := range p.Errors {
-		fmt.Fprintln(stderr, "error:", e)
+		_, _ = fmt.Fprintln(stderr, "error:", e)
 	}
 	if len(p.Errors) > 0 {
 		return 1
 	}
 	src, err := Emit(entries)
 	if err != nil {
-		fmt.Fprintln(stderr, "routes: format:", err)
+		_, _ = fmt.Fprintln(stderr, "routes: format:", err)
 		return 2
 	}
-	fmt.Fprintf(stdout, "routes: %d operations from %d files, %d warnings\n", len(entries), len(files), len(p.Warnings))
+	_, _ = fmt.Fprintf(stdout, "routes: %d operations from %d files, %d warnings\n", len(entries), len(files), len(p.Warnings))
 	if *check {
 		cur, _ := os.ReadFile(*out)
 		if !bytes.Equal(cur, src) {
-			fmt.Fprintf(stderr, "routes: %s is stale, run go run ./tools/gen/routes\n", *out)
+			_, _ = fmt.Fprintf(stderr, "routes: %s is stale, run go run ./tools/gen/routes\n", *out)
 			return 1
 		}
 		return 0
 	}
-	if err := os.WriteFile(*out, src, 0o644); err != nil {
-		fmt.Fprintln(stderr, "routes:", err)
+	if err := os.WriteFile(*out, src, 0o600); err != nil {
+		_, _ = fmt.Fprintln(stderr, "routes:", err)
 		return 2
 	}
 	return 0

@@ -23,14 +23,14 @@ func grantTargets(t []sqlscan.Token) (kind string, names []string, ok bool) {
 		return "", nil, false
 	}
 	j := i + 1
-	switch w := word(t, j); {
-	case w == "table":
+	switch word(t, j) {
+	case "table":
 		kind, j = "table", j+1
-	case w == "function" || w == "procedure" || w == "routine":
+	case "function", "procedure", "routine":
 		kind, j = "func", j+1
-	case w == "all":
+	case "all":
 		return "bulk", nil, true
-	case w == "sequence" || w == "schema" || w == "database" || w == "type" || w == "domain" || w == "language" || w == "foreign" || w == "tablespace" || w == "large" || w == "parameter":
+	case "sequence", "schema", "database", "type", "domain", "language", "foreign", "tablespace", "large", "parameter":
 		return "other", nil, true
 	default:
 		kind = "table"

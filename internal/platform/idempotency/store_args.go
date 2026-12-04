@@ -22,3 +22,6 @@ func nilStr(s string) any {
 	}
 	return s
 }
+
+// ValidStatus reports whether n is a response status the store accepts; every Store implementation shares it.
+func ValidStatus(n int) bool { return n >= 100 && n <= 599 }

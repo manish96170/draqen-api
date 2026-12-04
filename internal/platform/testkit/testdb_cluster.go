@@ -93,7 +93,7 @@ func StopCluster() {
 	sharedUp = false
 }
 
-func removeContainer(name string) { _ = exec.Command("docker", "rm", "-fv", name).Run() }
+func removeContainer(name string) { _ = exec.Command("docker", "rm", "-fv", name).Run() } //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 
 func startCluster(ctx context.Context) (*cluster, error) {
 	if _, err := exec.LookPath("docker"); err != nil {
@@ -106,11 +106,11 @@ func startCluster(ctx context.Context) (*cluster, error) {
 	c := &cluster{name: "dq-testkit-" + randHex(6), rootPW: randHex(16), migPW: randHex(16), appPW: randHex(16)}
 	args := dockerargs.PGRun(c.name, c.rootPW,
 		"-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off", "-c", "max_connections=300")
-	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 		return nil, fmt.Errorf("testkit: cannot start %s: %s", pgImage, firstLine(out))
 	}
 	watch(c.name)
-	out, err := exec.CommandContext(ctx, "docker", "port", c.name, "5432/tcp").Output()
+	out, err := exec.CommandContext(ctx, "docker", "port", c.name, "5432/tcp").Output() //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	if err != nil {
 		return c, errors.New("testkit: container has no port mapping")
 	}
@@ -126,7 +126,7 @@ func (c *cluster) bootstrap(ctx context.Context) error {
 			last = err
 			continue
 		}
-		defer conn.Close(context.WithoutCancel(ctx))
+		defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 		rolesSQL, err := readRolesScript()
 		if err != nil {
 			return err

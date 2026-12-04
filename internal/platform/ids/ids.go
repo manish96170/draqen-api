@@ -38,7 +38,7 @@ func NewAt(t time.Time) uuid.UUID {
 
 // Seeded returns a deterministic generator (testkit): same seed and clock readings give the same ids.
 func Seeded(seed int64, clk clock.Clock) func() uuid.UUID {
-	rng := rand.New(rand.NewSource(seed))
+	rng := rand.New(rand.NewSource(seed)) //nolint:gosec // G404: not security sensitive: jitter or deterministic seeded test ids
 	g := &gen{now: clk.Now, fill: func(b []byte) { _, _ = rng.Read(b) }}
 	return g.next
 }
@@ -63,9 +63,9 @@ func (g *gen) next() uuid.UUID {
 
 func build(ms int64, seq uint16, r []byte) uuid.UUID {
 	var u uuid.UUID
-	u[0], u[1], u[2], u[3], u[4], u[5] = byte(ms>>40), byte(ms>>32), byte(ms>>24), byte(ms>>16), byte(ms>>8), byte(ms)
+	u[0], u[1], u[2], u[3], u[4], u[5] = byte(ms>>40), byte(ms>>32), byte(ms>>24), byte(ms>>16), byte(ms>>8), byte(ms) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 	u[6] = 0x70 | byte(seq>>8)
-	u[7] = byte(seq)
+	u[7] = byte(seq) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 	copy(u[8:], r)
 	u[8] = 0x80 | u[8]&0x3f
 	return u

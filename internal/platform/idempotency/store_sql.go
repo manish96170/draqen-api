@@ -14,14 +14,14 @@ func execSQL(ctx context.Context, tx db.Tx, sql string, args ...any) (pgconn.Com
 	b := &pgx.Batch{}
 	b.Queue(sql, args...)
 	br := tx.SendBatch(ctx, b)
-	defer br.Close()
+	defer func() { _ = br.Close() }()
 	return br.Exec()
 }
 
 type batchRow struct{ br pgx.BatchResults }
 
 func (r batchRow) Scan(dest ...any) error {
-	defer r.br.Close()
+	defer func() { _ = r.br.Close() }()
 	return r.br.QueryRow().Scan(dest...)
 }
 

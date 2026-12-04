@@ -70,8 +70,8 @@ func TestReviewSpanSensitiveAttrs(t *testing.T) {
 	_, end := Span(context.Background(), "request", attribute.String("authorization", "SYNTHETIC-CANARY-VALUE"), attribute.StringSlice("payload", []string{"SYNTHETIC-CANARY-VALUE"}))
 	end(nil)
 	for _, a := range rt.attrs {
-		if strings.Contains(a.Value.Emit(), "SYNTHETIC-CANARY-VALUE") {
-			t.Errorf("span leaked: %s=%s", a.Key, a.Value.Emit())
+		if strings.Contains(a.Value.String(), "SYNTHETIC-CANARY-VALUE") {
+			t.Errorf("span leaked: %s=%s", a.Key, a.Value.String())
 		}
 	}
 }

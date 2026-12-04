@@ -135,7 +135,7 @@ func global(st sqlscan.Stmt, info Info, f migrate.File, long bool, defined map[s
 	switch {
 	case conc && !f.NoTx:
 		add(st, "concurrently-in-tx", "CONCURRENTLY needs a `-- +notx` file")
-	case f.NoTx && st.Section == "up" && !(conc && (info.Kind == "create_index" || info.Kind == "drop") || info.Kind == "set"):
+	case f.NoTx && st.Section == "up" && (!conc || (info.Kind != "create_index" && info.Kind != "drop")) && info.Kind != "set":
 		add(st, "notx-content", "a `-- +notx` file may only create or drop indexes CONCURRENTLY")
 	}
 }

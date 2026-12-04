@@ -42,7 +42,7 @@ func TestTestkitGrantsAreASubsetOfTheMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer cn.Close(ctx)
+	defer func() { _ = cn.Close(ctx) }()
 	real := appPrivs(t, cn)
 	if len(real) < 100 {
 		t.Fatalf("only %d privileges seen on the migrated schema", len(real))

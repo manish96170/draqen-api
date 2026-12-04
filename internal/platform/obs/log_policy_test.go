@@ -122,7 +122,7 @@ func TestEMFBypassesAndSpanNames(t *testing.T) {
 		t.Errorf("span name: %v", rt.names)
 	}
 	for _, a := range rt.attrs {
-		if strings.Contains(a.Value.Emit(), canary) {
+		if strings.Contains(a.Value.String(), canary) {
 			t.Errorf("span leaked %s", a.Key)
 		}
 	}

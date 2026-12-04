@@ -18,7 +18,7 @@ func (d *routed) WithTx(ctx context.Context, o TxOptions, fn func(context.Contex
 		return ErrNoPlacement
 	}
 	p := *o.Placement
-	if p.Status == tenancy.StatusReadOnly && !(o.ReadOnly && o.ReadOnlyHint) {
+	if p.Status == tenancy.StatusReadOnly && (!o.ReadOnly || !o.ReadOnlyHint) {
 		return tenancy.ErrTenantReadOnly
 	}
 	role := RoleApp

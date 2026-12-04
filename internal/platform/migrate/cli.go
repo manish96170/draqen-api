@@ -84,14 +84,14 @@ func (c CLI) dispatch(ctx context.Context, r *Runner, cmd string, n int, out io.
 	case "status":
 		rows, err := r.Status(ctx)
 		for _, s := range rows {
-			fmt.Fprintf(out, "%-8s %s %d %s (%s)\n", s.State, s.Module, s.Version, s.Name, s.Phase)
+			_, _ = fmt.Fprintf(out, "%-8s %s %d %s (%s)\n", s.State, s.Module, s.Version, s.Name, s.Phase)
 		}
 		return err
 	default:
 		return errors.New(usage)
 	}
 	for _, rec := range recs {
-		fmt.Fprintf(out, "%s %s %d %s\n", cmd, rec.Module, rec.Version, rec.Name)
+		_, _ = fmt.Fprintf(out, "%s %s %d %s\n", cmd, rec.Module, rec.Version, rec.Name)
 	}
 	return err
 }

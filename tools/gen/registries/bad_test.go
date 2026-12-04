@@ -22,7 +22,7 @@ func tree(t *testing.T, files map[string]string) string {
 	root := t.TempDir()
 	for name, body := range files {
 		p := filepath.Join(root, filepath.FromSlash(name))
-		os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
 		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -48,7 +48,7 @@ func TestBadFixtures(t *testing.T) {
 		{"unknown atom", pp, "permissions:\n  - atom: nope.create\n", pp + ":2: unknown permission atom"},
 		{"atom typo field", pp, "permissions:\n  - atom: issue.create\n    entitlment: core\n", pp + ":3: unknown field"},
 		{"unknown entitlement", pp, "permissions:\n  - atom: issue.create\n    entitlement: nope\n", pp + ":3: unknown entitlement key"},
-		{"renamed section", pp, "permisions:\n  - atom: issue.create\n", pp + ":1: unknown field \"permisions\""},
+		{"renamed section", pp, "permissionz:\n  - atom: issue.create\n", pp + ":1: unknown field \"permissionz\""},
 		{"extra top-level section", pp, "permissions:\n  - atom: issue.create\nextra: 1\n", pp + ":3: unknown field \"extra\""},
 		{"empty section", pp, "permissions: []\n", pp + ":1: \"permissions\": must be a non-empty list"},
 		{"wrong section for file", ep, "permissions:\n  - atom: x\n", ep + ":1: unknown field \"permissions\""},
@@ -139,7 +139,7 @@ func TestDriftWhenModuleYAMLChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(root, "internal/a/registry/permissions.yaml"), []byte("permissions:\n  - atom: issue.delete\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(root, "internal/a/registry/permissions.yaml"), []byte("permissions:\n  - atom: issue.delete\n"), 0o644)
 	args := []string{"-root", root, "-catalog", "testdata/catalog", "-no-verify", "-out", out, "-check"}
 	if err := run(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("changed registry file must be drift: %v", err)
@@ -148,7 +148,7 @@ func TestDriftWhenModuleYAMLChanges(t *testing.T) {
 
 func TestNoRegistryFilesGivesEmptyTables(t *testing.T) {
 	root := t.TempDir()
-	os.MkdirAll(filepath.Join(root, "internal"), 0o755)
+	_ = os.MkdirAll(filepath.Join(root, "internal"), 0o755)
 	_, stdout, err := gen(t, root)
 	if err != nil || stdout != "registries: 0 modules, 0 permissions, 0 settings, 0 event declarations\n" {
 		t.Fatalf("%q %v", stdout, err)

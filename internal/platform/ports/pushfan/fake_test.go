@@ -74,7 +74,7 @@ func TestSlowConsumerIsDroppedWithoutBlockingPublish(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		for i := 0; i < 5; i++ {
-			f.Publish(ctx, "c", Event{Type: "t"})
+			_ = f.Publish(ctx, "c", Event{Type: "t"})
 			<-fast
 		}
 		close(done)
@@ -147,8 +147,8 @@ func TestConcurrentPublishSubscribeIsRaceFree(t *testing.T) {
 			defer wg.Done()
 			ctx, cancel := context.WithCancel(context.Background())
 			ch, _ := f.Subscribe(ctx, "c")
-			f.Publish(ctx, "c", Event{Type: "t"})
-			f.Publish(ctx, "c", Event{Type: "t"})
+			_ = f.Publish(ctx, "c", Event{Type: "t"})
+			_ = f.Publish(ctx, "c", Event{Type: "t"})
 			cancel()
 			for range ch {
 			}

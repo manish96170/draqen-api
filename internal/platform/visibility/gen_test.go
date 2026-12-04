@@ -121,8 +121,3 @@ func (x row) scope() authz.Scope {
 func actorOf(u uuid.UUID) reqctx.Actor {
 	return reqctx.Actor{WorkspaceID: wsID, UserID: u, MemberType: "internal", ActorType: "user", ActorID: u}
 }
-
-// randCellAt is a deterministic allow cell on a project, used to push a member above 24 clauses.
-func randCellAt(i int) authz.Cell {
-	return authz.Cell{Atom: "issue.read", Effect: "allow", ScopeType: "project", ScopeID: nid(7000 + i)}
-}

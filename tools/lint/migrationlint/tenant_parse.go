@@ -21,7 +21,7 @@ func split(t []sqlscan.Token) [][]sqlscan.Token {
 
 // parens returns the tokens inside the first balanced (...) at or after i, and the index after it.
 func parens(t []sqlscan.Token, i int) ([]sqlscan.Token, int) {
-	for i < len(t) && !(t[i].Kind == sqlscan.Punct && t[i].Text == "(") {
+	for i < len(t) && (t[i].Kind != sqlscan.Punct || t[i].Text != "(") {
 		i++
 	}
 	depth := 0

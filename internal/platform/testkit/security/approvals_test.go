@@ -2,6 +2,11 @@
 
 package security
 
+import (
+	"context"
+	"fmt"
+)
+
 // approvals: key "list:entry". Owner and expiry of every entry; the removal test is what makes the entry fail the run once its reason
 // no longer holds. The exemptions here were approved by the owner (DECISIONS-ANSWERED W1B6-5: reviewed policies remain the default).
 const (
@@ -25,14 +30,10 @@ func init() {
 	}
 	reg("public.setting_defs", f00, registryCols["setting_defs"])
 	for k := range seedPlans {
-		exp := review
-		if k == "public.rate_limit_buckets" {
-			exp = untilU97
-		}
-		approvals["seedPlan:"+k] = approval{f00, exp, "", appCannotWrite(k)}
+		approvals["seedPlan:"+k] = approval{f00, review, "", appCannotWrite(k)}
 	}
+	approvals["seedPlan:public.rate_limit_buckets"] = approval{f00, review, "", limiterOnly("public.rate_limit_buckets")}
 	approvals["tenantishCol:public.licenses|customer"] = approval{f00, review, "", noAppAccess("public.licenses")}
-	approvals["inertPolicy:public.rate_limit_buckets|system_buckets"] = approval{f00, untilU97, "", inertSystemPolicy("public.rate_limit_buckets", "system_buckets")}
 	for sig, pinned := range definerPins {
 		approvals["definerAllow:"+sig] = approval{f00, review, pinned, pinnedDefiner(sig)}
 	}
@@ -41,13 +42,32 @@ func init() {
 	}
 }
 
-// U97 (the Postgres store of the rate limiter) ends the rate_limit_buckets exemptions; the date is the hard fallback.
-const untilU97 = "2027-03-31"
-
-var events = map[string]event{
-	"inertPolicy:public.rate_limit_buckets|system_buckets": {"F00-U97 lands", pgLimiterLanded},
-	"seedPlan:public.rate_limit_buckets":                   {"F00-U97 lands", pgLimiterLanded},
+// limiterOnly: the owner-seeded limiter table stays reachable only through the two definer functions of #51: the app role cannot write it and
+// draqen_system holds no privilege on it (the Postgres store of U97 calls ops.limiter_merge_bucket and ops.limiter_read_bucket).
+func limiterOnly(name string) func(context.Context, env, []table) error {
+	app := appCannotWrite(name)
+	return func(ctx context.Context, e env, tabs []table) error {
+		if err := app(ctx, e, tabs); err != nil {
+			return err
+		}
+		t, err := find(tabs, name)
+		if err != nil {
+			return err
+		}
+		var sys bool
+		if err := e.pool.QueryRow(ctx, systemPrivSQL, t.q()).Scan(&sys); err != nil {
+			return fmt.Errorf("system privilege query failed (%s)", state(err))
+		}
+		if sys {
+			return fmt.Errorf("draqen_system gained a privilege on %s: it may reach the table only through ops.limiter_merge_bucket and ops.limiter_read_bucket", name)
+		}
+		return nil
+	}
 }
+
+// events names the machine-checked conditions that end an exemption before its date. U97 landed (the marker exists, see landed_test.go): the
+// rate_limit_buckets exemptions are gone, the table's seed plan is a plain reviewed one and the inert system_buckets policy is dropped.
+var events = map[string]event{}
 
 // registryCols: the reviewed columns of the global registries.
 var registryCols = map[string]string{

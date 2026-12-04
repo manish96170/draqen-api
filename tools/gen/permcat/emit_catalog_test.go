@@ -28,7 +28,7 @@ func TestCatalogGolden(t *testing.T) {
 	}
 	got, _ := os.ReadFile(filepath.Join(dir, catalogFile))
 	if update {
-		os.WriteFile("testdata/catalog_gen.golden", got, 0o644)
+		_ = os.WriteFile("testdata/catalog_gen.golden", got, 0o644)
 	}
 	want, _ := os.ReadFile("testdata/catalog_gen.golden")
 	if !bytes.Equal(got, want) {
@@ -47,11 +47,11 @@ func TestCatalogCheckCoversBothFiles(t *testing.T) {
 	if err := run(args, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(dir, catalogFile), []byte("package permcat\n"), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, catalogFile), []byte("package permcat\n"), 0o644)
 	if err := run(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale catalog file not detected: %v", err)
 	}
-	os.Remove(filepath.Join(dir, catalogFile))
+	_ = os.Remove(filepath.Join(dir, catalogFile))
 	if err := run(args, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "missing") {
 		t.Fatalf("missing catalog file not detected: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestCatalogMissingColumns(t *testing.T) {
 	}
 	for name, src := range cases {
 		dir := t.TempDir()
-		os.WriteFile(filepath.Join(dir, "permissions.merged.yaml"), []byte(src), 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "permissions.merged.yaml"), []byte(src), 0o644)
 		_, err := genDir(t, dir)
 		if err == nil || !strings.Contains(err.Error(), "permissions.merged.yaml:") {
 			t.Errorf("%s: want file:line error, got %v", name, err)
@@ -106,7 +106,7 @@ func TestAPIScopeFailClosed(t *testing.T) {
 func mutate(t *testing.T, from, to string) error {
 	t.Helper()
 	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "permissions.merged.yaml"), []byte(strings.Replace(permText(t), from, to, 1)), 0o644)
+	_ = os.WriteFile(filepath.Join(dir, "permissions.merged.yaml"), []byte(strings.Replace(permText(t), from, to, 1)), 0o644)
 	_, err := genDir(t, dir)
 	return err
 }

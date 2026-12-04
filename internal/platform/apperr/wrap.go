@@ -65,7 +65,7 @@ func wrapPg(pg *pgconn.PgError, err error) *Error {
 	case "23505":
 		e := cause(New(CodeConflict, ""), err)
 		if n, ok := publicConstraint(pg.ConstraintName); ok {
-			e.ext("constraint", n)
+			_ = e.ext("constraint", n)
 		}
 		return e
 	case "23503", "23514":
