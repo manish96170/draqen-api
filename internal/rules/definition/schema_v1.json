@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "draqen-rules-definition-v1.json",
+  "$id": "urn:draqen:rules:definition:v1",
   "type": "object",
   "required": ["v", "trigger", "steps"],
   "properties": {

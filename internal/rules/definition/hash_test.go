@@ -129,3 +129,11 @@ func TestHashRefusesBadInput(t *testing.T) {
 		t.Fatal("bracket bomb accepted")
 	}
 }
+
+func TestCanonicalEscapes(t *testing.T) {
+	got, err := Canonical([]byte(`["\u0001\n\r\t\b\f\"\\\u007f\u2028\u00e9\ud83d\ude00"]`))
+	want := "[\"\\u0001\\n\\r\\t\\b\\f\\\"\\\\\x7f\u2028\u00e9\U0001F600\"]"
+	if err != nil || string(got) != want {
+		t.Fatalf("got %q want %q (%v)", got, want, err)
+	}
+}

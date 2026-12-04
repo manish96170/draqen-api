@@ -5,24 +5,25 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"sort"
 
 	"github.com/manish96170/draqen-api/internal/rules"
 )
 
 // Canonical returns the canonical form used for the definition hash: UTF-8 JSON without whitespace, object keys sorted by
-// byte order, strings escaped as encoding/json does but without HTML escaping, numbers kept exactly as written. It is NOT
-// RFC 8785: 1 and 1.0 stay different, which can only make two equal documents look different, never the reverse.
+// byte order, strings escaped as RFC 8785 does, numbers kept exactly as written. It is NOT RFC 8785 (key order is by UTF-8
+// bytes, not UTF-16 units; 1 and 1.0 stay different). It refuses input that two readers could read differently: invalid
+// UTF-8, unpaired surrogate escapes, duplicate keys, syntax errors and trailing data.
 func Canonical(raw []byte) ([]byte, error) {
+	if err := strictCheck(raw); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
-	}
-	if dec.More() {
-		return nil, errors.New("definition: trailing data after the document")
 	}
 	var buf bytes.Buffer
 	if err := writeCanonical(&buf, v); err != nil {
@@ -75,13 +76,32 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 	return nil
 }
 
+// writeString escapes only what JSON requires (quote, backslash, controls), as RFC 8785 does, so the canonical form is
+// never longer than the document it comes from (no HTML escaping, no U+2028 escaping).
 func writeString(buf *bytes.Buffer, s string) error {
-	enc := json.NewEncoder(buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(s); err != nil {
-		return err
+	buf.WriteByte('"')
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			buf.WriteByte('\\')
+			buf.WriteRune(r)
+		case r == '\n':
+			buf.WriteString(`\n`)
+		case r == '\r':
+			buf.WriteString(`\r`)
+		case r == '\t':
+			buf.WriteString(`\t`)
+		case r == '\b':
+			buf.WriteString(`\b`)
+		case r == '\f':
+			buf.WriteString(`\f`)
+		case r < 0x20:
+			fmt.Fprintf(buf, `\u%04x`, r)
+		default:
+			buf.WriteRune(r)
+		}
 	}
-	buf.Truncate(buf.Len() - 1) // Encode appends a newline
+	buf.WriteByte('"')
 	return nil
 }
 
@@ -95,8 +115,8 @@ func Hash(raw []byte) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// HashOf hashes a decoded definition through Encode, so it equals Hash of any document that decodes to d and holds no
-// property outside schema v1.
+// HashOf hashes a decoded definition through Encode. Decode accepts only documents that re-encode to the same canonical
+// form, so Hash(raw) == HashOf(Decode(raw)) for every accepted raw.
 func HashOf(d rules.Definition) (string, error) {
 	b, err := Encode(d)
 	if err != nil {

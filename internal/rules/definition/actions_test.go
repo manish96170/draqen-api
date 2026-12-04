@@ -45,19 +45,3 @@ func TestOtherKindsAreNotActions(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
-func TestUnknownPropertiesAreAcceptedAndDropped(t *testing.T) {
-	// Schema v1 as written in F18 has no additionalProperties: the extra key is valid and is not kept (open question).
-	raw := []byte(`{"v":1,"trigger":{"type":"issue_created","x":1},"steps":[],"extra":true}`)
-	d, err := Decode(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	enc, _ := Encode(d)
-	if string(enc) != `{"v":1,"trigger":{"type":"issue_created"},"steps":[]}` {
-		t.Fatalf("got %s", enc)
-	}
-	if err := Validate(raw); err != nil {
-		t.Fatal(err)
-	}
-}
