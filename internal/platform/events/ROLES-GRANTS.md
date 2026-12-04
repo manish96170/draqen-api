@@ -13,7 +13,7 @@ Owner decision D4 (binding): the system role marks relay state; `draqen_app` has
 | Instance alert row (`workspace_id` NULL) | `draqen_system` INSERT, pinned by a permissive and a RESTRICTIVE policy to `workspace_id IS NULL AND type = 'system.outbox_lag_alert'` |
 | Consumer of an instance event reads its envelope | `ops.system_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_system` only |
 | Consumer of a tenant event reads its envelope and topics | `ops.read_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_app` only; answers only for the row whose workspace is the workspace of the context (policy `definer_tenant_envelope` and the body), no context: 42501 |
-| Consumer claims (consumer, event) once | `ops.claim_consumer_inbox(text, uuid)`, EXECUTE for `draqen_app` only; lock, 24 h idempotency check and insert for the context workspace; READ COMMITTED required (25000) |
+| Consumer claims (consumer, event) once | `ops.claim_consumer_inbox(text, uuid)`, EXECUTE for `draqen_app` only; lock, 48 h idempotency check (the 2-day retention, U85) and insert for the context workspace; READ COMMITTED required (25000) |
 | Instance consumers | `draqen_system` SELECT and INSERT on `consumer_inbox` rows with `workspace_id` NULL (restrictive nil-only policy) |
 | Tenant jobs published by the relay | `draqen_app` INSERT on `jobs` under the workspace context, in a transaction of its own (`ModeDeduped`, at least once, NOT atomic with the mark); the mark follows as the system role. See "Delivery" below |
 
@@ -25,7 +25,7 @@ refusing the grants: every partition has ENABLE and FORCE ROW LEVEL SECURITY and
 ## Delivery of tenant events (F00 8.9 wording)
 The Postgres publisher declares `ModeDeduped`, not `ModeAtomic`: the jobs of a workspace are committed by `draqen_app` before the system role marks the rows, so
 a failure between the two republishes them. The dedupe key (outbox id and queue) makes that a no-op while the job is queued; once it has run, the consumer
-inbox (24 h) makes the redelivery a no-op. Lock liveness: immediately before the tenant transaction commits, the relay re-checks on the system transaction
+inbox (48 h) makes the redelivery a no-op. Lock liveness: immediately before the tenant transaction commits, the relay re-checks on the system transaction
 (`pg_try_advisory_xact_lock` of the same key, a `/* relay-fence */` statement) that it is alive and still holds the scope's lock; a lost system connection aborts
 the tenant transaction. The residual window is a failure between that check and the commit: the jobs are then published without the lock; the next relay
 restarts from the oldest unrelayed position, so order is restored by the position order of the queue and the dedupe key, not by atomicity.

@@ -51,7 +51,7 @@ func TestNewPartitionWithoutGrantsIsListed(t *testing.T) {
 }
 
 // copyWithout copies the migration tree except files whose name starts with prefix.
-func copyWithout(t *testing.T, prefix string) fs.FS {
+func copyWithout(t *testing.T, prefixes ...string) fs.FS {
 	t.Helper()
 	dst := t.TempDir()
 	src := filepath.Join(root, "db", "migrations")
@@ -63,8 +63,10 @@ func copyWithout(t *testing.T, prefix string) fs.FS {
 		if d.IsDir() {
 			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
 		}
-		if strings.HasPrefix(d.Name(), prefix) {
-			return nil
+		for _, prefix := range prefixes {
+			if strings.HasPrefix(d.Name(), prefix) {
+				return nil
+			}
 		}
 		b, err := os.ReadFile(p)
 		if err != nil {
@@ -82,7 +84,7 @@ func copyWithout(t *testing.T, prefix string) fs.FS {
 // retention job already dropped one of them it fails closed, nothing half applied; recreating the empty partition lets it pass. This is a documented
 // operating rule (ROLES-GRANTS.md): apply 520 before the bootstrap partitions expire, or recreate the dropped partitions first.
 func TestMigration520FailsClosedWhenABootstrapPartitionWasDropped(t *testing.T) {
-	e := setupFS(t, copyWithout(t, "20260101000520_"))
+	e := setupFS(t, copyWithout(t, "20260101000520_", "20260101000650_")) // 650 redefines the function 520 creates
 	ctx := context.Background()
 	su := e.conn(t, "postgres", "draqen")
 	if _, err := su.Exec(ctx, `DROP TABLE outbox_2026_11_22`); err != nil {
