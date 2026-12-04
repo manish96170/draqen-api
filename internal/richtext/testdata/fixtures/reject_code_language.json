@@ -1,0 +1,20 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "attrs": {
+      "language": "Bad Lang"
+     },
+     "type": "codeBlock"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_code_language",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].attrs.language"
+}

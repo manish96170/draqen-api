@@ -1,0 +1,10 @@
+{
+ "input": {
+  "doc": null,
+  "schema": 1
+ },
+ "name": "accept_null_doc",
+ "profile": "issue_field",
+ "want_canonical": null,
+ "want_text": ""
+}

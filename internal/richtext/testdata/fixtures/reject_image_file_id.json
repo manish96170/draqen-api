@@ -1,0 +1,20 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "attrs": {
+      "file_id": "not-a-uuid"
+     },
+     "type": "image"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_image_file_id",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].attrs.file_id"
+}

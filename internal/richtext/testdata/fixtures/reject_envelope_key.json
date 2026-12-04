@@ -1,0 +1,19 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "extra": 1,
+  "schema": 1
+ },
+ "name": "reject_envelope_key",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "extra"
+}

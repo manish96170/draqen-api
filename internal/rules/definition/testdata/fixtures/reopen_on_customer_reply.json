@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "trigger": {"type": "comment_added"},
+  "steps": [
+    {"id": "is_customer", "kind": "condition", "label": "Comment is from the customer", "filter": {"all": [{"field": "$event.actor.type", "op": "eq", "value": "customer"}, {"field": "status.category", "op": "eq", "value": "done"}]}, "on_false": "stop"},
+    {"id": "reopen", "kind": "action", "type": "issue.set_fields", "params": {"fields": {"status": "Open"}}, "run_as": "system"}
+  ]
+}

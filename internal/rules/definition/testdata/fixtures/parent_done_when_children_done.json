@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "trigger": {"type": "issue_status_changed", "filters": {"all": [{"field": "status.category", "op": "changed_to", "value": "done"}]}},
+  "steps": [
+    {"id": "has_parent", "kind": "condition", "filter": {"all": [{"field": "parent", "op": "is_set"}]}, "on_false": "stop"},
+    {"id": "settle", "kind": "delay", "duration": "PT5M", "recheck": true},
+    {"id": "all_done", "kind": "if", "filter": {"all": [{"field": "parent.children.open_count", "op": "eq", "value": 0}]},
+      "then": [{"id": "close_parent", "kind": "action", "type": "issue.cascade", "params": {"target": "parent", "fields": {"status": "Done"}}}]}
+  ]
+}

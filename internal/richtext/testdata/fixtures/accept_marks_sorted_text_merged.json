@@ -1,0 +1,58 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "marks": [
+        {
+         "attrs": {
+          "href": "https://example.com"
+         },
+         "type": "link"
+        },
+        {
+         "type": "bold"
+        }
+       ],
+       "text": "a",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "type": "italic"
+        }
+       ],
+       "text": "",
+       "type": "text"
+      },
+      {
+       "marks": [
+        {
+         "type": "bold"
+        },
+        {
+         "attrs": {
+          "href": "https://example.com"
+         },
+         "type": "link"
+        }
+       ],
+       "text": "b",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "accept_marks_sorted_text_merged",
+ "profile": "issue_field",
+ "want_canonical": "{\"content\":[{\"content\":[{\"marks\":[{\"type\":\"bold\"},{\"attrs\":{\"href\":\"https://example.com\"},\"type\":\"link\"}],\"text\":\"ab\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"doc\"}",
+ "want_text": "ab"
+}

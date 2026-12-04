@@ -1,0 +1,7 @@
+{
+ "name": "reject_float_level",
+ "profile": "issue_field",
+ "raw": "{\"schema\":1,\"doc\":{\"type\":\"doc\",\"content\":[{\"type\":\"heading\",\"attrs\":{\"level\":1.5}}]}}",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].attrs.level"
+}

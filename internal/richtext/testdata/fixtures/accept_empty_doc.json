@@ -1,0 +1,17 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "accept_empty_doc",
+ "profile": "issue_field",
+ "want_canonical": null,
+ "want_text": ""
+}

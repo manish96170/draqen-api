@@ -1,0 +1,118 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "content": [
+            {
+             "content": [
+              {
+               "content": [
+                {
+                 "content": [
+                  {
+                   "content": [
+                    {
+                     "content": [
+                      {
+                       "content": [
+                        {
+                         "content": [
+                          {
+                           "content": [
+                            {
+                             "content": [
+                              {
+                               "content": [
+                                {
+                                 "content": [
+                                  {
+                                   "content": [
+                                    {
+                                     "content": [
+                                      {
+                                       "content": [
+                                        {
+                                         "content": [
+                                          {
+                                           "content": [
+                                            {
+                                             "content": [],
+                                             "type": "paragraph"
+                                            }
+                                           ],
+                                           "type": "blockquote"
+                                          }
+                                         ],
+                                         "type": "blockquote"
+                                        }
+                                       ],
+                                       "type": "blockquote"
+                                      }
+                                     ],
+                                     "type": "blockquote"
+                                    }
+                                   ],
+                                   "type": "blockquote"
+                                  }
+                                 ],
+                                 "type": "blockquote"
+                                }
+                               ],
+                               "type": "blockquote"
+                              }
+                             ],
+                             "type": "blockquote"
+                            }
+                           ],
+                           "type": "blockquote"
+                          }
+                         ],
+                         "type": "blockquote"
+                        }
+                       ],
+                       "type": "blockquote"
+                      }
+                     ],
+                     "type": "blockquote"
+                    }
+                   ],
+                   "type": "blockquote"
+                  }
+                 ],
+                 "type": "blockquote"
+                }
+               ],
+               "type": "blockquote"
+              }
+             ],
+             "type": "blockquote"
+            }
+           ],
+           "type": "blockquote"
+          }
+         ],
+         "type": "blockquote"
+        }
+       ],
+       "type": "blockquote"
+      }
+     ],
+     "type": "blockquote"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_too_deep",
+ "profile": "issue_field",
+ "want_code": "richtext_too_deep",
+ "want_path": "doc.content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0].content[0]"
+}
