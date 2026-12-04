@@ -18,7 +18,11 @@ printf '#!/bin/sh\nexit 42\n' >"$d/alwaysfail"
 mkfake mixed 'echo "--- FAIL: TestUnrelated"; echo "fatal error: runner crashed"; exit 42'
 mkfake unrelated 'echo "{\"Action\":\"fail\",\"Test\":\"TestUnrelated\"}"; exit 1'
 mkfake panics 'echo "{\"Action\":\"fail\",\"Test\":\"TestCredentialExpiredAtBoundary\"}"; echo "{\"Action\":\"output\",\"Output\":\"panic: boom\\n\"}"; exit 1'
-for f in alwaysfail mixed unrelated panics; do
+F='{"Action":"fail","Test":"TestCredentialExpiredAtBoundary"}'
+mkfake attributed "echo '{\"Action\":\"output\",\"Test\":\"TestCredentialExpiredAtBoundary\",\"Output\":\"panic: boom\\n\"}'; echo '$F'; exit 1"
+mkfake twofails "echo '$F'; echo '{\"Action\":\"fail\",\"Test\":\"TestUnrelated\"}'; exit 1"
+mkfake noise "echo '$F'; echo 'something unstructured'; exit 1"
+for f in alwaysfail mixed unrelated panics attributed twofails noise; do
 	out=$(GO_BIN="$d/$f" $MUT 2>&1); rc=$?
 	{ [ $rc -ne 0 ] && ! grep -q '^killed' <<<"$out"; } || bad "runner '$f' produced a kill report or exit 0"
 done

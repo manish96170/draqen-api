@@ -17,10 +17,13 @@ func (r *run) planUntil() time.Time {
 	return first
 }
 
-// enterLive is enter followed by the credential expiry check, so system actors and instance admins are bound by it too and the
-// transaction and workspace errors of enter keep their precedence. An expired credential is "credential_scope" (the closed reason
-// list has no expiry reason).
+// enterLive is enter followed by the credential expiry check, so system actors and instance admins are bound by it too. The transaction
+// boundary (txGuard, as in Plan) and the workspace errors of enter keep their precedence. An expired credential is "credential_scope"
+// (the closed reason list has no expiry reason).
 func (r *run) enterLive() (Decision, bool, error) {
+	if err := r.txGuard(); err != nil {
+		return Decision{}, true, err
+	}
 	d, stop, err := r.enter()
 	if err != nil || !r.credExpired() {
 		return d, stop, err

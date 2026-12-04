@@ -106,13 +106,17 @@ func (r *run) planFor() (*plan, error) {
 		return nil, err
 	}
 	p, err := r.compile()
-	if err == nil && r.credExpired() {
-		return denyAllPlan(), nil
+	if err != nil {
+		return p, err
 	}
-	if err == nil && memo && r.as.Epochs == ep {
+	// The insertion may block on the cache lock, so the credential is read again after it, and an expired plan is not stored.
+	if memo && r.as.Epochs == ep && !r.credExpired() {
 		putUntil(r.e.c, r.e.c.plans, maxActors, g, r.actor.WorkspaceID, r.actor.UserID, k, p, now, r.planUntil())
 	}
-	return p, err
+	if r.credExpired() {
+		return denyAllPlan(), nil
+	}
+	return p, nil
 }
 
 // firstExpiry is the earliest expiry among the membership and the assignments (elevations, share-like grants) a memoised plan rests on.
