@@ -68,9 +68,8 @@ func analyse(root string) (res result, err error) {
 		seen[key] = true
 		res.Configs++
 		tw, errs, err := src.world(rels, c.goos)
-		var tc *typeCheckError
-		if errors.As(err, &tc) {
-			fails = append(fails, "["+c.name()+"] "+tc.Error())
+		if msg, ok := configFailure(err, c); ok {
+			fails = append(fails, msg)
 			continue
 		}
 		if err != nil {
@@ -88,11 +87,7 @@ func analyse(root string) (res result, err error) {
 	if len(fails) > 0 {
 		return res, errors.New(strings.Join(fails, "\n"))
 	}
-	for _, rel := range src.rels {
-		if !covered[rel] {
-			un = append(un, unan{"file", rel, "no build configuration compiles it"})
-		}
-	}
+	un = append(un, uncovered(src.rels, covered)...)
 	res.Packages, res.Files = len(pkgs), len(covered)
 	out, res.Acknowledged, res.Unanalysed, err = acknowledge(src.root, out, un)
 	res.Findings = dedupe(sortFindings(out))
@@ -122,4 +117,22 @@ func dedupe(in []finding) []finding {
 		}
 	}
 	return out
+}
+
+// configFailure labels the type-check failure of one build configuration, so analyse can go on to the next one.
+func configFailure(err error, c config) (string, bool) {
+	var tc *typeCheckError
+	if !errors.As(err, &tc) {
+		return "", false
+	}
+	return "[" + c.name() + "] " + tc.Error(), true
+}
+
+func uncovered(rels []string, covered map[string]bool) (un []unan) {
+	for _, rel := range rels {
+		if !covered[rel] {
+			un = append(un, unan{"file", rel, "no build configuration compiles it"})
+		}
+	}
+	return un
 }

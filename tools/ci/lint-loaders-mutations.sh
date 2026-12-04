@@ -22,5 +22,6 @@ mutate "typedkit: truncate at 10" $t 's/sort\.Strings\(l\.errs\)\n/sort.Strings(
 mutate "typedkit: drop errors when export resolution fails" $t 's/if len\(l\.errs\) > 0 \{\n\t\t\terr = [^\n]*\n\t\t\}\n//' ./tools/lint/typedkit
 mutate "lockorderlint: nil error with type errors" $l 's/return nil, nil, l\.failure\(len\(w\.Pkgs\)\)/return w, l.errs, nil/' ./tools/lint/lockorderlint
 mutate "lockorderlint: second error of a package dropped" $l 's/all = append\(all, es\.\.\.\)/all = append(all, es[:1]...)/' ./tools/lint/lockorderlint
-mutate "lockorderlint: stop at the first failing configuration" $r 's/fails = append\(fails, ("\["\+c\.name\(\)\+"\] "\+tc\.Error\(\))\)\n\t\t\tcontinue/return res, errors.New($1)/' ./tools/lint/lockorderlint
+
+mutate "lockorderlint: stop at the first failing configuration" $r 's/fails = append\(fails, msg\)\n\t\t\tcontinue/return res, errors.New(msg)/' ./tools/lint/lockorderlint
 exit $bad
