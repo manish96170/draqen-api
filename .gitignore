@@ -16,3 +16,8 @@ tmp/
 .opencode/
 /tools/lint/neonlint/neonlint
 /.docs-src/
+/tools/lint/definerlint/definerlint
+*.exe
+*.dylib
+*.so
+*.test

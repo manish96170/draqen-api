@@ -1,178 +1,178 @@
-# Module -> feature owner. Replace @draqen/<team> handles with real teams.
+# Module -> feature owner. All paths are owned by the repository owner.
 # Later rules win. Critical paths need owner review (ci-cd.md section 2).
 
-* @draqen/platform-leads
+* @manish96170
 
-/internal/auth/ @draqen/f01-owners   # F01
-/db/migrations/auth/ @draqen/f01-owners @draqen/db-reviewers
-/internal/identity/ @draqen/f02-owners   # F02
-/db/migrations/identity/ @draqen/f02-owners @draqen/db-reviewers
-/internal/config/ @draqen/f03-owners   # F03
-/db/migrations/config/ @draqen/f03-owners @draqen/db-reviewers
-/internal/issues/ @draqen/f04-owners   # F04
-/db/migrations/issues/ @draqen/f04-owners @draqen/db-reviewers
-/internal/issuedetail/ @draqen/f05-owners   # F05
-/db/migrations/issuedetail/ @draqen/f05-owners @draqen/db-reviewers
-/internal/comments/ @draqen/f05-owners   # F05
-/db/migrations/comments/ @draqen/f05-owners @draqen/db-reviewers
-/internal/timelog/ @draqen/f05-owners   # F05
-/db/migrations/timelog/ @draqen/f05-owners @draqen/db-reviewers
-/internal/attachments/ @draqen/f05-owners   # F05
-/db/migrations/attachments/ @draqen/f05-owners @draqen/db-reviewers
-/internal/richtext/ @draqen/f05-owners   # F05
-/db/migrations/richtext/ @draqen/f05-owners @draqen/db-reviewers
-/internal/workflow/ @draqen/f06-owners   # F06
-/db/migrations/workflow/ @draqen/f06-owners @draqen/db-reviewers
-/internal/fields/ @draqen/f06-owners   # F06
-/db/migrations/fields/ @draqen/f06-owners @draqen/db-reviewers
-/internal/gates/ @draqen/f06-owners   # F06
-/db/migrations/gates/ @draqen/f06-owners @draqen/db-reviewers
-/internal/filter/ @draqen/f07-owners   # F07
-/db/migrations/filter/ @draqen/f07-owners @draqen/db-reviewers
-/internal/views/ @draqen/f07-owners   # F07
-/db/migrations/views/ @draqen/f07-owners @draqen/db-reviewers
-/internal/search/ @draqen/f07-owners   # F07
-/db/migrations/search/ @draqen/f07-owners @draqen/db-reviewers
-/internal/issueviews/ @draqen/f08-owners   # F08
-/db/migrations/issueviews/ @draqen/f08-owners @draqen/db-reviewers
-/internal/sortkey/ @draqen/f08-owners   # F08
-/db/migrations/sortkey/ @draqen/f08-owners @draqen/db-reviewers
-/internal/triage/ @draqen/f09-owners   # F09
-/db/migrations/triage/ @draqen/f09-owners @draqen/db-reviewers
-/internal/navigation/ @draqen/f09-owners   # F09
-/db/migrations/navigation/ @draqen/f09-owners @draqen/db-reviewers
-/internal/myissues/ @draqen/f09-owners   # F09
-/db/migrations/myissues/ @draqen/f09-owners @draqen/db-reviewers
-/internal/home/ @draqen/f09-owners   # F09
-/db/migrations/home/ @draqen/f09-owners @draqen/db-reviewers
-/internal/planning/ @draqen/f10-owners   # F10
-/db/migrations/planning/ @draqen/f10-owners @draqen/db-reviewers
-/internal/cycles/ @draqen/f11-owners   # F11
-/db/migrations/cycles/ @draqen/f11-owners @draqen/db-reviewers
-/internal/releases/ @draqen/f11-owners   # F11
-/db/migrations/releases/ @draqen/f11-owners @draqen/db-reviewers
-/internal/docs/ @draqen/f12-owners   # F12
-/db/migrations/docs/ @draqen/f12-owners @draqen/db-reviewers
-/internal/collab/ @draqen/f12-owners   # F12
-/db/migrations/collab/ @draqen/f12-owners @draqen/db-reviewers
-/internal/kb/ @draqen/f13-owners   # F13
-/db/migrations/kb/ @draqen/f13-owners @draqen/db-reviewers
-/internal/customers/ @draqen/f14-owners   # F14
-/db/migrations/customers/ @draqen/f14-owners @draqen/db-reviewers
-/internal/sla/ @draqen/f15-owners   # F15
-/db/migrations/sla/ @draqen/f15-owners @draqen/db-reviewers
-/internal/desk/ @draqen/f16-owners   # F16
-/db/migrations/desk/ @draqen/f16-owners @draqen/db-reviewers
-/internal/email/ @draqen/f16-owners   # F16
-/db/migrations/email/ @draqen/f16-owners @draqen/db-reviewers
-/internal/notify/ @draqen/f17-owners   # F17
-/db/migrations/notify/ @draqen/f17-owners @draqen/db-reviewers
-/internal/realtime/ @draqen/f17-owners   # F17
-/db/migrations/realtime/ @draqen/f17-owners @draqen/db-reviewers
-/internal/syncapi/ @draqen/f17-owners   # F17
-/db/migrations/syncapi/ @draqen/f17-owners @draqen/db-reviewers
-/internal/rules/ @draqen/f18-owners   # F18
-/db/migrations/rules/ @draqen/f18-owners @draqen/db-reviewers
-/internal/webhooks/ @draqen/f19-owners   # F19
-/db/migrations/webhooks/ @draqen/f19-owners @draqen/db-reviewers
-/internal/oauth/ @draqen/f19-owners   # F19
-/db/migrations/oauth/ @draqen/f19-owners @draqen/db-reviewers
-/internal/apikeys/ @draqen/f19-owners   # F19
-/db/migrations/apikeys/ @draqen/f19-owners @draqen/db-reviewers
-/internal/incomingwh/ @draqen/f19-owners   # F19
-/db/migrations/incomingwh/ @draqen/f19-owners @draqen/db-reviewers
-/internal/integrations/ @draqen/f20-owners   # F20
-/db/migrations/integrations/ @draqen/f20-owners @draqen/db-reviewers
-/internal/importer/ @draqen/f21-owners   # F21
-/db/migrations/importer/ @draqen/f21-owners @draqen/db-reviewers
-/internal/syncer/ @draqen/f21-owners   # F21
-/db/migrations/syncer/ @draqen/f21-owners @draqen/db-reviewers
-/internal/exporter/ @draqen/f21-owners   # F21
-/db/migrations/exporter/ @draqen/f21-owners @draqen/db-reviewers
-/internal/audit/ @draqen/f22-owners   # F22
-/db/migrations/audit/ @draqen/f22-owners @draqen/db-reviewers
-/internal/security/ @draqen/f22-owners   # F22
-/db/migrations/security/ @draqen/f22-owners @draqen/db-reviewers
-/internal/retention/ @draqen/f22-owners   # F22
-/db/migrations/retention/ @draqen/f22-owners @draqen/db-reviewers
-/internal/reporting/ @draqen/f23-owners   # F23
-/db/migrations/reporting/ @draqen/f23-owners @draqen/db-reviewers
-/internal/dashboards/ @draqen/f23-owners   # F23
-/db/migrations/dashboards/ @draqen/f23-owners @draqen/db-reviewers
-/internal/analytics/ @draqen/f23-owners   # F23
-/db/migrations/analytics/ @draqen/f23-owners @draqen/db-reviewers
-/internal/translation/ @draqen/f24-owners   # F24
-/db/migrations/translation/ @draqen/f24-owners @draqen/db-reviewers
-/internal/billing/ @draqen/f25-owners   # F25
-/db/migrations/billing/ @draqen/f25-owners @draqen/db-reviewers
-/internal/instance/ @draqen/f25-owners   # F25
-/db/migrations/instance/ @draqen/f25-owners @draqen/db-reviewers
-/internal/usage/ @draqen/f25-owners   # F25
-/db/migrations/usage/ @draqen/f25-owners @draqen/db-reviewers
-/internal/licensing/ @draqen/f25-owners   # F25
-/db/migrations/licensing/ @draqen/f25-owners @draqen/db-reviewers
-/internal/shell/ @draqen/f26-owners   # F26
-/db/migrations/shell/ @draqen/f26-owners @draqen/db-reviewers
-/internal/devplatform/ @draqen/f28-owners   # F28
-/db/migrations/devplatform/ @draqen/f28-owners @draqen/db-reviewers
-/internal/mcp/ @draqen/f28-owners   # F28
-/db/migrations/mcp/ @draqen/f28-owners @draqen/db-reviewers
+/internal/auth/ @manish96170   # F01
+/db/migrations/auth/ @manish96170
+/internal/identity/ @manish96170   # F02
+/db/migrations/identity/ @manish96170
+/internal/config/ @manish96170   # F03
+/db/migrations/config/ @manish96170
+/internal/issues/ @manish96170   # F04
+/db/migrations/issues/ @manish96170
+/internal/issuedetail/ @manish96170   # F05
+/db/migrations/issuedetail/ @manish96170
+/internal/comments/ @manish96170   # F05
+/db/migrations/comments/ @manish96170
+/internal/timelog/ @manish96170   # F05
+/db/migrations/timelog/ @manish96170
+/internal/attachments/ @manish96170   # F05
+/db/migrations/attachments/ @manish96170
+/internal/richtext/ @manish96170   # F05
+/db/migrations/richtext/ @manish96170
+/internal/workflow/ @manish96170   # F06
+/db/migrations/workflow/ @manish96170
+/internal/fields/ @manish96170   # F06
+/db/migrations/fields/ @manish96170
+/internal/gates/ @manish96170   # F06
+/db/migrations/gates/ @manish96170
+/internal/filter/ @manish96170   # F07
+/db/migrations/filter/ @manish96170
+/internal/views/ @manish96170   # F07
+/db/migrations/views/ @manish96170
+/internal/search/ @manish96170   # F07
+/db/migrations/search/ @manish96170
+/internal/issueviews/ @manish96170   # F08
+/db/migrations/issueviews/ @manish96170
+/internal/sortkey/ @manish96170   # F08
+/db/migrations/sortkey/ @manish96170
+/internal/triage/ @manish96170   # F09
+/db/migrations/triage/ @manish96170
+/internal/navigation/ @manish96170   # F09
+/db/migrations/navigation/ @manish96170
+/internal/myissues/ @manish96170   # F09
+/db/migrations/myissues/ @manish96170
+/internal/home/ @manish96170   # F09
+/db/migrations/home/ @manish96170
+/internal/planning/ @manish96170   # F10
+/db/migrations/planning/ @manish96170
+/internal/cycles/ @manish96170   # F11
+/db/migrations/cycles/ @manish96170
+/internal/releases/ @manish96170   # F11
+/db/migrations/releases/ @manish96170
+/internal/docs/ @manish96170   # F12
+/db/migrations/docs/ @manish96170
+/internal/collab/ @manish96170   # F12
+/db/migrations/collab/ @manish96170
+/internal/kb/ @manish96170   # F13
+/db/migrations/kb/ @manish96170
+/internal/customers/ @manish96170   # F14
+/db/migrations/customers/ @manish96170
+/internal/sla/ @manish96170   # F15
+/db/migrations/sla/ @manish96170
+/internal/desk/ @manish96170   # F16
+/db/migrations/desk/ @manish96170
+/internal/email/ @manish96170   # F16
+/db/migrations/email/ @manish96170
+/internal/notify/ @manish96170   # F17
+/db/migrations/notify/ @manish96170
+/internal/realtime/ @manish96170   # F17
+/db/migrations/realtime/ @manish96170
+/internal/syncapi/ @manish96170   # F17
+/db/migrations/syncapi/ @manish96170
+/internal/rules/ @manish96170   # F18
+/db/migrations/rules/ @manish96170
+/internal/webhooks/ @manish96170   # F19
+/db/migrations/webhooks/ @manish96170
+/internal/oauth/ @manish96170   # F19
+/db/migrations/oauth/ @manish96170
+/internal/apikeys/ @manish96170   # F19
+/db/migrations/apikeys/ @manish96170
+/internal/incomingwh/ @manish96170   # F19
+/db/migrations/incomingwh/ @manish96170
+/internal/integrations/ @manish96170   # F20
+/db/migrations/integrations/ @manish96170
+/internal/importer/ @manish96170   # F21
+/db/migrations/importer/ @manish96170
+/internal/syncer/ @manish96170   # F21
+/db/migrations/syncer/ @manish96170
+/internal/exporter/ @manish96170   # F21
+/db/migrations/exporter/ @manish96170
+/internal/audit/ @manish96170   # F22
+/db/migrations/audit/ @manish96170
+/internal/security/ @manish96170   # F22
+/db/migrations/security/ @manish96170
+/internal/retention/ @manish96170   # F22
+/db/migrations/retention/ @manish96170
+/internal/reporting/ @manish96170   # F23
+/db/migrations/reporting/ @manish96170
+/internal/dashboards/ @manish96170   # F23
+/db/migrations/dashboards/ @manish96170
+/internal/analytics/ @manish96170   # F23
+/db/migrations/analytics/ @manish96170
+/internal/translation/ @manish96170   # F24
+/db/migrations/translation/ @manish96170
+/internal/billing/ @manish96170   # F25
+/db/migrations/billing/ @manish96170
+/internal/instance/ @manish96170   # F25
+/db/migrations/instance/ @manish96170
+/internal/usage/ @manish96170   # F25
+/db/migrations/usage/ @manish96170
+/internal/licensing/ @manish96170   # F25
+/db/migrations/licensing/ @manish96170
+/internal/shell/ @manish96170   # F26
+/db/migrations/shell/ @manish96170
+/internal/devplatform/ @manish96170   # F28
+/db/migrations/devplatform/ @manish96170
+/internal/mcp/ @manish96170   # F28
+/db/migrations/mcp/ @manish96170
 
 # Platform and shared (F00)
-/internal/platform/ @draqen/f00-owners
-/internal/platform/authz/ @draqen/f00-owners @draqen/security-reviewers
-/internal/platform/visibility/ @draqen/f00-owners @draqen/security-reviewers
-/internal/gen/ @draqen/f00-owners
-/internal/testkit/ @draqen/f00-owners
-/db/migrations/platform/ @draqen/f00-owners @draqen/db-reviewers
-/db/migrations/modules.yaml @draqen/db-reviewers
-/cmd/ @draqen/f00-owners
-/tools/ @draqen/f00-owners
-/tools/lint-lines/allow.txt @draqen/platform-leads
+/internal/platform/ @manish96170
+/internal/platform/authz/ @manish96170
+/internal/platform/visibility/ @manish96170
+/internal/gen/ @manish96170
+/internal/testkit/ @manish96170
+/db/migrations/platform/ @manish96170
+/db/migrations/modules.yaml @manish96170
+/cmd/ @manish96170
+/tools/ @manish96170
+/tools/lint-lines/allow.txt @manish96170
 
 # Contracts (module fragments owned by the feature; merge tooling by F28)
-/contract/_base.yaml @draqen/f00-owners
-/contract/auth.yaml @draqen/f01-owners
-/contract/billing.yaml @draqen/f25-owners
-/contract/common.yaml @draqen/f00-owners
-/contract/config.yaml @draqen/f03-owners
-/contract/customers.yaml @draqen/f14-owners
-/contract/dashboards.yaml @draqen/f23-owners
-/contract/developer-platform.yaml @draqen/f28-owners
-/contract/docs.yaml @draqen/f12-owners
-/contract/f21-data.yaml @draqen/f21-owners
-/contract/f22-audit-retention-security.yaml @draqen/f22-owners
-/contract/fields.yaml @draqen/f06-owners
-/contract/identity.yaml @draqen/f02-owners
-/contract/integrations.yaml @draqen/f20-owners
-/contract/issue-detail.yaml @draqen/f05-owners
-/contract/issue-views.yaml @draqen/f08-owners
-/contract/issues.yaml @draqen/f04-owners
-/contract/kb.yaml @draqen/f13-owners
-/contract/kb-public.yaml @draqen/f13-owners
-/contract/notifications-realtime.yaml @draqen/f17-owners
-/contract/ops.yaml @draqen/f27-owners
-/contract/planning-cycles-releases.yaml @draqen/f11-owners
-/contract/platform.yaml @draqen/f00-owners
-/contract/projects.yaml @draqen/f10-owners
-/contract/rules.yaml @draqen/f18-owners
-/contract/shell.yaml @draqen/f26-owners
-/contract/sla.yaml @draqen/f15-owners
-/contract/support-desk.yaml @draqen/f16-owners
-/contract/translation.yaml @draqen/f24-owners
-/contract/triage-home.yaml @draqen/f09-owners
-/contract/views-search.yaml @draqen/f07-owners
-/contract/webhooks-apikeys-oauth.yaml @draqen/f19-owners
-/contract/workflow.yaml @draqen/f06-owners
-/contract/openapi*.yaml @draqen/f28-owners
-/contract/breaking-allow.yaml @draqen/f28-owners @draqen/platform-leads
+/contract/_base.yaml @manish96170
+/contract/auth.yaml @manish96170
+/contract/billing.yaml @manish96170
+/contract/common.yaml @manish96170
+/contract/config.yaml @manish96170
+/contract/customers.yaml @manish96170
+/contract/dashboards.yaml @manish96170
+/contract/developer-platform.yaml @manish96170
+/contract/docs.yaml @manish96170
+/contract/f21-data.yaml @manish96170
+/contract/f22-audit-retention-security.yaml @manish96170
+/contract/fields.yaml @manish96170
+/contract/identity.yaml @manish96170
+/contract/integrations.yaml @manish96170
+/contract/issue-detail.yaml @manish96170
+/contract/issue-views.yaml @manish96170
+/contract/issues.yaml @manish96170
+/contract/kb.yaml @manish96170
+/contract/kb-public.yaml @manish96170
+/contract/notifications-realtime.yaml @manish96170
+/contract/ops.yaml @manish96170
+/contract/planning-cycles-releases.yaml @manish96170
+/contract/platform.yaml @manish96170
+/contract/projects.yaml @manish96170
+/contract/rules.yaml @manish96170
+/contract/shell.yaml @manish96170
+/contract/sla.yaml @manish96170
+/contract/support-desk.yaml @manish96170
+/contract/translation.yaml @manish96170
+/contract/triage-home.yaml @manish96170
+/contract/views-search.yaml @manish96170
+/contract/webhooks-apikeys-oauth.yaml @manish96170
+/contract/workflow.yaml @manish96170
+/contract/openapi*.yaml @manish96170
+/contract/breaking-allow.yaml @manish96170
 
 # Infra and CI (F27)
-/deploy/ @draqen/f27-owners
-/.github/ @draqen/f27-owners
-/Makefile @draqen/f27-owners
-/internal/platform/testkit/security/allow_test.go @draqen/f00-owners @draqen/security-reviewers
-/internal/platform/testkit/security/approvals_test.go @draqen/f00-owners @draqen/security-reviewers
-/internal/platform/testkit/security/inventory_test.go @draqen/f00-owners @draqen/security-reviewers
-/internal/platform/testkit/security/rolepolicy_test.go @draqen/f00-owners @draqen/security-reviewers
-/internal/platform/testkit/security/seedplan_test.go @draqen/f00-owners @draqen/security-reviewers
+/deploy/ @manish96170
+/.github/ @manish96170
+/Makefile @manish96170
+/internal/platform/testkit/security/allow_test.go @manish96170
+/internal/platform/testkit/security/approvals_test.go @manish96170
+/internal/platform/testkit/security/inventory_test.go @manish96170
+/internal/platform/testkit/security/rolepolicy_test.go @manish96170
+/internal/platform/testkit/security/seedplan_test.go @manish96170
