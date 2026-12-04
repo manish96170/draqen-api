@@ -116,7 +116,7 @@ func newEngine(t *testing.T, w *world, clk clock.Clock, mod func(*authz.Deps)) a
 }
 
 func txCtx(user uuid.UUID, ep reqctx.Epochs) context.Context {
-	return db.WithTxInfo(context.Background(), db.TxInfo{Workspace: wsID, User: user, Epochs: ep, Q: fakeQ{}})
+	return db.WithTxInfo(context.Background(), db.TxInfo{Workspace: wsID, User: user, Epochs: ep, Q: fakeQ{}, Simulated: true})
 }
 
 var epA = reqctx.Epochs{Roles: 5, Subject: 7}

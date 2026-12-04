@@ -11,15 +11,16 @@ import (
 
 // Every refusal is an error, never a wider predicate: the handler answers like an unknown resource (hidden equals absent).
 var (
-	ErrInvalidRequest = errors.New("visibility: invalid request")
-	ErrNoTx           = errors.New("visibility: no tenant transaction in context")
-	ErrSystemActor    = errors.New("visibility: system actors do not compose visibility")
-	ErrLayerMissing   = errors.New("visibility: required layer has no provider")
-	ErrLayerBroken    = errors.New("visibility: layer returned no fragment and did not declare itself trivial")
-	ErrNoTemp         = errors.New("visibility: large predicate needs a db.Tx for its temp-table join")
-	ErrNoShared       = errors.New("visibility: canonical provider called outside Compose")
-	ErrNoSnapshots    = errors.New("visibility: no snapshot loader")
-	ErrBadDeps        = errors.New("visibility: nil or unknown dependency")
+	ErrInvalidRequest  = errors.New("visibility: invalid request")
+	ErrNoTx            = errors.New("visibility: no tenant transaction in context")
+	ErrQuerierMismatch = errors.New("visibility: the querier is not the transaction of the context")
+	ErrSystemActor     = errors.New("visibility: system actors do not compose visibility")
+	ErrLayerMissing    = errors.New("visibility: required layer has no provider")
+	ErrLayerBroken     = errors.New("visibility: layer returned no fragment and did not declare itself trivial")
+	ErrNoTemp          = errors.New("visibility: large predicate needs a db.Tx for its temp-table join")
+	ErrNoShared        = errors.New("visibility: canonical provider called outside Compose")
+	ErrNoSnapshots     = errors.New("visibility: no snapshot loader")
+	ErrBadDeps         = errors.New("visibility: nil or unknown dependency")
 )
 
 // Options is additive (F00-U11): NewComposer takes only providers, so the snapshot loader comes from the L1 provider unless set here.

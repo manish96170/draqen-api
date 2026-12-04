@@ -27,13 +27,23 @@ func checkStmts(rel string, f migrate.File, res sqlscan.Result, defined map[stri
 	created := map[string]bool{}
 	var made []sqlscan.Stmt
 	var granted []sqlscan.Stmt
+	var rw roleWindow
 	for _, st := range res.Stmts {
 		info, ok := classify(st)
 		if !ok {
 			add(st, "unclassified", "cannot classify the statement ("+head(st)+"); unsupported statements are refused")
 			continue
 		}
-		global(st, info, f, longRunning(res), defined, add)
+		if info.Kind == "role" && (word(st.Toks, 0) == "set" || word(st.Toks, 0) == "reset") {
+			if why := rw.switchOK(st.Toks, f); why != "" {
+				add(st, "role-privilege", why)
+			}
+		} else {
+			global(st, info, f, longRunning(res), defined, add)
+		}
+		if why := rw.inside(st.Toks, info, f); why != "" {
+			add(st, "role-window", why)
+		}
 		if st.Section != "up" {
 			continue
 		}
@@ -49,6 +59,9 @@ func checkStmts(rel string, f migrate.File, res sqlscan.Result, defined map[stri
 		if f.Phase == migrate.Expand {
 			expand(st, info, f, created, add)
 		}
+	}
+	if rw.open {
+		out = append(out, finding{rel, 0, "role-window", "SET LOCAL ROLE is not closed by RESET ROLE"})
 	}
 	return append(out, grantBlock(rel, f, made, granted)...)
 }
@@ -88,7 +101,7 @@ func global(st sqlscan.Stmt, info Info, f migrate.File, long bool, defined map[s
 	switch {
 	case info.Kind == "txn":
 		add(st, "tx-control", "transaction control belongs to the runner")
-	case info.Kind == "role" && word(t, 0) == "set":
+	case info.Kind == "role" && (word(t, 0) == "set" || word(t, 0) == "reset"):
 		add(st, "role-privilege", "role switching is refused")
 	case info.Kind == "role":
 		if why = checkRole(t); why != "" {
