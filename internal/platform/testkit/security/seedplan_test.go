@@ -27,7 +27,7 @@ var seedPlans = map[string]plan{
 	"public.audit_anchors":                   {owner: true, why: viaOwner + " (written only by the anchor writer as draqen_system; the app reads)"},
 	"public.daily_job_runs":                  {owner: true, why: viaOwner + " (system-only table)"},
 	"public.feature_flags":                   {owner: true, why: viaOwner + " (the app reads the view feature_flags_effective)"},
-	"public.rate_limit_buckets":              {owner: true, why: viaOwner + " (reached only through ops.limiter_* definer functions)"},
+	"public.rate_limit_buckets":              {owner: true, why: viaOwner + " (reached only through ops.limiter_merge_bucket and ops.limiter_read_bucket, which the Postgres store of U97 calls)"},
 	"public.rate_limit_overrides":            {owner: true, why: viaOwner + " (app SELECT only)"},
 	"public.workspace_plans":                 {owner: true, oneRow: true, why: viaOwner + " (app SELECT only)"},
 	"public.workspace_entitlement_overrides": {owner: true, why: viaOwner + " (app SELECT only)"},

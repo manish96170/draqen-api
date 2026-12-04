@@ -37,9 +37,9 @@ func pgLimiterLanded() bool {
 	return pgLimiterLandedIn(filepath.Join(repoRoot(), "internal", "platform", "ratelimit"))
 }
 
-func TestU97PredicateIsFalseNowAndFlipsOnAFixture(t *testing.T) {
-	if pgLimiterLanded() {
-		t.Fatal("F00-U97 marker found in internal/platform/ratelimit: remove the rate_limit_buckets exemptions")
+func TestU97PredicateFlipsOnAFixtureAndTheMarkerLanded(t *testing.T) {
+	if !pgLimiterLanded() {
+		t.Fatal("F00-U97 marker missing in internal/platform/ratelimit: the Postgres store of the limiter landed with it")
 	}
 	cases := []struct {
 		name  string
@@ -88,4 +88,39 @@ func TestEventApprovalsFailTheRun(t *testing.T) {
 	approvals[k] = approval{a.owner, "2020-01-01", a.cols, a.removal}
 	defer func() { approvals[k] = a }()
 	mustContain(t, listed(t, e), "exempt entry public.plans needs a live approval")
+}
+
+// U97-02: with the marker in place no exemption bound to U97 survives, and one that did would fail the run.
+func TestNoU97ExemptionSurvivesTheMarker(t *testing.T) {
+	if !pgLimiterLanded() {
+		t.Fatal("marker missing")
+	}
+	for k := range events {
+		t.Errorf("event %s survives: the U97 exemptions end with the marker", k)
+	}
+	if len(inertPolicy) != 0 {
+		t.Errorf("inert policies remain: %v", inertPolicy)
+	}
+	const k = "seedPlan:public.rate_limit_buckets"
+	events[k] = event{"F00-U97 lands", pgLimiterLanded}
+	defer delete(events, k)
+	_, e := newEnv(t, testkit.Options{})
+	mustContain(t, listed(t, e), `approval `+k+`: event "F00-U97 lands" occurred: remove the exemption`)
+}
+
+// U97-07 and R2-05: the pin follows the recorded phase. Contracted (the contract file's DDL and the row the runner writes for it): the policy gone is
+// accepted, any policy back (the old one too) and any rogue one fails. Not contracted: the exact pin is required and its absence fails.
+func TestSuiteFollowsTheRecordedContractPhase(t *testing.T) {
+	sql, err := os.ReadFile(filepath.Join(repoRoot(), "db", "migrations", "platform", "20260101000640_system_buckets_drop.contract.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := `;INSERT INTO platform.schema_migrations (module, version, name, phase, checksum, release, duration_ms) VALUES ('platform', 20260101000640, 'x', 'contract', 'x', '0.0.2', 0);`
+	old := `;CREATE POLICY system_buckets ON public.rate_limit_buckets TO draqen_system USING (true) WITH CHECK (true)`
+	if f := staticMutated(t, string(sql)+record); len(f) > 0 {
+		t.Fatalf("the suite rejects the schema after the recorded contract migration: %v", f)
+	}
+	mustContain(t, staticMutated(t, string(sql)+record+old), "policy returned after the contract migration")
+	mustContain(t, staticMutated(t, string(sql)+record+`;CREATE POLICY rogue ON public.rate_limit_buckets TO draqen_system USING (true)`), "public.rate_limit_buckets|rogue: policy TO draqen_system is not pinned")
+	mustContain(t, staticMutated(t, `DROP POLICY system_buckets ON public.rate_limit_buckets`), "pinned policy is gone")
 }
