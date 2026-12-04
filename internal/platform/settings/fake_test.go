@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -141,3 +142,5 @@ func must(t testing.TB, err error) {
 }
 
 func newClock() clock.Clock { return clock.Fake(t0) }
+
+var errUnexpectedSQL = errors.New("unexpected SQL")

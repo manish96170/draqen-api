@@ -1,15 +1,26 @@
 package settings
 
-import "os"
+import (
+	"encoding/json"
+	"os"
+)
 
-// ex is the registry example of data-model 03 3.29 as authored in code (testdata/example.json, shared with the database suite). Differences from the
-// doc: shell.layout (an unresolved $ref to a defs block that does not exist yet) has a plain object schema and its own refusal test, files.max_upload_bytes
-// carries an instance cap below its schema maximum so the clamp is observable, and team.inherit.workflow (D-wfc-6) and service_desk.sender_name_mode
-// (project scope) are added.
+// ex is the registry example of data-model 03 3.29 verbatim (testdata/example.json; shell.layout is left out because its $ref has no definition, see
+// TestLoadRefusesUnresolvedRefOfShellLayout) plus the fixture keys of testdata/extra.json (D-wfc-6 toggle, project scope, a plain json key, a
+// non-lockable key, a key with an instance cap below its schema maximum). The database suite loads both files.
 var ex = func() string {
-	b, err := os.ReadFile("testdata/example.json")
-	if err != nil {
-		panic(err)
+	var all []json.RawMessage
+	for _, f := range []string{"testdata/example.json", "testdata/extra.json"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			panic(err)
+		}
+		var part []json.RawMessage
+		if err := json.Unmarshal(b, &part); err != nil {
+			panic(err)
+		}
+		all = append(all, part...)
 	}
-	return string(b)
+	out, _ := json.Marshal(all)
+	return string(out)
 }()

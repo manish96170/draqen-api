@@ -6,12 +6,11 @@
 set -u
 P=internal/platform/settings
 export DRAQEN_TEST_REQUIRE_DOCKER=1
-cur=""
-restore() { [ -n "$cur" ] && [ -f "$cur.orig" ] && mv "$cur.orig" "$cur"; cur=""; }
-trap 'restore; exit 130' INT TERM
-fail=0; killed=0; total=0
+# a private directory per invocation: overlapping runs never read or delete each other's rows
+W=$(mktemp -d "${TMPDIR:-/tmp}/u20mut.XXXXXX") || exit 2
+trap 'rm -rf "$W"; exit 130' INT TERM
 # kind | name | file | old | new [| old2 | new2 ...] is given through the python table below
-python3 - "$P" <<'PY' > /tmp/u20_mut_rows.$$
+python3 - "$P" <<'PY' > "$W/rows.json"
 import sys,json
 P=sys.argv[1]
 M=[
@@ -56,13 +55,22 @@ M=[
 ("db","DeleteScope keeps the cache","scope.go","\treturn e.changed(ctx, tx, ws)\n}\n\n// changed","\treturn nil\n}\n\n// changed","TestDeleteScopeDropsRowsAndCache"),
 ("db","neither epoch bump nor invalidation (each alone is redundant, both guard the writer's own cache)","scope.go","tx.OnCommit(func(context.Context) { e.cache.invalidate(ws) })","","TestCacheCoherenceAcrossInstances","if err := e.bump(ctx, tx, ws); err != nil {","if err := error(nil); err != nil {"),
 ("db","event carries a wrong new value","set.go","if err := e.emitUpdated(ctx, tx, ws, def, s, id, ver, old, value); err != nil {","if err := e.emitUpdated(ctx, tx, ws, def, s, id, ver, old, nil); err != nil {","TestSetResolveResetRoundTrip"),
+("unit","numbers decoded through float64","registry_schema.go","dec.UseNumber()\n\tvar v any","var v any","TestCanonKeepsNumbersBeyondFloat64Distinct"),
+("unit","instance cap max not enforced","registry_schema.go","case c.Max != nil && r.Cmp(c.Max) > 0:","case c.Max != nil && r.Cmp(c.Max) > 0 && false:","TestInstanceCapAndIntegerClassAreExact"),
+("unit","TTL counted from the end of the load","resolve_load.go","until := began.Add(e.ttl)","until := e.clk.Now().Add(e.ttl + began.Sub(began))","TestExpiryStartsAtTheSnapshot"),
+("unit","loads not coalesced","cache_flight.go","if f, ok := c.flights[k]; ok {","if f, ok := c.flights[k]; ok && false {","TestConcurrentMissesShareOneLoad"),
+("unit","a flight is joined across Invalidate","resolve_load.go","flightKey{ws, ep, fence}","flightKey{ws, ep, 0}","TestFlightsRespectInvalidationAndCancellation"),
+("db","savepoint rollback still commits","set_guard.go","return l.verify(ctx, tx) })","return nil })","TestSavepointRollbackOfASettingsWriteRefusesTheCommit"),
+("db","repeated staged version not detected","set_guard.go","w.version <= prev.version || !prev.exists","false","TestSavepointRollbackThenDifferentRewriteRefusesTheCommit"),
+("db","exact JSON comparison lost","set.go","v, err := decodeExact(raw)","var v any\n\terr := json.Unmarshal(raw, &v)","TestAdjacentLargeIntegersAreTwoWrites"),
+
 ]
 print(json.dumps(M))
 PY
-python3 -u - "$P" <<'PY'
+python3 -u - "$P" "$W/rows.json" <<'PY'
 import json,sys,subprocess,os,shutil
 P=sys.argv[1]
-M=json.load(open(sorted(__import__('glob').glob('/tmp/u20_mut_rows.*'))[-1]))
+M=json.load(open(sys.argv[2]))
 killed=0; surv=[]
 for row in M:
     kind,name,f,old,new,tests=row[:6]
@@ -86,7 +94,9 @@ for row in M:
             cmd=["go","test","-count=1","-run",tests+"$"] + (["-tags","dbtest"] if kind=="db" else []) + ["./"+P+"/"]
             r=subprocess.run(cmd,capture_output=True,text=True)
             out=r.stdout+r.stderr
-            if r.returncode!=0 and "[build failed]" not in out and "FAIL: "+tests in out or r.returncode!=0 and "panic" in out:
+            if r.returncode!=0 and "panic:" in out:
+                print(f"BROKEN   {name}: the test crashed instead of failing an assertion"); surv.append(name+" (panic)")
+            elif r.returncode!=0 and "[build failed]" not in out and "--- FAIL: "+tests in out:
                 killed+=1; print(f"KILLED   {name}  ({tests})")
             elif r.returncode!=0 and "[build failed]" in out:
                 print(f"BROKEN   {name}: mutation does not compile"); surv.append(name+" (build)")
@@ -99,5 +109,5 @@ for s in surv: print("  -",s)
 sys.exit(1 if surv else 0)
 PY
 rc=$?
-rm -f /tmp/u20_mut_rows.*
+rm -rf "$W"
 exit $rc

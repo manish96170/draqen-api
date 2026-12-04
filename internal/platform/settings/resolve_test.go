@@ -35,7 +35,7 @@ func fr(scope string, id uuid.UUID, key Key, v string, locked bool) fakeRow {
 
 // RULE-18, 03 4.3: default, then workspace, role, team ancestors, user; value, source, default and inherited_from.
 func TestResolveWalksTheChain(t *testing.T) {
-	const k = "shell.layout"
+	const k = "test.layout"
 	r := resolveWith(t, nil, k, Context{})
 	if r.Source.Scope != ScopeDefault || string(r.Value) != `{"sections":[],"v":1}` && string(r.Value) != `{"v":1,"sections":[]}` || r.Inherited != nil || r.Locked {
 		t.Fatalf("default: %+v", r)
@@ -56,7 +56,7 @@ func TestResolveWalksTheChain(t *testing.T) {
 }
 
 func TestResolveRoleOrderIsPrecedence(t *testing.T) {
-	const k = "shell.layout"
+	const k = "test.layout"
 	rows := []fakeRow{fr(ScopeRole, roleA, k, `{"a":1}`, false), fr(ScopeRole, roleB, k, `{"b":1}`, false)}
 	if r := resolveWith(t, rows, k, Context{RoleIDs: []uuid.UUID{roleB, roleA}}); r.Source.ID != roleB {
 		t.Fatalf("the first role of the list has precedence: %+v", r.Source)
@@ -107,7 +107,7 @@ func TestResolveSubTeamInheritance(t *testing.T) {
 }
 
 func TestResolveClampsToInstanceMax(t *testing.T) {
-	const k = "files.max_upload_bytes"
+	const k = "test.capped"
 	r := resolveWith(t, []fakeRow{fr(ScopeWorkspace, wsA, k, `20000000`, false)}, k, Context{})
 	if string(r.Value) != "9437184" || r.Source.Scope != ScopeWorkspace {
 		t.Fatalf("a stored value above the instance cap is clamped: %+v", r)

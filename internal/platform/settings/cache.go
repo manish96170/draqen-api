@@ -75,12 +75,14 @@ type cacheEntry struct {
 // cache holds one wsMap per workspace under a tenantcache key. An entry is valid for the epoch it was read under and until its expiry; the fence
 // stops a load that began before Invalidate from publishing.
 type cache struct {
-	mu    sync.Mutex
-	m     map[string]cacheEntry
-	fence uint64
+	mu      sync.Mutex
+	m       map[string]cacheEntry
+	fence   uint64
+	flights map[flightKey]*flight
+	wait    int
 }
 
-func newCache() *cache { return &cache{m: map[string]cacheEntry{}} }
+func newCache() *cache { return &cache{m: map[string]cacheEntry{}, flights: map[flightKey]*flight{}} }
 
 func wsKey(ws uuid.UUID) string { return tenantcache.Key(ws, "settings") }
 

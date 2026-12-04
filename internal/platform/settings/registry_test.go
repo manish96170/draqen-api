@@ -24,8 +24,8 @@ func TestLoadRegistryExamples(t *testing.T) {
 	r, err := Load(fsOf(map[string]string{"settings.json": ex}))
 	must(t, err)
 	all := r.All()
-	if len(all) != 14 {
-		t.Fatalf("keys = %d, want 14", len(all))
+	if len(all) != 16 {
+		t.Fatalf("keys = %d, want 16", len(all))
 	}
 	for i := 1; i < len(all); i++ {
 		if all[i-1].Key >= all[i].Key {

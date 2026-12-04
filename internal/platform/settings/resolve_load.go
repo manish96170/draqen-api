@@ -38,15 +38,19 @@ func (e *Engine) loadMap(ctx context.Context, q db.Querier, ws uuid.UUID, ti db.
 	if err != nil {
 		return nil, err
 	}
-	if m, ok := e.cache.get(ws, ep, e.clk.Now()); ok {
+	start := e.clk.Now()
+	if m, ok := e.cache.get(ws, ep, start); ok {
 		return m, nil
 	}
 	fence := e.cache.fenceNow()
-	m, err := e.fetch(ctx, q, ws)
+	m, began, err := e.cache.load(ctx, flightKey{ws, ep, fence}, start, func() (*wsMap, error) { return e.fetch(ctx, q, ws) })
 	if err != nil {
 		return nil, err
 	}
-	e.cache.put(ws, m, ep, e.clk.Now().Add(e.ttl), fence)
+	// the entry ends one TTL after the moment this load began, not after it finished; a load that outlived its TTL is not published
+	if until := began.Add(e.ttl); e.clk.Now().Before(until) {
+		e.cache.put(ws, m, ep, until, fence)
+	}
 	return m, nil
 }
 

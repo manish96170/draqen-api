@@ -17,7 +17,7 @@ func TestCheckType(t *testing.T) {
 		"enum":    CheckType[string](r, "workflow.transition_mode"),
 		"uuid":    CheckType[uuid.UUID](r, "customers.hide_label_id"),
 		"uuidptr": CheckType[*uuid.UUID](r, "customers.hide_label_id"),
-		"json":    CheckType[map[string]any](r, "shell.layout"),
+		"json":    CheckType[map[string]any](r, "test.layout"),
 	}
 	for k, err := range ok {
 		if err != nil {
@@ -108,7 +108,7 @@ func TestListScopeResolvesEveryKeyOfTheScope(t *testing.T) {
 func TestSyncRefusesEmptyRegistry(t *testing.T) {
 	empty, err := newRegistry(nil, nil)
 	must(t, err)
-	if _, err := Sync(context.Background(), nil, empty, t0); !errors.Is(err, errEmptyRegistry) {
+	if _, err := Sync(context.Background(), noSQLTx{}, empty, t0); !errors.Is(err, errEmptyRegistry) {
 		t.Fatalf("an empty registry would deprecate every key: %v", err)
 	}
 }

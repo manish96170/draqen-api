@@ -31,9 +31,9 @@ func TestPlanGateThroughFeatureKey(t *testing.T) {
 	f := &fakeEnt{err: denied}
 	e, _ := newEngine(t, mustReg(t, ex), func(d *Deps) { d.Entitlements = f })
 	for name, err := range map[string]error{
-		"Set":   e.Set(ctx, nil, wsA, "csat.enabled", s, j(`true`), usr),
-		"Reset": e.Reset(ctx, nil, wsA, "csat.enabled", s, usr),
-		"Lock":  e.Lock(ctx, nil, wsA, "csat.enabled", s, true, usr),
+		"Set":   e.Set(ctx, noSQLTx{}, wsA, "csat.enabled", s, j(`true`), usr),
+		"Reset": e.Reset(ctx, noSQLTx{}, wsA, "csat.enabled", s, usr),
+		"Lock":  e.Lock(ctx, noSQLTx{}, wsA, "csat.enabled", s, true, usr),
 	} {
 		if !errors.Is(err, denied) {
 			t.Errorf("%s: the entitlement error must come back unchanged: %v", name, err)
@@ -43,7 +43,7 @@ func TestPlanGateThroughFeatureKey(t *testing.T) {
 		t.Fatalf("asked %v", f.asked)
 	}
 	n, _ := newEngine(t, mustReg(t, ex), nil)
-	if err := n.Set(ctx, nil, wsA, "csat.enabled", s, j(`true`), usr); !errors.Is(err, ErrNotConfigured) {
+	if err := n.Set(ctx, noSQLTx{}, wsA, "csat.enabled", s, j(`true`), usr); !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("no entitlements service for a gated key must fail closed: %v", err)
 	}
 }

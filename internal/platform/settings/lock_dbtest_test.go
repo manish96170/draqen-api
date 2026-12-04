@@ -70,7 +70,7 @@ func TestLockRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = r.lock(wsA, "issues.max_sub_issue_depth", true)
+	err = r.lock(wsA, "test.fixed", true)
 	var e *settings.Error
 	if !errors.As(err, &e) || e.Fields[0].Code != "not_lockable" {
 		t.Fatalf("not lockable: %v", err)

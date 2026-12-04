@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"math"
+	"math/big"
 	"regexp"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -34,10 +34,34 @@ func schemaOK(sch *jsonschema.Schema, raw json.RawMessage) error {
 	return sch.Validate(inst)
 }
 
-// typeClassOK mirrors the type class check of the settings_guard trigger (U96), so a wrong class is refused before the database is reached.
-func typeClassOK(valueType string, raw json.RawMessage) bool {
+// decodeExact decodes JSON keeping every number as its text (json.Number), so nothing is rounded through float64.
+func decodeExact(raw []byte) (any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var v any
-	if json.Unmarshal(raw, &v) != nil {
+	if err := dec.Decode(&v); err != nil {
+		return nil, err
+	}
+	if dec.More() {
+		return nil, errBadCap
+	}
+	return v, nil
+}
+
+// ratOf is the exact value of a JSON number (an exponent that does not fit is refused by big.Rat).
+func ratOf(v any) (*big.Rat, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return nil, false
+	}
+	return new(big.Rat).SetString(string(n))
+}
+
+// typeClassOK mirrors the type class check of the settings_guard trigger (U96), so a wrong class is refused before the database is reached.
+// An int is an exactly integral number: 9007199254740993 and 1e3 are, 9007199254740993.5 is not.
+func typeClassOK(valueType string, raw json.RawMessage) bool {
+	v, err := decodeExact(raw)
+	if err != nil {
 		return false
 	}
 	switch valueType {
@@ -45,8 +69,8 @@ func typeClassOK(valueType string, raw json.RawMessage) bool {
 		_, ok := v.(bool)
 		return ok
 	case "int":
-		f, ok := v.(float64)
-		return ok && f == math.Trunc(f) && !math.IsInf(f, 0)
+		r, ok := ratOf(v)
+		return ok && r.IsInt()
 	case "string", "enum":
 		_, ok := v.(string)
 		return ok
@@ -57,36 +81,52 @@ func typeClassOK(valueType string, raw json.RawMessage) bool {
 	return valueType == "json"
 }
 
-// instanceCap is the instance_max of an int key: {"min":n,"max":n}, either bound optional.
-type instanceCap struct{ Min, Max *float64 }
+// instanceCap is the instance_max of an int key: {"min":n,"max":n} with integer bounds, either optional; compared exactly.
+type instanceCap struct{ Min, Max *big.Rat }
 
 func parseCap(raw json.RawMessage) (instanceCap, error) {
 	var c instanceCap
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&c); err != nil {
+	dec.UseNumber()
+	var in struct{ Min, Max *json.Number }
+	if err := dec.Decode(&in); err != nil {
 		return c, err
 	}
-	if c.Min == nil && c.Max == nil || c.Min != nil && c.Max != nil && *c.Min > *c.Max {
+	for i, n := range []*json.Number{in.Min, in.Max} {
+		if n == nil {
+			continue
+		}
+		r, ok := ratOf(*n)
+		if !ok || !r.IsInt() {
+			return c, errBadCap
+		}
+		if i == 0 {
+			c.Min = r
+		} else {
+			c.Max = r
+		}
+	}
+	if c.Min == nil && c.Max == nil || c.Min != nil && c.Max != nil && c.Min.Cmp(c.Max) > 0 {
 		return c, errBadCap
 	}
 	return c, nil
 }
 
-// clamp narrows a numeric value to the cap; ok is false when it had to change.
+// clamp narrows a numeric value to the cap exactly; ok is false when it had to change. A value that is not a number is returned as is.
 func (c instanceCap) clamp(raw json.RawMessage) (json.RawMessage, bool) {
-	var f float64
-	if json.Unmarshal(raw, &f) != nil {
+	v, err := decodeExact(raw)
+	if err != nil {
 		return raw, true
 	}
+	r, ok := ratOf(v)
 	switch {
-	case c.Max != nil && f > *c.Max:
-		f = *c.Max
-	case c.Min != nil && f < *c.Min:
-		f = *c.Min
-	default:
+	case !ok:
 		return raw, true
+	case c.Max != nil && r.Cmp(c.Max) > 0:
+		return json.RawMessage(c.Max.Num().String()), false
+	case c.Min != nil && r.Cmp(c.Min) < 0:
+		return json.RawMessage(c.Min.Num().String()), false
 	}
-	out, _ := json.Marshal(f)
-	return out, false
+	return raw, true
 }

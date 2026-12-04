@@ -47,11 +47,15 @@ func catalogue(typ string) (events.CatEvent, bool) {
 
 func newRig(t *testing.T, mod func(*settings.Deps)) *rig {
 	t.Helper()
-	b, err := os.ReadFile("testdata/example.json")
-	if err != nil {
-		t.Fatal(err)
+	files := fstest.MapFS{}
+	for _, f := range []string{"example.json", "extra.json"} {
+		b, err := os.ReadFile("testdata/" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[f] = &fstest.MapFile{Data: b}
 	}
-	reg, err := settings.Load(fstest.MapFS{"example.json": {Data: b}})
+	reg, err := settings.Load(files)
 	if err != nil {
 		t.Fatal(err)
 	}

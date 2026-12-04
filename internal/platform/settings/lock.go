@@ -89,6 +89,9 @@ func (e *Engine) Lock(ctx context.Context, tx db.Tx, ws uuid.UUID, key Key, s So
 	if err := queryRow(ctx, tx, ignoredSQL, ws, key, id, s.Scope).Scan(&n); err != nil {
 		return err
 	}
+	if err := e.track(ctx, tx, ws, id, ver, true); err != nil {
+		return err
+	}
 	if err := e.emitLock(ctx, tx, ws, def, s, id, ver, locked, n); err != nil {
 		return err
 	}

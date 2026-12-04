@@ -98,6 +98,9 @@ func (e *Engine) Set(ctx context.Context, tx db.Tx, ws uuid.UUID, key Key, s Sou
 			return mapWrite(err, s.Scope)
 		}
 	}
+	if err := e.track(ctx, tx, ws, id, ver, true); err != nil {
+		return err
+	}
 	if err := e.emitUpdated(ctx, tx, ws, def, s, id, ver, old, value); err != nil {
 		return err
 	}
@@ -123,17 +126,25 @@ func (e *Engine) Reset(ctx context.Context, tx db.Tx, ws uuid.UUID, key Key, s S
 	if _, err := execSQL(ctx, tx, deleteRowSQL, ws, cur.id); err != nil {
 		return err
 	}
+	if err := e.track(ctx, tx, ws, cur.id, cur.version+1, false); err != nil {
+		return err
+	}
 	if err := e.emitUpdated(ctx, tx, ws, def, s, cur.id, cur.version+1, cur.value, nil); err != nil {
 		return err
 	}
 	return e.changed(ctx, tx, ws)
 }
 
+// canon is the comparable form of a JSON value: numbers keep their text, object keys are sorted. Two different numbers are never equal; the same
+// number written differently (1.0 and 1) may differ, which costs one extra write and never loses one.
 func canon(raw json.RawMessage) []byte {
-	var v any
-	if json.Unmarshal(raw, &v) != nil {
+	v, err := decodeExact(raw)
+	if err != nil {
 		return raw
 	}
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		return raw
+	}
 	return b
 }

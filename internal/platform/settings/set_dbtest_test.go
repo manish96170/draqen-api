@@ -108,7 +108,7 @@ func TestSetRefusals(t *testing.T) {
 	if err := r.set(wsA, "comments.allow_threads", `"yes"`); err == nil {
 		t.Fatal("wrong type stored")
 	}
-	if err := r.set(wsA, "files.max_upload_bytes", `9437185`); err == nil {
+	if err := r.set(wsA, "test.capped", `9437185`); err == nil {
 		t.Fatal("above the instance cap stored")
 	}
 	err := r.tx(wsA, func(ctx context.Context, tx db.Tx) error {
