@@ -4,8 +4,6 @@ package db_test
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"net"
 	"net/url"
@@ -50,22 +48,27 @@ func startBouncer(t *testing.T, appDSN string) string {
 		t.Fatal("invalid app DSN (value withheld)")
 	}
 	pw, _ := u.User.Password()
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	name := "dq-u55-" + hex.EncodeToString(b)
-	network, pgName, cleanNet, err := dockerargs.Bridge(u.Host, "dq-u55-")
+	prefix := bouncerPrefix()
+	name := prefix + "-" + randHex()
+	network, pgName, cleanNet, err := dockerargs.Bridge(u.Host, prefix+"-")
 	if err != nil {
 		unavailable(t, "cannot bridge postgres to pgbouncer (%v)", err)
 	}
-	t.Cleanup(cleanNet)
-	args := []string{"run", "-d", "--rm", "--name", name, "--network", network, "-p", "127.0.0.1::5432",
-		"-e", "DB_HOST=" + pgName, "-e", "DB_PORT=5432", "-e", "DB_USER=" + u.User.Username(), "-e", "DB_PASSWORD=" + pw,
+	// Registered before the container exists, so every later failure, panic or interrupt removes the container first, then the network.
+	guard(t, cleanNet)
+	guard(t, func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	args := append([]string{"run", "-d", "--rm", "--name", name, "--network", network, "-p", "127.0.0.1::5432"}, bouncerLabels()...)
+	args = append(args, "-e", "DB_HOST="+pgName, "-e", "DB_PORT=5432", "-e", "DB_USER="+u.User.Username(), "-e", "DB_PASSWORD="+pw,
 		"-e", "POOL_MODE=transaction", "-e", "DEFAULT_POOL_SIZE=1", "-e", "MAX_CLIENT_CONN=50", "-e", "AUTH_TYPE=scram-sha-256",
-		"-e", "MAX_PREPARED_STATEMENTS=1000", bouncerImage}
-	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
+		"-e", "MAX_PREPARED_STATEMENTS=1000", bouncerImage)
+	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
 		unavailable(t, "cannot start pgbouncer container (%s)", strings.TrimSpace(string(out[:min(len(out), 200)])))
 	}
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
+	if afterBouncerStart != nil {
+		afterBouncerStart(t)
+	}
 	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
 	if err != nil {
 		unavailable(t, "no pgbouncer port mapping")
