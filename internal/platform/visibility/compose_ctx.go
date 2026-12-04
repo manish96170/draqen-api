@@ -65,7 +65,7 @@ func (c *composer) check(ctx context.Context, q db.Querier, r Request) (Spec, db
 	if ti.Workspace != a.WorkspaceID {
 		return Spec{}, ti, ErrInvalidRequest
 	}
-	return s, ti, nil
+	return s, ti, checkTx(ti, q)
 }
 
 // actorCtx serves the memo for the epoch pair of the transaction; a view-as request is never memoised and sees the intersection of the
@@ -88,7 +88,9 @@ func (c *composer) actorCtx(ctx context.Context, q db.Querier, ti db.TxInfo, a r
 		return t, nil
 	}
 	ep := ti.Epochs
-	if a.UserID != ti.User {
+	if !ti.Cacheable() {
+		ep = reqctx.Epochs{} // uncommitted access changes of a writing transaction never enter or leave the shared memo (F00-U66)
+	} else if a.UserID != ti.User {
 		var err error
 		if ep, err = c.loader.Epochs(ctx, q, a.WorkspaceID, a.UserID); err != nil {
 			return nil, err

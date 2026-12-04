@@ -1,0 +1,90 @@
+package main
+
+// entry is one row of the definer inventory (data-model/01 3.0.3). Sig is the exact identity (schema.name(argument types)) the contract
+// fixes; an empty Sig is a row whose argument types the contract does not fix yet, and no function can match it (it is reported until the
+// owner approves a signature). Shipped marks a function a migration already defines. PRE marks a function that runs before the tenant
+// is known. WSArg, when set, is the reason a function may take the workspace as an argument although it is not PRE.
+type entry struct {
+	Name, Sig string
+	Shipped   bool
+	PRE       bool
+	WSArg     string
+	Grantees  []string
+}
+
+const (
+	app, worker, system = "draqen_app", "draqen_worker", "draqen_system"
+	authn, public       = "draqen_authn", "draqen_public"
+	instance            = "draqen_instance"
+)
+
+func g(r ...string) []string { return r }
+
+// inventory is the one list of this lint. The security suite pins the same built functions in internal/platform/testkit/security
+// (definerAllow); TestInventoryMatchesSecuritySuite compares both, so a function added to one and not the other fails.
+var inventory = append(builtInventory(), plannedInventory()...)
+
+func builtInventory() []entry {
+	return []entry{
+		{Name: "app.set_context", Shipped: true, Sig: "app.set_context(uuid,uuid,text,text,uuid,boolean)", WSArg: "sets the context GUCs, so it must receive the workspace", Grantees: g(app, worker)},
+		{Name: "audit.write", Shipped: true, Sig: "audit.write(text,text,text,text,uuid,jsonb)", Grantees: g(app, worker)},
+		{Name: "ops.next_sync_id", Shipped: true, Sig: "ops.next_sync_id(integer)", Grantees: g(app, worker)},
+		{Name: "ops.system_job_payload", Shipped: true, Sig: "ops.system_job_payload(uuid,text)", Grantees: g(system)},
+		{Name: "ops.system_outbox_envelope", Shipped: true, Sig: "ops.system_outbox_envelope(uuid,timestamp with time zone)", Grantees: g(system)},
+		{Name: "ops.limiter_merge_bucket", Shipped: true, Sig: "ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)",
+			WSArg: "instance-level limiter key (workspace, kind, id, dimension), system role only", Grantees: g(system)},
+		{Name: "ops.limiter_read_bucket", Shipped: true, Sig: "ops.limiter_read_bucket(uuid,text,text,text)",
+			WSArg: "instance-level limiter key (workspace, kind, id, dimension), system role only", Grantees: g(system)},
+		{Name: "ops.read_outbox_envelope", Shipped: true, Sig: "ops.read_outbox_envelope(uuid,timestamp with time zone)", Grantees: g(app)},
+		{Name: "ops.claim_consumer_inbox", Shipped: true, Sig: "ops.claim_consumer_inbox(text,uuid)", Grantees: g(app)},
+	}
+}
+
+func plannedInventory() []entry {
+	return []entry{
+		{Name: "auth.resolve_realm", Sig: "auth.resolve_realm(text,text,uuid)", PRE: true, Grantees: g(authn)},
+		{Name: "authn.lookup_api_key", Sig: "authn.lookup_api_key(bytea)", PRE: true, Grantees: g(authn)},
+		{Name: "authn.lookup_realm", Sig: "authn.lookup_realm(text,text)", PRE: true, Grantees: g(authn)},
+		{Name: "auth.redeem_refresh", PRE: true, Grantees: g(authn)},
+		{Name: "auth.redeem_invitation", PRE: true, Grantees: g(app)},
+		{Name: "auth.redeem_voucher_by_id", Grantees: g(app)},
+		{Name: "identity.list_workspaces_by_id", PRE: true, Grantees: g(app)},
+		{Name: "identity.bootstrap_workspace", PRE: true, Grantees: g(app)},
+		{Name: "identity.create_organization", PRE: true, Grantees: g(app)},
+		{Name: "auth.resolve_share", Sig: "auth.resolve_share(bytea)", PRE: true, Grantees: g(public)},
+		{Name: "auth.touch_share", Sig: "auth.touch_share(uuid)", PRE: true, Grantees: g(public)},
+		{Name: "auth.resolve_kb_site", Sig: "auth.resolve_kb_site(text)", PRE: true, Grantees: g(public)},
+		{Name: "auth.kb_record_event", PRE: true, Grantees: g(public)},
+		{Name: "auth.kb_record_feedback", PRE: true, Grantees: g(public)},
+		{Name: "control.set_placement", Grantees: g(instance)},
+		{Name: "ops.read_outbox_by_id", Grantees: g(app)},
+		{Name: "support.request_grant_by_id", Grantees: g(instance, "draqen_support_access")},
+		{Name: "support.revoke_grant_by_id", Grantees: g(instance, "draqen_support_access")},
+		{Name: "support.use_grant_by_id", Grantees: g(instance, "draqen_support_access")},
+	}
+}
+
+// find returns the row whose signature the function has; failing that, the row of that name without a pinned signature (reported by
+// checkFns); a pinned row of the same name with other argument types is not a match.
+func find(name, sig string) *entry {
+	var byName *entry
+	for i := range inventory {
+		e := &inventory[i]
+		if e.Sig == sig {
+			return e
+		}
+		if e.Sig == "" && e.Name == name {
+			byName = e
+		}
+	}
+	return byName
+}
+
+func (e *entry) allows(role string) bool {
+	for _, r := range e.Grantees {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}

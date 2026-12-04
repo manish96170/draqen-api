@@ -137,7 +137,7 @@ func (f fakeSet) Resolve(context.Context, db.Querier, uuid.UUID, settings.Key, s
 }
 
 func txCtx(q db.Querier, user uuid.UUID, ep reqctx.Epochs) context.Context {
-	return db.WithTxInfo(context.Background(), db.TxInfo{Workspace: wsID, User: user, Epochs: ep, Q: q})
+	return db.WithTxInfo(context.Background(), db.TxInfo{Workspace: wsID, User: user, Epochs: ep, Q: q, Simulated: true})
 }
 
 func authzOf(t testing.TB, w *world, clk clock.Clock) authz.Authorizer {
