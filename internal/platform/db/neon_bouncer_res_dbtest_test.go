@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // fakeIn points docker at the fake for this test (in-process: res talks to the docker on PATH) and returns its state directory.
@@ -82,4 +84,41 @@ func TestBouncerFailedProofStillCleans(t *testing.T) {
 	if !c.exited(1) || !strings.Contains(c.out, "NOT CREATED OR NOT CONNECTED") || len(c.left(t)) != 0 {
 		t.Fatalf("outcome %v remaining %v:\n%s", c.err, c.left(t), c.out)
 	}
+}
+
+// Commands starting while the signal path waits must neither panic nor be missed (a sync.WaitGroup panicked: "reused before previous Wait
+// has returned"), and a waiter returns once the commands running at that moment have ended.
+func TestInflightStartsRaceWaiters(t *testing.T) {
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					beginDocker()
+					endDocker()
+				}
+			}
+		}()
+	}
+	for i := 0; i < 20000; i++ {
+		waitDocker()
+	}
+	close(stop)
+	wg.Wait()
+	beginDocker()
+	done := make(chan struct{})
+	go func() { waitDocker(); close(done) }()
+	select {
+	case <-done:
+		t.Fatal("waitDocker returned while a command was still running")
+	case <-time.After(200 * time.Millisecond):
+	}
+	endDocker()
+	<-done
 }

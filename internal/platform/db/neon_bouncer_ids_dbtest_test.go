@@ -58,14 +58,18 @@ var (
 	cleanupTimeout          = 20 * time.Second
 	bouncerRunTimeout       = 90 * time.Second
 	dockerCtx, cancelDocker = context.WithCancel(context.Background())
-	inflight                sync.WaitGroup
+	inflight                struct {
+		mu   sync.Mutex
+		n    int
+		idle chan struct{} // closed when n drops to 0; created by the first waiter
+	}
 )
 
 // docker runs one command bounded by timeout. Creation commands pass parent = dockerCtx so a signal cancels them; the signal path waits
 // (inflight) for them to end before it removes anything, so a removal cannot overtake a creation.
 func docker(parent context.Context, timeout time.Duration, args ...string) (string, error) {
-	inflight.Add(1)
-	defer inflight.Done()
+	beginDocker()
+	defer endDocker()
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", args...)
@@ -78,11 +82,33 @@ func dockerBG(args ...string) (string, error) {
 	return docker(context.Background(), cleanupTimeout, args...)
 }
 
+// beginDocker and endDocker count running commands under a mutex (a sync.WaitGroup cannot be used here: Add racing a concurrent Wait
+// panics). waitDocker waits, bounded, until the count is zero; any number of waiters share one channel and a new command may start
+// at any time.
+func beginDocker() { inflight.mu.Lock(); inflight.n++; inflight.mu.Unlock() }
+
+func endDocker() {
+	inflight.mu.Lock()
+	defer inflight.mu.Unlock()
+	if inflight.n--; inflight.n == 0 && inflight.idle != nil {
+		close(inflight.idle)
+		inflight.idle = nil
+	}
+}
+
 func waitDocker() {
-	done := make(chan struct{})
-	go func() { inflight.Wait(); close(done) }()
+	inflight.mu.Lock()
+	if inflight.n == 0 {
+		inflight.mu.Unlock()
+		return
+	}
+	if inflight.idle == nil {
+		inflight.idle = make(chan struct{})
+	}
+	ch := inflight.idle
+	inflight.mu.Unlock()
 	select {
-	case <-done:
+	case <-ch:
 	case <-time.After(10 * time.Second):
 	}
 }
