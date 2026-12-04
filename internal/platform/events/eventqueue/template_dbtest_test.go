@@ -47,10 +47,19 @@ func buildTemplate() error {
 		if f.Module != "platform" {
 			continue
 		}
+		// one transaction per file like the runner: SET LOCAL ROLE (the authz-epoch migration) only holds inside a transaction
+		tx, err := t.Begin(ctx)
+		if err != nil {
+			return err
+		}
 		for _, stmt := range f.Up {
-			if _, err := t.Exec(ctx, stmt); err != nil {
+			if _, err := tx.Exec(ctx, stmt); err != nil {
+				_ = tx.Rollback(ctx)
 				return fmt.Errorf("%s: %w", f.Name, err)
 			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("%s: %w", f.Name, err)
 		}
 	}
 	return nil

@@ -15,7 +15,17 @@ type TxInfo struct {
 	Workspace, User uuid.UUID
 	Epochs          reqctx.Epochs // zero for System transactions and actors without a membership row
 	Q               Querier
+	// Writes is true when the transaction can write (not ReadOnly): it may hold uncommitted access changes, so the shared authorization and visibility
+	// caches are neither read nor filled from it (F00-U66; the zero value of a hand-built TxInfo stays cacheable, WithTx and the fakes set it).
+	Writes bool
+	// Simulated is set only by test doubles (the testkit fake DB, package tests): a TxInfo whose Q is not provably a transaction is otherwise not trusted by
+	// the shared caches (Cacheable), so a wrapper that hides the real transaction cannot publish its uncommitted state.
+	Simulated bool
 }
+
+// Cacheable reports whether the shared authorization and visibility caches may serve and fill this transaction: it cannot write and it is a transaction
+// the DB layer can name (or an explicit test double). Everything else works with the zero pair, which no cache stores or serves.
+func (t TxInfo) Cacheable() bool { return !t.Writes && (t.Simulated || TxOf(t.Q) != nil) }
 
 type txInfoKey struct{}
 
