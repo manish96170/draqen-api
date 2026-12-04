@@ -77,13 +77,35 @@ func isInfra(err error) bool {
 	return false
 }
 
-// release hands a claim back after an infrastructure failure: the attempt it consumed is returned (nothing ran), fenced by the same token.
+const (
+	releaseTries   = 3
+	releaseBackoff = 50 * time.Millisecond
+)
+
+// release hands a claim back after an infrastructure failure or a lost claim commit: nothing ran, so the attempt it consumed is returned
+// and started_at is put back (a first attempt leaves no start and no heartbeat; a retry keeps the claim-time heartbeat, because the system role cannot
+// read the earlier one). It is fenced by the same token and tried up to releaseTries times, each on a fresh bounded context so a cancelled caller
+// does not defeat it.
 func (p *PG) release(c claim) {
+	for try := 0; try < releaseTries; try++ {
+		if try > 0 {
+			time.Sleep(releaseBackoff * time.Duration(try))
+		}
+		if p.releaseOnce(c) == nil {
+			return
+		}
+	}
+}
+
+func (p *PG) releaseOnce(c claim) error {
 	ctx, cancel := context.WithTimeout(context.Background(), ioTimeout)
 	defer cancel()
-	_ = p.db.WithTx(ctx, p.system(), func(ctx context.Context, tx db.Tx) error {
-		_, err := execSQL(ctx, tx, `UPDATE jobs SET state = 'queued', attempts = attempts - 1, locked_by = NULL, locked_until = NULL
-		  WHERE id = $1 AND locked_by = $2 AND state = 'running'`, c.id, c.token)
+	return p.db.WithTx(ctx, p.system(), func(ctx context.Context, tx db.Tx) error {
+		if _, err := execSQL(ctx, tx, `UPDATE jobs SET heartbeat_at = NULL WHERE id = $1 AND locked_by = $2 AND state = 'running' AND attempts = 1`, c.id, c.token); err != nil {
+			return err
+		}
+		_, err := execSQL(ctx, tx, `UPDATE jobs SET state = 'queued', attempts = attempts - 1, started_at = $3::timestamptz, locked_by = NULL, locked_until = NULL
+		  WHERE id = $1 AND locked_by = $2 AND state = 'running'`, c.id, c.token, c.prevStart)
 		return err
 	})
 }

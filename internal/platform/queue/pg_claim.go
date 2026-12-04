@@ -15,7 +15,7 @@ import (
 // transaction then takes the advisory lock of its (queue, workspace, group) and re-checks the gate in a fresh statement before claimUpd
 // moves it to running. The lock is held until the claim commits, so a second claimer of the group waits, then sees the running row and
 // the gate refuses (review B01: a single-statement gate could not see an uncommitted claim or an uncommitted earlier enqueue).
-const candSQL = `SELECT j.id, j.workspace_id, j.group_key FROM jobs j
+const candSQL = `SELECT j.id, j.workspace_id, j.group_key, j.started_at FROM jobs j
   WHERE j.queue = $1 AND j.state = 'queued' AND j.run_at <= $2
     AND (j.workspace_id IS NULL OR NOT (j.workspace_id = ANY($3::uuid[])))
     AND ` + groupGate + `
@@ -45,11 +45,15 @@ type claim struct {
 	kind          string
 	group, dedupe string
 	attempts, max int
+	prevStart     *time.Time // started_at before the claim, put back by release
 	backoff       time.Duration
 	trace         Trace
 }
 
 // claimOne returns ok=false only when the statements ran and found nothing; every error (including a failed fairness read) is an error.
+// An error after the claim statement ran means the commit outcome is unknown (a cancellation or deadline can land after the server
+// committed): the row may be running under this token with its attempt charged and nobody to run it, so it is released, fenced by the
+// token (a no-op when the claim never committed). If every release attempt fails too, the lease-expiry reaper applies as for a crash.
 func (p *PG) claimOne(ctx context.Context, queue string) (c claim, ok bool, err error) {
 	skip := []uuid.UUID{}
 	if p.cfg.Skip != nil {
@@ -69,6 +73,9 @@ func (p *PG) claimOne(ctx context.Context, queue string) (c claim, ok bool, err 
 			return e
 		})
 		if err != nil {
+			if ok {
+				p.release(c)
+			}
 			return claim{}, false, err
 		}
 		if !retry {
@@ -87,7 +94,7 @@ func (p *PG) claimTx(ctx context.Context, tx db.Tx, queue string, now time.Time,
 		ws *uuid.UUID
 		gk *string
 	)
-	if e := rowSQL(ctx, tx, candSQL, queue, now, skip).Scan(&c.id, &ws, &gk); e != nil {
+	if e := rowSQL(ctx, tx, candSQL, queue, now, skip).Scan(&c.id, &ws, &gk, &c.prevStart); e != nil {
 		if e == pgx.ErrNoRows {
 			return claim{}, false, false, nil
 		}
