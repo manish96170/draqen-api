@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "trigger": {"type": "issue_created", "filters": {"all": [{"field": "component", "op": "eq", "value": "billing"}]}},
+  "steps": [
+    {"id": "assign", "kind": "action", "type": "issue.set_fields", "params": {"fields": {"assignee": "member:triage"}}, "on_error": "stop"}
+  ]
+}

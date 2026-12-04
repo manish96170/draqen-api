@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:draqen:rules:definition:v1",
+  "type": "object",
+  "required": ["v", "trigger", "steps"],
+  "properties": {
+    "v": {"type": "integer", "const": 1},
+    "trigger": {"$ref": "#/$defs/TriggerDef"},
+    "steps": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/Node"}},
+    "layout": {"type": ["object", "null"]}
+  },
+  "$defs": {
+    "TriggerType": {"type": "string", "enum": ["issue_created", "issue_updated", "issue_status_changed", "issue_field_changed", "comment_added", "schedule", "sla_warning", "sla_breached", "git_pr_event", "incoming_webhook"]},
+    "TriggerDef": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"$ref": "#/$defs/TriggerType"},
+        "filters": {"type": "object"},
+        "schedule": {"$ref": "#/$defs/Schedule"}
+      }
+    },
+    "Schedule": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["cron", "interval", "relative_to_field"]},
+        "cron": {"type": "string"},
+        "timezone": {"type": "string"},
+        "interval_s": {"type": "integer", "minimum": 300},
+        "relative": {
+          "type": "object",
+          "properties": {
+            "field": {"type": "string"},
+            "offset": {"type": "string"},
+            "at": {"type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$"},
+            "filter": {"type": "object"}
+          }
+        }
+      }
+    },
+    "Node": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$"},
+        "kind": {"type": "string", "enum": ["condition", "if", "action", "delay"]},
+        "label": {"type": "string", "maxLength": 120},
+        "filter": {"type": "object"},
+        "on_false": {"type": "string", "enum": ["stop", "else"]},
+        "then": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+        "else": {"type": "array", "items": {"$ref": "#/$defs/Node"}},
+        "type": {"type": "string"},
+        "params": {"type": "object"},
+        "on_error": {"type": "string", "enum": ["stop", "continue"]},
+        "run_as": {"type": "string", "enum": ["system", "owner", "role"]},
+        "duration": {"type": "string"},
+        "recheck": {"type": "boolean"}
+      }
+    }
+  }
+}

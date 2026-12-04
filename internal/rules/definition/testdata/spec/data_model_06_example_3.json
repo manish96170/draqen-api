@@ -1,0 +1,10 @@
+{ "v": 1,
+  "trigger": { "type": "issue_status_changed", "filters": { "to": { "category": { "eq": "completed" } } } },
+  "steps": [
+    { "id": "c1", "kind": "condition", "on_false": "stop", "filter": { "parent": { "null": false } } },
+    { "id": "c2", "kind": "condition", "on_false": "stop",
+      "filter": { "parent": { "children": { "every": { "status": { "category": { "in": ["completed", "canceled"] } } } } } } },
+    { "id": "a1", "kind": "action", "type": "issue.cascade", "on_error": "stop",
+      "params": { "target": "parent", "set": { "status": { "category": "completed" } } } }
+  ],
+  "layout": null }

@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "trigger": {
+    "type": "comment_added",
+    "filters": { "comment": { "visibility": { "eq": "external" }, "author_member_type": { "eq": "customer" } } }
+  },
+  "steps": [
+    { "id": "c1", "kind": "condition", "on_false": "stop",
+      "filter": { "status": { "name": { "eq": "Waiting on customer" } } } },
+    { "id": "a1", "kind": "action", "type": "issue.set_fields", "on_error": "stop",
+      "params": { "status": { "name": "In Progress" }, "priority": { "lte_to": 2 } } },
+    { "id": "i1", "kind": "if",
+      "filter": { "customer": { "tier": { "eq": "gold" } } },
+      "then": [
+        { "id": "a2", "kind": "action", "type": "notify", "on_error": "continue",
+          "params": { "to": ["{{issue.assignee.id}}", "role:support_lead"],
+                      "channels": ["inbox", "slack"],
+                      "message": "Gold customer replied on {{issue.key}}: {{trigger.comment.body}}" } }
+      ],
+      "else": [
+        { "id": "a3", "kind": "action", "type": "issue.comment.add", "on_error": "continue",
+          "params": { "visibility": "internal", "body": "Customer replied at {{now}}." } }
+      ] },
+    { "id": "d1", "kind": "delay", "duration": "PT4H", "recheck": true },
+    { "id": "a4", "kind": "action", "type": "notify", "on_error": "continue",
+      "params": { "to": ["{{issue.assignee.id}}"], "channels": ["email"],
+                  "message": "{{issue.key}} still has no reply 4h after the customer wrote." } }
+  ],
+  "layout": null
+}

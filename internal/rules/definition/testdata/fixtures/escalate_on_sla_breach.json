@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "trigger": {"type": "sla_breached"},
+  "steps": [
+    {"id": "raise_priority", "kind": "action", "type": "issue.set_fields", "params": {"fields": {"priority": "urgent"}}},
+    {"id": "tell_owner", "kind": "action", "type": "notify", "params": {"to": ["assignee", "team_lead"], "message": "SLA breached on {{issue.key}}"}, "on_error": "continue"}
+  ]
+}
