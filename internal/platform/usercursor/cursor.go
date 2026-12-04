@@ -74,10 +74,11 @@ func Since(ctx context.Context, q db.Querier, ws, user uuid.UUID, since int64) (
 	return cur, cur > since, nil
 }
 
-// checkTx requires a real transaction of this workspace and user in the ctx (db.TxInfo, put there by WithTx after app.set_context) and q to be it, and
-// returns the context's own handle: the statement runs there. A connection holds one transaction at a time, so q on the connection of the context proves
-// "same connection" only; a context whose transaction ended while another one runs on that connection is caught because the ended handle refuses every
-// statement (pgx.ErrTxClosed, mapped to ErrTxMismatch in store.go), so nothing reaches the new transaction.
+// checkTx requires a real transaction of this workspace and user in the ctx (db.TxInfo, put there by WithTx after app.set_context), q to be a live
+// handle of that same transaction, and returns the context's own handle: the statement runs there. A connection holds one transaction at a time, so the
+// connection alone proves nothing (an ended handle shares it with the transaction that runs now). Both directions are closed: the probe on q fails for an
+// ended transaction or savepoint, and the statement on the context handle fails for an ended context (pgx.ErrTxClosed, mapped to ErrTxMismatch in store.go).
+// When both succeed, both handles are live on one connection, so they are the same transaction or a live savepoint of it.
 func checkTx(ctx context.Context, q db.Querier, ws, user uuid.UUID) (db.Querier, error) {
 	ti, ok := db.TxInfoFrom(ctx)
 	switch {
@@ -91,6 +92,9 @@ func checkTx(ctx context.Context, q db.Querier, ws, user uuid.UUID) (db.Querier,
 		return nil, ErrForeignUser
 	case !db.SameTx(ti.Q, q):
 		return nil, ErrTxMismatch
+	}
+	if err := live(ctx, q); err != nil {
+		return nil, err
 	}
 	return ti.Q, nil
 }

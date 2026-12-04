@@ -15,7 +15,25 @@ import (
 const bumpSQL = `INSERT INTO user_cursors (workspace_id, user_id) VALUES ($1::uuid, $2::uuid)
  ON CONFLICT (workspace_id, user_id) DO UPDATE SET seq = user_cursors.seq + 1 RETURNING seq`
 
+// liveSQL is the liveness probe of the supplied querier (see live in cursor.go).
+const liveSQL = `SELECT 1`
+
 const readSQL = `SELECT seq FROM user_cursors WHERE workspace_id = $1::uuid AND user_id = $2::uuid`
+
+// live proves that the supplied handle is an open transaction or savepoint: an ended one refuses the statement (ErrTxMismatch). Any other failure is the caller's.
+func live(ctx context.Context, q db.Querier) error {
+	b := &pgx.Batch{}
+	b.Queue(liveSQL)
+	br := q.SendBatch(ctx, b)
+	_, err := br.Exec()
+	if cerr := br.Close(); err == nil {
+		err = cerr
+	}
+	if errors.Is(err, pgx.ErrTxClosed) {
+		return ErrTxMismatch
+	}
+	return err
+}
 
 func bump(ctx context.Context, q db.Querier, ws, user uuid.UUID) (int64, error) {
 	return one(ctx, q, bumpSQL, ws, user)

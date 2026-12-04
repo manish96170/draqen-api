@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
@@ -26,6 +27,7 @@ type rec struct {
 	seq    int64 // 0: no row
 	err    error
 	conn   *pgx.Conn
+	probes int  // liveness probes received
 	closed bool // the transaction ended (commit or rollback): every statement fails like pgx.ErrTxClosed
 }
 
@@ -63,8 +65,20 @@ func (x results) QueryRow() pgx.Row {
 }
 func (x results) Close() error { return nil }
 
+// Exec is the liveness probe (liveSQL): a closed transaction refuses it like pgx does.
+func (x results) Exec() (pgconn.CommandTag, error) {
+	if x.r.closed {
+		return pgconn.CommandTag{}, pgx.ErrTxClosed
+	}
+	return pgconn.CommandTag{}, nil
+}
+
 func (r *rec) SendBatch(_ context.Context, b *pgx.Batch) pgx.BatchResults {
 	for _, q := range b.QueuedQueries {
+		if q.SQL == liveSQL {
+			r.probes++
+			continue
+		}
 		r.calls = append(r.calls, call{q.SQL, q.Arguments})
 		if q.SQL == bumpSQL {
 			r.seq++
