@@ -1,0 +1,38 @@
+{
+ "anchors": [
+  "11111111-1111-4111-8111-111111111111"
+ ],
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "marks": [
+        {
+         "attrs": {
+          "mark_id": "11111111-1111-4111-8111-111111111111"
+         },
+         "type": "commentAnchor"
+        }
+       ],
+       "text": "x",
+       "type": "text"
+      },
+      {
+       "text": "y",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "accept_anchor_issue_field",
+ "profile": "issue_field",
+ "want_canonical": "{\"content\":[{\"content\":[{\"marks\":[{\"attrs\":{\"mark_id\":\"11111111-1111-4111-8111-111111111111\"},\"type\":\"commentAnchor\"}],\"text\":\"x\",\"type\":\"text\"},{\"text\":\"y\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"doc\"}",
+ "want_text": "xy"
+}

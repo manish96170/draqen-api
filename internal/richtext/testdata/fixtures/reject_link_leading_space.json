@@ -1,0 +1,31 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "marks": [
+        {
+         "attrs": {
+          "href": " https://example.com"
+         },
+         "type": "link"
+        }
+       ],
+       "text": "a",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_link_leading_space",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_link",
+ "want_path": "doc.content[0].content[0].marks[0].attrs.href"
+}

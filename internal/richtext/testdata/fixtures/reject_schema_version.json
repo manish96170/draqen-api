@@ -1,0 +1,18 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 2
+ },
+ "name": "reject_schema_version",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "schema"
+}

@@ -1,0 +1,20 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "attrs": {
+      "textAlign": "left"
+     },
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_text_align",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].attrs.textAlign"
+}
