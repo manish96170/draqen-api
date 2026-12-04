@@ -47,7 +47,7 @@ func (v Verifier) finish(ctx context.Context, q db.Querier, rep Report, all []an
 	lw := lastWritten(all)
 	purged := rep.RowsChecked == 0 && lw != nil
 	for _, a := range all {
-		if a.status != "failed" && a.to > rep.LastSeq && !(purged && a.to <= lw.to) {
+		if a.status != "failed" && a.to > rep.LastSeq && (!purged || a.to > lw.to) {
 			rep.AnchorMismatch = true
 			return bad(rep, a.to, "anchor ends at sequence %d but the chain ends at %d", a.to, rep.LastSeq)
 		}

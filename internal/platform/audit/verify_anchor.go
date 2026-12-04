@@ -132,7 +132,7 @@ func readObject(ctx context.Context, s objectstore.Store, a *anchorRow) ([]byte,
 	if err != nil {
 		return nil, objectstore.Info{}, err
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	b, err := io.ReadAll(io.LimitReader(rc, 1<<20))
 	return b, info, err
 }

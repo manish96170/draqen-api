@@ -42,7 +42,7 @@ type Anchorer struct {
 
 func NewAnchorer(d db.DB, cfg AnchorConfig) (*Anchorer, error) {
 	c, err := normalize(cfg.Config)
-	if d == nil || cfg.Store == nil || cfg.Retention < 0 || cfg.Retention < MinRetention || (cfg.Store != nil && !(cfg.Store.Caps().Has(objectstore.CapObjectLock) && cfg.Store.Caps().Has(objectstore.CapConditionalPut))) || err != nil {
+	if d == nil || cfg.Store == nil || cfg.Retention < 0 || cfg.Retention < MinRetention || (cfg.Store != nil && (!cfg.Store.Caps().Has(objectstore.CapObjectLock) || !cfg.Store.Caps().Has(objectstore.CapConditionalPut))) || err != nil {
 		return nil, errors.New("audit: anchorer needs a database, a store, a retention of at least one year, a store with object_lock and conditional_put, and valid limits")
 	}
 	cfg.Config = c

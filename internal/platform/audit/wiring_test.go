@@ -42,10 +42,18 @@ func TestEverySchedulerIsBuiltWithTheAuditTicks(t *testing.T) {
 // The gate is not vacuous: on a tree that builds a scheduler it reports the file, and it is quiet when the ticks are passed.
 func TestWiringGateSeesAScheduler(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(filepath.Join(dir, "cmd", "a"), 0o755)
-	os.MkdirAll(filepath.Join(dir, "cmd", "b"), 0o755)
-	os.WriteFile(filepath.Join(dir, "cmd", "a", "main.go"), []byte("package main\nvar _ = scheduler.New(d, ts...)\n"), 0o644)
-	os.WriteFile(filepath.Join(dir, "cmd", "b", "main.go"), []byte("package main\nvar _ = scheduler.New(d, audit.Ticks(s, a)...)\n"), 0o644)
+	if err := os.MkdirAll(filepath.Join(dir, "cmd", "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "cmd", "b"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cmd", "a", "main.go"), []byte("package main\nvar _ = scheduler.New(d, ts...)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cmd", "b", "main.go"), []byte("package main\nvar _ = scheduler.New(d, audit.Ticks(s, a)...)\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	builds, missing := wiringFindings(t, dir)
 	if len(builds) != 2 || len(missing) != 1 || !strings.HasSuffix(missing[0], "cmd/a/main.go") {
 		t.Fatalf("%v %v", builds, missing)
