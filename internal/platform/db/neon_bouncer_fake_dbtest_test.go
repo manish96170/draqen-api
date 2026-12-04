@@ -3,8 +3,10 @@
 package db_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -12,7 +14,31 @@ import (
 	"time"
 )
 
-// TestBouncerChild is the child process of the cleanup tests; DQ_U102_* select the failure to inject and the forced name.
+// injectFault is the hook run once the bouncer exists. It first proves from the daemon that both owned objects exist and are connected
+// (exit 77 otherwise, which no test accepts), then writes the marker the parent waits for, then injects the failure.
+func injectFault(fault string) func(*testing.T, bouncerRes) {
+	return func(t *testing.T, r bouncerRes) {
+		_, e1 := dockerBG("inspect", "-f", "{{.Id}}", r.CtrID)
+		_, e2 := dockerBG("network", "inspect", "-f", "{{.Id}}", r.NetID)
+		eps, _ := dockerBG("network", "inspect", "-f", "{{range .Containers}}{{.Name}} {{end}}", r.NetID)
+		if e1 != nil || e2 != nil || !strings.Contains(eps, r.CtrName) || !strings.Contains(eps, r.PgName) {
+			fmt.Println("NOT CREATED OR NOT CONNECTED")
+			os.Exit(77)
+		}
+		_ = os.WriteFile(os.Getenv("DQ_U102_MARK"), nil, 0o644)
+		switch fault {
+		case "fatal":
+			t.Fatal("injected failure")
+		case "panic":
+			panic("injected panic")
+		case "wait":
+			time.Sleep(time.Minute)
+		}
+		t.SkipNow()
+	}
+}
+
+// TestBouncerChild is the child process of the cleanup tests; DQ_U102_* select the failure to inject, the forced name and timeouts.
 func TestBouncerChild(t *testing.T) {
 	fault := os.Getenv("DQ_U102_FAULT")
 	if fault == "" {
@@ -27,17 +53,10 @@ func TestBouncerChild(t *testing.T) {
 	if d, err := time.ParseDuration(os.Getenv("DQ_U102_RUNTO")); err == nil {
 		bouncerRunTimeout = d
 	}
-	afterBouncerStart = func(t *testing.T) {
-		switch fault {
-		case "fatal":
-			t.Fatal("injected failure")
-		case "panic":
-			panic("injected panic")
-		case "wait":
-			time.Sleep(time.Minute)
-		}
-		t.SkipNow()
+	if os.Getenv("DQ_U102_SUB") != "" {
+		signal.Notify(make(chan os.Signal, 4), syscall.SIGTERM)
 	}
+	afterBouncerStart = injectFault(fault)
 	startBouncer(t, "postgres://u:p@127.0.0.1:5555/db")
 }
 
@@ -46,29 +65,32 @@ type child struct {
 	err            error
 }
 
-// runChild runs the child with the fake docker; sig is sent once the file waitFor exists in the state directory.
 func runChild(t *testing.T, env []string, waitFor string, sig os.Signal) child {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(fakeDocker), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	return runChildIn(t, dir, env, waitFor, sig)
+	dir := fakeDir(t)
+	return runChildIn(t, dir, "TestBouncerChild", env, waitFor, sig)
 }
 
-func runChildIn(t *testing.T, dir string, env []string, waitFor string, sig os.Signal) child {
+// runChildIn runs a child test binary (bounded). If sig is set it first waits for the file waitFor in dir and fails if it never appears.
+func runChildIn(t *testing.T, dir, run string, env []string, waitFor string, sig os.Signal) child {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestBouncerChild$")
-	cmd.Env = append(append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FAKE_STATE="+dir), env...)
+	cmd := exec.Command(os.Args[0], "-test.run=^"+run+"$")
+	cmd.Env = append(append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"), "FAKE_STATE="+dir, "DQ_U102_MARK="+filepath.Join(dir, "hook")), env...)
 	var out strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
 	if sig != nil {
-		for i := 0; i < 200; i++ {
+		for i := 0; ; i++ {
 			if m, _ := filepath.Glob(filepath.Join(dir, waitFor)); len(m) > 0 {
 				break
+			}
+			if i > 400 {
+				_ = cmd.Process.Kill()
+				t.Fatalf("marker %s never appeared:\n%s", waitFor, out.String())
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
@@ -76,12 +98,10 @@ func runChildIn(t *testing.T, dir string, env []string, waitFor string, sig os.S
 			t.Fatalf("signal child: %v", err)
 		}
 	}
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
 	var err error
 	select {
 	case err = <-done:
-	case <-time.After(60 * time.Second):
+	case <-time.After(90 * time.Second):
 		_ = cmd.Process.Kill()
 		t.Fatalf("child did not finish:\n%s", out.String())
 	}
@@ -94,7 +114,7 @@ func (c child) left(t *testing.T) []string {
 	m, _ := filepath.Glob(filepath.Join(c.dir, "*.*"))
 	var r []string
 	for _, f := range m {
-		if b := filepath.Base(f); b != "docker" && b != "once" && b != "log" {
+		if b := filepath.Base(f); b != "docker" && b != "once" && b != "inspected" && b != "inspectedn" && b != "log" && b != "hook" {
 			r = append(r, b)
 		}
 	}
@@ -102,11 +122,8 @@ func (c child) left(t *testing.T) []string {
 }
 
 func (c child) exited(code int) bool {
-	if code == 0 {
-		return c.err == nil
-	}
 	ee, ok := c.err.(*exec.ExitError)
-	return ok && ee.ExitCode() == code
+	return (code == 0 && c.err == nil) || (ok && ee.ExitCode() == code)
 }
 
 func (c child) signaled(s syscall.Signal) bool {

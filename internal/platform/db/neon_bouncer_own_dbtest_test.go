@@ -4,16 +4,13 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"os"
 	"os/exec"
-	"strconv"
+	"regexp"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
-
-	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
 const runLabel = "draqen-bouncer-run"
@@ -23,6 +20,7 @@ var (
 	bouncerRunTimeout       = 90 * time.Second
 	dockerCtx, cancelDocker = context.WithCancel(context.Background())
 	inflight                sync.WaitGroup
+	fullID                  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // docker runs one command bounded by timeout. Creation commands pass parent = dockerCtx so a signal cancels them; the signal path waits
@@ -38,7 +36,10 @@ func docker(parent context.Context, timeout time.Duration, args ...string) (stri
 	return strings.TrimSpace(string(out)), err
 }
 
-// waitDocker blocks, bounded, until every in-flight docker command has ended (after cancelDocker).
+func dockerBG(args ...string) (string, error) {
+	return docker(context.Background(), cleanupTimeout, args...)
+}
+
 func waitDocker() {
 	done := make(chan struct{})
 	go func() { inflight.Wait(); close(done) }()
@@ -48,99 +49,96 @@ func waitDocker() {
 	}
 }
 
-// removeSettled is removeOwned, repeated for a few seconds while a creation may still be in flight at the daemon (the CLI was cancelled or
-// timed out after submitting it), so a late create is also caught. A creation that is known to have finished needs one pass.
-func removeSettled(kind, name, token string, maybeInFlight *atomic.Bool) error {
-	passes := 1
-	if maybeInFlight.Load() {
-		passes = 6
-	}
-	var err error
-	for i := 0; i < passes; i++ {
-		if err = removeOwned(kind, name, token); err != nil {
-			return err
-		}
-		if i+1 < passes {
-			time.Sleep(500 * time.Millisecond)
-		}
-	}
-	return err
-}
-
-func dockerBG(args ...string) (string, error) {
-	return docker(context.Background(), cleanupTimeout, args...)
-}
-
 func absent(out string) bool {
 	o := strings.ToLower(out)
 	return strings.Contains(o, "no such") || strings.Contains(o, "not found")
 }
 
-// removeOwned removes the container or network name only if its run label equals token. An existing object of someone else, or one that is
-// already gone, is left alone. A network is emptied of attached endpoints first.
-func removeOwned(kind, name, token string) error {
-	insp, rm := []string{"inspect", "-f", `{{index .Config.Labels "` + runLabel + `"}}`, name}, []string{"rm", "-fv", name}
-	if kind == "network" {
-		insp = []string{"network", "inspect", "-f", `{{index .Labels "` + runLabel + `"}}`, name}
-		rm = []string{"network", "rm", name}
-	}
-	out, err := dockerBG(insp...)
+// res is one container or network created by this run. It is removed only by the full id Docker returned at creation (an id names exactly
+// one object and cannot be taken over by a later object of the same name). If the creation was cut short before an id was seen, the object
+// is found again by this run's random token label and removed by the id of that match, never by name alone.
+type res struct {
+	kind, name, token string
+	mu                sync.Mutex
+	id                string
+	maybe             bool     // a creation may still be in flight at the daemon
+	attached          []string // endpoints this run connected to a network; only these are ever disconnected
+}
+
+func (r *res) create(args ...string) (string, error) {
+	r.mu.Lock()
+	r.maybe = true
+	r.mu.Unlock()
+	out, err := docker(dockerCtx, bouncerRunTimeout, args...)
 	if err != nil {
-		if absent(out) {
-			return nil
-		}
-		return fmt.Errorf("inspect %s %s: %v", kind, name, err)
+		return out, err
 	}
-	if out != token {
-		return nil
-	}
-	if kind == "network" {
-		eps, _ := dockerBG("network", "inspect", "-f", "{{range .Containers}}{{.Name}} {{end}}", name)
-		for _, c := range strings.Fields(eps) {
-			_, _ = dockerBG("network", "disconnect", "-f", name, c)
+	for _, ln := range strings.Fields(out) {
+		if fullID.MatchString(ln) {
+			r.mu.Lock()
+			r.id, r.maybe = ln, false
+			r.mu.Unlock()
+			return out, nil
 		}
 	}
-	if out, err := dockerBG(rm...); err != nil && !absent(out) {
-		return fmt.Errorf("remove %s %s: %v: %s", kind, name, err, out[:min(len(out), 200)])
+	return out, errors.New("no object id in the create output")
+}
+
+func (r *res) attach(id string) { r.mu.Lock(); r.attached = append(r.attached, id); r.mu.Unlock() }
+
+func (r *res) cmds() (list, inspect, rm []string) {
+	if r.kind == "network" {
+		return []string{"network", "ls", "--format", "{{.ID}} {{.Name}}"}, []string{"network", "inspect", "-f", `{{index .Labels "` + runLabel + `"}}`}, []string{"network", "rm"}
+	}
+	return []string{"ps", "-a", "--format", "{{.ID}} {{.Names}}"}, []string{"inspect", "-f", `{{index .Config.Labels "` + runLabel + `"}}`}, []string{"rm", "-fv"}
+}
+
+// remove deletes the object. While a creation may be in flight it keeps looking for a few seconds, so a late create is caught too.
+func (r *res) remove() error {
+	r.mu.Lock()
+	id, att, passes := r.id, append([]string(nil), r.attached...), 1
+	if id == "" && r.maybe {
+		passes = 6
+	}
+	r.mu.Unlock()
+	list, inspect, rm := r.cmds()
+	for i := 0; i < passes; i++ {
+		if id == "" {
+			out, err := dockerBG(append(list, "--filter", "label="+runLabel+"="+r.token)...)
+			if err == nil {
+				for _, ln := range strings.Split(out, "\n") {
+					if f := strings.Fields(ln); len(f) == 2 && f[1] == r.name && fullID.MatchString(f[0]) {
+						id = f[0]
+					}
+				}
+			}
+		}
+		if id != "" {
+			return r.removeID(id, att, inspect, rm)
+		}
+		if i+1 < passes {
+			time.Sleep(500 * time.Millisecond)
+		}
 	}
 	return nil
 }
 
-// sweepStale removes bouncer containers and networks of this prefix whose owner process is verifiably dead on this host. It is the recovery
-// for a go test timeout or SIGKILL, which no handler can survive; only resources carrying the run label are considered.
-func sweepStale(prefix string) {
-	for _, kind := range []string{"container", "network"} {
-		list, ins := []string{"ps", "-a", "--format", "{{.Names}}"}, "{{index .Config.Labels "
-		if kind == "network" {
-			list, ins = []string{"network", "ls", "--format", "{{.Name}}"}, "{{index .Labels "
-		}
-		names, _ := dockerBG(append(list, "--filter", "label="+runLabel)...)
-		for _, n := range strings.Fields(names) {
-			if !strings.HasPrefix(n, prefix+"-") {
-				continue
-			}
-			f := `"` + dockerargs.LabelPID + `"}}|` + ins + `"` + dockerargs.LabelHost + `"}}|` + ins + `"` + dockerargs.LabelStart + `"}}|` + ins + `"` + runLabel + `"}}`
-			cmd := []string{"inspect"}
-			if kind == "network" {
-				cmd = []string{"network", "inspect"}
-			}
-			out, err := dockerBG(append(cmd, "-f", ins+f, n)...)
-			v := strings.Split(out, "|")
-			if err != nil || len(v) < 4 || v[1] != dockerargs.HostID() || ownerAlive(v[0], v[2]) {
-				continue
-			}
-			if err := removeOwned(kind, n, v[3]); err != nil {
-				fmt.Fprintf(os.Stderr, "bouncer sweep: %v\n", err)
-			}
-		}
-	}
-}
-
-func ownerAlive(pidStr, start string) bool {
-	pid, err := strconv.Atoi(pidStr)
+func (r *res) removeID(id string, att, inspect, rm []string) error {
+	out, err := dockerBG(append(inspect, id)...)
 	if err != nil {
-		return true
+		if absent(out) {
+			return nil
+		}
+		return fmt.Errorf("inspect %s %s: %v", r.kind, r.name, err)
 	}
-	st, ok := dockerargs.ProcStart(pid)
-	return ok && (start == "" || start == strconv.FormatInt(st, 10))
+	if out != r.token {
+		return nil
+	}
+	for _, a := range att {
+		_, _ = dockerBG("network", "disconnect", "-f", id, a)
+	}
+	if out, err := dockerBG(append(rm, id)...); err != nil && !absent(out) {
+		return fmt.Errorf("remove %s %s: %v: %s", r.kind, r.name, err, out[:min(len(out), 200)])
+	}
+	return nil
 }

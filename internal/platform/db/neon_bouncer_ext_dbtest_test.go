@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -48,39 +47,35 @@ func startBouncer(t *testing.T, appDSN string) string {
 	}
 	pw, _ := u.User.Password()
 	prefix, suffix, token := bouncerPrefix(), nameSuffix(), mustHex(16)
-	name, network := prefix+"-"+suffix, prefix+"-net-"+suffix
-	sweepStale(prefix)
-	pgOut, err := dockerBG("ps", "--filter", "publish="+u.Port(), "--format", "{{.Names}}")
-	pgNames := strings.Fields(pgOut)
-	if err != nil || len(pgNames) != 1 {
+	pgOut, err := dockerBG("ps", "--filter", "publish="+u.Port(), "--format", "{{.ID}} {{.Names}}")
+	pg := strings.Fields(pgOut)
+	if err != nil || len(pg) != 2 {
 		unavailable(t, "cannot find the postgres container to bridge")
 	}
-	pgName := pgNames[0]
-	// Each guard is registered before its resource is created and removes it only if it carries this run's token, so an ambiguous create,
-	// a failure, a panic or an interrupt cleans up, and an existing object with the same name is never touched. LIFO: container, then network.
-	var netMaybe, ctrMaybe atomic.Bool
-	netMaybe.Store(true)
-	guard(t, func() error { return removeSettled("network", network, token, &netMaybe) })
-	if out, err := docker(dockerCtx, bouncerRunTimeout, append(append([]string{"network", "create"}, ownLabels(token)...), network)...); err != nil {
+	nw := &res{kind: "network", name: prefix + "-net-" + suffix, token: token}
+	ctr := &res{kind: "container", name: prefix + "-" + suffix, token: token}
+	// Each guard is registered before its object is created. Removal is by the id Docker returned (or by the id found through this run's
+	// token label), never by name, so nothing this run did not create is removed. LIFO: container, then network.
+	guard(t, nw.remove)
+	if out, err := nw.create(append(append([]string{"network", "create"}, ownLabels(token)...), nw.name)...); err != nil {
 		unavailable(t, "cannot create the bridge network (%s)", out[:min(len(out), 200)])
 	}
-	netMaybe.Store(false)
-	if out, err := dockerBG("network", "connect", network, pgName); err != nil {
+	nw.attach(pg[0])
+	if out, err := dockerBG("network", "connect", nw.id, pg[0]); err != nil {
 		unavailable(t, "cannot connect postgres to the bridge network (%s)", out[:min(len(out), 200)])
 	}
-	ctrMaybe.Store(true)
-	guard(t, func() error { return removeSettled("container", name, token, &ctrMaybe) })
-	args := append([]string{"run", "-d", "--rm", "--name", name, "--network", network, "-p", "127.0.0.1::5432"}, ownLabels(token)...)
-	args = append(args, "-e", "DB_HOST="+pgName, "-e", "DB_PORT=5432", "-e", "DB_USER="+u.User.Username(), "-e", "DB_PASSWORD="+pw,
+	guard(t, ctr.remove)
+	args := append([]string{"run", "-d", "--rm", "--name", ctr.name, "--network", nw.id, "-p", "127.0.0.1::5432"}, ownLabels(token)...)
+	args = append(args, "-e", "DB_HOST="+pg[1], "-e", "DB_PORT=5432", "-e", "DB_USER="+u.User.Username(), "-e", "DB_PASSWORD="+pw,
 		"-e", "POOL_MODE=transaction", "-e", "DEFAULT_POOL_SIZE=1", "-e", "MAX_CLIENT_CONN=50", "-e", "AUTH_TYPE=scram-sha-256",
 		"-e", "MAX_PREPARED_STATEMENTS=1000", bouncerImage)
-	if out, err := docker(dockerCtx, bouncerRunTimeout, args...); err != nil {
+	if out, err := ctr.create(args...); err != nil {
 		unavailable(t, "cannot start pgbouncer container (%s)", out[:min(len(out), 200)])
 	}
-	ctrMaybe.Store(false)
 	if afterBouncerStart != nil {
-		afterBouncerStart(t)
+		afterBouncerStart(t, bouncerRes{ctr.id, nw.id, ctr.name, nw.name, pg[1]})
 	}
+	name := ctr.id
 	out, err := dockerBG("port", name, "5432/tcp")
 	if err != nil {
 		unavailable(t, "no pgbouncer port mapping")

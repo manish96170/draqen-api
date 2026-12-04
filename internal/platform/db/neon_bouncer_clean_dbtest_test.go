@@ -3,25 +3,13 @@
 package db_test
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"os/signal"
-	"strconv"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
-
-	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
-)
-
-// Test hooks: afterBouncerStart injects a failure once the container exists, nameSuffix lets a test force a name collision.
-var (
-	afterBouncerStart func(t *testing.T)
-	nameSuffix        = func() string { return mustHex(6) }
-	sigFatal          = []os.Signal{os.Interrupt, syscall.SIGTERM}
 )
 
 // guardFn is one cleanup, run at most once successfully; a failed run is retried and reported, never silently dropped.
@@ -92,8 +80,8 @@ func unregister(g *guardFn) {
 	}
 }
 
-// watchSignal cancels in-flight docker commands, waits for them, removes owned resources, then re-raises the signal with the default
-// disposition (a second signal during cleanup is therefore not swallowed).
+// watchSignal cancels in-flight docker commands, waits for them, removes owned resources, then re-raises the signal (a second signal
+// during cleanup is not swallowed, because this handler stops first).
 func watchSignal(ch chan os.Signal, stop chan struct{}) {
 	select {
 	case <-stop:
@@ -110,36 +98,23 @@ func watchSignal(ch chan os.Signal, stop chan struct{}) {
 				fmt.Fprintf(os.Stderr, "bouncer cleanup on signal failed: %v\n", err)
 			}
 		}
-		if p, err := os.FindProcess(os.Getpid()); err == nil {
-			_ = p.Signal(s)
-		}
+		reraise(s)
+	}
+}
+
+// reraise ends the process with the signal that interrupted it. Other subscribers get one second to act; if the process is still alive the
+// handlers for the signal are reset so the default action applies, and only then does it exit with the shell convention 128+n.
+func reraise(s os.Signal) {
+	p, err := os.FindProcess(os.Getpid())
+	if err == nil {
+		_ = p.Signal(s)
 		time.Sleep(time.Second)
-		os.Exit(130)
+		signal.Reset(s)
+		_ = p.Signal(s)
+		time.Sleep(time.Second)
 	}
-}
-
-// bouncerPrefix is DRAQEN_TEST_CONTAINER_PREFIX when set, else dq-u55 (no trailing hyphen).
-func bouncerPrefix() string {
-	if p := os.Getenv("DRAQEN_TEST_CONTAINER_PREFIX"); p != "" {
-		return p
+	if n, ok := s.(syscall.Signal); ok {
+		os.Exit(128 + int(n))
 	}
-	return "dq-u55"
-}
-
-func mustHex(n int) string {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		panic("bouncer helper: no entropy: " + err.Error())
-	}
-	return hex.EncodeToString(b)
-}
-
-// ownLabels mark a resource as created by this run: the testkit reaper labels plus a per-run token that every removal verifies first.
-func ownLabels(token string) []string {
-	l := []string{"--label", dockerargs.LabelKey + "=1", "--label", dockerargs.LabelPID + "=" + strconv.Itoa(os.Getpid()),
-		"--label", dockerargs.LabelHost + "=" + dockerargs.HostID(), "--label", runLabel + "=" + token}
-	if st, ok := dockerargs.ProcStart(os.Getpid()); ok {
-		l = append(l, "--label", dockerargs.LabelStart+"="+strconv.FormatInt(st, 10))
-	}
-	return l
+	os.Exit(130)
 }
