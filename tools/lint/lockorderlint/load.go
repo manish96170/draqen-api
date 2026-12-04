@@ -99,6 +99,9 @@ func (src *source) world(rels []string, goos string) (*typedkit.World, map[strin
 		w.Pkgs = append(w.Pkgs, pk)
 	}
 	sort.Slice(w.Pkgs, func(i, j int) bool { return w.Pkgs[i].Rels[0] < w.Pkgs[j].Rels[0] })
+	if len(l.errs) > 0 {
+		return nil, nil, l.failure(len(w.Pkgs))
+	}
 	return w, l.errs, nil
 }
 
@@ -130,4 +133,14 @@ func (l *loader) ImportFrom(path, dir string, mode types.ImportMode) (*types.Pac
 		}
 	}
 	return l.gc.ImportFrom(path, dir, mode)
+}
+
+// failure lists every type error kept, sorted and never truncated, with the accounting of the configuration.
+func (l *loader) failure(pkgs int) error {
+	var all []string
+	for _, es := range l.errs {
+		all = append(all, es...)
+	}
+	sort.Strings(all)
+	return fmt.Errorf("type-check failed, refusing to pass an unanalysed tree [%s]: %d errors kept, %d packages loaded:\n\t%s", l.goos, len(all), pkgs, strings.Join(all, "\n\t"))
 }

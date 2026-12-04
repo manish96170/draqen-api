@@ -3,6 +3,7 @@
 package typedkit
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/importer"
@@ -112,6 +113,9 @@ func load(root string, inScope func(rel string) bool, seen lintkit.Seen) (*World
 	}
 	l.markPending(fset)
 	if err := l.resolveExports(); err != nil {
+		if len(l.errs) > 0 {
+			err = fmt.Errorf("%w\n%s", err, l.report(len(l.byPath)))
+		}
 		return nil, err
 	}
 	for _, pk := range l.byPath {
@@ -119,11 +123,7 @@ func load(root string, inScope func(rel string) bool, seen lintkit.Seen) (*World
 		w.Pkgs = append(w.Pkgs, pk)
 	}
 	if len(l.errs) > 0 {
-		sort.Strings(l.errs)
-		if len(l.errs) > 10 {
-			l.errs = append(l.errs[:10], fmt.Sprintf("... and %d more", len(l.errs)-10))
-		}
-		return nil, fmt.Errorf("type-check failed, refusing to pass an unanalysed tree:\n\t%s", strings.Join(l.errs, "\n\t"))
+		return nil, errors.New(l.report(len(w.Pkgs)))
 	}
 	sort.Slice(w.Pkgs, func(i, j int) bool { return w.Pkgs[i].Rels[0] < w.Pkgs[j].Rels[0] })
 	return w, nil
@@ -164,4 +164,10 @@ func (l *loader) Import(path string) (*types.Package, error) {
 		l.src = importer.ForCompiler(l.fset, "source", nil).(types.ImporterFrom)
 	}
 	return l.src.ImportFrom(path, l.root, 0)
+}
+
+// report lists every error kept, sorted and never truncated, with the accounting of the run.
+func (l *loader) report(pkgs int) string {
+	sort.Strings(l.errs)
+	return fmt.Sprintf("type-check failed, refusing to pass an unanalysed tree: %d errors kept, %d packages loaded:\n\t%s", len(l.errs), pkgs, strings.Join(l.errs, "\n\t"))
 }
