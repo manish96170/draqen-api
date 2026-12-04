@@ -15,5 +15,9 @@ func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
 	if err != nil || host != first || portOf(req.URL) != portOf(via[0].URL) {
 		return blocked("redirect leaves the original host")
 	}
+	if r := req.Response; r != nil {
+		c.rg.note(host, r.StatusCode, r.Header)
+		return c.rg.check(host)
+	}
 	return nil
 }

@@ -1,7 +1,6 @@
 package safehttp
 
 import (
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -39,15 +38,4 @@ func poolWithCA(in []byte, system func() (*x509.CertPool, error)) (*x509.CertPoo
 		return nil, errors.New("safehttp: CA bundle is empty")
 	}
 	return pool, nil
-}
-
-func isTLSError(err error) bool {
-	var ua x509.UnknownAuthorityError
-	var he x509.HostnameError
-	var ci x509.CertificateInvalidError
-	var cv *tls.CertificateVerificationError
-	var rh tls.RecordHeaderError
-	var al tls.AlertError
-	return errors.As(err, &ua) || errors.As(err, &he) || errors.As(err, &ci) || errors.As(err, &cv) ||
-		errors.As(err, &rh) || errors.As(err, &al)
 }

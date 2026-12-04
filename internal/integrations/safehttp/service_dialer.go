@@ -2,7 +2,6 @@ package safehttp
 
 import (
 	"context"
-	"errors"
 	"net"
 	"net/netip"
 	"syscall"
@@ -56,11 +55,11 @@ func (d *dialer) DialContext(ctx context.Context, network, addr string) (net.Con
 	addrs := []netip.Addr{lit}
 	if !lit.IsValid() {
 		if addrs, err = d.res.LookupNetIP(ctx, "ip", norm); err != nil {
-			return nil, err
+			return nil, transport("dns")
 		}
 	}
 	if len(addrs) == 0 {
-		return nil, errors.New("safehttp: no addresses for host")
+		return nil, transport("dns")
 	}
 	for _, a := range addrs {
 		if err := d.policy.CheckIP(a); err != nil {
@@ -80,7 +79,7 @@ func (d *dialer) DialContext(ctx context.Context, network, addr string) (net.Con
 			break
 		}
 	}
-	return nil, last
+	return nil, transport(failReason(last))
 }
 
 func (d *dialer) control(_, address string, _ syscall.RawConn) error {

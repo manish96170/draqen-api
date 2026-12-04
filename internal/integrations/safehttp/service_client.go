@@ -8,13 +8,11 @@
 package safehttp
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -41,6 +39,8 @@ type Config struct {
 type Client struct {
 	hc     *http.Client
 	tr     *http.Transport
+	d      *dialer
+	tlsCfg *tls.Config
 	policy Policy
 	ports  map[string]bool
 	br     *breaker
@@ -75,7 +75,7 @@ func newWith(cfg Config, dial dialFunc) (*Client, error) {
 	if clk == nil {
 		clk = clock.System()
 	}
-	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2", "http/1.1"}}
 	if len(cfg.CAPEM) > 0 {
 		if tlsCfg.RootCAs, err = poolWithCA(cfg.CAPEM, x509.SystemCertPool); err != nil {
 			return nil, err
@@ -84,10 +84,11 @@ func newWith(cfg Config, dial dialFunc) (*Client, error) {
 	d := newDialer(pol, cfg.Resolver, ports, dial)
 	tr := &http.Transport{
 		DialContext: d.DialContext, TLSClientConfig: tlsCfg, ForceAttemptHTTP2: true,
-		TLSHandshakeTimeout: timeout, MaxResponseHeaderBytes: maxHeaderBytes,
-		IdleConnTimeout: 30 * time.Second, MaxIdleConns: 16, MaxIdleConnsPerHost: 4,
+		MaxResponseHeaderBytes: maxHeaderBytes,
+		IdleConnTimeout:        30 * time.Second, MaxIdleConns: 16, MaxIdleConnsPerHost: 4,
 	}
-	c := &Client{tr: tr, policy: pol, ports: ports, br: newBreaker(clk), rg: newRetryGate(clk)}
+	c := &Client{tr: tr, d: d, tlsCfg: tlsCfg, policy: pol, ports: ports, br: newBreaker(clk), rg: newRetryGate(clk)}
+	tr.DialTLSContext = c.dialTLS
 	c.hc = &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: c.checkRedirect}
 	return c, nil
 }
@@ -110,36 +111,25 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	if err := c.rg.check(host); err != nil {
 		return nil, err
 	}
-	if err := c.br.allow(); err != nil {
+	req = prepare(req)
+	tk, err := c.br.allow()
+	if err != nil {
 		return nil, err
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return nil, c.failed(req.Context(), err)
+		return nil, c.failed(req.Context(), tk, err)
 	}
 	c.rg.note(host, resp.StatusCode, resp.Header)
-	c.br.record(resp.StatusCode < http.StatusInternalServerError)
-	if resp.ContentLength > MaxResponseBytes {
+	c.br.record(tk, resp.StatusCode < http.StatusInternalServerError)
+	if e := resp.Header.Get("Content-Encoding"); e != "" && !strings.EqualFold(e, "identity") {
+		_ = resp.Body.Close()
+		return nil, ErrEncoding
+	}
+	if hasBody(req.Method, resp.StatusCode) && resp.ContentLength > MaxResponseBytes {
 		_ = resp.Body.Close()
 		return nil, ErrResponseTooLarge
 	}
 	resp.Body = limitBody(resp.Body, MaxResponseBytes)
 	return resp, nil
-}
-
-func (c *Client) failed(ctx context.Context, err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		err = ue.Err
-	}
-	switch {
-	case errors.Is(err, ErrHostBlocked), errors.Is(err, ErrTooManyRedirects), ctx.Err() != nil:
-		c.br.skip()
-	case isTLSError(err):
-		c.br.record(false)
-		return fmt.Errorf("%w: %v", ErrTLSFailed, err)
-	default:
-		c.br.record(false)
-	}
-	return err
 }

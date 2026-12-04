@@ -41,7 +41,7 @@ func (g *retryGate) check(host string) error {
 }
 
 func (g *retryGate) note(host string, status int, h http.Header) {
-	if status != http.StatusTooManyRequests && status != http.StatusServiceUnavailable {
+	if !retryStatus(status) {
 		return
 	}
 	now := g.clk.Now()
@@ -79,9 +79,10 @@ func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
 	if v == "" {
 		return 0, false
 	}
-	if s, err := strconv.ParseUint(v, 10, 63); err == nil {
-		if s > uint64(MaxRetryAfter/time.Second) {
-			return MaxRetryAfter, true
+	if digits(v) {
+		s, err := strconv.ParseUint(v, 10, 63)
+		if err != nil || s > uint64(MaxRetryAfter/time.Second) {
+			return MaxRetryAfter, true // any syntactically valid number, however large, saturates at the cap
 		}
 		return time.Duration(s) * time.Second, true
 	}
@@ -91,4 +92,23 @@ func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
 	}
 	d := t.Sub(now)
 	return max(0, min(d, MaxRetryAfter)), true
+}
+
+func digits(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if v[i] < '0' || v[i] > '9' {
+			return false
+		}
+	}
+	return v != ""
+}
+
+// retryStatus: the statuses whose Retry-After is honoured. A redirect carrying one is not followed before it elapses.
+func retryStatus(code int) bool {
+	switch code {
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable, http.StatusMovedPermanently, http.StatusFound,
+		http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		return true
+	}
+	return false
 }

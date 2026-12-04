@@ -20,7 +20,7 @@ func TestParseRetryAfter(t *testing.T) {
 	}{
 		{"10", 10 * time.Second, true}, {"0", 0, true}, {" 7 ", 7 * time.Second, true},
 		{"-1", 0, false}, {"abc", 0, false}, {"", 0, false}, {"1.5", 0, false},
-		{"99999999999999999999", 0, false},
+		{"99999999999999999999", MaxRetryAfter, true}, {"999999999999999999999999999", MaxRetryAfter, true},
 		{"86400", MaxRetryAfter, true},
 		{now.Add(20 * time.Second).Format(http.TimeFormat), 20 * time.Second, true},
 		{now.Add(-time.Hour).Format(http.TimeFormat), 0, true},

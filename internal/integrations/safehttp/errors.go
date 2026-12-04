@@ -19,6 +19,8 @@ var (
 	ErrResponseTooLarge = errors.New("integration_response_too_large")
 	ErrTooManyRedirects = errors.New("integration_too_many_redirects")
 	ErrRetryAfter       = errors.New("integration_retry_after")
+	ErrTransport        = errors.New("integration_transport_failed")
+	ErrEncoding         = errors.New("integration_unsupported_encoding")
 )
 
 // RetryAfterError reports that the remote asked us to wait; no request was sent.
@@ -42,3 +44,6 @@ func Code(err error) string {
 }
 
 func blocked(reason string) error { return fmt.Errorf("%w: %s", ErrHostBlocked, reason) }
+
+// transport returns a sanitised failure: a fixed reason, never the peer address, resolver text or URL.
+func transport(reason string) error { return fmt.Errorf("%w: %s", ErrTransport, reason) }

@@ -10,7 +10,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
-func fail(t *testing.T, b *breaker, n int) {
+func fail(t *testing.T, b *tb, n int) {
 	t.Helper()
 	for i := 0; i < n; i++ {
 		if err := b.allow(); err != nil {
@@ -22,7 +22,7 @@ func fail(t *testing.T, b *breaker, n int) {
 
 func TestBreakerOpensOnFifthFailureInWindow(t *testing.T) {
 	clk := clock.Fake(t0)
-	b := newBreaker(clk)
+	b := newTB(clk)
 	fail(t, b, 4)
 	if err := b.allow(); err != nil {
 		t.Fatalf("open after 4 failures: %v", err)
@@ -35,7 +35,7 @@ func TestBreakerOpensOnFifthFailureInWindow(t *testing.T) {
 
 func TestBreakerWindowBoundarySecond(t *testing.T) {
 	clk := clock.Fake(t0)
-	b := newBreaker(clk)
+	b := newTB(clk)
 	fail(t, b, 1)
 	clk.Advance(30*time.Second - time.Nanosecond)
 	fail(t, b, 3)
@@ -45,7 +45,7 @@ func TestBreakerWindowBoundarySecond(t *testing.T) {
 		t.Fatalf("5th failure 1ns inside the window = %v, want open", err)
 	}
 	clk2 := clock.Fake(t0)
-	b2 := newBreaker(clk2)
+	b2 := newTB(clk2)
 	fail(t, b2, 1)
 	clk2.Advance(30 * time.Second)
 	fail(t, b2, 4)
@@ -56,7 +56,7 @@ func TestBreakerWindowBoundarySecond(t *testing.T) {
 
 func TestBreakerCooldownAndProbe(t *testing.T) {
 	clk := clock.Fake(t0)
-	b := newBreaker(clk)
+	b := newTB(clk)
 	fail(t, b, 5)
 	clk.Advance(30*time.Second - time.Nanosecond)
 	if err := b.allow(); !errors.Is(err, ErrBreakerOpen) {
@@ -85,7 +85,7 @@ func TestBreakerCooldownAndProbe(t *testing.T) {
 }
 
 func TestBreakerSuccessDoesNotResetWindow(t *testing.T) {
-	b := newBreaker(clock.Fake(t0))
+	b := newTB(clock.Fake(t0))
 	for i := 0; i < 4; i++ {
 		_ = b.allow()
 		b.record(false)
