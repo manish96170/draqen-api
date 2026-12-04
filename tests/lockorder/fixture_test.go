@@ -24,8 +24,6 @@ CREATE TABLE lo_issues (workspace_id uuid NOT NULL, id bigint NOT NULL, team_id 
   FOREIGN KEY (workspace_id, status_id) REFERENCES lo_statuses (workspace_id, id), FOREIGN KEY (workspace_id, team_id) REFERENCES lo_team_counters (workspace_id, team_id));
 CREATE TABLE lo_comments (workspace_id uuid NOT NULL, id bigint NOT NULL, issue_id bigint NOT NULL, PRIMARY KEY (workspace_id, id));
 CREATE TABLE lo_acl (workspace_id uuid NOT NULL, id bigint NOT NULL, PRIMARY KEY (workspace_id, id));
-CREATE TABLE lo_roles_epoch (workspace_id uuid PRIMARY KEY, epoch int NOT NULL DEFAULT 0);
-CREATE TABLE lo_subject_epochs (workspace_id uuid NOT NULL, subject_id int NOT NULL, epoch int NOT NULL DEFAULT 0, PRIMARY KEY (workspace_id, subject_id));
 CREATE FUNCTION lo_probe_sync(nowait boolean) RETURNS SETOF int LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public AS $f$
 BEGIN
   IF nowait THEN
@@ -37,7 +35,7 @@ END $f$;
 GRANT EXECUTE ON FUNCTION lo_probe_sync(boolean) TO draqen_app;
 CREATE TABLE lo_history (workspace_id uuid NOT NULL, sync_id bigint NOT NULL, kind text NOT NULL);
 DO $$ DECLARE t text; BEGIN
-  FOR t IN SELECT unnest(ARRAY['lo_config_drafts','lo_config_epochs','lo_statuses','lo_team_counters','lo_issues','lo_comments','lo_acl','lo_roles_epoch','lo_subject_epochs','lo_history']) LOOP
+  FOR t IN SELECT unnest(ARRAY['lo_config_drafts','lo_config_epochs','lo_statuses','lo_team_counters','lo_issues','lo_comments','lo_acl','lo_history']) LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format($p$CREATE POLICY ws ON %I USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid)$p$, t);
@@ -45,10 +43,9 @@ DO $$ DECLARE t text; BEGIN
 END $$;`
 
 var seedStmts = []string{
+	"INSERT INTO authz_epochs (workspace_id,subject_id) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000000'::uuid), ($1::uuid, '00000000-0000-0000-0000-000000000001'::uuid)",
 	"INSERT INTO lo_config_drafts (workspace_id, id) VALUES ($1::uuid, 1)",
 	"INSERT INTO lo_config_epochs (workspace_id) VALUES ($1::uuid)",
-	"INSERT INTO lo_roles_epoch (workspace_id) VALUES ($1::uuid)",
-	"INSERT INTO lo_subject_epochs (workspace_id, subject_id) VALUES ($1::uuid, 1)",
 	"INSERT INTO lo_statuses (workspace_id, id) SELECT $1::uuid, g FROM generate_series(1, 3) g",
 	"INSERT INTO lo_team_counters (workspace_id, team_id) SELECT $1::uuid, g FROM generate_series(1, 3) g",
 	"INSERT INTO lo_issues (workspace_id, id, team_id, status_id) SELECT $1::uuid, g, 1 + g % 3, 1 FROM generate_series(1, 9) g",

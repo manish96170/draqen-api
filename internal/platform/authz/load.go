@@ -7,7 +7,13 @@ import (
 )
 
 // epochs: the pair of the transaction in ctx for the actor it ran for, SnapshotLoader.Epochs through TxInfo.Q for any other member.
+// A transaction that can write may hold uncommitted access changes (before their epoch bump, or after it with the pair of its start), and a handle that is
+// not provably a transaction may hide one: nothing it loads may enter a shared cache and no shared entry may answer it, so it works with the zero pair,
+// "not loaded", which no cache stores or serves (F00-U66).
 func (r *run) epochs() (reqctx.Epochs, error) {
+	if !r.ti.Cacheable() {
+		return reqctx.Epochs{}, nil
+	}
 	if r.actor.UserID == r.ti.User {
 		return r.ti.Epochs, nil
 	}
