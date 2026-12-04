@@ -87,6 +87,9 @@ func (r *run) planFor() (*plan, error) {
 		return nil, err
 	}
 	now := r.e.d.Clock.Now()
+	if r.actor.Credential.ExpiredAt(now) {
+		return denyAllPlan(), nil
+	}
 	k := planKey{actorKey{r.actor.WorkspaceID, r.actor.UserID, ep}, r.atom, fingerprint(r.actor)}
 	// A view-as plan depends on a second principal's epochs and is never memoised; every hit re-checks the entitlement, which has no epoch.
 	memo := ep.Roles != 0 && ep.Subject != 0 && r.depth == 0 && r.actor.ViewAsID == uuid.Nil
@@ -104,7 +107,7 @@ func (r *run) planFor() (*plan, error) {
 	}
 	p, err := r.compile()
 	if err == nil && memo && r.as.Epochs == ep {
-		putUntil(r.e.c, r.e.c.plans, maxActors, g, r.actor.WorkspaceID, r.actor.UserID, k, p, now, r.firstExpiry())
+		putUntil(r.e.c, r.e.c.plans, maxActors, g, r.actor.WorkspaceID, r.actor.UserID, k, p, now, r.planUntil())
 	}
 	return p, err
 }

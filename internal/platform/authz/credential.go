@@ -18,6 +18,9 @@ var plainKinds = []string{"", "none", "session"}
 // An atom without a known api_scope needs "admin"; a scoped credential without a known scope covers nothing.
 func (r *run) credential() (Decision, bool) {
 	r.step("5.credential")
+	if r.actor.Credential.ExpiredAt(r.e.d.Clock.Now()) {
+		return r.deny("credential_expired"), true
+	}
 	need := scopeRank[r.info.APIScope]
 	if need == 0 {
 		need = scopeRank["admin"]
