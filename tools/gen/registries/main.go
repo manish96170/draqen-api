@@ -41,19 +41,19 @@ func run(args []string, stdout io.Writer) error {
 	if err := writeOrCheck(*out, data, *check); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "registries: %d modules, %d permissions, %d settings, %d event declarations\n",
+	_, _ = fmt.Fprintf(stdout, "registries: %d modules, %d permissions, %d settings, %d event declarations\n",
 		reg.Modules, len(reg.Permissions), len(reg.Settings), len(reg.Events))
 	return nil
 }
 
 func writeOrCheck(path string, data []byte, check bool) error {
 	if !check {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			return err
 		}
-		return os.WriteFile(path, data, 0o644)
+		return os.WriteFile(path, data, 0o600)
 	}
-	cur, err := os.ReadFile(path)
+	cur, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return fmt.Errorf("drift: %s is missing; run `go run ./tools/gen/registries`", path)
 	}

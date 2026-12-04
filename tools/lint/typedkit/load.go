@@ -45,7 +45,7 @@ type World struct {
 var modRE = regexp.MustCompile(`(?m)^module\s+(\S+)`)
 
 func modulePath(root string) string {
-	if b, err := os.ReadFile(filepath.Join(root, "go.mod")); err == nil {
+	if b, err := os.ReadFile(filepath.Clean(filepath.Join(root, "go.mod"))); err == nil {
 		if m := modRE.FindSubmatch(b); m != nil {
 			return string(m[1])
 		}

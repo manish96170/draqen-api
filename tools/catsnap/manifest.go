@@ -35,7 +35,7 @@ func hashTree(root string) (map[string]string, error) {
 		if skip(rel) {
 			return nil
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(filepath.Clean(p)) //nolint:gosec // G122, G703: trusted local tree walked by a dev tool, no untrusted writer swaps paths
 		if err != nil {
 			return err
 		}

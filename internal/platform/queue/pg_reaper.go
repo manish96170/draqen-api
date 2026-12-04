@@ -38,7 +38,7 @@ func (p *PG) scanExpired(ctx context.Context, now time.Time) (out []expired, err
 		b := &pgx.Batch{}
 		b.Queue(reapScanSQL, now, reapBatch)
 		br := tx.SendBatch(ctx, b)
-		defer br.Close()
+		defer func() { _ = br.Close() }()
 		rows, err := br.Query()
 		if err != nil {
 			return err

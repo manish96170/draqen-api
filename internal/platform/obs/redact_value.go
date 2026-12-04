@@ -53,7 +53,7 @@ func safeText(f func() string) (s string) {
 
 func redactReflect(rv reflect.Value, depth int) any {
 	switch rv.Kind() {
-	case reflect.Ptr, reflect.Interface:
+	case reflect.Pointer, reflect.Interface:
 		if rv.IsNil() {
 			return nil
 		}

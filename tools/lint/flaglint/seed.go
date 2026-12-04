@@ -102,7 +102,7 @@ func tuples(s string) []string {
 }
 
 func checkSeed(root, rel string, now time.Time, keys map[string]bool) ([]finding, error) {
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(root, rel)))
 	if err != nil {
 		return nil, err
 	}

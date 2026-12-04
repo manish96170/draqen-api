@@ -67,7 +67,7 @@ func TestFullBufferDropsNeverBlocksNorGrows(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Add blocked on a full buffer")
 	}
-	if r.m.Flush(bg); len(r.s.batches[0]) != 2 || r.m.Dropped() < 900 {
+	if _ = r.m.Flush(bg); len(r.s.batches[0]) != 2 || r.m.Dropped() < 900 {
 		t.Fatalf("rows %d dropped %d", len(r.s.batches[0]), r.m.Dropped())
 	}
 }
@@ -97,7 +97,7 @@ func TestPeriodRollsOverWithTheClock(t *testing.T) {
 	r.m.Add(bg, ws, "emails_sent", "", 1)
 	r.clk.Set(time.Date(2026, 12, 1, 0, 0, 1, 0, time.UTC))
 	r.m.Add(bg, ws, "emails_sent", "", 1)
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	rows := r.s.batches[0]
 	if len(rows) != 2 || rows[0].Period.Month() != 11 || rows[1].Period.Month() != 12 || rows[1].Period.Day() != 1 {
 		t.Fatalf("periods: %+v", rows)
@@ -114,13 +114,13 @@ func TestConcurrentAddFlushNoLoss(t *testing.T) {
 			for j := 0; j < 500; j++ {
 				r.m.Add(bg, ws, "emails_sent", "", 1)
 				if j%100 == 0 {
-					r.m.Flush(bg)
+					_ = r.m.Flush(bg)
 				}
 			}
 		}()
 	}
 	wg.Wait()
-	r.m.Flush(bg)
+	_ = r.m.Flush(bg)
 	if v, _ := r.s.Total(bg, ws, t0, "emails_sent", ""); v != 4000 {
 		t.Fatalf("total = %d, want 4000", v)
 	}

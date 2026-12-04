@@ -14,9 +14,6 @@ type docSet struct {
 
 func newDocSet() *docSet { return &docSet{docs: map[string]map[string]any{}} }
 
-// seed registers an already parsed document under its path.
-func (s *docSet) seed(file string, doc map[string]any) { s.docs[filepath.Clean(file)] = doc }
-
 // load returns the document at path, reading it once. A missing or unparseable file is an error, never an empty document.
 func (s *docSet) load(path string) (map[string]any, error) {
 	path = filepath.Clean(path)

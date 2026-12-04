@@ -3,9 +3,7 @@ package jobs
 import (
 	"context"
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 )
@@ -43,24 +41,22 @@ func TestRegistryLookupAndRefusals(t *testing.T) {
 // M04: there is no process-wide registry to mutate; registration goes through an explicit Reg that bootstrap seals.
 func TestNoPackageLevelRegistry(t *testing.T) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	files, err := parseGoFiles(fset, ".", func(name string) bool { return !strings.HasSuffix(name, "_test.go") })
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range pkgs {
-		for name, f := range p.Files {
-			for _, d := range f.Decls {
-				if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
-					for _, sp := range g.Specs {
-						v := sp.(*ast.ValueSpec)
-						if v.Names[0].Name != "_" && mentionsRegistry(v) {
-							t.Errorf("%s: package-level registry %s (mutable global state)", name, v.Names[0].Name)
-						}
+	for name, f := range files {
+		for _, d := range f.Decls {
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.VAR {
+				for _, sp := range g.Specs {
+					v := sp.(*ast.ValueSpec)
+					if v.Names[0].Name != "_" && mentionsRegistry(v) {
+						t.Errorf("%s: package-level registry %s (mutable global state)", name, v.Names[0].Name)
 					}
 				}
-				if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && (fd.Name.Name == "Register" || fd.Name.Name == "Default") {
-					t.Errorf("%s: package-level %s function reintroduces a global registry", name, fd.Name.Name)
-				}
+			}
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && (fd.Name.Name == "Register" || fd.Name.Name == "Default") {
+				t.Errorf("%s: package-level %s function reintroduces a global registry", name, fd.Name.Name)
 			}
 		}
 	}

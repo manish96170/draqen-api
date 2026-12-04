@@ -14,7 +14,7 @@ func checkFile(root, rel string, allow map[string]bool) []Violation {
 	if allow[slash] {
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(root, rel)))
 	if err != nil {
 		return []Violation{{File: slash, Line: 1, Rule: "read", Msg: err.Error()}}
 	}

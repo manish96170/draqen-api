@@ -21,20 +21,20 @@ func Merged(catalog, merged string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
+	defer func() { _ = os.RemoveAll(tmp) }()
 	dst := filepath.Join(tmp, "docs", "catalogs")
 	if err := copyTree(catalog, dst); err != nil {
 		return err
 	}
-	cmd := exec.Command("python3", filepath.Join(dst, "tools", "merge.py"))
+	cmd := exec.Command("python3", filepath.Join(dst, "tools", "merge.py")) //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("catalogue merge failed: %w\n%s", err, out)
 	}
-	want, err := os.ReadFile(filepath.Join(dst, merged))
+	want, err := os.ReadFile(filepath.Clean(filepath.Join(dst, merged)))
 	if err != nil {
 		return err
 	}
-	have, err := os.ReadFile(filepath.Join(catalog, merged))
+	have, err := os.ReadFile(filepath.Clean(filepath.Join(catalog, merged)))
 	if err != nil {
 		return err
 	}
@@ -51,12 +51,12 @@ func copyTree(src, dst string) error {
 		}
 		rel, _ := filepath.Rel(src, p)
 		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(dst, rel), 0o755)
+			return os.MkdirAll(filepath.Join(dst, rel), 0o750)
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(filepath.Clean(p)) //nolint:gosec // G122, G703: trusted local tree walked by a dev tool, no untrusted writer swaps paths
 		if err != nil {
 			return err
 		}
-		return os.WriteFile(filepath.Join(dst, rel), b, 0o644)
+		return os.WriteFile(filepath.Join(dst, rel), b, 0o600) //nolint:gosec // G122, G703: trusted local tree walked by a dev tool, no untrusted writer swaps paths
 	})
 }

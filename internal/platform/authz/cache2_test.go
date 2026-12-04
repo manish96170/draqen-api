@@ -18,7 +18,8 @@ func TestOtherActorPairComesFromEpochs(t *testing.T) {
 	w.epochs[other] = reqctx.Epochs{Roles: 5, Subject: 9}
 	e := newEngine(t, w, clock.Fake(t0), nil)
 	o := reqctx.Actor{WorkspaceID: wsID, UserID: other, MemberType: "internal", ActorType: "user", Credential: reqctx.Credential{Kind: "session"}}
-	if !canAs(t, e, o, "issue.read") || !canAs(t, e, o, "issue.read") || w.acLoads != 1 {
+	first, second := canAs(t, e, o, "issue.read"), canAs(t, e, o, "issue.read")
+	if !first || !second || w.acLoads != 1 {
 		t.Fatalf("other member cached under its own pair: %d", w.acLoads)
 	}
 	w.actors[other] = actorSnap(other, rDev, "internal")

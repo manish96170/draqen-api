@@ -14,7 +14,7 @@ import (
 var yamlLine = regexp.MustCompile(`line (\d+)`)
 
 func loadSection(dir, rel, name, section string) (*yaml.Node, []error) {
-	b, err := os.ReadFile(filepath.Join(dir, name))
+	b, err := os.ReadFile(filepath.Clean(filepath.Join(dir, name)))
 	if err != nil {
 		return nil, []error{errAt(rel, 1, "%v", err)}
 	}

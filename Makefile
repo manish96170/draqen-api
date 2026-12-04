@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes
+.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -94,3 +94,6 @@ seed: ## deterministic seed (PROFILE=tiny|small|large)
 # so a named volume, even one with a 64-hex name, is kept. Never runs `docker volume prune` / `system prune`.
 docker-clean-volumes: ## list dangling anonymous Docker volumes; CONFIRM=1 removes them
 	@sh tools/ci/docker-clean-volumes.sh
+
+lint-golangci: ## golangci-lint zero-findings gate with a known-bad fixture self-test (pinned version)
+	sh tools/ci/golangci.sh

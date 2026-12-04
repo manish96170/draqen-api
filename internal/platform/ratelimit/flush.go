@@ -14,7 +14,6 @@ type batch struct {
 	id      string
 	deltas  []Delta
 	rows    []UsageRow
-	merged  []Merged
 	applied bool // the merge was acknowledged and applied locally
 }
 

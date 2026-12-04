@@ -50,7 +50,7 @@ func TestProblemRules(t *testing.T) {
 	}
 	for _, c := range cases {
 		w := do(build(t, Deps{}, handlers(map[string]Handler{"listThings": failWith(c.err)})), "GET", "/v1/things", nil, "")
-		if w.Code != c.status && !(c.name == "bad status falls back") {
+		if w.Code != c.status && c.name != "bad status falls back" {
 			t.Errorf("%s: status %d", c.name, w.Code)
 		}
 		for _, s := range c.has {

@@ -41,15 +41,15 @@ func TestStableOtherErrorNotRetried(t *testing.T) {
 
 func TestStableLostPathFails(t *testing.T) {
 	root := t.TempDir()
-	os.MkdirAll(filepath.Join(root, "internal", "zbad"), 0o755)
-	os.MkdirAll(filepath.Join(root, "internal", "gen", "tmp"), 0o755)
+	_ = os.MkdirAll(filepath.Join(root, "internal", "zbad"), 0o755)
+	_ = os.MkdirAll(filepath.Join(root, "internal", "gen", "tmp"), 0o755)
 	n := 0
 	_, err := Stable("x", IgnoreGenerated, func(seen Seen) (int, error) {
 		n++
 		werr := Walk(root, seen, func(p string, d fs.DirEntry, err error) error { return err })
 		if n == 1 {
-			os.RemoveAll(filepath.Join(root, "internal", "zbad"))
-			os.RemoveAll(filepath.Join(root, "internal", "gen", "tmp"))
+			_ = os.RemoveAll(filepath.Join(root, "internal", "zbad"))
+			_ = os.RemoveAll(filepath.Join(root, "internal", "gen", "tmp"))
 			return 0, notExist()
 		}
 		return 1, werr

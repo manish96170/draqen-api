@@ -47,7 +47,7 @@ func validKey(k Key) bool {
 	}
 	isHTTP := strings.HasPrefix(k.Scope, scopeHTTP)
 	kind, _, ext := strings.Cut(k.Scope, ":")
-	if !isHTTP && !(ext && externalKinds[kind]) || isHTTP != (ref != systemKind) {
+	if !isHTTP && (!ext || !externalKinds[kind]) || isHTTP != (ref != systemKind) {
 		return false
 	}
 	n := 0

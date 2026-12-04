@@ -35,7 +35,7 @@ func run(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
-	src, err := os.ReadFile(file)
+	src, err := os.ReadFile(filepath.Clean(file))
 	if err != nil {
 		return fmt.Errorf("read catalogue: %w (pass -catalog)", err)
 	}
@@ -50,6 +50,6 @@ func run(args []string, stdout io.Writer) error {
 	if err := writeOrCheck(*out, data, *check); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "eventcat: %d events\n", len(events))
+	_, _ = fmt.Fprintf(stdout, "eventcat: %d events\n", len(events))
 	return nil
 }

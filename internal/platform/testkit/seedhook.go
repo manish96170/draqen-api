@@ -81,9 +81,9 @@ func (r *SeedRegistry) Run(ctx context.Context, q db.Querier, profile string, se
 func envFor(name, profile string, seed int64) SeedEnv {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(name))
-	sub := int64(h.Sum64()) ^ seed
+	sub := int64(h.Sum64()) ^ seed //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 	clk := NewEpochClock()
-	return SeedEnv{Profile: profile, Seed: seed, Clock: clk, NewID: NewIDs(sub, clk), Rand: &SeedRand{s: uint64(seed) ^ h.Sum64()}}
+	return SeedEnv{Profile: profile, Seed: seed, Clock: clk, NewID: NewIDs(sub, clk), Rand: &SeedRand{s: uint64(seed) ^ h.Sum64()}} //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 }
 
 // SeedRand is a small splitmix64 stream (math/rand is barred outside clock and ids by clocklint, F00 RULE-25). IntN has a modulo bias far
@@ -103,5 +103,5 @@ func (r *SeedRand) IntN(n int) int {
 	if n <= 0 {
 		panic("testkit: SeedRand.IntN needs n > 0")
 	}
-	return int(r.Uint64() % uint64(n))
+	return int(r.Uint64() % uint64(n)) //nolint:gosec // G115: value range is bounded by construction (masked, clamped or hashed)
 }

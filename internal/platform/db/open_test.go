@@ -80,7 +80,7 @@ func TestOpenNeverDialsAndErrorsHideTheDSN(t *testing.T) {
 	if err != nil {
 		t.Skip("no loopback listener")
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	var accepted atomic.Int32
 	go func() {
 		for {
@@ -89,7 +89,7 @@ func TestOpenNeverDialsAndErrorsHideTheDSN(t *testing.T) {
 				return
 			}
 			accepted.Add(1)
-			c.Close()
+			_ = c.Close()
 		}
 	}()
 	dsn := "postgres://a:" + secretPW + "@" + ln.Addr().String() + "/d?sslmode=disable"

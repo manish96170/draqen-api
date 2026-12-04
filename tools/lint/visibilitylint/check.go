@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,33 +14,19 @@ import (
 	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
-// composes reports whether fn calls Compose(ctx, q, req) with the result bound to a name that is used again.
-func composes(fn *ast.FuncDecl) bool {
-	uses := map[*ast.Object]int{}
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id.Obj != nil {
-			uses[id.Obj]++
-		}
-		return true
-	})
-	found := false
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		as, ok := n.(*ast.AssignStmt)
-		if !ok || len(as.Rhs) != 1 {
-			return true
-		}
-		c, ok := as.Rhs[0].(*ast.CallExpr)
-		if !ok || len(c.Args) != 3 {
-			return true
-		}
-		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Compose" {
-			if id, ok := as.Lhs[0].(*ast.Ident); ok && id.Obj != nil && uses[id.Obj] > 1 {
-				found = true
-			}
-		}
-		return true
-	})
-	return found
+func objOf(info *types.Info, id *ast.Ident) types.Object {
+	if o := info.Defs[id]; o != nil {
+		return o
+	}
+	return info.Uses[id]
+}
+
+// resolve type-checks one file, tolerating unresolved imports, to bind each identifier to its object.
+func resolve(fset *token.FileSet, file *ast.File) *types.Info {
+	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	conf := types.Config{Error: func(error) {}, FakeImportC: true}
+	_, _ = conf.Check(file.Name.Name, fset, []*ast.File{file}, info)
+	return info
 }
 
 func checkFile(root, rel string, re *regexp.Regexp, tables map[string]string) ([]finding, error) {
@@ -47,6 +34,7 @@ func checkFile(root, rel string, re *regexp.Regexp, tables map[string]string) ([
 	if err != nil {
 		return nil, err
 	}
+	info := resolve(fset, file)
 	var out []finding
 	for _, d := range file.Decls {
 		fn, ok := d.(*ast.FuncDecl)
@@ -66,7 +54,7 @@ func checkFile(root, rel string, re *regexp.Regexp, tables map[string]string) ([
 			}
 			return true
 		})
-		if hit != "" && !composes(fn) {
+		if hit != "" && !composes(fn, info) {
 			out = append(out, fmt.Sprintf("%s:%d: visibility: %s reads %s table %s without Composer.Compose",
 				rel, fset.Position(fn.Pos()).Line, fn.Name.Name, tables[hit], hit))
 		}
@@ -82,7 +70,7 @@ var (
 // checkSQLC checks the queries of one sqlc file: a read of a registered table needs a visible_* predicate
 // or `-- visibility:exempt <reason>` (testing-strategy 5.4).
 func checkSQLC(root, rel string, re *regexp.Regexp, tables map[string]string) ([]finding, error) {
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(root, rel)))
 	if err != nil {
 		return nil, err
 	}
