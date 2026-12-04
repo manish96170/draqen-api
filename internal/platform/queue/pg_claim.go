@@ -31,12 +31,10 @@ const groupLockSQL = `SELECT pg_advisory_xact_lock(` + groupKeyExpr + `)`
 
 const recheckSQL = `SELECT 1 FROM jobs j WHERE j.id = $1 AND j.state = 'queued' AND ` + groupGate
 
-// The claim charges no attempt and stamps no start: both happen in the payload-load transaction (startSQL), together with job.started,
-// so a claim whose work never started (a lost commit, a failed hand-back) costs nothing when the lease expires. attempts is returned
-// as the value the claim will have once started.
-const claimUpd = `UPDATE jobs u SET state = 'running', locked_by = $3 || ':' || gen_random_uuid()::text, locked_until = $2
+const claimUpd = `UPDATE jobs u SET state = 'running', attempts = u.attempts + 1, locked_by = $4 || ':' || gen_random_uuid()::text,
+  locked_until = $3, heartbeat_at = $2, started_at = coalesce(u.started_at, $2)
 WHERE u.id = $1 AND u.state = 'queued'
-RETURNING u.locked_by, u.workspace_id, u.kind, u.group_key, u.idempotency_key, u.attempts + 1, u.max_attempts, u.backoff_s, u.request_id,
+RETURNING u.locked_by, u.workspace_id, u.kind, u.group_key, u.idempotency_key, u.attempts, u.max_attempts, u.backoff_s, u.request_id,
   u.chain_id, u.chain_depth, u.requested_by_id`
 
 // claim is what the system role learns about a claimed row: lifecycle columns and trace ids, never the payload.
@@ -47,7 +45,7 @@ type claim struct {
 	kind          string
 	group, dedupe string
 	attempts, max int
-	prevStart     *time.Time // started_at before the claim, restored by release
+	prevStart     *time.Time // started_at before the claim, put back by release
 	backoff       time.Duration
 	trace         Trace
 }
@@ -55,7 +53,7 @@ type claim struct {
 // claimOne returns ok=false only when the statements ran and found nothing; every error (including a failed fairness read) is an error.
 // An error after the claim statement ran means the commit outcome is unknown (a cancellation or deadline can land after the server
 // committed): the row may be running under this token with its attempt charged and nobody to run it, so it is released, fenced by the
-// token (a no-op when the claim never committed).
+// token (a no-op when the claim never committed). If every release attempt fails too, the lease-expiry reaper applies as for a crash.
 func (p *PG) claimOne(ctx context.Context, queue string) (c claim, ok bool, err error) {
 	skip := []uuid.UUID{}
 	if p.cfg.Skip != nil {
@@ -127,7 +125,7 @@ func (p *PG) markRunning(ctx context.Context, tx db.Tx, c *claim, now time.Time)
 		backS         int
 		depth         *int16
 	)
-	err := rowSQL(ctx, tx, claimUpd, c.id, now.Add(p.cfg.Lease), p.cfg.WorkerID).
+	err := rowSQL(ctx, tx, claimUpd, c.id, now, now.Add(p.cfg.Lease), p.cfg.WorkerID).
 		Scan(&c.token, &ws, &c.kind, &gk, &ik, &c.attempts, &c.max, &backS, &rid, &chain, &depth, &by)
 	if err != nil {
 		return err

@@ -25,3 +25,10 @@ func GroupKey(ctx context.Context, q db.Querier, queue string, ws *uuid.UUID, gr
 	}
 	return rowSQL(ctx, q, "SELECT "+groupKeyExpr, queue, w, group).Scan(key)
 }
+
+// ClaimKeepingRelease claims one row (committed) and returns the claim's token and a func that hands that claim back as the claimer
+// would, so a test can fire a release late, after the row was re-claimed by someone else.
+func (p *PG) ClaimKeepingRelease(ctx context.Context, queue string) (token string, release func(), ok bool, err error) {
+	c, ok, err := p.claimOne(ctx, queue)
+	return c.token, func() { p.release(c) }, ok, err
+}
