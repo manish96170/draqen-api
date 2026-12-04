@@ -4,13 +4,10 @@ package db_test
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
-	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
 
 func TestMain(m *testing.M) { testkit.Main(m) }
@@ -50,31 +46,55 @@ func startBouncer(t *testing.T, appDSN string) string {
 		t.Fatal("invalid app DSN (value withheld)")
 	}
 	pw, _ := u.User.Password()
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	name := "dq-u55-" + hex.EncodeToString(b)
-	network, pgName, cleanNet, err := dockerargs.Bridge(u.Host, "dq-u55-")
-	if err != nil {
-		unavailable(t, "cannot bridge postgres to pgbouncer (%v)", err)
+	prefix, suffix, token := bouncerPrefix(), nameSuffix(), mustHex(16)
+	pgOut, err := dockerBG("ps", "--filter", "publish="+u.Port(), "--format", "{{.ID}} {{.Names}}")
+	pg := strings.Fields(pgOut)
+	if err != nil || len(pg) != 2 {
+		unavailable(t, "cannot find the postgres container to bridge")
 	}
-	t.Cleanup(cleanNet)
-	args := []string{"run", "-d", "--rm", "--name", name, "--network", network, "-p", "127.0.0.1::5432",
-		"-e", "DB_HOST=" + pgName, "-e", "DB_PORT=5432", "-e", "DB_USER=" + u.User.Username(), "-e", "DB_PASSWORD=" + pw,
+	nw := &res{kind: "network", name: prefix + "-net-" + suffix, token: token}
+	ctr := &res{kind: "container", name: prefix + "-" + suffix, token: token}
+	// Each guard is registered before its object is created. Removal is by the id Docker returned (or by the id found through this run's
+	// token label), never by name, so nothing this run did not create is removed. LIFO: container, then network.
+	guard(t, nw.remove)
+	if out, err := nw.create(append(append([]string{"network", "create"}, ownLabels(token)...), nw.name)...); err != nil {
+		unavailable(t, "cannot create the bridge network (%s)", out[:min(len(out), 200)])
+	}
+	nw.attach(pg[0])
+	if out, err := dockerBG("network", "connect", nw.id, pg[0]); err != nil {
+		unavailable(t, "cannot connect postgres to the bridge network (%s)", out[:min(len(out), 200)])
+	}
+	guard(t, ctr.remove)
+	args := append([]string{"run", "-d", "--rm", "--name", ctr.name, "--network", nw.id, "-p", "127.0.0.1::5432"}, ownLabels(token)...)
+	args = append(args, "-e", "DB_HOST="+pg[1], "-e", "DB_PORT=5432", "-e", "DB_USER="+u.User.Username(), "-e", "DB_PASSWORD="+pw,
 		"-e", "POOL_MODE=transaction", "-e", "DEFAULT_POOL_SIZE=1", "-e", "MAX_CLIENT_CONN=50", "-e", "AUTH_TYPE=scram-sha-256",
-		"-e", "MAX_PREPARED_STATEMENTS=1000", bouncerImage}
-	if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
-		unavailable(t, "cannot start pgbouncer container (%s)", strings.TrimSpace(string(out[:min(len(out), 200)])))
+		"-e", "MAX_PREPARED_STATEMENTS=1000", bouncerImage)
+	if out, err := ctr.create(args...); err != nil {
+		unavailable(t, "cannot start pgbouncer container (%s)", out[:min(len(out), 200)])
 	}
-	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", name).Run() })
-	out, err := exec.Command("docker", "port", name, "5432/tcp").Output()
+	if afterBouncerStart != nil {
+		afterBouncerStart(t, bouncerRes{ctr.id, nw.id, ctr.name, nw.name, pg[1]})
+	}
+	name := ctr.id
+	out, err := dockerBG("port", name, "5432/tcp")
 	if err != nil {
 		unavailable(t, "no pgbouncer port mapping")
 	}
-	_, port, _ := net.SplitHostPort(strings.TrimSpace(strings.Split(string(out), "\n")[0]))
+	_, port, _ := net.SplitHostPort(strings.Split(out, "\n")[0])
 	bu := *u
 	bu.Host = "127.0.0.1:" + port
+	waitBouncer(t, bu.String())
+	cfg, err := dockerBG("exec", name, "cat", "/etc/pgbouncer/pgbouncer.ini")
+	if err != nil || !strings.Contains(cfg, "max_prepared_statements = 1000") || !strings.Contains(cfg, "pool_mode = transaction") {
+		t.Fatal("running pgbouncer configuration is not transaction mode with max_prepared_statements = 1000")
+	}
+	return bu.String()
+}
+
+func waitBouncer(t *testing.T, dsn string) {
+	t.Helper()
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(300 * time.Millisecond) {
-		c, err := pgx.Connect(context.Background(), bu.String())
+		c, err := pgx.Connect(context.Background(), dsn)
 		if err == nil {
 			var one int
 			err = c.QueryRow(context.Background(), "SELECT 1").Scan(&one)
@@ -87,9 +107,4 @@ func startBouncer(t *testing.T, appDSN string) string {
 			unavailable(t, "pgbouncer cannot reach postgres")
 		}
 	}
-	cfg, err := exec.Command("docker", "exec", name, "cat", "/etc/pgbouncer/pgbouncer.ini").Output()
-	if err != nil || !strings.Contains(string(cfg), "max_prepared_statements = 1000") || !strings.Contains(string(cfg), "pool_mode = transaction") {
-		t.Fatal("running pgbouncer configuration is not transaction mode with max_prepared_statements = 1000")
-	}
-	return bu.String()
 }
