@@ -15,6 +15,8 @@ import (
 var overrides = map[string]map[string]string{
 	"public.change_log":                      {"action": "'create'"},
 	"public.audit_log":                       {"actor_type": "'system'", "category": "'config'", "payload_hash": "decode('00', 'hex')"},
+	"public.audit_chain_heads":               {"last_hash": "decode(repeat('00', 32), 'hex')", "last_seq": "{n}"},
+	"public.audit_anchors":                   {"seq_from": "{n} + 1", "seq_to": "{n} + 1", "row_count": "1", "root_hash": "decode(repeat('00', 32), 'hex')", "prev_anchor_hash": "decode(repeat('00', 32), 'hex')", "status": "'written'"},
 	"public.api_usage_hourly":                {"credential_kind": "'api_key'", "hour": "date_trunc('hour', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"},
 	"public.usage_counters":                  {"metric": "'api_requests'", "kind": "'counter'", "period_start": "current_date", "dimension": "md5(random()::text)"},
 	"public.rate_limit_buckets":              {"subject_kind": "'user'"},

@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/tools/lint/lintkit"
 )
 
@@ -85,7 +86,7 @@ func main() {
 	root := flag.String("root", ".", "repository root")
 	nowS := flag.String("now", "", "today as YYYY-MM-DD (default: system date)")
 	flag.Parse()
-	now := time.Now()
+	now := clock.System().Now()
 	if *nowS != "" {
 		t, err := parseTime(*nowS)
 		if err != nil {

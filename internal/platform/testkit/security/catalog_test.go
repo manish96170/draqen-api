@@ -26,6 +26,7 @@ type table struct {
 	Sel, Ins, Upd, Del, Trunc   bool
 	Policies                    []policy
 	key                         string
+	Contracted                  bool // the recorded migration phase of the whole schema (the same for every table), see contractRecorded
 }
 
 var plainIdent = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
@@ -108,8 +109,13 @@ func loadCatalog(ctx context.Context, e env) ([]table, error) {
 	}); err != nil {
 		return nil, fmt.Errorf("policy read failed (%s)", state(err))
 	}
+	contracted, err := contractRecorded(e, contractVersion)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]table, 0, len(tabs))
 	for _, t := range tabs {
+		t.Contracted = contracted
 		root := t
 		for root.Part && byOID[root.ParentOID] != nil {
 			root = byOID[root.ParentOID]

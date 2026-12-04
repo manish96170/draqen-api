@@ -52,6 +52,9 @@ func (s *Idempotency) Checkpoint(_ context.Context, tx db.Tx, c idempotency.Clai
 }
 
 func (s *Idempotency) finish(op string, c idempotency.Claim, st idempotency.Stored, to idemState) error {
+	if !idempotency.ValidStatus(st.Status) {
+		return idempotency.ErrInvalidStatus
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.take(op); err != nil {

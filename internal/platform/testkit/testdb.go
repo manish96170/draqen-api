@@ -157,7 +157,7 @@ func (d *TestDB) ownerExec(ctx context.Context, sql string) error {
 	if err != nil {
 		return errors.New("owner connection failed")
 	}
-	defer cn.Close(context.WithoutCancel(ctx))
+	defer func() { _ = cn.Close(context.WithoutCancel(ctx)) }()
 	if _, err = cn.Exec(ctx, sql, pgx.QueryExecModeSimpleProtocol); err != nil {
 		return err
 	}

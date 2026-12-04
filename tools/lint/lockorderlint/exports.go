@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,7 +40,7 @@ func (src *source) exports(pkgs map[string]*typedkit.Pkg, goos string) (map[stri
 	if got, ok := src.cache[key]; ok {
 		return got, nil
 	}
-	cmd := exec.Command("go", append([]string{"list", "-e", "-deps", "-export", "-json=ImportPath,Export,Error"}, paths...)...)
+	cmd := exec.Command("go", append([]string{"list", "-e", "-deps", "-export", "-json=ImportPath,Export,Error"}, paths...)...) //nolint:gosec // G204: fixed executable; arguments are test or tool inputs, never request data
 	cmd.Dir, cmd.Env = src.root, append(os.Environ(), "GOOS="+goos)
 	var out bytes.Buffer
 	cmd.Stdout = &out
@@ -72,7 +73,7 @@ func (src *source) exports(pkgs map[string]*typedkit.Pkg, goos string) (map[stri
 
 func (l *loader) lookup(path string) (io.ReadCloser, error) {
 	if f, ok := l.export[path]; ok {
-		return os.Open(f)
+		return os.Open(filepath.Clean(f))
 	}
 	return nil, fmt.Errorf("no export data for %s", path)
 }

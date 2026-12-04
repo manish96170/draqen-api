@@ -12,10 +12,11 @@ import (
 
 // notFaked lists interfaces that need no fake, each with the reason.
 var notFaked = map[string]string{
-	"db.Prober":        "satisfied by *DB",
-	"sqlb.Fragment":    "satisfied by Fragment",
-	"events.Unit":      "concrete type",
-	"visibility.Layer": "string type",
+	"db.Prober":          "satisfied by *DB",
+	"sqlb.Fragment":      "satisfied by Fragment",
+	"events.Unit":        "concrete type",
+	"visibility.Layer":   "string type",
+	"ratelimit.Reserver": "additive capability next to Store that a caller asserts for; only *PgStore implements it",
 }
 
 func parseDir(t *testing.T, dir string, skip func(string) bool) []*ast.File {

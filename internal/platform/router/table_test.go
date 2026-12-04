@@ -85,6 +85,6 @@ func BenchmarkLookup(b *testing.B) {
 	tb, _ := NewTable(testRoutes)
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		tb.Lookup(http.MethodGet, "/v1/things/0190a1b2-0000-7000-8000-000000000001")
+		_, _, _, _ = tb.Lookup(http.MethodGet, "/v1/things/0190a1b2-0000-7000-8000-000000000001")
 	}
 }

@@ -19,8 +19,8 @@ func vanishRoot(t *testing.T) string {
 	}
 	for rel, src := range files {
 		p := filepath.Join(root, rel)
-		os.MkdirAll(filepath.Dir(p), 0o755)
-		os.WriteFile(p, []byte(src), 0o644)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(src), 0o644)
 	}
 	return root
 }
@@ -35,7 +35,7 @@ func TestRealViolationDirVanishesMidWalkIsNeverClean(t *testing.T) {
 	walkHook = func(rel string) {
 		if rel == "internal/zbad" && !once {
 			once = true
-			os.RemoveAll(filepath.Join(vanishRoot2, rel))
+			_ = os.RemoveAll(filepath.Join(vanishRoot2, rel))
 		}
 	}
 	defer func() { walkHook = nil }()
@@ -51,13 +51,13 @@ func TestRealViolationDirVanishesMidWalkIsNeverClean(t *testing.T) {
 func TestTransientGeneratedDirVanishingIsRecovered(t *testing.T) {
 	root := vanishRoot(t)
 	tmp := filepath.Join(root, "internal/gen/permcattmp1")
-	os.MkdirAll(tmp, 0o755)
-	os.WriteFile(filepath.Join(tmp, "a.go"), []byte("package x\n"), 0o644)
+	_ = os.MkdirAll(tmp, 0o755)
+	_ = os.WriteFile(filepath.Join(tmp, "a.go"), []byte("package x\n"), 0o644)
 	once := false
 	walkHook = func(rel string) {
 		if rel == "internal/gen/permcattmp1" && !once {
 			once = true
-			os.RemoveAll(tmp)
+			_ = os.RemoveAll(tmp)
 		}
 	}
 	defer func() { walkHook = nil }()

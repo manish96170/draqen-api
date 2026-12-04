@@ -81,9 +81,9 @@ func TestM05ColumnValidation(t *testing.T) {
 
 func TestM03StaleMergedYAMLRejected(t *testing.T) {
 	dir := t.TempDir()
-	os.MkdirAll(dir+"/tools", 0o755)
-	os.WriteFile(dir+"/events.merged.yaml", []byte(fixtureText(t)), 0o644)
-	os.WriteFile(dir+"/tools/merge.py", []byte("import os\nh=os.path.dirname(os.path.abspath(__file__))\nopen(os.path.join(os.path.dirname(h),'events.merged.yaml'),'w').write('events:\\n')\n"), 0o644)
+	_ = os.MkdirAll(dir+"/tools", 0o755)
+	_ = os.WriteFile(dir+"/events.merged.yaml", []byte(fixtureText(t)), 0o644)
+	_ = os.WriteFile(dir+"/tools/merge.py", []byte("import os\nh=os.path.dirname(os.path.abspath(__file__))\nopen(os.path.join(os.path.dirname(h),'events.merged.yaml'),'w').write('events:\\n')\n"), 0o644)
 	err := run([]string{"-catalog", dir, "-out", dir + "/o.go"}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Errorf("stale merged YAML not detected: %v", err)

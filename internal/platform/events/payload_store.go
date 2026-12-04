@@ -29,7 +29,7 @@ func StorePayloadResolver(s objectstore.Store) PayloadResolver {
 		if err != nil {
 			return nil, err
 		}
-		defer r.Close()
+		defer func() { _ = r.Close() }()
 		b, err := io.ReadAll(io.LimitReader(r, maxSpilledBytes+1))
 		if err != nil || len(b) > maxSpilledBytes || !json.Valid(b) {
 			return nil, fmt.Errorf("events: spilled payload unreadable")

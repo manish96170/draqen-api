@@ -1,7 +1,7 @@
 package events
 
 import (
-	"crypto/md5"
+	"crypto/md5" //nolint:gosec // G501: md5 is a content fingerprint of a fixture, not a security control
 	"errors"
 	"fmt"
 )
@@ -37,7 +37,7 @@ const envelopeBody = "SELECT envelope FROM public.outbox WHERE id = p_id AND cre
 
 // Body fingerprints: md5 of the function body with whitespace collapsed (the checks compare the same normalization in SQL). A body that is changed on
 // purpose updates its constant here in the same commit and says why; a changed body without it refuses the relay and the dispatcher.
-var envelopeMD5 = fmt.Sprintf("%x", md5.Sum([]byte(envelopeBody)))
+var envelopeMD5 = fmt.Sprintf("%x", md5.Sum([]byte(envelopeBody))) //nolint:gosec // G401: md5 is a content fingerprint of a fixture, not a security control
 
 const (
 	readEnvelopeMD5 = "ae4e67754b2553518beb5e239685e5ee" // ops.read_outbox_envelope: row of the context workspace only

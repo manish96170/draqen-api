@@ -20,7 +20,7 @@ func TestLoadFailsWhenEnumeratedPackageVanishes(t *testing.T) {
 	_, err := Load(root, func(rel string) bool {
 		if rel == "internal/svc/svc.go" && !once {
 			once = true
-			os.RemoveAll(filepath.Join(root, "internal/zbad"))
+			_ = os.RemoveAll(filepath.Join(root, "internal/zbad"))
 		}
 		return strings.HasPrefix(rel, "internal/")
 	})
@@ -39,7 +39,7 @@ func TestLoadFileVanishingMidParseIsRerunNotUnparseable(t *testing.T) {
 			passes++
 		}
 		if rel == "internal/zbad/bad.go" {
-			os.Remove(bad)
+			_ = os.Remove(bad)
 			return true
 		}
 		return strings.HasPrefix(rel, "internal/")

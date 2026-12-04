@@ -58,7 +58,7 @@ func TestLayerOrderIsFixedWhateverTheRegistrationOrder(t *testing.T) {
 		}
 	}
 	s := sqlOf(t, fwd, arche("own_only"), "issue", uuid.Nil)
-	if !(strings.Index(s, "team_id = ANY") < strings.Index(s, "security_level_id") && strings.Index(s, "security_level_id") < strings.Index(s, "created_by_id")) {
+	if strings.Index(s, "team_id = ANY") >= strings.Index(s, "security_level_id") || strings.Index(s, "security_level_id") >= strings.Index(s, "created_by_id") {
 		t.Fatal(s)
 	}
 }

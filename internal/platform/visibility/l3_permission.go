@@ -109,7 +109,7 @@ func predFrag(p pred, spec Spec, alias string, ws uuid.UUID, st *sets) sqlb.Frag
 		if deny != nil {
 			parts = append(parts, "("+deny(b)+") IS FALSE")
 		}
-		if !(len(p.allow) == 1 && len(p.allow[0]) == 0) {
+		if len(p.allow) != 1 || len(p.allow[0]) != 0 {
 			parts = append(parts, "("+allow(b)+")")
 		}
 		return strings.Join(parts, " AND ")

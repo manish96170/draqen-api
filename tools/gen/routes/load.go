@@ -61,7 +61,7 @@ func Load(files []string, defPrefix string, p *Problems) []Entry {
 	var all []Entry
 	ds := newDocSet()
 	for _, f := range files {
-		data, err := os.ReadFile(f)
+		data, err := os.ReadFile(filepath.Clean(f))
 		if err != nil {
 			p.errf(f, "%v", err)
 			continue

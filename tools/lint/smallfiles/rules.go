@@ -87,7 +87,7 @@ func checkFile(root, rel string, allow lintkit.Allow) []Violation {
 }
 
 func checkAll(root, rel string) []Violation {
-	data, err := os.ReadFile(filepath.Join(root, rel))
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(root, rel)))
 	if err != nil {
 		return []Violation{{File: rel, Line: 1, Rule: "read", Msg: err.Error()}}
 	}
