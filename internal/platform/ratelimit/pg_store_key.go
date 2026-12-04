@@ -66,5 +66,5 @@ func (d Delta) valid() error {
 func (k BucketKey) lockID() int64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte("ratelimit.bucket\x00" + string(k.Kind) + "\x00" + k.subjectID() + "\x00" + k.Dim))
-	return int64(h.Sum64())
+	return int64(h.Sum64()) //nolint:gosec // G115: the advisory lock id is the 64-bit hash reinterpreted; wrap-around is intended
 }

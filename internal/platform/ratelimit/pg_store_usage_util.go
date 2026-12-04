@@ -26,7 +26,7 @@ func hashUsage(rows map[pgUsageKey]UsageRow) []byte {
 	h := sha256.New()
 	for _, k := range sortedUsage(rows) {
 		r := rows[k]
-		fmt.Fprintf(h, "%v|%d|%d|%d|%d|%d|%v\n", k, r.Requests, r.Cost, r.MaxCost, r.Throttled, r.Errors, r.UserID)
+		_, _ = fmt.Fprintf(h, "%v|%d|%d|%d|%d|%d|%v\n", k, r.Requests, r.Cost, r.MaxCost, r.Throttled, r.Errors, r.UserID)
 	}
 	return h.Sum(nil)
 }
@@ -71,7 +71,7 @@ func upsertUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, rows map[pgUsageKe
 		if r.UserID != uuid.Nil {
 			user = r.UserID
 		}
-		b.Queue(usageUpsertSQL, ws, k.hour, k.kind, k.cred, user, k.endpoint, int32(r.Requests), r.Cost, int32(r.MaxCost), int32(r.Throttled), int32(r.Errors))
+		b.Queue(usageUpsertSQL, ws, k.hour, k.kind, k.cred, user, k.endpoint, int32(r.Requests), r.Cost, int32(r.MaxCost), int32(r.Throttled), int32(r.Errors)) //nolint:gosec // G115: counters of one flush stay far below 2^31; the column is int4
 	}
 	br := tx.SendBatch(ctx, b)
 	for range rows {
