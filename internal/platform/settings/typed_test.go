@@ -108,7 +108,7 @@ func TestListScopeResolvesEveryKeyOfTheScope(t *testing.T) {
 func TestSyncRefusesEmptyRegistry(t *testing.T) {
 	empty, err := newRegistry(nil, nil)
 	must(t, err)
-	if _, err := Sync(context.Background(), noSQLTx{}, empty, t0); !errors.Is(err, errEmptyRegistry) {
+	if _, err := SyncAs(context.Background(), noSQLTx{}, empty, t0); !errors.Is(err, errEmptyRegistry) {
 		t.Fatalf("an empty registry would deprecate every key: %v", err)
 	}
 }

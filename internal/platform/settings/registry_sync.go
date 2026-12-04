@@ -75,9 +75,13 @@ func denied(err error) error {
 	return err
 }
 
-// Sync upserts reg into setting_defs: new keys are inserted, changed metadata is updated (only rows that differ are written), a key that left the
-// registry gets deprecated_at, and nothing is ever deleted. Run it in one transaction on a role that holds INSERT and UPDATE on setting_defs.
-func Sync(ctx context.Context, q db.Querier, reg Registry, now time.Time) (SyncResult, error) {
+// SyncAs upserts reg into setting_defs through priv, an explicit privileged connection: new keys are inserted, changed metadata is updated (only
+// rows that differ are written), a key that left the registry gets deprecated_at, and nothing is ever deleted. It is the deploy-time step of the
+// registry (03 3.29: "a boot/migration step upserts it") and is meant to be run by the migration principal (the owner of setting_defs) in one
+// transaction that the caller commits; no runtime role (draqen_app, draqen_system) holds the privilege and none is granted. The role is never
+// switched here: the caller chooses the connection, and a connection without INSERT and UPDATE gets ErrRegistryWriteDenied before any write.
+// Whether the boot should instead call a definer function that draqen_system may execute is an owner question (F00 8.7 against data-model 4.5).
+func SyncAs(ctx context.Context, q db.Querier, reg Registry, now time.Time) (SyncResult, error) {
 	var res SyncResult
 	if len(reg.All()) == 0 {
 		return res, errEmptyRegistry

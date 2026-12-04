@@ -17,18 +17,17 @@ import (
 // registry upsert is idempotent: the first run inserts every key, the second changes nothing.
 func TestSyncIsIdempotent(t *testing.T) {
 	r := newRig(t, nil)
-	r.d.OwnerExec(t, `GRANT INSERT, UPDATE ON setting_defs TO draqen_app`)
-	res := r.sync(t)
+	res := r.syncAs(t, r.reg, t0)
 	if res.Inserted != 0 || res.Updated != 0 || res.Unchanged != len(r.reg.All()) || res.Deprecated != 0 {
 		t.Fatalf("second run must change nothing: %+v", res)
 	}
 }
 
-// the role of the connection decides: draqen_app holds SELECT only on setting_defs (U96), so Sync fails closed with a named error.
+// the role of the connection decides: draqen_app holds SELECT only on setting_defs (U96), so SyncAs fails closed with a named error.
 func TestSyncFailsClosedWithoutTheGrant(t *testing.T) {
 	r := newRig(t, nil)
 	err := r.tx(wsA, func(ctx context.Context, tx db.Tx) error {
-		_, err := settings.Sync(ctx, tx, r.reg, t0)
+		_, err := settings.SyncAs(ctx, tx, r.reg, t0)
 		return err
 	})
 	if !errors.Is(err, settings.ErrRegistryWriteDenied) {
@@ -55,7 +54,6 @@ func (r *rig) defRow(t *testing.T, key string) (lockable bool, def string, dep *
 // New keys are inserted, changed metadata is updated, a key that left the registry gets deprecated_at (never deleted) and loses it when it returns.
 func TestSyncInsertsUpdatesAndDeprecates(t *testing.T) {
 	r := newRig(t, nil)
-	r.d.OwnerExec(t, `GRANT INSERT, UPDATE ON setting_defs TO draqen_app`)
 	one := func(lockable bool, def string) settings.Registry {
 		e := `[{"key":"sync.probe","category":"probe","value_type":"bool","json_schema":{"type":"boolean"},"default_value":` + def + `,"scopes":["workspace"],"lockable":` + strconv.FormatBool(lockable) + `}]`
 		reg, err := settings.Load(fstest.MapFS{"p.json": {Data: []byte(e)}})
@@ -65,14 +63,7 @@ func TestSyncInsertsUpdatesAndDeprecates(t *testing.T) {
 		return reg
 	}
 	run := func(reg settings.Registry, at time.Time) settings.SyncResult {
-		var res settings.SyncResult
-		if err := r.dbh.WithTx(r.ctx(wsA), db.TxOptions{}, func(ctx context.Context, tx db.Tx) (err error) {
-			res, err = settings.Sync(ctx, tx, reg, at)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		return res
+		return r.syncAs(t, reg, at)
 	}
 	if res := run(one(true, "false"), t0); res.Inserted != 1 || res.Deprecated != len(r.reg.All()) || res.Updated != 0 {
 		t.Fatalf("a registry of one new key deprecates the others: %+v", res)
@@ -91,5 +82,24 @@ func TestSyncInsertsUpdatesAndDeprecates(t *testing.T) {
 	}
 	if _, _, dep, _ := r.defRow(t, "csat.enabled"); dep != nil {
 		t.Fatal("a returning key must lose deprecated_at")
+	}
+}
+
+// The deploy-time path: the owner syncs, the tenant role sees the rows and still cannot change them, and the owner path needs no grant to any runtime role.
+func TestSyncAsOwnerNeedsNoRuntimeGrant(t *testing.T) {
+	r := newRig(t, nil)
+	var n int
+	var priv bool
+	err := r.dbh.Read(r.ctx(wsA), func(ctx context.Context, q db.Querier) error {
+		if err := q.QueryRow(ctx, `SELECT count(*) FROM setting_defs`).Scan(&n); err != nil {
+			return err
+		}
+		return q.QueryRow(ctx, `SELECT has_table_privilege('draqen_app', 'setting_defs', 'INSERT,UPDATE,DELETE') OR has_table_privilege('draqen_system', 'setting_defs', 'SELECT,INSERT,UPDATE,DELETE')`).Scan(&priv)
+	})
+	if err != nil || n != len(r.reg.All()) || priv {
+		t.Fatalf("rows seen by the tenant %d (want %d), runtime write privilege %v, err %v", n, len(r.reg.All()), priv, err)
+	}
+	if res := r.syncAs(t, r.reg, t0); res.Unchanged != n || res.Inserted+res.Updated+res.Deprecated != 0 {
+		t.Fatalf("the owner's second run changes nothing: %+v", res)
 	}
 }

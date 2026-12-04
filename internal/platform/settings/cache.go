@@ -61,9 +61,11 @@ type row struct {
 
 // wsMap is every non-user row of one workspace, grouped by key (one query); user rows are loaded per user and kept up to maxUsers.
 type wsMap struct {
-	rows  map[Key][]row
-	mu    sync.Mutex
-	users map[uuid.UUID]map[Key][]row
+	rows map[Key][]row
+	// shareable: read by a read committed statement, so any transaction may use it (an older snapshot must not leave its own transaction)
+	shareable bool
+	mu        sync.Mutex
+	users     map[uuid.UUID]map[Key][]row
 }
 
 type cacheEntry struct {

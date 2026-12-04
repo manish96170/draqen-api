@@ -73,9 +73,7 @@ func newRig(t *testing.T, mod func(*settings.Deps)) *rig {
 	if r.eng, err = settings.New(deps); err != nil {
 		t.Fatal(err)
 	}
-	d.OwnerExec(t, `GRANT INSERT, UPDATE ON setting_defs TO draqen_app`) // fixture only: the registry sync needs a writer role (owner question)
-	r.sync(t)
-	d.OwnerExec(t, `REVOKE INSERT, UPDATE ON setting_defs FROM draqen_app`)
+	r.syncAs(t, reg, t0) // as the owner (draqen_migrate), the deploy-time path; the tenant role is granted nothing
 	return r
 }
 
@@ -84,14 +82,19 @@ func (r *rig) ctx(ws uuid.UUID) context.Context {
 	return events.WithDeps(c, events.Deps{Catalogue: catalogue})
 }
 
-func (r *rig) sync(t *testing.T) settings.SyncResult {
+// syncAs runs SyncAs in one transaction of the schema owner connection and commits it.
+func (r *rig) syncAs(t *testing.T, reg settings.Registry, at time.Time) settings.SyncResult {
 	t.Helper()
-	var res settings.SyncResult
-	err := r.dbh.WithTx(r.ctx(wsA), db.TxOptions{}, func(ctx context.Context, tx db.Tx) (err error) {
-		res, err = settings.Sync(ctx, tx, r.reg, t0)
-		return err
-	})
+	tx, err := r.d.OwnerConn(t).Begin(bg)
 	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := settings.SyncAs(bg, tx, reg, at)
+	if err != nil {
+		_ = tx.Rollback(bg)
+		t.Fatal(err)
+	}
+	if err := tx.Commit(bg); err != nil {
 		t.Fatal(err)
 	}
 	return res

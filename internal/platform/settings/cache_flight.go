@@ -31,7 +31,7 @@ func (c *cache) waiting() int {
 
 // load runs fn once for concurrent callers of the same flightKey. A waiter leaves when its own ctx ends; when the leader failed only because its
 // own ctx ended, the waiter loads for itself instead of inheriting that error.
-func (c *cache) load(ctx context.Context, k flightKey, start time.Time, fn func() (*wsMap, error)) (*wsMap, time.Time, error) {
+func (c *cache) load(ctx context.Context, k flightKey, start time.Time, fn func() (*wsMap, error)) (*wsMap, time.Time, bool, error) {
 	c.mu.Lock()
 	if f, ok := c.flights[k]; ok {
 		c.wait++
@@ -40,13 +40,13 @@ func (c *cache) load(ctx context.Context, k flightKey, start time.Time, fn func(
 		select {
 		case <-f.done:
 		case <-ctx.Done():
-			return nil, start, ctx.Err()
+			return nil, start, true, ctx.Err()
 		}
 		if f.err != nil && (errors.Is(f.err, context.Canceled) || errors.Is(f.err, context.DeadlineExceeded)) && ctx.Err() == nil {
 			m, err := fn()
-			return m, start, err
+			return m, start, false, err
 		}
-		return f.m, f.start, f.err
+		return f.m, f.start, true, f.err
 	}
 	f := &flight{done: make(chan struct{}), start: start}
 	c.flights[k] = f
@@ -58,5 +58,5 @@ func (c *cache) load(ctx context.Context, k flightKey, start time.Time, fn func(
 		close(f.done)
 	}()
 	f.m, f.err = fn()
-	return f.m, start, f.err
+	return f.m, start, false, f.err
 }

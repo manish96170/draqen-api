@@ -27,6 +27,9 @@ func compileSchema(raw json.RawMessage) (*jsonschema.Schema, error) {
 }
 
 func schemaOK(sch *jsonschema.Schema, raw json.RawMessage) error {
+	if v, err := decodeExact(raw); err != nil || !boundedNumbers(v) {
+		return errNumberRange
+	}
 	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
 	if err != nil {
 		return err
@@ -51,7 +54,7 @@ func decodeExact(raw []byte) (any, error) {
 // ratOf is the exact value of a JSON number (an exponent that does not fit is refused by big.Rat).
 func ratOf(v any) (*big.Rat, bool) {
 	n, ok := v.(json.Number)
-	if !ok {
+	if !ok || !numberBounded(string(n)) {
 		return nil, false
 	}
 	return new(big.Rat).SetString(string(n))

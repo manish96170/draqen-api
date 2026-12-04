@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,7 @@ type fakeQ struct {
 	rows  map[uuid.UUID][]fakeRow
 	calls []string
 	hook  func()
+	iso   string // transaction isolation the fake reports (default read committed)
 }
 
 type fakeRow struct {
@@ -58,7 +60,11 @@ func (f *fakeQ) Query(_ context.Context, sql string, args ...any) (pgx.Rows, err
 	if h != nil {
 		h()
 	}
-	return &fakeRows{rows: out, i: -1}, nil
+	iso := f.iso
+	if iso == "" {
+		iso = readCommitted
+	}
+	return &fakeRows{rows: out, i: -1, iso: iso}, nil
 }
 
 // SendBatch serves the one-statement batches of queryRows: the statement goes through Query, so the counting and the row set stay in one place.
@@ -83,12 +89,19 @@ func (f *fakeQ) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.cal
 type fakeRows struct {
 	rows []fakeRow
 	i    int
+	iso  string
 }
 
-func (r *fakeRows) Next() bool { r.i++; return r.i < len(r.rows) }
+func (r *fakeRows) Next() bool { r.i++; return r.i <= len(r.rows) } // the last row is the sentinel
 func (r *fakeRows) Scan(d ...any) error {
+	*d[5].(*string) = r.iso
+	if r.i == len(r.rows) {
+		*d[0].(**string), *d[1].(**uuid.UUID), *d[2].(**string), *d[4].(**bool) = nil, nil, nil, nil
+		return nil
+	}
 	x := r.rows[r.i]
-	*d[0].(*string), *d[1].(*uuid.UUID), *d[2].(*Key), *d[3].(*json.RawMessage), *d[4].(*bool) = x.scope, x.id, x.key, json.RawMessage(x.value), x.locked
+	k, b := string(x.key), x.locked
+	*d[0].(**string), *d[1].(**uuid.UUID), *d[2].(**string), *d[3].(*json.RawMessage), *d[4].(**bool) = &x.scope, &x.id, &k, json.RawMessage(x.value), &b
 	return nil
 }
 func (r *fakeRows) Close()                                       {}
@@ -144,3 +157,15 @@ func must(t testing.TB, err error) {
 func newClock() clock.Clock { return clock.Fake(t0) }
 
 var errUnexpectedSQL = errors.New("unexpected SQL")
+
+func fileOf(t testing.TB, name string) string {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func ex0(t testing.TB) string       { return fileOf(t, "example.json") }
+func deferred0(t testing.TB) string { return fileOf(t, "deferred_shell_layout.json") }
