@@ -23,6 +23,7 @@ func init() {
 	for _, n := range []string{"feature_registry", "plans", "plan_entitlements", "job_kinds", "instance_config", "licenses"} {
 		reg("public."+n, f00, registryCols[n])
 	}
+	reg("public.setting_defs", f00, registryCols["setting_defs"])
 	for k := range seedPlans {
 		exp := review
 		if k == "public.rate_limit_buckets" {
@@ -55,6 +56,7 @@ var registryCols = map[string]string{
 	"job_kinds":         "cadence:text,description:text,enabled:bool,event_kind:text,key:text,max_attempts:int2,owner_domain:text,queue:text,retention_key:text,run_mode:text,schedule_class:text,schedule_slot:text,supports_dry_run:bool,timeout_s:int4",
 	"licenses":          "customer:text,id:uuid,installed_at:timestamptz,installed_by_id:uuid,instance_id:text,license_id:text,payload:jsonb,public_key_id:text,raw:text,signature:bytea,status:text,verified_at:timestamptz",
 	"plan_entitlements": "feature_key:text,plan_key:text,value:jsonb",
+	"setting_defs":      "affects_authz:bool,category:text,default_value:jsonb,deprecated_at:timestamptz,feature_key:text,inherit_group:text,instance_max:jsonb,is_sensitive:bool,json_schema:jsonb,key:text,lockable:bool,min_plan:text,scopes:_text,since_version:text,value_type:text,writer:text",
 	"plans":             "description_i18n:jsonb,is_public:bool,key:text,name:text,rank:int2",
 }
 

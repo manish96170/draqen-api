@@ -33,6 +33,9 @@ func deniedErr(err error) bool { s := state(err); return s == "42501" || s == "2
 // single row per workspace (plan.oneRow): only its one valid layout exists, and the others are counted as not applicable, never seeded.
 func statements(ctx context.Context, e env, t table, kids []table) (out []stmt, na int, err error) {
 	plan := seedPlans[t.full()]
+	if err := seedPrerequisites(ctx, e, t.full()); err != nil {
+		return nil, 0, err
+	}
 	if plan.sql != "" {
 		return []stmt{{sql: plan.sql, fixed: true}}, 0, nil
 	}
