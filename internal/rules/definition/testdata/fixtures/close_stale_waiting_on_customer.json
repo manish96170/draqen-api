@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "trigger": {"type": "schedule", "schedule": {"kind": "cron", "cron": "0 6 * * *", "timezone": "Europe/Berlin"}, "filters": {"all": [{"field": "status", "op": "eq", "value": "Waiting on customer"}, {"field": "updated_at", "op": "age_gt", "value": "P14D"}]}},
+  "steps": [
+    {"id": "say_why", "kind": "action", "type": "issue.comment.add", "params": {"body": "Closing after 14 days without a reply."}},
+    {"id": "close", "kind": "action", "type": "issue.set_fields", "params": {"fields": {"status": "Closed"}}}
+  ],
+  "layout": null
+}

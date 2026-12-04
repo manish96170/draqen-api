@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "trigger": {"type": "issue_field_changed", "filters": {"all": [{"field": "priority", "op": "changed_to", "value": "high"}]}},
+  "steps": [
+    {"id": "route", "kind": "if", "filter": {"all": [{"field": "assignee", "op": "is_set"}]},
+      "then": [{"id": "ping_assignee", "kind": "action", "type": "notify", "params": {"to": ["assignee"]}}],
+      "else": [{"id": "ping_team", "kind": "action", "type": "notify", "params": {"to": ["team"]}}]}
+  ],
+  "layout": {"nodes": {"route": {"x": 120, "y": 80}}}
+}

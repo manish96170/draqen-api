@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "trigger": {"type": "git_pr_event", "filters": {"all": [{"field": "$event.pr.action", "op": "eq", "value": "merged"}]}},
+  "steps": [
+    {"id": "to_merged", "kind": "action", "type": "issue.set_fields", "params": {"fields": {"status": "Code Merged"}}, "run_as": "system", "on_error": "stop"}
+  ]
+}

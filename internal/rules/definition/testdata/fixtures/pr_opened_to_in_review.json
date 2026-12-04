@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "trigger": {"type": "git_pr_event", "filters": {"all": [{"field": "$event.pr.action", "op": "eq", "value": "opened"}]}},
+  "steps": [
+    {"id": "only_started", "kind": "condition", "filter": {"all": [{"field": "status.category", "op": "eq", "value": "started"}]}, "on_false": "stop"},
+    {"id": "to_review", "kind": "action", "type": "issue.set_fields", "params": {"fields": {"status": "In Review"}}, "run_as": "system"}
+  ]
+}
