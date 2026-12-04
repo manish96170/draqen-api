@@ -1,0 +1,16 @@
+[
+ {"key":"csat.enabled","category":"service_desk","value_type":"bool","json_schema":{"type":"boolean"},"default_value":false,"scopes":["workspace","team"],"inherit_group":"sla","lockable":true,"feature_key":"service_desk"},
+ {"key":"workflow.transition_mode","category":"workflow","value_type":"enum","json_schema":{"enum":["free","strict"]},"default_value":"free","scopes":["workspace","team"],"inherit_group":"workflow","lockable":true},
+ {"key":"workflow.duplicate_behavior","category":"workflow","value_type":"enum","json_schema":{"enum":["move_and_link","link_only","off"]},"default_value":"move_and_link","scopes":["workspace","team"],"inherit_group":"workflow"},
+ {"key":"service_desk.show_assignee_to_customers","category":"service_desk","value_type":"enum","json_schema":{"enum":["names","team","hidden"]},"default_value":"team","scopes":["workspace","team"],"lockable":true},
+ {"key":"customers.visibility_mode","category":"service_desk","value_type":"enum","json_schema":{"enum":["org","own"]},"default_value":"org","scopes":["workspace","team"],"is_sensitive":true},
+ {"key":"customers.hide_label_id","category":"service_desk","value_type":"uuid_ref","json_schema":{"type":["string","null"],"format":"uuid"},"default_value":null,"scopes":["workspace","team"]},
+ {"key":"comments.allow_edit_window_minutes","category":"comments","value_type":"int","json_schema":{"type":"integer","minimum":0,"maximum":525600},"default_value":15,"scopes":["workspace","team"]},
+ {"key":"comments.allow_threads","category":"comments","value_type":"bool","json_schema":{"type":"boolean"},"default_value":true,"scopes":["workspace","team"]},
+ {"key":"files.max_upload_bytes","category":"files","value_type":"int","json_schema":{"type":"integer","minimum":1048576,"maximum":26214400},"default_value":10485760,"scopes":["workspace"],"instance_max":{"max":9437184},"is_sensitive":true},
+ {"key":"prefs.default.theme","category":"prefs","value_type":"enum","json_schema":{"enum":["light","dark","system","host"]},"default_value":"system","scopes":["workspace"],"lockable":true},
+ {"key":"issues.max_sub_issue_depth","category":"issues","value_type":"int","json_schema":{"type":"integer","minimum":1,"maximum":10},"default_value":5,"scopes":["workspace"],"lockable":false},
+ {"key":"team.inherit.workflow","category":"team","value_type":"bool","json_schema":{"type":"boolean"},"default_value":true,"scopes":["team"],"lockable":false},
+ {"key":"service_desk.sender_name_mode","category":"service_desk","value_type":"enum","json_schema":{"enum":["team","project"]},"default_value":"team","scopes":["workspace","team","project"]},
+ {"key":"shell.layout","category":"shell","value_type":"json","json_schema":{"type":"object"},"default_value":{"v":1,"sections":[]},"scopes":["workspace","role","user"],"lockable":true}
+]

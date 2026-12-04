@@ -1,0 +1,55 @@
+package settings
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/manish96170/draqen-api/internal/platform/db"
+)
+
+// Every statement of this package goes through a one-statement batch, the sink the SQL lint sanctions (as entitlements and events do); the
+// statements are constants with the workspace in their key.
+func batchOf(sql string, args []any) *pgx.Batch {
+	b := &pgx.Batch{}
+	b.Queue(sql, args...)
+	return b
+}
+
+func queryRows(ctx context.Context, q db.Querier, sql string, args ...any) (pgx.Rows, func(), error) {
+	br := q.SendBatch(ctx, batchOf(sql, args))
+	rows, err := br.Query()
+	if err != nil {
+		_ = br.Close()
+		return nil, nil, err
+	}
+	return rows, func() { rows.Close(); _ = br.Close() }, nil
+}
+
+type batchRow struct {
+	pgx.Row
+	br pgx.BatchResults
+}
+
+func (r batchRow) Scan(dest ...any) error {
+	err := r.Row.Scan(dest...)
+	if cerr := r.br.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+func queryRow(ctx context.Context, q db.Querier, sql string, args ...any) pgx.Row {
+	br := q.SendBatch(ctx, batchOf(sql, args))
+	return batchRow{br.QueryRow(), br}
+}
+
+func execSQL(ctx context.Context, q db.Querier, sql string, args ...any) (pgconn.CommandTag, error) {
+	br := q.SendBatch(ctx, batchOf(sql, args))
+	tag, err := br.Exec()
+	if cerr := br.Close(); err == nil {
+		err = cerr
+	}
+	return tag, err
+}

@@ -1,0 +1,99 @@
+#!/bin/sh
+# Mutation check of F00-U20: every guard of internal/platform/settings is removed in turn and the named tests must FAIL.
+# Run from the repository root of a DISPOSABLE checkout (files are restored after each mutation, also on interrupt).
+# Rows marked unit run `go test`; rows marked db run `go test -tags dbtest` (docker, honours DRAQEN_TEST_CONTAINER_PREFIX, needs
+# DRAQEN_TEST_REQUIRE_DOCKER=1 or the suite skips). A mutation that is not killed is printed as SURVIVED and the script exits 1.
+set -u
+P=internal/platform/settings
+export DRAQEN_TEST_REQUIRE_DOCKER=1
+cur=""
+restore() { [ -n "$cur" ] && [ -f "$cur.orig" ] && mv "$cur.orig" "$cur"; cur=""; }
+trap 'restore; exit 130' INT TERM
+fail=0; killed=0; total=0
+# kind | name | file | old | new [| old2 | new2 ...] is given through the python table below
+python3 - "$P" <<'PY' > /tmp/u20_mut_rows.$$
+import sys,json
+P=sys.argv[1]
+M=[
+("unit","cache ignores the epoch","cache.go","e.epoch != epoch || !now.Before","!now.Before","TestCacheTTLBoundaryAndEpoch"),
+("unit","cache serves one tick past the TTL","cache.go","!now.Before(e.until)","now.After(e.until)","TestCacheTTLBoundaryAndEpoch"),
+("unit","cache without the fence","cache.go","if fence != c.fence {\n\t\treturn\n\t}","","TestInvalidateFencesAnInFlightLoad"),
+("unit","writing tx may use the cache","resolve_load.go","if !ti.Cacheable() {","if false {","TestWritingTransactionBypassesTheCache"),
+("unit","lock does not stop the walk","resolve_walk.go","if res.LockedAt != nil {\n\t\t\tbreak\n\t\t}","","TestResolveLockStopsTheWalk"),
+("unit","lock of a non-lockable key counts","resolve_walk.go","r.locked && def.Lockable","r.locked","TestResolveNonLockableIgnoresLock"),
+("unit","instance cap not applied","resolve_walk.go","res.Value, _ = c.clamp(res.Value)","_ = c","TestResolveClampsToInstanceMax"),
+("unit","sub-team inheritance toggle ignored","resolve_walk.go","for i := len(anc) - 1; i >= 0 && e.toggle(m, def.InheritGroup, cur); i-- {","for i := len(anc) - 1; i >= 0; i-- {","TestResolveSubTeamInheritance"),
+("unit","key without inherit_group inherits","resolve_walk.go","if def.InheritGroup == \"\" || e.teams == nil {","if e.teams == nil {","TestResolveSubTeamInheritance"),
+("unit","workspace key missing from the load","resolve_load.go","WHERE workspace_id = $1 AND scope_type <> 'user'","WHERE scope_type <> 'user'","TestEveryLoadNamesTheWorkspace"),
+("unit","foreign workspace accepted","resolve.go","case ws == uuid.Nil || ti.Workspace != ws:","case ws == uuid.Nil:","TestResolveFailsClosedOutsideTheTransaction"),
+("unit","no transaction accepted","resolve.go","case !ok:\n\t\treturn ti, ErrNoTxContext","case !ok:\n\t\treturn ti, nil","TestResolveFailsClosedOutsideTheTransaction"),
+("unit","TTL above 60 s accepted","resolve.go","ttl < 0 || ttl > MaxTTL","ttl < 0","TestTTLIsCappedAt60Seconds"),
+("unit","local epoch bumps before commit","cache.go","tx.OnCommit(func(context.Context) {\n\t\tl.mu.Lock()\n\t\tl.m[ws]++\n\t\tl.mu.Unlock()\n\t})","l.mu.Lock()\n\tl.m[ws]++\n\tl.mu.Unlock()","TestLocalEpochBumpIsUndoneByRollback"),
+("unit","deferred scopes accepted","scope.go","func scopeSupported(scope string) bool { return scope == ScopeWorkspace }","func scopeSupported(scope string) bool { return true }","TestSetRefusesDeferredScopes"),
+("unit","trigger refusal not mapped","scope.go","if errors.As(err, &pg) && pg.Code == \"0A000\" {","if false {","TestMapWriteTurnsTheTriggerRefusalIntoTheDeferredError"),
+("unit","scope not checked against def.scopes","scope.go","if !in(s.Scope, def.Scopes) {","if false {","TestSetRefusesBadTargetsAndKeys"),
+("unit","workspace scope may name another workspace","scope.go","s.Scope == ScopeWorkspace && s.ID != ws","false","TestSetRefusesBadTargetsAndKeys"),
+("unit","plan gate skipped","set.go","if def.FeatureKey != \"\" {","if false {","TestPlanGateThroughFeatureKey"),
+("unit","schema not validated","set_validate.go","if err := schemaOK(sch, v); err != nil {","if false {","TestValidateValue"),
+("unit","type class not checked","set_validate.go","if !typeClassOK(def.ValueType, v) {","if false {","TestValidateValue"),
+("unit","instance_max not enforced on write","set_validate.go","if _, ok := c.clamp(v); !ok {","if false {","TestValidateValue"),
+("unit","DeleteScope accepts the workspace scope","scope.go","scopeType == ScopeWorkspace || ","","TestDeleteScopeRefusesWorkspaceAndNil"),
+("unit","Get ignores the Go type","typed.go","!fits(t, d.ValueType)","false","TestCheckType"),
+("unit","duplicate keys across modules","load.go","if prev, dup := where[e.Key]; dup {","if prev, dup := where[e.Key]; dup && false {","TestLoadMergesModulesAndRefusesDuplicates"),
+("unit","default not validated against its schema","registry.go","if err := schemaOK(sch, d.Default); err != nil {","if false {","TestLoadRefusesInvalidEntries"),
+("unit","unknown fields accepted","load.go","dec.DisallowUnknownFields()\n\tvar es []entry","var es []entry","TestLoadRefusesInvalidEntries"),
+("unit","registry hands out its own Def","registry.go","return cloneDef(d), true","return d, true","TestRegistryReturnsCopies"),
+("unit","sync of an empty registry","registry_sync.go","if len(reg.All()) == 0 {","if false {","TestSyncRefusesEmptyRegistry"),
+("db","sync without the privilege check","registry_sync.go","if !ok {\n\t\treturn res, ErrRegistryWriteDenied\n\t}","","TestSyncFailsClosedWithoutTheGrant","func denied(err error) error {","func denied(err error) error {\n\tif err != nil {\n\t\treturn err\n\t}"),
+("db","sync never revives a returning key","registry_sync.go","since_version = EXCLUDED.since_version, deprecated_at = NULL","since_version = EXCLUDED.since_version","TestSyncInsertsUpdatesAndDeprecates"),
+("db","sync rewrites unchanged rows","registry_sync.go","WHERE (t.category,","WHERE true OR (t.category,","TestSyncIsIdempotent"),
+("db","same value written twice emits twice","set.go","if bytes.Equal(canon(cur.value), canon(value)) {","if false {","TestSetResolveResetRoundTrip"),
+("db","sensitive keys leak values","set_event.go","if def.Sensitive {\n\t\tp[\"changed\"] = true","if false {\n\t\tp[\"changed\"] = true","TestSensitiveKeyEventCarriesNoValues"),
+("db","lock is not idempotent","lock.go","case cur != nil && cur.locked == locked, cur == nil && !locked:","case cur == nil && !locked:","TestLockUnlockEventsAndResolution"),
+("db","reset of a locked row allowed","set.go","if cur.locked {\n\t\treturn lockedErr(s)\n\t}","","TestLockUnlockEventsAndResolution"),
+("db","non-lockable keys can be locked","lock.go","if !def.Lockable {\n\t\treturn fieldErr","if false {\n\t\treturn fieldErr","TestLockRefusals"),
+("db","rows are not locked FOR UPDATE","set.go","AND key = $4 FOR UPDATE`","AND key = $4`","TestConcurrentWritersAndLockers"),
+("db","DeleteScope keeps the cache","scope.go","\treturn e.changed(ctx, tx, ws)\n}\n\n// changed","\treturn nil\n}\n\n// changed","TestDeleteScopeDropsRowsAndCache"),
+("db","commit does not drop the process cache","scope.go","tx.OnCommit(func(context.Context) { e.cache.invalidate(ws) })","","TestCacheCoherenceAcrossInstances"),
+("db","epoch never bumped","scope.go","if err := e.epochs.Bump(ctx, tx, ws); err != nil {","if err := error(nil); err != nil {","TestCacheCoherenceAcrossInstances"),
+("db","event emitted before the write is checked","set.go","if err := e.emitUpdated(ctx, tx, ws, def, s, id, ver, old, value); err != nil {","if err := e.emitUpdated(ctx, tx, ws, def, s, id, ver, old, nil); err != nil {","TestSetResolveResetRoundTrip"),
+]
+print(json.dumps(M))
+PY
+python3 - "$P" <<'PY'
+import json,sys,subprocess,os,shutil
+P=sys.argv[1]
+M=json.load(open(sorted(__import__('glob').glob('/tmp/u20_mut_rows.*'))[-1]))
+killed=0; surv=[]
+for row in M:
+    kind,name,f,old,new,tests=row[:6]
+    extra=row[6:]
+    path=f"{P}/{f}"
+    shutil.copy(path,path+".orig")
+    try:
+        s=open(path).read()
+        pairs=[(old,new)]+[(extra[i],extra[i+1]) for i in range(0,len(extra),2)]
+        for a,b in pairs:
+            if a not in s:
+                print(f"BROKEN   {name}: pattern not found in {f}"); surv.append(name+" (pattern)"); break
+            s=s.replace(a,b,1)
+        else:
+            open(path,"w").write(s)
+            cmd=["go","test","-count=1","-run",tests+"$"] + (["-tags","dbtest"] if kind=="db" else []) + ["./"+P+"/"]
+            r=subprocess.run(cmd,capture_output=True,text=True)
+            out=r.stdout+r.stderr
+            if r.returncode!=0 and "[build failed]" not in out and "FAIL: "+tests in out or r.returncode!=0 and "panic" in out:
+                killed+=1; print(f"KILLED   {name}  ({tests})")
+            elif r.returncode!=0 and "[build failed]" in out:
+                print(f"BROKEN   {name}: mutation does not compile"); surv.append(name+" (build)")
+            else:
+                print(f"SURVIVED {name}  ({tests})"); surv.append(name)
+    finally:
+        shutil.move(path+".orig",path)
+print(f"mutations: {len(M)}, killed: {killed}, survived or broken: {len(surv)}")
+for s in surv: print("  -",s)
+sys.exit(1 if surv else 0)
+PY
+rc=$?
+rm -f /tmp/u20_mut_rows.*
+exit $rc
