@@ -14,7 +14,7 @@ func TestReviewRound3(t *testing.T) {
 		"R3-01 escaped EXECUTE in a string body":       {e3, "error:dollar-quoted"},
 		"R3-02 foreign partition":                      {ptab + "CREATE FOREIGN TABLE ops.rev_x PARTITION OF ops.rev_parent DEFAULT SERVER rev_server;\n", "error:not recognised"},
 		"R3-03 quoted grantee":                         {"GRANT EXECUTE ON FUNCTION ops.claim_consumer_inbox(text, uuid) TO \"DRAQEN_APP\";\n", "grantee"},
-		"R3-03 quoted owner":                           {"ALTER FUNCTION ops.claim_consumer_inbox(text, uuid) OWNER TO \"DRAQEN_DEFINER\";\n", "owner"},
+		"R3-03 quoted owner":                           {"ALTER FUNCTION ops.read_outbox_envelope(uuid, timestamptz) OWNER TO \"DRAQEN_DEFINER\";\n", "owner"},
 		"R3-04 invalid SQL":                            {"SELECT FROM;\n", "error:not recognised"},
 		"R3-04 DO block":                               {"DO $$ BEGIN NULL; END $$;\n", "error:not recognised"},
 		"R3-04 role membership":                        {"GRANT draqen_definer TO draqen_app;\n", "error:not recognised"},

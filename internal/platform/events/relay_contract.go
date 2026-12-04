@@ -41,7 +41,7 @@ var envelopeMD5 = fmt.Sprintf("%x", md5.Sum([]byte(envelopeBody))) //nolint:gose
 
 const (
 	readEnvelopeMD5 = "ae4e67754b2553518beb5e239685e5ee" // ops.read_outbox_envelope: row of the context workspace only
-	claimInboxMD5   = "327a8531471dd5c439d7888da9fa514f" // ops.claim_consumer_inbox: lock, 24 h check, insert for the context workspace
+	claimInboxMD5   = "22049b076ce3338eca1d92b177276f5c" // ops.claim_consumer_inbox: lock, 48 h check (U85, migration 650), insert for the context workspace; the 24 h body of migration 520 is refused on purpose
 	// the deparsed predicate of policy definer_tenant_envelope (a pattern, anchored): the row's workspace is the workspace of the context setting
 	tenantPolicyExpr = `^\(workspace_id = \(NULLIF\(current_setting\('app[.]workspace_id'::text, true\), ''::text\)\)::uuid\)$`
 )

@@ -50,7 +50,7 @@ func TestInventoryMissingWhenAFileIsGone(t *testing.T) {
 	}
 	var keep []srcFile
 	for _, f := range files {
-		if !strings.Contains(f.Rel, "limiter_relay_grants") {
+		if !strings.Contains(f.Rel, "limiter_relay_grants") && !strings.Contains(f.Rel, "consumer_inbox_window") {
 			keep = append(keep, f)
 		}
 	}

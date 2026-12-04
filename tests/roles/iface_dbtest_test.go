@@ -16,7 +16,7 @@ var interfaceFns = []ifn{
 	{"ops.limiter_merge_bucket(uuid, text, text, text, double precision, double precision, double precision)", "draqen_system", "7cf2292bc53e72f24173312de3aa9eeb"},
 	{"ops.limiter_read_bucket(uuid, text, text, text)", "draqen_system", "681997f27ab8b4e86fff3735fe0e64d1"},
 	{"ops.read_outbox_envelope(uuid, timestamptz)", "draqen_app", "ae4e67754b2553518beb5e239685e5ee"},
-	{"ops.claim_consumer_inbox(text, uuid)", "draqen_app", "327a8531471dd5c439d7888da9fa514f"},
+	{"ops.claim_consumer_inbox(text, uuid)", "draqen_app", "22049b076ce3338eca1d92b177276f5c"},
 }
 
 func interfaceViolations(t testing.TB, e *env) []string {
