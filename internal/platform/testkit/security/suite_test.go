@@ -28,6 +28,8 @@ func runSuite(ctx context.Context, e env) report {
 	r.relations = len(tabs)
 	r.fails = append(r.fails, listFailures(ctx, e, tabs)...)
 	r.fails = append(r.fails, rolePolicyFailures(tabs)...)
+	r.fails = append(r.fails, userPolicyFailures(tabs)...)
+	r.fails = append(r.fails, userIsolationFailures(ctx, e)...)
 	byOID, kids := map[uint32]table{}, map[uint32][]table{}
 	for _, t := range tabs {
 		byOID[t.OID] = t

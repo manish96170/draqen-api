@@ -1,5 +1,9 @@
 # Contributing to draqen-api
 
+This is a proprietary-licensed project (see [LICENSE](LICENSE)). Source code is visible for review, but code contributions are accepted by invitation only. Pull requests from people who were not invited will be closed. Review suggestions are welcome: please open an issue. Report security problems privately, see [SECURITY.md](SECURITY.md).
+
+The rest of this file describes the workflow for invited contributors.
+
 Binding docs live in the `docs` repo: `ci-cd.md`, `features/F00-platform-kit.md`, `testing-strategy.md`, `adr/002, 011`, `features/_CONVENTIONS-v2.md`. Layout: `docs/repo-layout.md` in the docs repo.
 
 ## Work-unit workflow

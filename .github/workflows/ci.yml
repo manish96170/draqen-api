@@ -16,9 +16,9 @@ jobs:
       deploy: ${{ steps.f.outputs.deploy }}
       go: ${{ steps.f.outputs.go }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: f
-        uses: dorny/paths-filter@v3
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
         with:
           filters: |
             contract: ['contract/**']
@@ -28,8 +28,8 @@ jobs:
   lint:   # stage 1
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: make lint-lines
       - run: go vet ./...
@@ -41,26 +41,26 @@ jobs:
         run: npx --yes @stoplight/spectral-cli lint contract/*.yaml
       - name: pr title (conventional commits)
         if: github.event_name == 'pull_request'
-        uses: amannn/action-semantic-pull-request@v5
+        uses: amannn/action-semantic-pull-request@e32d7e603df1aa1ba07e981f2a23455dee596825 # v5
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
 
   unit:   # stage 2
     needs: lint
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: go test -race -shuffle=on -short -coverprofile=coverage.out ./...
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: {name: coverage, path: coverage.out}
 
   contract:   # stage 3
     needs: lint
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: go run ./cmd/dq gen --check   # placeholder until dq gen exists
       - run: git diff --exit-code
@@ -72,8 +72,8 @@ jobs:
     needs: unit
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: go test -race -tags=integration ./...   # testcontainers Postgres 16 + pgvector
 
@@ -81,13 +81,13 @@ jobs:
     needs: unit
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: make build-arm64
       - name: "size budgets (api 25MB, worker-events 20MB, worker-jobs 25MB, scheduler 10MB)"
         run: ls -l bin/*.zip   # TODO enforce budgets via a tool in tools/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: {name: lambda-zips, path: bin/*.zip}
 
   integration-floci:   # stage 7: merge queue + nightly
@@ -95,7 +95,7 @@ jobs:
     needs: build-arm64
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: make up FLOCI=1
       - run: echo "TODO dq up + CDK deploy to dev-local + Lambda tests (F27)"
 
@@ -110,14 +110,14 @@ jobs:
     needs: lint
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {fetch-depth: 0}
-      - uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GITLEAKS_LICENSE: "${{ secrets.GITLEAKS_LICENSE }}"}
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod}
       - run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
-      - uses: aquasecurity/trivy-action@v0.36.0
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: {scan-type: fs, severity: "HIGH,CRITICAL", exit-code: "1"}
 
   cdk-synth:   # stage 13 (deploy/** only)
@@ -126,7 +126,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     defaults: {run: {working-directory: deploy/cdk}}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: echo "TODO npm ci && npx cdk synth && cdk-nag (needs deploy/cdk/package.json from F27)"
 
   sbom-license:   # stages 10-11 (queue/release)
@@ -134,20 +134,20 @@ jobs:
     needs: build-arm64
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod}
       - run: echo "TODO syft SBOM + go-licenses check (allow MIT BSD Apache-2.0 ISC MPL-2.0)"
 
   deploy-dev:   # on main: OIDC role, no long-lived keys
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.repository == 'manish96170/draqen-api' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [integration-postgres, build-arm64, security]
     runs-on: ubuntu-24.04-arm
     environment: dev
     permissions: {id-token: write, contents: read}
     steps:
-      - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
         with:
           role-to-assume: ${{ secrets.AWS_CI_DEPLOY_ROLE_ARN }}   # placeholder: draqen-ci-deploy-dev
           aws-region: ${{ vars.AWS_REGION }}

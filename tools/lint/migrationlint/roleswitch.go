@@ -7,19 +7,63 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/migrate/sqlscan"
 )
 
-// u66File is the one migration that may run `SET LOCAL ROLE draqen_definer` ... `RESET ROLE` and redefine app.set_context after U58: app.set_context
+// u66File is the migration that may run `SET LOCAL ROLE draqen_definer` ... `RESET ROLE` and redefine app.set_context after U58: app.set_context
 // is owned by draqen_definer, so the migration role (SET-only member, no inherit) can replace its body only as that role (F00-U66, owner approved).
 // The exception is bound to the module, the version, the name and the expand phase, not to a timestamp alone (a `.contract.sql` lookalike has the same name).
 func u66File(f migrate.File) bool {
 	return f.Module == "platform" && f.Version == 20260101000610 && f.Name == "authz_epochs" && f.Phase == migrate.Expand
 }
 
-// setContextSig is the exact signature of the function; the two statements below are the only ones the definer window accepts besides its definition.
+// u85File is the second such migration: it redefines ops.claim_consumer_inbox (owned by draqen_definer since 20260101000520) with the 48 hour
+// window (F00-U85, owner decision: retention of 2 days). Bound exactly like u66File.
+func u85File(f migrate.File) bool {
+	return f.Module == "platform" && f.Version == 20260101000650 && f.Name == "consumer_inbox_window" && f.Phase == migrate.Expand
+}
+
+// definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.
+type definerWindow struct {
+	fn, sig, full string
+	grants        map[string]bool
+}
+
+func newWindow(fn, sig, full, grantees string) *definerWindow {
+	w := &definerWindow{fn: fn, sig: sig, full: full, grants: map[string]bool{}}
+	for _, s := range []string{"REVOKE ALL ON FUNCTION " + full + " FROM PUBLIC", "GRANT EXECUTE ON FUNCTION " + full + " TO " + grantees} {
+		if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
+			w.grants[texts(r.Stmts[0].Toks)] = true
+		}
+	}
+	return w
+}
+
+// setContextFn is the exact signature of app.set_context; the two statements of its window are the only ones accepted besides its definition.
 const setContextFn = "app.set_context(uuid, uuid, text, text, uuid, boolean)"
 
-var windowGrants = []string{
-	"REVOKE ALL ON FUNCTION " + setContextFn + " FROM PUBLIC",
-	"GRANT EXECUTE ON FUNCTION " + setContextFn + " TO draqen_app, draqen_worker",
+var (
+	setContextWindow = newWindow("app.set_context", setContextSignature, setContextFn, "draqen_app, draqen_worker")
+	claimInboxWindow = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
+)
+
+// windowOf returns the definer window of a listed file, or nil.
+func windowOf(f migrate.File) *definerWindow {
+	switch {
+	case u66File(f):
+		return setContextWindow
+	case u85File(f):
+		return claimInboxWindow
+	}
+	return nil
+}
+
+// creates reports whether t is CREATE [OR REPLACE] FUNCTION <the window's function>(<its parameter types>), not an overload.
+func (w *definerWindow) creates(t []sqlscan.Token) bool {
+	for i := 1; i+1 < len(t); i++ {
+		if t[i].Is("function") && t[0].Is("create") {
+			n, j := qname(t, i+1)
+			return n == w.fn && argTypes(t, j) == w.sig
+		}
+	}
+	return false
 }
 
 // texts returns the lower-cased token texts of a statement, so formatting and case do not matter and nothing else can hide in the list.
@@ -30,16 +74,6 @@ func texts(t []sqlscan.Token) string {
 	}
 	return strings.Join(w, " ")
 }
-
-var windowGrantTexts = func() map[string]bool {
-	m := map[string]bool{}
-	for _, s := range windowGrants {
-		if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
-			m[texts(r.Stmts[0].Toks)] = true
-		}
-	}
-	return m
-}()
 
 // roleWindow tracks the statements between SET LOCAL ROLE and RESET ROLE of one file.
 type roleWindow struct{ open bool }
@@ -52,11 +86,11 @@ func isDefinerSwitch(t []sqlscan.Token) (on, off bool) {
 	return false, len(t) == 2 && t[0].Is("reset") && t[1].Is("role")
 }
 
-// switchOK checks a role-switching statement: allowed only in the U66 file and only in the exact forms above.
+// switchOK checks a role-switching statement: allowed only in a listed file (U66, U85) and only in the exact forms above.
 func (w *roleWindow) switchOK(t []sqlscan.Token, f migrate.File) string {
 	on, off := isDefinerSwitch(t)
 	switch {
-	case !u66File(f) || (!on && !off):
+	case windowOf(f) == nil || (!on && !off):
 		return "role switching is refused"
 	case on && w.open:
 		return "SET LOCAL ROLE inside an open role window"
@@ -67,13 +101,13 @@ func (w *roleWindow) switchOK(t []sqlscan.Token, f migrate.File) string {
 	return ""
 }
 
-// inside checks a statement that runs while the definer role is active: the definition of app.set_context or one of the two grant statements, exactly.
+// inside checks a statement that runs while the definer role is active: the definition of the file's one function or its two grant statements, exactly.
 func (w *roleWindow) inside(t []sqlscan.Token, info Info, f migrate.File) string {
 	if !w.open || info.Kind == "role" {
 		return ""
 	}
-	if createsSetContext(t, f) || (info.Kind == "grant" || info.Kind == "revoke") && windowGrantTexts[texts(t)] {
+	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke") && dw.grants[texts(t)]) {
 		return ""
 	}
-	return "only the definition of app.set_context and its two exact grant statements may run as draqen_definer"
+	return "only the definition of the file's one function (app.set_context in U66, ops.claim_consumer_inbox in U85) and its two exact grant statements may run as draqen_definer"
 }

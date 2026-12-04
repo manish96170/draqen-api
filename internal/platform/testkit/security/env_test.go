@@ -46,6 +46,9 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// suiteUser is the member every suite transaction acts for (F00-U65: user_cursors rows are private to the context user).
+const suiteUser = "00000000-0000-0000-0000-0000000000c9"
+
 // inTx runs fn in one transaction under workspace ws (none: no GUC at all); it commits when commit is set, else rolls back.
 func inTx(pool *pgxpool.Pool, ws string, commit bool, fn func(ctx context.Context, tx pgx.Tx) error) error {
 	ctx := context.Background()
@@ -55,7 +58,7 @@ func inTx(pool *pgxpool.Pool, ws string, commit bool, fn func(ctx context.Contex
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if ws != none {
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.workspace_id', $1, true)`, ws); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.workspace_id', $1, true), set_config('app.user_id', $2, true)`, ws, suiteUser); err != nil {
 			return err
 		}
 	}

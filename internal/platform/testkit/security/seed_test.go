@@ -52,7 +52,7 @@ func statements(ctx context.Context, e env, t table, kids []table) (out []stmt, 
 		return err
 	}
 	shs := shapesOf(cols)
-	if t.Part || plan.oneRow {
+	if t.Part || plan.oneRow || oneRowTables[t.full()] {
 		shs, na = shs[:1], len(shs)-1
 		if t.Part {
 			na = 0
