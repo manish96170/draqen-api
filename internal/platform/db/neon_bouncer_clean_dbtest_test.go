@@ -24,6 +24,8 @@ var sigState struct {
 	live []*guardFn
 	ch   chan os.Signal
 	stop chan struct{}
+	// handling is set before the in-flight docker commands are cancelled, so a test that sees one of them fail can tell why.
+	handling bool
 }
 
 func (g *guardFn) run() error {
@@ -57,10 +59,22 @@ func guard(t *testing.T, fn func() error) {
 	}
 	sigState.mu.Unlock()
 	t.Cleanup(func() {
+		awaitSignalExit()
 		if err := g.run(); err != nil {
 			t.Errorf("bouncer cleanup failed, resources may remain: %v", err)
 		}
 	})
+}
+
+// awaitSignalExit parks the test goroutine while the signal path is cleaning up: cancelling the docker commands makes the test fail or
+// skip at once, and returning would end the process with that status before the handler re-raises the signal (a race the slower runner lost).
+func awaitSignalExit() {
+	sigState.mu.Lock()
+	h := sigState.handling
+	sigState.mu.Unlock()
+	if h {
+		select {}
+	}
 }
 
 // unregister drops a finished guard and releases the signal handler with the last one.
@@ -87,6 +101,9 @@ func watchSignal(ch chan os.Signal, stop chan struct{}) {
 	case <-stop:
 		return
 	case s := <-ch:
+		sigState.mu.Lock()
+		sigState.handling = true
+		sigState.mu.Unlock()
 		signal.Stop(ch)
 		cancelDocker()
 		waitDocker()
