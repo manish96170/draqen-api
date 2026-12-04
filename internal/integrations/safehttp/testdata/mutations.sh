@@ -1,0 +1,95 @@
+#!/bin/sh
+# Mutation check of F20-U05: every guard of internal/integrations/safehttp is removed in turn and the named test must
+# print "--- FAIL". Run from the repository root; files are restored after each mutation, also on interrupt.
+# The baseline must be green first. A mutation that is not killed (or does not compile, or panics) exits 1.
+set -u
+P=internal/integrations/safehttp
+go test -count=1 "./$P/" >/dev/null 2>&1 || { echo "baseline is not green"; exit 2; }
+W=$(mktemp -d "${TMPDIR:-/tmp}/f20u05mut.XXXXXX") || exit 2
+trap 'rm -rf "$W"; exit 130' INT TERM
+python3 -u - "$P" <<'PY'
+import subprocess, sys, shutil
+P = sys.argv[1]
+# (name, file, old, new, test that must fail)
+M = [
+ ("no pin: dial the name, not the vetted address", "service_dialer.go", "net.JoinHostPort(a.Unmap().String(), port)", "net.JoinHostPort(norm+a.String()[:0], port)", "TestDialPinsResolvedAddress"),
+ ("resolved addresses not vetted", "service_dialer.go", "if err := d.policy.CheckIP(a); err != nil {\n\t\t\treturn nil, err\n\t\t}", "_ = a", "TestDialRebindingSecondAnswerPrivateIsBlocked"),
+ ("only the first answer vetted", "service_dialer.go", "for _, a := range addrs {\n\t\tif err := d.policy", "for _, a := range addrs[:1] {\n\t\tif err := d.policy", "TestDialMixedAnswerBlocksTheWholeName"),
+ ("dialer port allow-list removed", "service_dialer.go", "err != nil || !d.ports[port] {\n\t\treturn nil, blocked(\"bad address or port\")", "err != nil {\n\t\treturn nil, blocked(\"bad address or port\")", "TestDialRefusals"),
+ ("dialer network not restricted", "service_dialer.go", "network != \"tcp\" && network != \"tcp4\" && network != \"tcp6\"", "false", "TestDialRefusals"),
+ ("socket-level Control removed", "service_dialer.go", "Control: d.control}", "}", "TestDefaultDialerControlBlocksLoopbackSocket"),
+ ("control does not vet the peer", "service_dialer.go", "return d.policy.CheckIP(ip)\n}", "_ = ip\n\treturn nil\n}", "TestControlRecheckAtSocketLevel"),
+ ("redirect to another host allowed", "service_redirect.go", "host != first ||", "host != first && false ||", "TestRedirectToPrivateTargetIsBlocked"),
+ ("redirect port not compared", "service_redirect.go", "|| portOf(req.URL) != portOf(via[0].URL)", "", "TestRedirectToAnotherAllowedPortIsBlocked"),
+
+ ("four redirects allowed", "service_redirect.go", "len(via) > maxRedirects", "len(via) > maxRedirects+1", "TestAtMostThreeRedirects"),
+ ("http scheme accepted", "service_host.go", "u.Scheme != \"https\" ||", "u.Scheme != \"https\" && u.Scheme != \"http\" ||", "TestCheckURLRejects"),
+ ("userinfo accepted", "service_host.go", "case u.User != nil:", "case false:", "TestCheckURLRejects"),
+ ("port allow-list removed", "service_host.go", "case !ports[portOf(u)]:", "case false:", "TestCheckURLRejects"),
+ ("numeric IPv4 forms accepted", "service_host.go", "if numeric(labels[len(labels)-1]) {", "if false {", "TestCheckHostBlocksEveryForm"),
+ ("label characters not restricted", "service_host.go", "if !ldh(l) {", "if false && !ldh(l) {", "TestCheckHostBlocksEveryForm"),
+ ("localhost name accepted", "service_host.go", "h == \"localhost\" || strings.HasSuffix(h, \".localhost\")", "false", "TestCheckHostBlocksEveryForm"),
+ ("zone identifier accepted by classify", "service_host.go", "h == \"\" || strings.Contains(h, \"%\")", "h == \"\"", "TestClassifyHostRefusesZones"),
+ ("host override accepted", "service_client.go", "!strings.EqualFold(req.Host, req.URL.Host)", "false && !strings.EqualFold(req.Host, req.URL.Host)", "TestDoRefusesBeforeAnyDial"),
+ ("loopback and link-local not denied", "service_ssrf.go", "case contains(hardDeny, ip):\n\t\treturn blocked(\"reserved address\")", "case false:", "TestCheckHostBlocksEveryForm"),
+ ("private ranges not denied", "service_ssrf.go", "if contains(p.allow, ip) {\n\t\t\treturn nil\n\t\t}\n\t\treturn blocked(\"private address\")", "return nil", "TestCheckHostBlocksEveryForm"),
+ ("allow-list wins over the hard deny", "service_ssrf.go", "case contains(hardDeny, ip):", "case contains(hardDeny, ip) && !contains(p.allow, ip):", "TestWholeULAAllowListStillBlocksMetadataV6"),
+
+ ("IPv4-mapped IPv6 not unmapped", "service_ssrf.go", "ip = ip.Unmap()", "", "TestAllowListUnblocksOnlyRFC1918AndULA"),
+ ("IPv6 tunnel prefixes accepted", "service_ssrf.go", "v6Global.Contains(ip) && !contains(v6Tunnel, ip)", "v6Global.Contains(ip)", "TestCheckHostBlocksEveryForm"),
+ ("IPv6 default allow", "service_ssrf.go", "case v6Global.Contains(ip) && !contains(v6Tunnel, ip):\n\t\treturn nil\n\t}", "default:\n\t\treturn nil\n\t}", "TestCheckHostBlocksEveryForm"),
+ ("allow-list may name any range", "service_ssrf.go", "!within(pf, unblockable) ||", "false ||", "TestAllowListRefusesNonPrivateRanges"),
+ ("allow-list may name denied ranges", "service_ssrf.go", "|| within(pf, hardDeny)", "", "TestAllowListRefusesNonPrivateRanges"),
+ ("system pool dropped", "service_ca.go", "pool := base.Clone()", "pool := x509.NewCertPool()\n\t_ = base", "TestPoolWithCAAppendsToSystemPool"),
+ ("system pool modified in place", "service_ca.go", "pool := base.Clone()", "pool := base", "TestPoolWithCAAppendsToSystemPool"),
+
+ ("TLS errors not typed", "service_client.go", "return fmt.Errorf(\"%w: %v\", ErrTLSFailed, err)", "return err", "TestCustomCAWorksAndSystemPoolAloneFails"),
+ ("TLS floor removed", "service_client.go", "&tls.Config{MinVersion: tls.VersionTLS12}", "&tls.Config{}", "TestTLSConfigFloor"),
+ ("environment proxy honoured", "service_client.go", "DialContext: d.DialContext,", "Proxy: http.ProxyFromEnvironment, DialContext: d.DialContext,", "TestTLSConfigFloor"),
+ ("timeout above 10 s accepted", "service_client.go", "timeout < 0 || timeout > maxTimeout", "timeout < 0", "TestTimeoutIsAtMostTenSeconds"),
+ ("timeout not applied", "service_client.go", "Transport: tr, Timeout: timeout,", "Transport: tr,", "TestTimeoutIsAtMostTenSeconds"),
+ ("response cap not applied", "service_client.go", "resp.Body = limitBody(resp.Body, MaxResponseBytes)", "", "TestResponseCapBoundary"),
+ ("declared length not checked", "service_client.go", "resp.ContentLength > MaxResponseBytes", "false", "TestResponseCapRefusesDeclaredLengthEarly"),
+ ("cap off by one", "service_body.go", "if int64(n) > l.left {", "if int64(n) > l.left+1 {", "TestLimitBodyStopsReading"),
+
+ ("Retry-After ignored", "service_client.go", "if err := c.rg.check(host); err != nil {", "if err := error(nil); err != nil {", "TestClientHonoursRetryAfterWithoutSending"),
+ ("Retry-After boundary instant blocked", "service_retry.go", "g.clk.Now().Before(u)", "!g.clk.Now().After(u)", "TestRetryGateBoundarySecond"),
+ ("Retry-After not noted", "service_retry.go", "if !ok || d == 0 {", "if true || !ok || d == 0 {", "TestRetryGateBoundarySecond"),
+ ("Retry-After uncapped", "service_retry.go", "return MaxRetryAfter, true", "return time.Duration(s) * time.Second, true", "TestParseRetryAfter"),
+ ("gate map unbounded", "service_retry.go", "if len(g.until) >= maxGateHosts {\n\t\tg.evict(now)\n\t}", "", "TestRetryGateBoundsItsMap"),
+ ("breaker needs 6 failures", "service_breaker.go", "breakerFailures = 5", "breakerFailures = 6", "TestBreakerOpensOnFifthFailureInWindow"),
+ ("breaker window boundary inclusive", "service_breaker.go", "now.Sub(t) < breakerWindow", "now.Sub(t) <= breakerWindow", "TestBreakerWindowBoundarySecond"),
+ ("breaker window never expires", "service_breaker.go", "now.Sub(t) < breakerWindow", "true", "TestBreakerWindowBoundarySecond"),
+ ("breaker cooldown boundary inclusive", "service_breaker.go", "b.clk.Now().Sub(b.openedAt) < breakerCooldown", "b.clk.Now().Sub(b.openedAt) <= breakerCooldown", "TestBreakerCooldownAndProbe"),
+ ("breaker lets every probe through", "service_breaker.go", "case halfOpen:\n\t\treturn ErrBreakerOpen", "case halfOpen:", "TestBreakerCooldownAndProbe"),
+ ("success resets the window", "service_breaker.go", "if ok {\n\t\t\treturn\n\t\t}\n\t\tkeep", "if ok {\n\t\t\tb.fails = nil\n\t\t\treturn\n\t\t}\n\t\tkeep", "TestBreakerSuccessDoesNotResetWindow"),
+ ("4xx counts as failure", "service_client.go", "resp.StatusCode < http.StatusInternalServerError", "resp.StatusCode < http.StatusBadRequest", "TestClientBreakerCountsServerFailuresOnly"),
+ ("breaker never consulted", "service_client.go", "if err := c.br.allow(); err != nil {", "if err := error(nil); err != nil {", "TestClientBreakerCountsServerFailuresOnly"),
+ ("blocked redirect counts as failure", "service_client.go", "c.br.skip()", "c.br.record(false)", "TestBlockedRedirectDoesNotCountAsFailure"),
+]
+killed, bad = 0, []
+for name, f, old, new, test in M:
+    path = f"{P}/{f}"
+    shutil.copy(path, path + ".orig")
+    try:
+        s = open(path).read()
+        if old not in s:
+            print(f"BROKEN   {name}: pattern not found in {f}"); bad.append(name); continue
+        open(path, "w").write(s.replace(old, new, 1))
+        r = subprocess.run(["go", "test", "-count=1", "-timeout", "60s", "-run", f"^{test}$", "./" + P + "/"], capture_output=True, text=True)
+        out = r.stdout + r.stderr
+        if "[build failed]" in out or "panic:" in out:
+            print(f"BROKEN   {name}: build failure or panic"); bad.append(name)
+        elif r.returncode != 0 and f"--- FAIL: {test} " in out:
+            killed += 1; print(f"KILLED   {name}  ({test})")
+        else:
+            print(f"SURVIVED {name}  ({test})"); bad.append(name)
+    finally:
+        shutil.move(path + ".orig", path)
+print(f"mutations: {len(M)}, killed: {killed}, survived or broken: {len(bad)}")
+for b in bad: print("  -", b)
+sys.exit(1 if bad else 0)
+PY
+rc=$?
+rm -rf "$W"
+exit $rc

@@ -1,0 +1,19 @@
+package safehttp
+
+import "net/http"
+
+// checkRedirect allows at most 3 redirects, all https, all to the origin of the first request.
+func (c *Client) checkRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) > maxRedirects {
+		return ErrTooManyRedirects
+	}
+	host, err := checkURL(c.policy, req.URL, c.ports)
+	if err != nil {
+		return err
+	}
+	first, err := checkURL(c.policy, via[0].URL, c.ports)
+	if err != nil || host != first || portOf(req.URL) != portOf(via[0].URL) {
+		return blocked("redirect leaves the original host")
+	}
+	return nil
+}
