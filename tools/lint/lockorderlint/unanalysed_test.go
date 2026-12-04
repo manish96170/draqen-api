@@ -18,15 +18,17 @@ func TestNothingIsSilentlySkipped(t *testing.T) {
 		"unresolved external import": {"internal/svc/x.go": "package svc\n\nimport _ \"nowhere/pkg\"\n"},
 		"undefined name":             {"internal/svc/x.go": "package svc\n\nfunc F() { undefined() }\n"},
 	} {
-		got, err := scan(t, files)
-		if err != nil || !has(got, "unanalysed") {
-			t.Errorf("%s: want an unanalysed finding, got %v (%v)", name, got, err)
+		if got, err := scan(t, files); err == nil || len(got) != 0 {
+			t.Errorf("%s: want a tool error (exit 2) and no finding, got %v (%v)", name, got, err)
 		}
+	}
+	if got, err := scan(t, map[string]string{"internal/svc/x.go": "//go:build never && !never\n\npackage svc\n"}); err != nil || !has(got, "unanalysed") {
+		t.Errorf("file no configuration compiles: want an unanalysed finding, got %v (%v)", got, err)
 	}
 }
 
 func TestAllowEntries(t *testing.T) {
-	bad := map[string]string{"internal/svc/x.go": "package svc\n\nvar x int = \"bad\"\n"}
+	bad := map[string]string{"internal/svc/x.go": "//go:build never && !never\n\npackage svc\n"}
 	with := func(allow string) map[string]string {
 		m := map[string]string{allowPath: allow}
 		for k, v := range bad {
@@ -34,20 +36,20 @@ func TestAllowEntries(t *testing.T) {
 		}
 		return m
 	}
-	if got, err := scan(t, with("package\tinternal/svc [default]\tfixture with a deliberate type error\n")); err != nil || len(got) != 0 {
+	if got, err := scan(t, with("file\tinternal/svc/x.go\tfixture compiled by no configuration\n")); err != nil || len(got) != 0 {
 		t.Errorf("an entry with a reason acknowledges: %v %v", got, err)
 	}
-	if _, err := scan(t, with("package\tinternal/svc [default]\t\n")); err == nil {
+	if _, err := scan(t, with("file\tinternal/svc/x.go\t\n")); err == nil {
 		t.Error("an entry without a reason is an error")
 	}
-	if got, _ := scan(t, with("package\tinternal/other [default]\ta reason\n")); !has(got, "unanalysed") || !has(got, "unanalysed-allow") {
+	if got, _ := scan(t, with("file\tinternal/other/y.go\ta reason\n")); !has(got, "unanalysed") || !has(got, "unanalysed-allow") {
 		t.Errorf("a wrong entry neither acknowledges nor stays quiet: %v", got)
 	}
-	ok := map[string]string{"internal/svc/x.go": "package svc\n", allowPath: "package\tinternal/svc [default]\tgone\n"}
+	ok := map[string]string{"internal/svc/x.go": "package svc\n", allowPath: "file\tinternal/svc/x.go\tgone\n"}
 	if got, _ := scan(t, ok); !has(got, "unanalysed-allow") {
 		t.Errorf("a stale entry is a finding: %v", got)
 	}
-	ok[allowPath] = "package?\tinternal/svc [default]\tgenerated code may be absent\n"
+	ok[allowPath] = "file?\tinternal/svc/x.go\tgenerated code may be absent\n"
 	if got, err := scan(t, ok); err != nil || len(got) != 0 {
 		t.Errorf("an optional entry may match nothing: %v %v", got, err)
 	}

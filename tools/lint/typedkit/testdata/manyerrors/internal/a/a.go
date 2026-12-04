@@ -1,0 +1,16 @@
+package a
+
+var V1 int = "bad"
+var V2 int = "bad"
+var V3 int = "bad"
+var V4 int = "bad"
+var V5 int = "bad"
+var V6 int = "bad"
+var V7 int = "bad"
+var V8 int = "bad"
+var V9 int = "bad"
+var V10 int = "bad"
+var V11 int = "bad"
+var V12 int = "bad"
+var V13 int = "bad"
+var V14 int = "bad"

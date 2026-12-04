@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"os"
@@ -53,6 +54,7 @@ func analyse(root string) (res result, err error) {
 	}
 	var out []finding
 	var un []unan
+	var fails []string
 	seen, pkgs, covered := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range cfgs {
 		rels, err := src.selected(c)
@@ -66,8 +68,12 @@ func analyse(root string) (res result, err error) {
 		seen[key] = true
 		res.Configs++
 		tw, errs, err := src.world(rels, c.goos)
+		if msg, ok := configFailure(err, c); ok {
+			fails = append(fails, msg)
+			continue
+		}
 		if err != nil {
-			return res, err
+			return res, withFailures(fails, err)
 		}
 		for _, r := range rels {
 			covered[r] = true
@@ -78,11 +84,10 @@ func analyse(root string) (res result, err error) {
 		f, u, n := analyseWorld(tw, errs, src.root, c.name())
 		out, un, res.Functions = append(out, f...), append(un, u...), res.Functions+n
 	}
-	for _, rel := range src.rels {
-		if !covered[rel] {
-			un = append(un, unan{"file", rel, "no build configuration compiles it"})
-		}
+	if len(fails) > 0 {
+		return res, errors.New(strings.Join(fails, "\n"))
 	}
+	un = append(un, uncovered(src.rels, covered)...)
 	res.Packages, res.Files = len(pkgs), len(covered)
 	out, res.Acknowledged, res.Unanalysed, err = acknowledge(src.root, out, un)
 	res.Findings = dedupe(sortFindings(out))
@@ -112,4 +117,30 @@ func dedupe(in []finding) []finding {
 		}
 	}
 	return out
+}
+
+// configFailure labels the type-check failure of one build configuration, so analyse can go on to the next one.
+func configFailure(err error, c config) (string, bool) {
+	var tc *typeCheckError
+	if !errors.As(err, &tc) {
+		return "", false
+	}
+	return "[" + c.name() + "] " + tc.Error(), true
+}
+
+func uncovered(rels []string, covered map[string]bool) (un []unan) {
+	for _, rel := range rels {
+		if !covered[rel] {
+			un = append(un, unan{"file", rel, "no build configuration compiles it"})
+		}
+	}
+	return un
+}
+
+// withFailures keeps the type errors already collected from earlier configurations next to a later fatal failure.
+func withFailures(fails []string, err error) error {
+	if len(fails) == 0 {
+		return err
+	}
+	return errors.New(strings.Join(fails, "\n") + "\n" + err.Error())
 }
