@@ -2,6 +2,7 @@ package reqctx
 
 import (
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -18,6 +19,7 @@ type Credential struct {
 	ID              string
 	Scopes          []string // "read","write","admin"
 	TeamRestriction []uuid.UUID
+	ExpiresAt       time.Time // zero = the credential does not expire (U83)
 }
 
 // Epochs is the authorization cache key pair returned by app.set_context in the same round trip (DEC-2, 01 3.1.2):

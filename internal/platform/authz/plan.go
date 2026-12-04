@@ -50,7 +50,7 @@ func fingerprint(a reqctx.Actor) string {
 		tr = append(tr, t.String())
 	}
 	slices.Sort(tr)
-	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", a.Credential.Kind, a.ActorType, strings.Join(sc, ","), strings.Join(tr, ","), a.ViewAsID, a.OnBehalfOf)
+	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", a.Credential.Kind, a.ActorType, strings.Join(sc, ","), strings.Join(tr, ","), a.ViewAsID, a.OnBehalfOf) + expiryKey(a.Credential)
 }
 
 func (e *engine) Plan(ctx context.Context, actor reqctx.Actor, atom string) (Plan, error) {
@@ -72,12 +72,12 @@ func (e *engine) Plan(ctx context.Context, actor reqctx.Actor, atom string) (Pla
 }
 
 func (r *run) planFor() (*plan, error) {
-	d, stop, err := r.enter()
+	d, stop, err := r.enterLive()
 	if err != nil {
 		return nil, err
 	}
 	if stop {
-		if d.Allow {
+		if d = r.live(d); d.Allow {
 			return allowAllPlan(), nil
 		}
 		return denyAllPlan(), nil
@@ -95,6 +95,9 @@ func (r *run) planFor() (*plan, error) {
 			if f := r.info.Entitlement; f != "" && !r.e.d.Entitlements.Has(r.ctx, r.actor.WorkspaceID, f) {
 				return denyAllPlan(), nil
 			}
+			if r.credExpired() {
+				return denyAllPlan(), nil
+			}
 			return p, nil
 		}
 	}
@@ -103,10 +106,17 @@ func (r *run) planFor() (*plan, error) {
 		return nil, err
 	}
 	p, err := r.compile()
-	if err == nil && memo && r.as.Epochs == ep {
-		putUntil(r.e.c, r.e.c.plans, maxActors, g, r.actor.WorkspaceID, r.actor.UserID, k, p, now, r.firstExpiry())
+	if err != nil {
+		return p, err
 	}
-	return p, err
+	// The insertion may block on the cache lock, so the credential is read again after it, and an expired plan is not stored.
+	if memo && r.as.Epochs == ep && !r.credExpired() {
+		putUntil(r.e.c, r.e.c.plans, maxActors, g, r.actor.WorkspaceID, r.actor.UserID, k, p, now, r.planUntil())
+	}
+	if r.credExpired() {
+		return denyAllPlan(), nil
+	}
+	return p, nil
 }
 
 // firstExpiry is the earliest expiry among the membership and the assignments (elevations, share-like grants) a memoised plan rests on.
