@@ -7,63 +7,94 @@ import (
 	"time"
 )
 
-func ok() Fixture {
-	return Fixture{
-		Hidden: Request{Method: "GET", Path: "/a/h"}, Absent: Request{Method: "GET", Path: "/a/x"},
-		Hide:    func(context.Context) error { return nil },
-		Observe: func(context.Context) (Observation, error) { return Observation{Counts: map[string]int{"n": 1}}, nil },
+// st is a minimal correct system: one count, every dimension observed, a hidden flag that Hide sets and Reset clears.
+type st struct {
+	hidden bool
+	obs    func(st *st) Observation
+	hide   func(st *st)
+}
+
+func (s *st) fixture() *Fixture {
+	return &Fixture{
+		Op: Request{Method: "GET", Path: "/a/{id}", Header: http.Header{"Authorization": {"actor"}}}, HiddenID: "h", AbsentID: "x",
+		Reset:        func(context.Context) error { s.hidden = false; return nil },
+		Hide:         func(context.Context) error { s.hide(s); return nil },
+		HiddenExists: func(context.Context) (bool, error) { return s.hidden, nil },
+		AbsentExists: func(context.Context) (bool, error) { return false, nil },
+		Observe:      func(context.Context) (Observation, error) { return s.obs(s), nil },
+	}
+}
+
+func newSt() *st {
+	return &st{hide: func(s *st) { s.hidden = true }, obs: func(*st) Observation {
+		return Observation{Counts: map[string]int{"n": 1}, Groups: map[string]map[string]int{"g": {"a": 1}}, Order: []string{"a"}, Cursors: []string{"c"}, MovedTo: map[string]string{}}
+	}}
+}
+
+func doStatus(status int, h func(Request) http.Header) Doer {
+	return func(_ context.Context, r Request) (Response, error) {
+		var hd http.Header
+		if h != nil {
+			hd = h(r)
+		}
+		return Response{Status: status, Header: hd, Body: []byte("x")}, nil
+	}
+}
+
+func run1(t *testing.T, do Doer, f *Fixture) Report {
+	t.Helper()
+	r := &Registry{}
+	if err := r.Register(Endpoint{Name: "p", Do: do, Fixture: f}); err != nil {
+		t.Fatal(err)
+	}
+	return Run(context.Background(), r, Options{})
+}
+
+func TestBaselinePasses(t *testing.T) {
+	if rep := run1(t, doStatus(404, nil), newSt().fixture()); rep.Failed() || rep.Compared != 1 {
+		t.Fatal(rep)
 	}
 }
 
 func TestRegisterRefusals(t *testing.T) {
-	do := func(context.Context, Request) (Response, error) { return Response{}, nil }
-	same, noObs, noReq := ok(), ok(), ok()
-	same.Absent = same.Hidden
-	noObs.Observe = nil
-	noReq.Hidden.Path = ""
-	cases := map[string]Endpoint{
-		"noname": {Do: do, Fixture: &noReq}, "nodo": {Name: "a", Fixture: &noReq}, "nofixture": {Name: "a", Do: do},
-		"identical": {Name: "a", Do: do, Fixture: &same}, "noobserve": {Name: "a", Do: do, Fixture: &noObs}, "norequest": {Name: "a", Do: do, Fixture: &noReq},
+	do := doStatus(404, nil)
+	mut := map[string]func(f *Fixture){
+		"noreset": func(f *Fixture) { f.Reset = nil }, "nohide": func(f *Fixture) { f.Hide = nil }, "noexists": func(f *Fixture) { f.HiddenExists = nil },
+		"noplaceholder": func(f *Fixture) { f.Op.Path = "/a/b" }, "sameid": func(f *Fixture) { f.AbsentID = f.HiddenID }, "nomethod": func(f *Fixture) { f.Op.Method = "" },
+		"naNoReason": func(f *Fixture) { f.NotApplicable = map[Dimension]string{DimOrder: ""} }, "naUnknown": func(f *Fixture) { f.NotApplicable = map[Dimension]string{"x": "r"} },
 	}
-	for n, e := range cases {
-		if err := (&Registry{}).Register(e); err == nil {
+	for n, m := range mut {
+		f := newSt().fixture()
+		m(f)
+		if err := (&Registry{}).Register(Endpoint{Name: "a", Do: do, Fixture: f}); err == nil {
 			t.Errorf("%s: registration must be refused", n)
 		}
 	}
-	f := ok()
 	r := &Registry{}
-	if err := r.Register(Endpoint{Name: "a", Do: do, Fixture: &f}); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Register(Endpoint{Name: "a", Do: do, Fixture: &f}); err == nil {
-		t.Error("a duplicate name must be refused")
+	_ = r.Register(Endpoint{Name: "a", Do: do, Fixture: newSt().fixture()})
+	if r.Register(Endpoint{Name: "a", Do: do, Fixture: newSt().fixture()}) == nil || r.Register(Endpoint{Name: "b", Do: do}) == nil || r.Register(Endpoint{Do: do, Fixture: newSt().fixture()}) == nil {
+		t.Error("duplicate, missing fixture and missing name must be refused")
 	}
 }
 
-func TestCompareResponses(t *testing.T) {
-	base := Response{Status: 404, Header: http.Header{"Content-Type": {"a"}, "Date": {"1"}}, Body: []byte("x")}
-	other := Response{Status: 404, Header: http.Header{"Content-Type": {"a"}, "Date": {"2"}, "X-Request-Id": {"r"}}, Body: []byte("x")}
-	if fs := CompareResponses("e", base, other, alwaysVolatile); len(fs) != 0 {
-		t.Fatalf("volatile headers must be ignored: %v", fs)
-	}
-	if fs := CompareResponses("e", base, other, nil); len(fs) == 0 {
-		t.Fatal("without a volatile list the difference must be found")
-	}
-	big := Response{Status: 404, Header: base.Header, Body: make([]byte, 300)}
-	if fs := CompareResponses("e", base, big, alwaysVolatile); len(fs) != 2 || fs[1].Kind != KindSize {
-		t.Fatalf("body and size class expected: %v", fs)
+func TestRequestsDifferOnlyInTheID(t *testing.T) {
+	f := newSt().fixture()
+	f.Op.Body = []byte(`{"id":"{id}"}`)
+	h, a := f.requests()
+	if h.Path != "/a/h" || a.Path != "/a/x" || string(h.Body) != `{"id":"h"}` || h.Header.Get("Authorization") != a.Header.Get("Authorization") || h.Method != a.Method {
+		t.Fatalf("%v %v", h, a)
 	}
 }
 
 func TestTimingClassBoundary(t *testing.T) {
 	ms := time.Millisecond
-	if fs := CompareTiming("e", 2*ms, 5*ms, true); len(fs) != 0 {
-		t.Fatalf("adjacent classes are tolerated: %v", fs)
+	if len(CompareTiming("e", 2*ms, 5*ms, true)) != 0 {
+		t.Fatal("adjacent classes are tolerated")
 	}
 	if fs := CompareTiming("e", 1*ms, 8*ms, true); len(fs) != 1 || fs[0].Soft {
-		t.Fatalf("strict timing failure expected: %v", fs)
+		t.Fatal(fs)
 	}
 	if fs := CompareTiming("e", 1*ms, 8*ms, false); len(fs) != 1 || !fs[0].Soft {
-		t.Fatalf("non strict timing is soft: %v", fs)
+		t.Fatal(fs)
 	}
 }

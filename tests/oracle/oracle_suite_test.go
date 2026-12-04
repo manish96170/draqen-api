@@ -40,7 +40,7 @@ func TestSelfTestCatchesEveryLeak(t *testing.T) {
 	cases := map[string]oracle.Kind{
 		"status": oracle.KindStatus, "byte": oracle.KindBody, "header": oracle.KindHeader, "timing": oracle.KindTiming,
 		"count": oracle.KindCount, "group": oracle.KindGroup, "order": oracle.KindOrder, "cursor": oracle.KindCursor,
-		"moved": oracle.KindMoved, "error": oracle.KindError, "empty": oracle.KindFixture,
+		"moved": oracle.KindMoved, "error": oracle.KindError, "nodim": oracle.KindFixture, "noop-hide": oracle.KindFixture, "status200": oracle.KindStatus,
 	}
 	for leak, kind := range cases {
 		t.Run(leak, func(t *testing.T) {
@@ -91,5 +91,21 @@ func TestRegistrationWithoutFixtureFailsTheRun(t *testing.T) {
 	}
 	if rep := oracle.Run(context.Background(), r, opts(w)); !rep.Has(oracle.KindFixture) {
 		t.Fatalf("the run must fail even when the caller ignored the error: %s", rep)
+	}
+}
+
+// TestRepeatedRunsCompareAfresh: a registry run twice (as -count=3 does) re-establishes the before state each time, so a leak that appears
+// between runs is still caught.
+func TestRepeatedRunsCompareAfresh(t *testing.T) {
+	w, r := newWorld(""), &oracle.Registry{}
+	if err := r.Register(w.endpoint("clean")); err != nil {
+		t.Fatal(err)
+	}
+	if rep := oracle.Run(context.Background(), r, opts(w)); rep.Failed() {
+		t.Fatal(rep)
+	}
+	w.leak = "count"
+	if rep := oracle.Run(context.Background(), r, opts(w)); !rep.Has(oracle.KindCount) {
+		t.Fatalf("second run missed the leak: %s", rep)
 	}
 }

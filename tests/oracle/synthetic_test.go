@@ -23,6 +23,9 @@ func (w *world) do(_ context.Context, r oracle.Request) (oracle.Response, error)
 	isHidden := r.Path == "/issues/h1"
 	w.t = w.t.Add(time.Millisecond)
 	resp := oracle.Response{Status: http.StatusNotFound, Header: http.Header{"Content-Type": {"application/json"}}, Body: []byte(`{"error":"not_found"}`)}
+	if w.leak == "status200" {
+		resp.Status = http.StatusOK
+	}
 	if !isHidden {
 		return resp, nil
 	}
@@ -63,17 +66,20 @@ func (w *world) observe(context.Context) (oracle.Observation, error) {
 		o.Cursors = []string{"c2"}
 	case "moved":
 		o.MovedTo["h1"] = "new"
-	case "empty":
-		return oracle.Observation{}, nil
+	case "nodim":
+		o.Cursors = nil
 	}
 	return o, nil
 }
 
 func (w *world) endpoint(name string) oracle.Endpoint {
 	return oracle.Endpoint{Name: name, Synthetic: true, Do: w.do, Fixture: &oracle.Fixture{
-		Hidden:  oracle.Request{Method: http.MethodGet, Path: "/issues/h1"},
-		Absent:  oracle.Request{Method: http.MethodGet, Path: "/issues/x9"},
-		Hide:    func(context.Context) error { w.hidden = true; return nil },
-		Observe: w.observe,
+		Op:       oracle.Request{Method: http.MethodGet, Path: "/issues/{id}", Header: http.Header{"Authorization": {"actor"}}},
+		HiddenID: "h1", AbsentID: "x9",
+		Reset:        func(context.Context) error { w.hidden = false; return nil },
+		Hide:         func(context.Context) error { w.hidden = w.leak != "noop-hide"; return nil },
+		HiddenExists: func(context.Context) (bool, error) { return w.hidden, nil },
+		AbsentExists: func(context.Context) (bool, error) { return false, nil },
+		Observe:      w.observe,
 	}}
 }

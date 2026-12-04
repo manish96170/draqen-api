@@ -31,35 +31,12 @@ type Response struct {
 // Doer sends a request to the system under test.
 type Doer func(ctx context.Context, r Request) (Response, error)
 
-// Observation is what a list or count endpoint shows an actor who must not see the hidden resource.
-type Observation struct {
-	Counts  map[string]int
-	Groups  map[string]map[string]int
-	Order   []string
-	Cursors []string
-	MovedTo map[string]string
-}
-
-func (o Observation) empty() bool {
-	return len(o.Counts) == 0 && len(o.Groups) == 0 && len(o.Order) == 0 && len(o.Cursors) == 0 && len(o.MovedTo) == 0
-}
-
-// Fixture adds the hidden resource and lets the oracle look at the visible side before and after. Hidden and Absent must differ (one asks
-// for the hidden id, the other for an id that does not exist).
-type Fixture struct {
-	Hidden  Request
-	Absent  Request
-	Hide    func(ctx context.Context) error
-	Observe func(ctx context.Context) (Observation, error)
-}
-
-// Endpoint is one registration. Volatile names headers that legitimately differ per call (Date and X-Request-Id are always ignored).
+// Endpoint is one registration. There is no per-endpoint header exemption (see ignoredHeaders).
 type Endpoint struct {
 	Name      string
 	Synthetic bool
 	Do        Doer
 	Fixture   *Fixture
-	Volatile  []string
 }
 
 // Registry holds the endpoints; a rejected registration is remembered so Run fails even if the caller ignored the error.
@@ -82,20 +59,16 @@ func (r *Registry) Register(e Endpoint) error {
 }
 
 func (r *Registry) validate(e Endpoint) error {
-	f := e.Fixture
 	switch {
 	case e.Name == "":
 		return fmt.Errorf("endpoint without a name")
 	case e.Do == nil:
 		return fmt.Errorf("endpoint has no Doer")
-	case f == nil:
+	case e.Fixture == nil:
 		return fmt.Errorf("endpoint registered without a hidden fixture")
-	case f.Hide == nil || f.Observe == nil:
-		return fmt.Errorf("fixture needs Hide and Observe")
-	case f.Hidden.Method == "" || f.Hidden.Path == "" || f.Absent.Method == "" || f.Absent.Path == "":
-		return fmt.Errorf("fixture needs a hidden and an absent request")
-	case f.Hidden.Method == f.Absent.Method && f.Hidden.Path == f.Absent.Path && string(f.Hidden.Body) == string(f.Absent.Body):
-		return fmt.Errorf("hidden and absent requests are identical (vacuous comparison)")
+	}
+	if err := e.Fixture.validate(); err != nil {
+		return err
 	}
 	for _, o := range r.eps {
 		if o.Name == e.Name {

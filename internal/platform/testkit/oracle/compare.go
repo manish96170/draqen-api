@@ -2,21 +2,26 @@ package oracle
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"maps"
 	"math/bits"
 	"net/http"
 	"slices"
-	"strings"
-	"time"
 )
 
-// CompareResponses asserts that a hidden resource answers exactly like a nonexistent one: same status, byte-identical body (and so the same
-// size class), and the same headers except the volatile ones.
-func CompareResponses(name string, hidden, absent Response, volatile []string) []Finding {
+// CompareResponses asserts that a hidden resource answers exactly like a nonexistent one: both are 404 (an equal 200, 403 or 5xx proves
+// nothing or leaks), byte-identical body (and so the same size class), and the same ordered headers except Date and X-Request-Id.
+func CompareResponses(name string, hidden, absent Response) []Finding {
 	var out []Finding
 	add := func(k Kind, d string) { out = append(out, Finding{Endpoint: name, Kind: k, Detail: d}) }
+	for _, s := range []struct {
+		who string
+		r   Response
+	}{{"hidden", hidden}, {"absent", absent}} {
+		if s.r.Status != http.StatusNotFound {
+			add(KindStatus, fmt.Sprintf("%s answered %d, want 404", s.who, s.r.Status))
+		}
+	}
 	if hidden.Status != absent.Status {
 		add(KindStatus, fmt.Sprintf("hidden %d, absent %d", hidden.Status, absent.Status))
 	}
@@ -26,31 +31,7 @@ func CompareResponses(name string, hidden, absent Response, volatile []string) [
 			add(KindSize, fmt.Sprintf("hidden class %d, absent class %d", sizeClass(len(hidden.Body)), sizeClass(len(absent.Body))))
 		}
 	}
-	for _, k := range headerKeys(hidden.Header, absent.Header, volatile) {
-		h, a := hidden.Header.Values(k), absent.Header.Values(k)
-		slices.Sort(h)
-		slices.Sort(a)
-		if !slices.Equal(h, a) {
-			add(KindHeader, fmt.Sprintf("%s: hidden %d values, absent %d values", k, len(h), len(a)))
-		}
-	}
-	return out
-}
-
-func headerKeys(a, b http.Header, volatile []string) []string {
-	skip := map[string]bool{}
-	for _, v := range volatile {
-		skip[http.CanonicalHeaderKey(v)] = true
-	}
-	set := map[string]bool{}
-	for _, h := range []http.Header{a, b} {
-		for k := range h {
-			if c := http.CanonicalHeaderKey(k); !skip[c] {
-				set[c] = true
-			}
-		}
-	}
-	return slices.Sorted(maps.Keys(set))
+	return append(out, compareHeaders(name, hidden.Header, absent.Header)...)
 }
 
 func firstDiff(a, b []byte) int {
@@ -64,6 +45,15 @@ func firstDiff(a, b []byte) int {
 
 func sizeClass(n int) int { return bits.Len(uint(n)) }
 
+// orderDetail names lengths and the first differing index only, never the observed values.
+func orderDetail(before, after []string) string {
+	i := 0
+	for i < len(before) && i < len(after) && before[i] == after[i] {
+		i++
+	}
+	return fmt.Sprintf("sort order changed: %d -> %d items, first difference at index %d", len(before), len(after), i)
+}
+
 // CompareObservations asserts a hidden fixture changed no count, group count, sort order, cursor or moved_to.
 func CompareObservations(name string, before, after Observation) []Finding {
 	var out []Finding
@@ -75,7 +65,7 @@ func CompareObservations(name string, before, after Observation) []Finding {
 		add(KindGroup, "a group count changed after the hidden fixture")
 	}
 	if !slices.Equal(before.Order, after.Order) {
-		add(KindOrder, "sort order changed: "+strings.Join(before.Order, ",")+" -> "+strings.Join(after.Order, ","))
+		add(KindOrder, orderDetail(before.Order, after.Order))
 	}
 	if !slices.Equal(before.Cursors, after.Cursors) {
 		add(KindCursor, "a cursor changed after the hidden fixture")
@@ -84,44 +74,4 @@ func CompareObservations(name string, before, after Observation) []Finding {
 		add(KindMoved, "moved_to changed after the hidden fixture")
 	}
 	return out
-}
-
-var alwaysVolatile = []string{"Date", "X-Request-Id"}
-
-// runOne returns the findings and whether the comparison really ran (a transport error or a fixture failure is a finding and not a compare).
-func runOne(ctx context.Context, e Endpoint, o Options) ([]Finding, bool) {
-	fail := func(k Kind, err error) ([]Finding, bool) {
-		return []Finding{{Endpoint: e.Name, Kind: k, Detail: err.Error()}}, false
-	}
-	f := e.Fixture
-	before, err := f.Observe(ctx)
-	if err != nil {
-		return fail(KindFixture, fmt.Errorf("observe before: %w", err))
-	}
-	if err := f.Hide(ctx); err != nil {
-		return fail(KindFixture, fmt.Errorf("hide: %w", err))
-	}
-	after, err := f.Observe(ctx)
-	if err != nil {
-		return fail(KindFixture, fmt.Errorf("observe after: %w", err))
-	}
-	if before.empty() || after.empty() {
-		return fail(KindFixture, fmt.Errorf("observation is empty (nothing to compare)"))
-	}
-	out := CompareObservations(e.Name, before, after)
-	vol := append(slices.Clone(e.Volatile), alwaysVolatile...)
-	var ht, at []time.Duration
-	for range o.Samples {
-		h, hd, err := timed(ctx, e.Do, f.Hidden, o.Now)
-		if err != nil {
-			return append(out, Finding{Endpoint: e.Name, Kind: KindError, Detail: "hidden: " + err.Error()}), false
-		}
-		a, ad, err := timed(ctx, e.Do, f.Absent, o.Now)
-		if err != nil {
-			return append(out, Finding{Endpoint: e.Name, Kind: KindError, Detail: "absent: " + err.Error()}), false
-		}
-		out = append(out, CompareResponses(e.Name, h, a, vol)...)
-		ht, at = append(ht, hd), append(at, ad)
-	}
-	return append(out, CompareTiming(e.Name, median(ht), median(at), o.StrictTiming)...), true
 }
