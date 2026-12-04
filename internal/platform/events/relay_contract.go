@@ -42,6 +42,11 @@ var envelopeMD5 = fmt.Sprintf("%x", md5.Sum([]byte(envelopeBody))) //nolint:gose
 const (
 	readEnvelopeMD5 = "ae4e67754b2553518beb5e239685e5ee" // ops.read_outbox_envelope: row of the context workspace only
 	claimInboxMD5   = "22049b076ce3338eca1d92b177276f5c" // ops.claim_consumer_inbox: lock, 48 h check (U85, migration 650), insert for the context workspace
+	// Transition (U85, proposal awaiting owner): the 24 h body of migration 520 stays accepted so that a binary released before migration 650, and
+	// a rollback of that migration, still start. It is removed in the release that ships the contract migration
+	// of the window (*_consumer_inbox_window.contract.sql); TestPreviousClaimBodyExpires fails while both exist. Only these two reviewed bodies pass.
+	claimInboxMD5Prev = "327a8531471dd5c439d7888da9fa514f"
+	claimInboxPins    = claimInboxMD5 + "," + claimInboxMD5Prev
 	// the deparsed predicate of policy definer_tenant_envelope (a pattern, anchored): the row's workspace is the workspace of the context setting
 	tenantPolicyExpr = `^\(workspace_id = \(NULLIF\(current_setting\('app[.]workspace_id'::text, true\), ''::text\)\)::uuid\)$`
 )
@@ -104,7 +109,7 @@ var contractChecks = []check{
 	{"a PUBLIC policy of outbox is not the ws_isolation policy", "public_ws_only", sys, "outbox", "", wsIsolation},
 	{"a PUBLIC policy of consumer_inbox is not the ws_isolation policy", "public_ws_only", sys, "consumer_inbox", "", wsIsolation},
 	{"policy definer_tenant_envelope of outbox is missing or its expression differs", "policy_expr", sys, "outbox", "definer_tenant_envelope", tenantPolicyExpr},
-	{"ops.claim_consumer_inbox(text, uuid) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.claim_consumer_inbox(text, uuid)", claimInboxMD5, ""},
+	{"ops.claim_consumer_inbox(text, uuid) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.claim_consumer_inbox(text, uuid)", claimInboxPins, ""},
 	{"draqen_app lacks INSERT on jobs", "table", app, "jobs", "INSERT", ""},
 	{"outbox does not ENABLE and FORCE row level security", "forced", sys, "outbox", "", ""},
 	{"consumer_inbox does not ENABLE and FORCE row level security", "forced", sys, "consumer_inbox", "", ""},
