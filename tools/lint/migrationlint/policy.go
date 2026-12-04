@@ -10,12 +10,13 @@ import (
 const canonTenant = "workspace_id = nullif ( current_setting ( 'app.workspace_id' , true ) , '' ) : : uuid"
 
 type policy struct {
-	name       string
-	cmd        string
-	roles      []string
-	using, chk []sqlscan.Token
-	hasUsing   bool
-	hasChk     bool
+	name        string
+	cmd         string
+	roles       []string
+	using, chk  []sqlscan.Token
+	hasUsing    bool
+	hasChk      bool
+	restrictive bool // AS RESTRICTIVE: ANDed with the permissive policies, so it can only narrow access (it never counts as the tenant policy)
 }
 
 func sig(t []sqlscan.Token) string {
@@ -49,7 +50,7 @@ func parsePolicy(t []sqlscan.Token) (policy, string) {
 	for i < len(t) {
 		switch w := word(t, i); {
 		case w == "as":
-			i += 2
+			p.restrictive, i = word(t, i+1) == "restrictive", i+2
 		case w == "for":
 			p.cmd, i = word(t, i+1), i+2
 		case w == "to":
@@ -82,8 +83,9 @@ func (p policy) forApp() bool {
 // canonical reports whether the policy is a complete DEC-1 tenant policy for every command.
 func (p policy) canonical() bool {
 	cmdOK := p.cmd == "" || p.cmd == "all"
-	return p.forApp() && cmdOK && p.hasUsing && sig(p.using) == canonTenant && (!p.hasChk || sig(p.chk) == canonTenant)
+	return !p.restrictive && p.forApp() && cmdOK && p.hasUsing && sig(p.using) == canonTenant && (!p.hasChk || sig(p.chk) == canonTenant)
 }
 
-// scoped reports whether a policy that is not canonical is limited to named non-app roles (explicit privileged policies).
-func (p policy) scoped() bool { return !p.forApp() }
+// scoped reports whether a policy that is not canonical cannot widen access: it is limited to named non-app roles (explicit privileged policies) or it is
+// restrictive (ANDed with the permissive ones; F00-U65 uses it for the per-user rule of user_cursors).
+func (p policy) scoped() bool { return !p.forApp() || p.restrictive }
