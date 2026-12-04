@@ -50,10 +50,9 @@ func Normalize(in []byte, o Options) (Derived, error) {
 	}
 	d := Derived{Canonical: Doc{Schema: 1}}
 	w := &walker{prof: o.Profile, d: &d, seen: map[idKey]bool{}}
-	if raw == nil {
+	if m, ok := raw.(map[string]any); raw == nil {
 		return d, nil
-	}
-	if m, ok := raw.(map[string]any); !ok || m["type"] != "doc" {
+	} else if !ok || m["type"] != "doc" {
 		return Derived{}, bad("doc.type", codeBadAttr)
 	}
 	root, err := w.node(raw, "doc", "", 1)
