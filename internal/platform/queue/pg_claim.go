@@ -50,6 +50,9 @@ type claim struct {
 }
 
 // claimOne returns ok=false only when the statements ran and found nothing; every error (including a failed fairness read) is an error.
+// An error after the claim statement ran means the commit outcome is unknown (a cancellation or deadline can land after the server
+// committed): the row may be running under this token with its attempt charged and nobody to run it, so it is released, fenced by the
+// token (a no-op when the claim never committed).
 func (p *PG) claimOne(ctx context.Context, queue string) (c claim, ok bool, err error) {
 	skip := []uuid.UUID{}
 	if p.cfg.Skip != nil {
@@ -69,6 +72,9 @@ func (p *PG) claimOne(ctx context.Context, queue string) (c claim, ok bool, err 
 			return e
 		})
 		if err != nil {
+			if ok {
+				p.release(c)
+			}
 			return claim{}, false, err
 		}
 		if !retry {
