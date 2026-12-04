@@ -50,7 +50,7 @@ func fingerprint(a reqctx.Actor) string {
 		tr = append(tr, t.String())
 	}
 	slices.Sort(tr)
-	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", a.Credential.Kind, a.ActorType, strings.Join(sc, ","), strings.Join(tr, ","), a.ViewAsID, a.OnBehalfOf)
+	return fmt.Sprintf("%s|%s|%s|%s|%s|%s", a.Credential.Kind, a.ActorType, strings.Join(sc, ","), strings.Join(tr, ","), a.ViewAsID, a.OnBehalfOf) + expiryKey(a.Credential)
 }
 
 func (e *engine) Plan(ctx context.Context, actor reqctx.Actor, atom string) (Plan, error) {
@@ -72,7 +72,7 @@ func (e *engine) Plan(ctx context.Context, actor reqctx.Actor, atom string) (Pla
 }
 
 func (r *run) planFor() (*plan, error) {
-	d, stop, err := r.enter()
+	d, stop, err := r.enterLive()
 	if err != nil {
 		return nil, err
 	}
@@ -87,15 +87,15 @@ func (r *run) planFor() (*plan, error) {
 		return nil, err
 	}
 	now := r.e.d.Clock.Now()
-	if r.actor.Credential.ExpiredAt(now) {
-		return denyAllPlan(), nil
-	}
 	k := planKey{actorKey{r.actor.WorkspaceID, r.actor.UserID, ep}, r.atom, fingerprint(r.actor)}
 	// A view-as plan depends on a second principal's epochs and is never memoised; every hit re-checks the entitlement, which has no epoch.
 	memo := ep.Roles != 0 && ep.Subject != 0 && r.depth == 0 && r.actor.ViewAsID == uuid.Nil
 	if memo {
 		if p, ok := get(r.e.c, r.e.c.plans, k, now); ok {
 			if f := r.info.Entitlement; f != "" && !r.e.d.Entitlements.Has(r.ctx, r.actor.WorkspaceID, f) {
+				return denyAllPlan(), nil
+			}
+			if r.actor.Credential.ExpiredAt(r.e.d.Clock.Now()) {
 				return denyAllPlan(), nil
 			}
 			return p, nil

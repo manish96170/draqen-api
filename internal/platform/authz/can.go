@@ -100,7 +100,7 @@ func (e *engine) Can(ctx context.Context, actor reqctx.Actor, atom string, res S
 }
 
 func (r *run) resolve() (Decision, error) {
-	if d, stop, err := r.enter(); stop || err != nil {
+	if d, stop, err := r.enterLive(); stop || err != nil {
 		return d, err
 	}
 	if err := r.load(); err != nil {

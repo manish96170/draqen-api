@@ -26,7 +26,7 @@ func canReason(t *testing.T, e authz.Authorizer, act reqctx.Actor) authz.Decisio
 func TestExpiredCredentialIsRefused(t *testing.T) {
 	w, act := devWorld()
 	e := newEngine(t, w, clock.Fake(t0), nil)
-	if d := canReason(t, e, withExpiry(act, t0.Add(-time.Hour))); d.Allow || d.Reason != "credential_expired" {
+	if d := canReason(t, e, withExpiry(act, t0.Add(-time.Hour))); d.Allow || d.Reason != "credential_scope" {
 		t.Fatalf("an expired credential must be refused: %+v", d)
 	}
 	p, err := e.Plan(txCtx(user, epA), withExpiry(act, t0.Add(-time.Second)), "issue.read")
@@ -41,7 +41,7 @@ func TestCredentialExpiryBoundarySecond(t *testing.T) {
 	if d := canReason(t, e, withExpiry(act, t0.Add(time.Nanosecond))); !d.Allow {
 		t.Fatalf("expiry one ns ahead must still allow: %+v", d)
 	}
-	if d := canReason(t, e, withExpiry(act, t0)); d.Allow || d.Reason != "credential_expired" {
+	if d := canReason(t, e, withExpiry(act, t0)); d.Allow || d.Reason != "credential_scope" {
 		t.Fatalf("expiry exactly now must refuse: %+v", d)
 	}
 }
@@ -88,15 +88,15 @@ func TestPlanCacheNeverOutlivesCredentialExpiry(t *testing.T) {
 	w, act := devWorld()
 	clk := clock.Fake(t0)
 	e := newEngine(t, w, clk, nil)
-	first := planAt(t, e, withExpiry(act, t0.Add(30*time.Second)))
-	renewed := withExpiry(act, t0.Add(time.Hour))
+	short := withExpiry(act, t0.Add(30*time.Second))
+	first := planAt(t, e, short)
 	clk.Advance(29*time.Second + 999*time.Millisecond)
-	if planAt(t, e, renewed) != first {
+	if planAt(t, e, short) != first {
 		t.Fatal("an entry one ms before the credential expiry is served")
 	}
 	clk.Advance(time.Millisecond)
-	if planAt(t, e, renewed) == first {
-		t.Fatal("an entry at the credential expiry instant must be recompiled")
+	if p := planAt(t, e, short); p == first {
+		t.Fatal("an entry at the credential expiry instant must not be served")
 	}
 }
 

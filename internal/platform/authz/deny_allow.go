@@ -29,7 +29,7 @@ func (r *run) grants() (Decision, error) {
 				m := r.cellMatch(am, c)
 				mt := Match{AssignmentID: g.a.ID, RoleID: g.a.RoleID, CellID: c.ID, ScopeChain: chain(g.a, c), Source: g.a.Source}
 				switch {
-				case c.Effect == "deny" && !(g.role.protected && r.info.Protected) && m != triNo:
+				case c.Effect == "deny" && (!g.role.protected || !r.info.Protected) && m != triNo:
 					denies = append(denies, mt)
 				case c.Effect == "allow" && g.allowOK && m == triYes:
 					allows = append(allows, mt)
