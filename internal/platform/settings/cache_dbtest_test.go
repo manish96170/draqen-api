@@ -66,6 +66,9 @@ func TestCacheCoherenceAcrossInstances(t *testing.T) {
 	if readOther() != "true" {
 		t.Fatal("default")
 	}
+	if res, _ := r.read(wsA, k, settings.Context{}); string(res.Value) != "true" { // fills this instance's cache
+		t.Fatal("default")
+	}
 	if err := r.set(wsA, k, `false`); err != nil {
 		t.Fatal(err)
 	}

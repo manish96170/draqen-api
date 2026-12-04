@@ -21,18 +21,17 @@ var (
 	ErrNotConfigured    = errors.New("settings: engine misconfigured")
 )
 
-// TeamChain supplies the ancestors of a team, root first, direct parent last (team_closure, 01 3.13). Optional: without it a team has no
+// AncestorsFunc supplies the ancestors of a team, root first, direct parent last (team_closure, 01 3.13). Optional: without it a team has no
 // ancestors, so sub-team inheritance does nothing (owner question: the table does not exist yet).
-type TeamChain interface {
-	Ancestors(ctx context.Context, q db.Querier, ws, team uuid.UUID) ([]uuid.UUID, error)
-}
+type AncestorsFunc func(ctx context.Context, q db.Querier, ws, team uuid.UUID) ([]uuid.UUID, error)
 
 // Deps: Registry and Clock are required; Entitlements is required when any key has a feature_key (a write to such a key is refused without it).
 type Deps struct {
 	Registry     Registry
 	Entitlements entitlements.Service
-	Epochs       Epochs
-	Teams        TeamChain
+	Epoch        EpochFunc // with Bump; both nil: process-local epochs
+	Bump         BumpFunc
+	Teams        AncestorsFunc
 	Clock        clock.Clock
 	TTL          time.Duration
 }
@@ -41,8 +40,9 @@ type Deps struct {
 type Engine struct {
 	reg     Registry
 	ent     entitlements.Service
-	epochs  Epochs
-	teams   TeamChain
+	epoch   EpochFunc
+	bump    BumpFunc
+	teams   AncestorsFunc
 	clk     clock.Clock
 	ttl     time.Duration
 	cache   *cache
@@ -63,10 +63,14 @@ func New(d Deps) (*Engine, error) {
 	if ttl < 0 || ttl > MaxTTL {
 		return nil, fmt.Errorf("%w: TTL %s is outside (0, %s]", ErrNotConfigured, ttl, MaxTTL)
 	}
-	if d.Epochs == nil {
-		d.Epochs = NewLocalEpochs()
+	if d.Epoch == nil && d.Bump == nil {
+		l := NewLocalEpochs()
+		d.Epoch, d.Bump = l.Epoch, l.Bump
 	}
-	e := &Engine{reg: d.Registry, ent: d.Entitlements, epochs: d.Epochs, teams: d.Teams, clk: d.Clock, ttl: ttl, cache: newCache(),
+	if d.Epoch == nil || d.Bump == nil {
+		return nil, fmt.Errorf("%w: Epoch and Bump come as a pair", ErrNotConfigured)
+	}
+	e := &Engine{reg: d.Registry, ent: d.Entitlements, epoch: d.Epoch, bump: d.Bump, teams: d.Teams, clk: d.Clock, ttl: ttl, cache: newCache(),
 		schemas: map[Key]*jsonschema.Schema{}, scopeOK: scopeSupported}
 	for _, def := range d.Registry.All() {
 		sch, err := compileSchema(def.Schema)

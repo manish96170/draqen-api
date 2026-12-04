@@ -111,8 +111,13 @@ func TestConcurrentWritersAndLockers(t *testing.T) {
 	if err != nil || v != 21 || n != 1 {
 		t.Fatalf("version %d (want 21: 20 distinct writes after the first), lock rows %d, err %v", v, n, err)
 	}
-	if got := len(r.outboxOf(t, wsA, "setting.updated")); got != 21 {
-		t.Fatalf("one event per write, got %d", got)
+	ev := r.outboxOf(t, wsA, "setting.updated")
+	olds := map[any]bool{}
+	for _, e := range ev {
+		olds[e["payload"].(map[string]any)["old"]] = true
+	}
+	if len(ev) != 21 || len(olds) != 21 {
+		t.Fatalf("one event per write and each old is the previous new: events %d, distinct old values %d", len(ev), len(olds))
 	}
 	if got := len(r.outboxOf(t, wsA, "setting.locked")); got != 1 {
 		t.Fatalf("20 concurrent lock calls stage exactly one event, got %d", got)

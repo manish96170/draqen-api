@@ -12,14 +12,15 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/tenantcache"
 )
 
-// Epochs is the settings epoch of a workspace (config_epochs.settings_epoch, 03 3.31): Epoch is read before every cache use, Bump runs in the
-// writing transaction after the domain rows (lock-order step 7). An error from Epoch denies the read; nothing is served from the cache then.
-type Epochs interface {
-	Epoch(ctx context.Context, ws uuid.UUID) (int64, error)
-	Bump(ctx context.Context, tx db.Tx, ws uuid.UUID) error
-}
+// EpochFunc reads the settings epoch of a workspace (config_epochs.settings_epoch, 03 3.31) before every cache use; BumpFunc raises it in the
+// writing transaction after the domain rows (lock-order step 7). An error from EpochFunc denies the read; nothing is served from the cache then.
+// Plain function types (not interfaces) so U21's config engine can pass its own without a fake in testkit.
+type (
+	EpochFunc func(ctx context.Context, ws uuid.UUID) (int64, error)
+	BumpFunc  func(ctx context.Context, tx db.Tx, ws uuid.UUID) error
+)
 
-// LocalEpochs is the process-local Epochs used while no durable settings epoch exists (no config_epochs table is migrated yet; owner question).
+// LocalEpochs is the process-local epoch pair (Epoch, Bump) used while no durable settings epoch exists (no config_epochs table is migrated yet; owner question).
 // Bump takes effect only when the transaction commits, so a rollback leaves no mark; other instances converge through the TTL (RULE-17 style
 // cap of 60 s) and the events-config consumer that calls Engine.Invalidate.
 type LocalEpochs struct {

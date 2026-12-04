@@ -34,7 +34,7 @@ func (e *Engine) loadMap(ctx context.Context, q db.Querier, ws uuid.UUID, ti db.
 	if !ti.Cacheable() {
 		return e.fetch(ctx, q, ws)
 	}
-	ep, err := e.epochs.Epoch(ctx, ws)
+	ep, err := e.epoch(ctx, ws)
 	if err != nil {
 		return nil, err
 	}

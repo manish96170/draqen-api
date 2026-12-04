@@ -49,7 +49,7 @@ func (e *Engine) teamList(ctx context.Context, q db.Querier, ws uuid.UUID, def *
 	if def.InheritGroup == "" || e.teams == nil {
 		return []uuid.UUID{team}, nil
 	}
-	anc, err := e.teams.Ancestors(ctx, q, ws, team)
+	anc, err := e.teams(ctx, q, ws, team)
 	if err != nil {
 		return nil, err
 	}

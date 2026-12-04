@@ -102,7 +102,7 @@ func (e *Engine) DeleteScope(ctx context.Context, tx db.Tx, ws uuid.UUID, scopeT
 
 // changed bumps the epoch in the writing transaction and drops this process's map once the transaction has committed.
 func (e *Engine) changed(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-	if err := e.epochs.Bump(ctx, tx, ws); err != nil {
+	if err := e.bump(ctx, tx, ws); err != nil {
 		return err
 	}
 	tx.OnCommit(func(context.Context) { e.cache.invalidate(ws) })

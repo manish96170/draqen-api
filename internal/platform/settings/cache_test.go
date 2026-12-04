@@ -45,7 +45,7 @@ func TestEveryLoadNamesTheWorkspace(t *testing.T) {
 // The entry lives for TTL and not a second longer (boundary second, item 64); an epoch change drops it at once.
 func TestCacheTTLBoundaryAndEpoch(t *testing.T) {
 	ep := NewLocalEpochs()
-	e, q, ctx, adv := cacheRig(t, func(d *Deps) { d.TTL = 30 * time.Second; d.Epochs = ep })
+	e, q, ctx, adv := cacheRig(t, func(d *Deps) { d.TTL = 30 * time.Second; d.Epoch, d.Bump = ep.Epoch, ep.Bump })
 	get := func() { _, err := e.Resolve(ctx, q, wsA, "comments.allow_threads", Context{}); must(t, err) }
 	get()
 	adv(30*time.Second - time.Nanosecond)

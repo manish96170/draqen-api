@@ -16,16 +16,14 @@ var (
 	roleB  = uuid.MustParse("00000006-0000-4000-8000-000000000006")
 )
 
-type chainFake struct{ anc []uuid.UUID }
-
-func (c chainFake) Ancestors(context.Context, db.Querier, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
-	return c.anc, nil
+func chainFake(anc []uuid.UUID) AncestorsFunc {
+	return func(context.Context, db.Querier, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) { return anc, nil }
 }
 
 func resolveWith(t *testing.T, rows []fakeRow, key Key, c Context, anc ...uuid.UUID) Resolved {
 	t.Helper()
 	q := &fakeQ{rows: map[uuid.UUID][]fakeRow{wsA: rows}}
-	e, _ := newEngine(t, mustReg(t, ex), func(d *Deps) { d.Teams = chainFake{anc} })
+	e, _ := newEngine(t, mustReg(t, ex), func(d *Deps) { d.Teams = chainFake(anc) })
 	r, err := e.Resolve(ctxFor(wsA, q, false), q, wsA, key, c)
 	must(t, err)
 	return r

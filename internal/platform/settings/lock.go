@@ -30,7 +30,7 @@ func (e *Engine) checkUnlockedAbove(ctx context.Context, tx db.Tx, ws uuid.UUID,
 	}
 	teams := []uuid.UUID{}
 	if s.Scope == ScopeTeam && e.teams != nil {
-		anc, err := e.teams.Ancestors(ctx, tx, ws, s.ID)
+		anc, err := e.teams(ctx, tx, ws, s.ID)
 		if err != nil {
 			return err
 		}

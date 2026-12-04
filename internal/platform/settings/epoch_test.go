@@ -60,13 +60,21 @@ func TestResolveFailsClosedOutsideTheTransaction(t *testing.T) {
 	}
 }
 
-type failEpochs struct{ *LocalEpochs }
-
-func (failEpochs) Epoch(context.Context, uuid.UUID) (int64, error) { return 0, errors.New("down") }
+func failEpoch(context.Context, uuid.UUID) (int64, error) { return 0, errors.New("down") }
 
 func TestEpochErrorDeniesTheRead(t *testing.T) {
-	e, q, ctx, _ := cacheRig(t, func(d *Deps) { d.Epochs = failEpochs{NewLocalEpochs()} })
+	e, q, ctx, _ := cacheRig(t, func(d *Deps) { d.Epoch, d.Bump = failEpoch, NewLocalEpochs().Bump })
 	if _, err := e.Resolve(ctx, q, wsA, "comments.allow_threads", Context{}); err == nil {
 		t.Fatal("an unreadable epoch must deny, not serve defaults")
+	}
+}
+
+func TestEpochAndBumpComeAsAPair(t *testing.T) {
+	l := NewLocalEpochs()
+	if _, err := New(Deps{Registry: mustReg(t, ex), Clock: newClock(), Epoch: l.Epoch}); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("Epoch without Bump must be refused: %v", err)
+	}
+	if _, err := New(Deps{Registry: mustReg(t, ex), Clock: newClock(), Bump: l.Bump}); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("Bump without Epoch must be refused: %v", err)
 	}
 }
