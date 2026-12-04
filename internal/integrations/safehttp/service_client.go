@@ -84,8 +84,8 @@ func newWith(cfg Config, dial dialFunc) (*Client, error) {
 	d := newDialer(pol, cfg.Resolver, ports, dial)
 	tr := &http.Transport{
 		DialContext: d.DialContext, TLSClientConfig: tlsCfg, ForceAttemptHTTP2: true,
-		MaxResponseHeaderBytes: maxHeaderBytes,
-		IdleConnTimeout:        30 * time.Second, MaxIdleConns: 16, MaxIdleConnsPerHost: 4,
+		MaxResponseHeaderBytes: maxHeaderBytes, DisableCompression: true,
+		IdleConnTimeout: 30 * time.Second, MaxIdleConns: 16, MaxIdleConnsPerHost: 4,
 	}
 	c := &Client{tr: tr, d: d, tlsCfg: tlsCfg, policy: pol, ports: ports, br: newBreaker(clk), rg: newRetryGate(clk)}
 	tr.DialTLSContext = c.dialTLS

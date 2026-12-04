@@ -47,15 +47,15 @@ func TestResponseCapRefusesDeclaredLengthEarly(t *testing.T) {
 	}
 }
 
-func TestResponseCapAppliesToDecodedGzip(t *testing.T) {
+func TestGzipResponseIsRefusedNotDecoded(t *testing.T) {
 	r := newRig(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Encoding", "gzip")
 		zw := gzip.NewWriter(w)
 		_, _ = zw.Write([]byte(strings.Repeat("a", 4*MaxResponseBytes)))
 		_ = zw.Close()
 	}), nil)
-	if _, err := readAll(t, r); !errors.Is(err, ErrResponseTooLarge) {
-		t.Fatalf("gzip bomb = %v, want ErrResponseTooLarge", err)
+	if _, err := readAll(t, r); !errors.Is(err, ErrEncoding) {
+		t.Fatalf("gzip bomb = %v, want ErrEncoding (nothing is decoded behind the cap)", err)
 	}
 }
 

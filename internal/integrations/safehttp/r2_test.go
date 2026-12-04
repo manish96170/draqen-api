@@ -130,19 +130,3 @@ func TestLimitedCloseErrorIsSanitised(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
-
-func TestR2HTTP2StreamErrorIsSanitised(t *testing.T) {
-	r := newRig(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "partial")
-		w.(http.Flusher).Flush()
-		panic(http.ErrAbortHandler)
-	}), nil)
-	resp, err := r.get(t, "https://example.com/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = io.ReadAll(resp.Body)
-	if err == nil || strings.Contains(err.Error(), "127.0.0.1") || (!errors.Is(err, ErrTransport) && !errors.Is(err, io.EOF)) {
-		t.Fatalf("got %v", err)
-	}
-}

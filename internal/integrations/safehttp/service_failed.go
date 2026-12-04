@@ -8,16 +8,16 @@ import (
 	"strings"
 )
 
-// prepare clones the request and drops any caller Accept-Encoding, so the transport negotiates gzip itself and decodes it
-// before the size cap sees the bytes. A response that still names a Content-Encoding is refused in Do.
+// prepare clones the request and forces Accept-Encoding: identity (the transport's own decompression is switched off), so
+// no coding is ever decoded behind the size cap; a response that names any coding is refused in Do.
 func prepare(req *http.Request) *http.Request {
 	r := req.Clone(req.Context())
-	r.Header.Del("Accept-Encoding")
+	r.Header.Set("Accept-Encoding", "identity")
 	return r
 }
 
-// encoded reports a response that names any coding other than identity in any Content-Encoding field value (the
-// transport removes the header when it decoded gzip itself, so a remaining coding is one nobody decoded).
+// encoded reports a response that names any coding other than identity in any Content-Encoding field value (the transport
+// decodes nothing, so every coding a server names is one nobody decoded).
 func encoded(h http.Header) bool {
 	for _, v := range h.Values("Content-Encoding") {
 		for _, c := range strings.Split(v, ",") {

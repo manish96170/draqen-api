@@ -53,10 +53,10 @@ M = [
  ("cap off by one", "service_body.go", "if int64(n) > l.left {", "if int64(n) > l.left+1 {", "TestLimitBodyStopsReading"),
 
  ("Retry-After ignored", "service_client.go", "if err := c.rg.check(host); err != nil {", "if err := error(nil); err != nil {", "TestClientHonoursRetryAfterWithoutSending"),
- ("Retry-After boundary instant blocked", "service_retry.go", "g.clk.Now().Before(u)", "!g.clk.Now().After(u)", "TestRetryGateBoundarySecond"),
+ ("Retry-After boundary instant blocked", "service_retry.go", "if now.Before(u) {\n\t\t\treturn &RetryAfterError", "if !now.After(u) {\n\t\t\treturn &RetryAfterError", "TestRetryGateBoundarySecond"),
  ("Retry-After not noted", "service_retry.go", "if !ok || d == 0 {", "if true || !ok || d == 0 {", "TestRetryGateBoundarySecond"),
  ("Retry-After uncapped", "service_retry.go", "return MaxRetryAfter, true", "return time.Duration(s) * time.Second, true", "TestParseRetryAfter"),
- ("gate map unbounded", "service_retry.go", "if len(g.until) >= maxGateHosts {\n\t\tg.evict(now)\n\t}", "", "TestRetryGateBoundsItsMap"),
+ ("gate map unbounded", "service_retry.go", "if _, known := g.until[host]; !known && len(g.until) >= maxGateHosts {\n\t\tif u.After", "if false {\n\t\tif u.After", "TestRetryGateBoundsItsMap"),
  ("breaker needs 6 failures", "service_breaker.go", "breakerFailures = 5", "breakerFailures = 6", "TestBreakerOpensOnFifthFailureInWindow"),
  ("breaker window boundary inclusive", "service_breaker.go", "now.Sub(f) < breakerWindow", "now.Sub(f) <= breakerWindow", "TestBreakerWindowBoundarySecond"),
  ("breaker window never expires", "service_breaker.go", "now.Sub(f) < breakerWindow", "true", "TestBreakerWindowBoundarySecond"),
@@ -66,7 +66,7 @@ M = [
  ("4xx counts as failure", "service_client.go", "resp.StatusCode < http.StatusInternalServerError", "resp.StatusCode < http.StatusBadRequest", "TestClientBreakerCountsServerFailuresOnly"),
  ("breaker never consulted", "service_client.go", "tk, err := c.br.allow()\n\tif err != nil {", "tk, _ := c.br.allow()\n\tif err := error(nil); err != nil {", "TestClientBreakerCountsServerFailuresOnly"),
  ("blocked redirect counts as failure", "service_failed.go", "c.br.skip(tk)\n\t\treturn err", "c.br.record(tk, false)\n\t\treturn err", "TestBlockedRedirectDoesNotCountAsFailure"),
- ("explicit Accept-Encoding kept", "service_failed.go", "r.Header.Del(\"Accept-Encoding\")", "", "TestReviewExplicitGzipDecodedCap"),
+ ("explicit Accept-Encoding kept", "service_failed.go", "r.Header.Set(\"Accept-Encoding\", \"identity\")", "", "TestR3RequestsAlwaysAskForIdentity"),
  ("unsolicited Content-Encoding delivered", "service_client.go", "if encoded(resp.Header) {", "if false {", "TestUnsolicitedContentEncodingIsRefused"),
  ("stale completion resolves the breaker", "service_breaker.go", "if t.gen != b.gen {\n\t\treturn\n\t}", "", "TestReviewStaleCompletionDoesNotCloseHalfOpen"),
  ("stale skip releases the probe slot", "service_breaker.go", "if t.probe && t.gen == b.gen && b.state == halfOpen {", "if b.state == halfOpen {", "TestStaleFailureAndSkipDoNotMoveHalfOpen"),
@@ -83,6 +83,10 @@ M = [
  ("only the first coding of a list read", "service_failed.go", "strings.Split(v, \",\")", "strings.Split(v, \",\")[:1]", "TestR2MultipleEncodingHeaders"),
  ("body read errors passed through", "service_body.go", "err = bodyError(err)\n\t\tl.err = err", "l.err = err", "TestR2ReadErrorRedaction"),
  ("body close errors passed through", "service_body.go", "return bodyError(err)\n\t}\n\treturn nil", "return err\n\t}\n\treturn nil", "TestLimitedCloseErrorIsSanitised"),
+ ("transport decompression on", "service_client.go", "DisableCompression: true", "DisableCompression: false", "TestR3RequestsAlwaysAskForIdentity"),
+ ("a live gate is evicted for another host", "service_retry.go", "if u.After(g.overflow) {\n\t\t\tg.overflow = u\n\t\t}\n\t\treturn", "for h := range g.until {\n\t\t\tdelete(g.until, h)\n\t\t\tbreak\n\t\t}", "TestR3GateNeverEvictsALiveGate"),
+ ("overflow gate ignored", "service_retry.go", "&& now.Before(g.overflow)", "&& false", "TestR3GateNeverEvictsALiveGate"),
+ ("HTTP/2 path decodes", "service_failed.go", "return true\n\t\t\t}\n\t\t}\n\t}\n\treturn false", "return false\n\t\t\t}\n\t\t}\n\t}\n\treturn false", "TestR3HTTP2RepeatedGzipFieldsRefused"),
 ]
 killed, bad = 0, []
 for name, f, old, new, test in M:

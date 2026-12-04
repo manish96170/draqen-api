@@ -22,6 +22,8 @@ type retryGate struct {
 	mu    sync.Mutex
 	clk   clock.Clock
 	until map[string]time.Time
+	// overflow gates hosts that found no free slot; see note.
+	overflow time.Time
 }
 
 func newRetryGate(c clock.Clock) *retryGate { return &retryGate{clk: c, until: map[string]time.Time{}} }
@@ -29,17 +31,21 @@ func newRetryGate(c clock.Clock) *retryGate { return &retryGate{clk: c, until: m
 func (g *retryGate) check(host string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	u, ok := g.until[host]
-	if !ok {
-		return nil
+	now := g.clk.Now()
+	if u, ok := g.until[host]; ok {
+		if now.Before(u) {
+			return &RetryAfterError{Until: u}
+		}
+		delete(g.until, host)
 	}
-	if g.clk.Now().Before(u) {
-		return &RetryAfterError{Until: u}
+	if _, known := g.until[host]; !known && now.Before(g.overflow) {
+		return &RetryAfterError{Until: g.overflow}
 	}
-	delete(g.until, host)
 	return nil
 }
 
+// note records a Retry-After. A live gate is never evicted: when all slots hold live gates, a further host is covered by
+// one shared overflow gate that blocks every host without a slot of its own until it ends (fail closed, bounded).
 func (g *retryGate) note(host string, status int, h http.Header) {
 	if !retryStatus(status) {
 		return
@@ -51,25 +57,26 @@ func (g *retryGate) note(host string, status int, h http.Header) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.until) >= maxGateHosts {
-		g.evict(now)
+	u := now.Add(d)
+	if _, known := g.until[host]; !known && len(g.until) >= maxGateHosts {
+		g.purge(now)
 	}
-	if u := now.Add(d); u.After(g.until[host]) {
+	if _, known := g.until[host]; !known && len(g.until) >= maxGateHosts {
+		if u.After(g.overflow) {
+			g.overflow = u
+		}
+		return
+	}
+	if u.After(g.until[host]) {
 		g.until[host] = u
 	}
 }
 
-func (g *retryGate) evict(now time.Time) {
-	var oldest string
+func (g *retryGate) purge(now time.Time) {
 	for h, u := range g.until {
 		if !now.Before(u) {
 			delete(g.until, h)
-		} else if oldest == "" || u.Before(g.until[oldest]) {
-			oldest = h
 		}
-	}
-	if len(g.until) >= maxGateHosts {
-		delete(g.until, oldest)
 	}
 }
 

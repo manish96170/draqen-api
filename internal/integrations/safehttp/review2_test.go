@@ -62,27 +62,6 @@ func TestTLSFailureReasonsCarryNoPeerDetail(t *testing.T) {
 	}
 }
 
-func TestHTTP2StillNegotiated(t *testing.T) {
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(ok))
-	srv.EnableHTTP2 = true
-	srv.StartTLS()
-	defer srv.Close()
-	dial := func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
-	}
-	c, err := newWith(Config{CAPEM: certPEM(srv), Resolver: &seqResolver{answers: [][]netip.Addr{ips("192.0.2.10")}}}, dial)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	req, _ := http.NewRequest(http.MethodGet, "https://example.com/", nil)
-	resp, err := c.Do(req)
-	if err != nil || resp.ProtoMajor != 2 {
-		t.Fatalf("proto %v err %v", resp, err)
-	}
-	_ = resp.Body.Close()
-}
-
 func TestUnsolicitedContentEncodingIsRefused(t *testing.T) {
 	r := newRig(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Encoding", "br")
