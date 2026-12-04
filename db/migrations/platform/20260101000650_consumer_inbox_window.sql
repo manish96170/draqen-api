@@ -1,13 +1,18 @@
 -- +module: platform
 -- +phase: expand
 -- Owner: F00 (U85, data-model/06 DEC-3). The claim window of ops.claim_consumer_inbox goes from 24 to 48 hours: consumer_inbox is retained for
--- 2 days, so a redelivery of a claim newer than 48 hours must still be a duplicate (the window is exclusive: a claim exactly 48 hours old is outside it, like the retention drop rule range_to <= now() - 48 hours) (with 24 hours a redelivery 36 hours later was treated as first).
+-- 2 days, so a redelivery of a claim newer than 48 hours must still be a duplicate (the window is exclusive: a claim exactly 48 hours old is stored but ignored; proposal awaiting owner) (with 24 hours a redelivery 36 hours later was treated as first).
 -- The window never exceeds the retention. The function is owned by draqen_definer (20260101000520), so the migration role (SET-only member) can
 -- replace it only as that role: the same SET LOCAL ROLE window as U66 (20260101000610), with CREATE on schema ops lent for it and taken back.
 -- CREATE OR REPLACE keeps the owner and the signature; the grant block is repeated in the window (EXECUTE for draqen_app only, nothing for PUBLIC).
 -- The system path of internal/platform/events/inbox.go (instance claims, no definer function) carries the same constant and changes with this file.
--- Deploy order (relay contract, U85-R1-01): the binary that accepts both reviewed bodies (24 h of 520 and 48 h of 650) is rolled out before this migration;
--- a binary older than that pins the 24 h body only and refuses to start on the migrated schema, so a rollback below that release needs this migration undone first.
+-- DEPLOY GATE (relay contract, U85 review rounds 1 and 2; proposal awaiting owner): the relay contract pins ONLY the 48 hour body installed here, so a stale
+-- 24 hour body can never run behind a passing check. A binary that pins the previous body (every release before this one) refuses to start on the migrated
+-- schema, and the instance claims of such a process (the system path of events.Inbox) still look back 24 hours. Therefore: roll out the release that pins
+-- this body BEFORE this migration, stop every older process, and do not roll back below that release while this migration is applied. An N-1 compatible
+-- alternative is an additive ops.claim_consumer_inbox_v2 (48 hours) with the old function kept until a contract migration (owner question).
+-- Retention prerequisite: the partition job of consumer_inbox (F00-U67) may drop a daily partition only when its UPPER bound is at least the retention
+-- (here 48 hours) old; a rule on the lower bound drops claims still inside the window (tested in eventqueue/inbox_retention_dbtest_test.go).
 -- +goose Up
 GRANT CREATE ON SCHEMA ops TO draqen_definer;
 SET LOCAL ROLE draqen_definer;

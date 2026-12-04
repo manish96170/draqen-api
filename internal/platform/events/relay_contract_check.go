@@ -52,7 +52,7 @@ const contractSQL = `SELECT c.what, CASE c.kind
    WHERE t.relid <> c.obj::regclass AND (NOT (k.relrowsecurity AND k.relforcerowsecurity) OR EXISTS (SELECT 1 FROM pg_policy q WHERE q.polrelid = t.relid)))
  WHEN 'any_none' THEN NOT has_any_column_privilege(coalesce(nullif(c.role, ''), current_user), c.obj, c.priv)
  WHEN 'definer_pin' THEN coalesce((SELECT p.prosecdef AND p.proowner = 'draqen_definer'::regrole AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp']
-   AND md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) = ANY (string_to_array(c.priv, ','))
+   AND md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))) = c.priv
    AND (SELECT array_agg(g ORDER BY g) FROM (SELECT DISTINCT a.grantee::regrole::text AS g FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a) x)
      = (SELECT array_agg(g ORDER BY g) FROM unnest(ARRAY['draqen_definer', coalesce(nullif(c.role, ''), current_user::text)]) g)
    FROM pg_proc p WHERE p.oid = to_regprocedure(c.obj)), false)

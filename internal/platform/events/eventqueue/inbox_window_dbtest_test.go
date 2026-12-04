@@ -14,7 +14,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// retentionDays is the retention of consumer_inbox (data-model/06 DEC-3, class S: 2 days). The claim window must not exceed it.
+// retentionDays is the documented retention of consumer_inbox (data-model/06 DEC-3, class S: 2 days); the claim window equals it.
 const retentionDays = 2
 
 // age plants an earlier claim of (consumer, event) as the superuser with processed_at the given time ago: the controlled clock of these tests.
@@ -63,9 +63,9 @@ func TestInboxWindowIs48Hours(t *testing.T) {
 	}
 }
 
-// The window never exceeds the retention of the table: a claim older than the retention is dropped with its partition, so a longer window
-// could not hold. The function body is read back from the catalog, so a later redefinition cannot widen it unnoticed.
-func TestInboxWindowWithinRetention(t *testing.T) {
+// A body-constant check only: the claim function carries the 48 hour window and still takes the advisory lock. It does not read a retention
+// configuration or a drop job; the retention guarantee is tested against the drop rule in inbox_retention_dbtest_test.go.
+func TestInboxFunctionBodyHas48HoursAndTheLock(t *testing.T) {
 	e := startPG(t)
 	src := scalar[string](t, e.admin, "SELECT prosrc FROM pg_proc WHERE oid = 'ops.claim_consumer_inbox(text, uuid)'::regprocedure")
 	want := fmt.Sprintf("interval '%d hours'", retentionDays*24)
