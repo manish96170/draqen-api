@@ -64,11 +64,14 @@ M=[
 ("db","repeated staged version not detected","set_guard.go","w.version <= prev.version || !prev.exists","w.version < 0 && prev.version < 0","TestSavepointRollbackThenDifferentRewriteRefusesTheCommit"),
 ("db","exact JSON comparison lost","set.go","v, err := decodeExact(raw)","var v any\n\terr := json.Unmarshal(raw, &v)","TestAdjacentLargeIntegersAreTwoWrites"),
 
-("unit","number bounds removed","registry_numbers.go","return err == nil && e >= -maxExponent && e <= maxExponent","return err == nil && e >= -maxExponent && e <= maxExponent || true","TestExtremeNumbersInAJSONValueAreRefused"),
+("unit","number bounds removed","registry_numbers.go","return len(text) <= maxExpText && err == nil && e >= -maxExponent && e <= maxExponent","return len(text) <= maxExpText && err == nil && e >= -maxExponent && e <= maxExponent || true","TestExtremeNumbersInAJSONValueAreRefused"),
 ("unit","bounded numbers not checked before the schema","registry_schema.go","if v, err := decodeExact(raw); err != nil || !boundedNumbers(v) {","if v, err := decodeExact(raw); err != nil || !boundedNumbers(v) && false {","TestExtremeNumbersInAJSONValueAreRefused"),
 ("unit","an older snapshot is shareable","resolve_load.go","m.shareable = rc","m.shareable = rc || true","TestOlderSnapshotIsNeverShared"),
 ("db","an older snapshot poisons the cache","resolve_load.go","m.shareable = rc","m.shareable = rc || true","TestOldSnapshotDoesNotPoisonTheCache"),
 ("db","SyncAs without the privilege check or mapping","registry_sync.go","if !ok {\n\t\treturn res, ErrRegistryWriteDenied\n\t}","","TestSyncFailsClosedWithoutTheGrant","func denied(err error) error {","func denied(err error) error {\n\tif err != nil {\n\t\treturn err\n\t}"),
+("unit","plain numbers unbounded","registry_numbers.go","return len(text) <= maxPlainText","return true","TestNumberDomainIsClosedUnderJSONBExpansion"),
+("unit","exponent forms capped below the expanded size","registry_numbers.go","return len(text) <= maxPlainText","return len(text) <= 300","TestNumberDomainIsClosedUnderJSONBExpansion"),
+("db","stored form is not accepted again","registry_numbers.go","return len(text) <= maxPlainText","return len(text) <= 300","TestAcceptedNumbersRoundTripThroughJSONB"),
 ]
 print(json.dumps(M))
 PY
