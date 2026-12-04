@@ -1,0 +1,23 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "content": [],
+       "type": "paragraph"
+      }
+     ],
+     "type": "listItem"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_misplaced_node",
+ "profile": "issue_field",
+ "want_code": "richtext_unknown_node",
+ "want_path": "doc.content[0]"
+}

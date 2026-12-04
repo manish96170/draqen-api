@@ -1,0 +1,98 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "attrs": {
+      "level": 2
+     },
+     "content": [
+      {
+       "text": "T",
+       "type": "text"
+      }
+     ],
+     "type": "heading"
+    },
+    {
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "text": "i",
+           "type": "text"
+          }
+         ],
+         "type": "paragraph"
+        }
+       ],
+       "type": "listItem"
+      }
+     ],
+     "type": "bulletList"
+    },
+    {
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "text": "t",
+           "type": "text"
+          }
+         ],
+         "type": "paragraph"
+        }
+       ],
+       "type": "taskItem"
+      }
+     ],
+     "type": "taskList"
+    },
+    {
+     "attrs": {
+      "start": 1
+     },
+     "content": [
+      {
+       "content": [
+        {
+         "content": [
+          {
+           "text": "o",
+           "type": "text"
+          }
+         ],
+         "type": "paragraph"
+        }
+       ],
+       "type": "listItem"
+      }
+     ],
+     "type": "orderedList"
+    },
+    {
+     "attrs": {
+      "language": "go"
+     },
+     "content": [
+      {
+       "text": "x := 1",
+       "type": "text"
+      }
+     ],
+     "type": "codeBlock"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "accept_blocks",
+ "profile": "issue_field",
+ "want_canonical": "{\"content\":[{\"attrs\":{\"level\":2},\"content\":[{\"text\":\"T\",\"type\":\"text\"}],\"type\":\"heading\"},{\"content\":[{\"content\":[{\"content\":[{\"text\":\"i\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"listItem\"}],\"type\":\"bulletList\"},{\"content\":[{\"attrs\":{\"checked\":false},\"content\":[{\"content\":[{\"text\":\"t\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"taskItem\"}],\"type\":\"taskList\"},{\"content\":[{\"content\":[{\"content\":[{\"text\":\"o\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"listItem\"}],\"type\":\"orderedList\"},{\"attrs\":{\"language\":\"go\"},\"content\":[{\"text\":\"x := 1\",\"type\":\"text\"}],\"type\":\"codeBlock\"}],\"type\":\"doc\"}",
+ "want_text": "T\ni\nt\no\nx := 1"
+}

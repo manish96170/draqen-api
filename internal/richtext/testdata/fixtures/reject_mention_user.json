@@ -1,0 +1,25 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "attrs": {
+        "label": "x"
+       },
+       "type": "mention"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_mention_user",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].content[0].attrs.user_id"
+}

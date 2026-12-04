@@ -1,0 +1,28 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "marks": [
+        {
+         "type": "underline"
+        }
+       ],
+       "text": "a",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_unknown_mark",
+ "profile": "issue_field",
+ "want_code": "richtext_unknown_mark",
+ "want_path": "doc.content[0].content[0].marks[0]"
+}

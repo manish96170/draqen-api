@@ -1,0 +1,18 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "html": "<b>x</b>",
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_node_key",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].html"
+}

@@ -1,0 +1,26 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "attrs": {
+      "level": 4
+     },
+     "content": [
+      {
+       "text": "h",
+       "type": "text"
+      }
+     ],
+     "type": "heading"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "reject_heading_level",
+ "profile": "issue_field",
+ "want_code": "richtext_bad_attr",
+ "want_path": "doc.content[0].attrs.level"
+}

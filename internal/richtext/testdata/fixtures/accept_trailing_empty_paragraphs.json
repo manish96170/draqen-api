@@ -1,0 +1,36 @@
+{
+ "input": {
+  "doc": {
+   "content": [
+    {
+     "content": [
+      {
+       "text": "hi",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    },
+    {
+     "content": [],
+     "type": "paragraph"
+    },
+    {
+     "content": [
+      {
+       "text": "",
+       "type": "text"
+      }
+     ],
+     "type": "paragraph"
+    }
+   ],
+   "type": "doc"
+  },
+  "schema": 1
+ },
+ "name": "accept_trailing_empty_paragraphs",
+ "profile": "issue_field",
+ "want_canonical": "{\"content\":[{\"content\":[{\"text\":\"hi\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"doc\"}",
+ "want_text": "hi"
+}
