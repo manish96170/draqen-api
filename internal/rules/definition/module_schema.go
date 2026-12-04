@@ -3,9 +3,9 @@ package definition
 import (
 	"bytes"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -75,8 +75,8 @@ func Decode(raw []byte) (rules.Definition, error) {
 	if err != nil {
 		return d, &Error{Code: CodeInvalid, Detail: err.Error()}
 	}
-	if err := json.Unmarshal(want, &d); err != nil {
-		return rules.Definition{}, &Error{Code: CodeInvalid, Detail: err.Error()}
+	if err := decodeObject(want, &d, 0, ""); err != nil {
+		return rules.Definition{}, asError(err)
 	}
 	enc, err := canonicalOf(d)
 	if err != nil {
@@ -101,13 +101,19 @@ func Encode(d rules.Definition) ([]byte, error) {
 }
 
 func canonicalOf(d rules.Definition) ([]byte, error) {
-	var buf bytes.Buffer
-	e := json.NewEncoder(&buf)
-	e.SetEscapeHTML(false)
-	if err := e.Encode(d); err != nil {
-		return nil, err
+	raw, err := encodeObject(reflect.ValueOf(d))
+	if err != nil {
+		return nil, asError(err)
 	}
-	return Canonical(buf.Bytes())
+	return Canonical(raw)
+}
+
+func asError(err error) error {
+	var de *Error
+	if errors.As(err, &de) {
+		return err
+	}
+	return &Error{Code: CodeInvalid, Detail: err.Error()}
 }
 
 func schemaError(err error) error {

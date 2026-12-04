@@ -36,6 +36,7 @@ func strictCheck(raw []byte) error {
 		return errors.New("definition: invalid UTF-8")
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
 	var stack []frame
 	done := func() {
 		if n := len(stack); n > 0 && stack[n-1].obj {

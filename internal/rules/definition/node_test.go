@@ -7,7 +7,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/rules"
 )
 
-func asError(err error, target **Error) bool { return errors.As(err, target) }
+func asErr(err error, target **Error) bool { return errors.As(err, target) }
 
 func TestWalkOrderPathsAndDepth(t *testing.T) {
 	d, err := Decode(fixtures(t)["notify_on_high_priority.json"])
@@ -48,7 +48,7 @@ func TestWalkRefusesBeyondMaxDepth(t *testing.T) {
 	visited := 0
 	err := Walk([]rules.Node{n}, func(Visit) error { visited++; return nil })
 	wantCode(t, err, CodeDepth)
-	if visited > MaxDepth+1 {
+	if visited != MaxDepth {
 		t.Fatalf("walk went %d levels before refusing", visited)
 	}
 }

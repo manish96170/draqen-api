@@ -42,38 +42,37 @@ func TestEncodeRefusesInvalid(t *testing.T) {
 func TestSchemaRejects(t *testing.T) {
 	ok := func(m map[string]any) map[string]any { m["id"] = "a"; return m }
 	cases := map[string][]byte{
-		"empty":                  nil,
-		"not an object":          []byte(`[]`),
-		"trailing data":          append(def(t, action("a")), []byte(` {}`)...),
-		"truncated":              []byte(`{"v":1,"trigger":`),
-		"missing v":              []byte(`{"trigger":{"type":"issue_created"},"steps":[]}`),
-		"v is 2":                 []byte(`{"v":2,"trigger":{"type":"issue_created"},"steps":[]}`),
-		"v as 1.0 (typed model)": []byte(`{"v":1.0,"trigger":{"type":"issue_created"},"steps":[]}`),
-		"v is a string":          []byte(`{"v":"1","trigger":{"type":"issue_created"},"steps":[]}`),
-		"missing trigger":        []byte(`{"v":1,"steps":[]}`),
-		"missing steps":          []byte(`{"v":1,"trigger":{"type":"issue_created"}}`),
-		"unknown trigger":        []byte(`{"v":1,"trigger":{"type":"issue_deleted"},"steps":[]}`),
-		"steps is an object":     []byte(`{"v":1,"trigger":{"type":"issue_created"},"steps":{}}`),
-		"unknown node kind":      def(t, map[string]any{"id": "a", "kind": "loop"}),
-		"node without kind":      def(t, map[string]any{"id": "a"}),
-		"node without id":        def(t, map[string]any{"kind": "action"}),
-		"id uppercase":           def(t, map[string]any{"id": "Abc", "kind": "action"}),
-		"id starts with 1":       def(t, map[string]any{"id": "1a", "kind": "action"}),
-		"id has a dash":          def(t, map[string]any{"id": "a-b", "kind": "action"}),
-		"id with newline":        def(t, map[string]any{"id": "a\n", "kind": "action"}),
-		"id is 33 chars":         def(t, map[string]any{"id": "a" + repeat("b", 32), "kind": "action"}),
-		"empty id":               def(t, map[string]any{"id": "", "kind": "action"}),
-		"label is 121 chars":     def(t, ok(map[string]any{"kind": "condition", "label": repeat("x", 121)})),
-		"on_false invalid":       def(t, ok(map[string]any{"kind": "condition", "on_false": "skip"})),
-		"on_error invalid":       def(t, ok(map[string]any{"kind": "action", "on_error": "retry"})),
-		"run_as invalid":         def(t, ok(map[string]any{"kind": "action", "run_as": "root"})),
-		"recheck not bool":       def(t, ok(map[string]any{"kind": "delay", "recheck": "yes"})),
-		"nested bad id":          def(t, ok(map[string]any{"kind": "if", "then": []any{map[string]any{"id": "X", "kind": "action"}}})),
-		"interval is 299":        []byte(`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"interval","interval_s":299}},"steps":[]}`),
-		"schedule kind":          []byte(`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"daily"}},"steps":[]}`),
-		"relative at 30:00":      []byte(`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"relative_to_field","relative":{"at":"30:00"}}},"steps":[]}`),
-		"layout is an array":     []byte(`{"v":1,"trigger":{"type":"issue_created"},"steps":[],"layout":[]}`),
-		"filters is an array":    []byte(`{"v":1,"trigger":{"type":"issue_created","filters":[]},"steps":[]}`),
+		"empty":               nil,
+		"not an object":       []byte(`[]`),
+		"trailing data":       append(def(t, action("a")), []byte(` {}`)...),
+		"truncated":           []byte(`{"v":1,"trigger":`),
+		"missing v":           []byte(`{"trigger":{"type":"issue_created"},"steps":[]}`),
+		"v is 2":              []byte(`{"v":2,"trigger":{"type":"issue_created"},"steps":[]}`),
+		"v is a string":       []byte(`{"v":"1","trigger":{"type":"issue_created"},"steps":[]}`),
+		"missing trigger":     []byte(`{"v":1,"steps":[]}`),
+		"missing steps":       []byte(`{"v":1,"trigger":{"type":"issue_created"}}`),
+		"unknown trigger":     []byte(`{"v":1,"trigger":{"type":"issue_deleted"},"steps":[]}`),
+		"steps is an object":  []byte(`{"v":1,"trigger":{"type":"issue_created"},"steps":{}}`),
+		"unknown node kind":   def(t, map[string]any{"id": "a", "kind": "loop"}),
+		"node without kind":   def(t, map[string]any{"id": "a"}),
+		"node without id":     def(t, map[string]any{"kind": "action"}),
+		"id uppercase":        def(t, map[string]any{"id": "Abc", "kind": "action"}),
+		"id starts with 1":    def(t, map[string]any{"id": "1a", "kind": "action"}),
+		"id has a dash":       def(t, map[string]any{"id": "a-b", "kind": "action"}),
+		"id with newline":     def(t, map[string]any{"id": "a\n", "kind": "action"}),
+		"id is 33 chars":      def(t, map[string]any{"id": "a" + repeat("b", 32), "kind": "action"}),
+		"empty id":            def(t, map[string]any{"id": "", "kind": "action"}),
+		"label is 121 chars":  def(t, ok(map[string]any{"kind": "condition", "label": repeat("x", 121)})),
+		"on_false invalid":    def(t, ok(map[string]any{"kind": "condition", "on_false": "skip"})),
+		"on_error invalid":    def(t, ok(map[string]any{"kind": "action", "on_error": "retry"})),
+		"run_as invalid":      def(t, ok(map[string]any{"kind": "action", "run_as": "root"})),
+		"recheck not bool":    def(t, ok(map[string]any{"kind": "delay", "recheck": "yes"})),
+		"nested bad id":       def(t, ok(map[string]any{"kind": "if", "then": []any{map[string]any{"id": "X", "kind": "action"}}})),
+		"interval is 299":     []byte(`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"interval","interval_s":299}},"steps":[]}`),
+		"schedule kind":       []byte(`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"daily"}},"steps":[]}`),
+		"relative at 30:00":   []byte(`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"relative_to_field","relative":{"at":"30:00"}}},"steps":[]}`),
+		"layout is an array":  []byte(`{"v":1,"trigger":{"type":"issue_created"},"steps":[],"layout":[]}`),
+		"filters is an array": []byte(`{"v":1,"trigger":{"type":"issue_created","filters":[]},"steps":[]}`),
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -110,5 +109,12 @@ func TestEveryTriggerTypeDecodes(t *testing.T) {
 		if _, err := Decode(raw); err != nil {
 			t.Fatalf("%s: %v", tt, err)
 		}
+	}
+}
+
+func TestFixturesKeepModeledFields(t *testing.T) {
+	d, err := Decode(fixtures(t)["notify_on_high_priority.json"])
+	if err != nil || len(d.Layout) == 0 || d.Extra != nil || d.Steps[0].Extra != nil {
+		t.Fatalf("layout must be a modeled field and nothing may fall into Extra: %v %v", err, d.Extra)
 	}
 }

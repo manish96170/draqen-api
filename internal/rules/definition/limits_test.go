@@ -3,6 +3,7 @@ package definition
 import (
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"testing"
 )
 
@@ -100,11 +101,32 @@ func TestDepthBombIsBounded(t *testing.T) {
 func TestErrorShape(t *testing.T) {
 	_, err := Decode(def(t, nestedIfs(9, nil)))
 	var de *Error
-	if !asError(err, &de) || de.Path == "" || de.Error() == "" {
+	if !asErr(err, &de) || de.Path == "" || de.Error() == "" {
 		t.Fatalf("depth error must carry a path and text: %#v", err)
 	}
 	b, _ := json.Marshal(de)
 	if len(b) == 0 {
 		t.Fatal("error must be marshalable")
+	}
+}
+
+func TestDepthBombAllocationIsLinear(t *testing.T) {
+	var s []byte
+	const levels = 4000
+	for i := 0; i < levels; i++ {
+		s = append(s, `{"id":"a","kind":"if","then":[`...)
+	}
+	s = append(s, `{"id":"z","kind":"delay"}`...)
+	for i := 0; i < levels; i++ {
+		s = append(s, `]}`...)
+	}
+	raw := []byte(`{"v":1,"trigger":{"type":"issue_created"},"steps":[` + string(s) + `]}`)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := Decode(raw)
+	runtime.ReadMemStats(&after)
+	wantCode(t, err, CodeDepth)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 64<<20 {
+		t.Fatalf("a %d byte depth bomb allocated %d bytes (decoding must stop at the depth limit)", len(raw), used)
 	}
 }

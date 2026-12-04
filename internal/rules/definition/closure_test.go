@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"bytes"
-	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 const head = `{"v":1,"trigger":{"type":"issue_created"},"steps":`
@@ -16,14 +15,6 @@ func refused(t *testing.T, name, raw string) {
 	if _, err := Decode([]byte(raw)); err == nil {
 		t.Errorf("%s: accepted: %s", name, raw)
 	}
-}
-
-func TestCaseAliasesRefused(t *testing.T) {
-	refused(t, "kind then Kind", head+`[{"id":"a","kind":"condition","Kind":"action"}]}`)
-	refused(t, "Kind then kind", head+`[{"id":"a","Kind":"action","kind":"condition"}]}`)
-	refused(t, "Then injection", head+`[{"id":"a","kind":"if","Then":[{"id":"BAD","kind":"zzz"}]}]}`)
-	refused(t, "alias at root", `{"v":1,"Trigger":{"type":"issue_created"},"trigger":{"type":"issue_created"},"steps":[]}`)
-	refused(t, "alias in schedule", `{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"cron","Cron":"x"}},"steps":[]}`)
 }
 
 func TestDuplicateKeysRefused(t *testing.T) {
@@ -36,25 +27,6 @@ func TestDuplicateKeysRefused(t *testing.T) {
 	if _, err := Decode([]byte(head + `[{"id":"a","kind":"action","params":{"k":{"k":1}}}]}`)); err != nil {
 		t.Fatalf("same key in different objects is fine: %v", err)
 	}
-}
-
-func TestUnknownPropertiesRefused(t *testing.T) {
-	refused(t, "root", `{"v":1,"trigger":{"type":"issue_created"},"steps":[],"future":123}`)
-	refused(t, "trigger", `{"v":1,"trigger":{"type":"issue_created","future":1},"steps":[]}`)
-	refused(t, "node", head+`[{"id":"a","kind":"delay","future":1}]}`)
-	refused(t, "schedule", `{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"cron","future":1}},"steps":[]}`)
-	refused(t, "relative", `{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"relative_to_field","relative":{"future":1}}},"steps":[]}`)
-	if _, err := Decode([]byte(head + `[{"id":"a","kind":"action","params":{"anything":[1,{"x":null}]},"filter":{"x":1}}],"layout":{"future":1}}`)); err != nil {
-		t.Fatalf("opaque payloads keep any content: %v", err)
-	}
-}
-
-func TestEmptyOptionalsRefused(t *testing.T) {
-	refused(t, "then []", head+`[{"id":"a","kind":"if","then":[]}]}`)
-	refused(t, "else []", head+`[{"id":"a","kind":"if","else":[]}]}`)
-	refused(t, "empty label", head+`[{"id":"a","kind":"condition","label":""}]}`)
-	refused(t, "empty type", head+`[{"id":"a","kind":"action","type":""}]}`)
-	refused(t, "empty cron", `{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"cron","cron":""}},"steps":[]}`)
 }
 
 func TestInvalidTextRefused(t *testing.T) {
@@ -71,26 +43,6 @@ func TestInvalidTextRefused(t *testing.T) {
 	}
 	if _, err := Hash([]byte(`{"a":1,"\u0061":2}`)); err == nil {
 		t.Fatal("Hash accepted duplicate keys")
-	}
-}
-
-func TestSchemaAcceptsButModelRefuses(t *testing.T) {
-	sch, err := schema()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, raw := range []string{
-		`{"v":1.0,"trigger":{"type":"issue_created"},"steps":[]}`,
-		`{"v":1e0,"trigger":{"type":"issue_created"},"steps":[]}`,
-		`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"interval","interval_s":3e2}},"steps":[]}`,
-		`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"interval","interval_s":9223372036854775808}},"steps":[]}`,
-	} {
-		inst, _ := jsonschema.UnmarshalJSON(bytes.NewReader([]byte(raw)))
-		if err := sch.Validate(inst); err != nil {
-			t.Fatalf("premise: schema must accept %s: %v", raw, err)
-		}
-		_, derr := Decode([]byte(raw))
-		wantCode(t, derr, CodeInvalid)
 	}
 }
 

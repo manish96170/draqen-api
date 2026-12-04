@@ -1,0 +1,9 @@
+{ "v": 1,
+  "trigger": { "type": "git_pr_event", "filters": { "pr_event": { "eq": "merged" } } },
+  "steps": [
+    { "id": "c1", "kind": "condition", "on_false": "stop",
+      "filter": { "status": { "category": { "in": ["unstarted", "started"] } } } },
+    { "id": "a1", "kind": "action", "type": "issue.set_fields", "on_error": "stop",
+      "params": { "status": { "id": "<code_merged_status_id>" }, "respect_gates": true, "never_backwards": true } }
+  ],
+  "layout": null }

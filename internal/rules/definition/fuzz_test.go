@@ -2,10 +2,13 @@ package definition
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func seeds(f *testing.F) {
@@ -18,6 +21,7 @@ func seeds(f *testing.F) {
 		`{"v":1,"trigger":{"type":"issue_created"},"steps":[{"id":"a","kind":"condition","Kind":"action"}]}`,
 		`{"v":1,"trigger":{"type":"issue_created"},"trigger":{"type":"issue_created"},"steps":[]}`,
 		`{"v":1,"trigger":{"type":"issue_created"},"steps":[],"layout":{"x":"\ud800"}}`,
+		`{"v":1,"trigger":{"type":"issue_created"},"steps":[],"layout":{"x":1e309,"y":-0,"z":0.10}}`,
 		`{"v":1.0,"trigger":{"type":"issue_created"},"steps":[]}`,
 		`{"v":1,"trigger":{"type":"issue_created"},"steps":[],"future":1e999}`,
 		`{"v":1,"trigger":{"type":"schedule","schedule":{"kind":"interval","interval_s":9223372036854775808}},"steps":[]}`,
@@ -34,6 +38,7 @@ func FuzzDecode(f *testing.F) {
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		d, err := Decode(raw)
 		if err != nil {
+			agrees(t, raw, err)
 			return
 		}
 		enc, err := Encode(d)
@@ -66,4 +71,22 @@ func FuzzCanonical(f *testing.F) {
 			t.Fatalf("not idempotent: %v", err)
 		}
 	})
+}
+
+// agrees: a document that is strict JSON, within size, and valid for schema v1 may be refused only for a limit.
+func agrees(t *testing.T, raw []byte, err error) {
+	var de *Error
+	if len(raw) > MaxBytes || !errors.As(err, &de) || de.Code == CodeDepth || de.Code == CodeActions || de.Code == CodeTooLarge {
+		return
+	}
+	sch, _ := schema()
+	if strictCheck(raw) != nil {
+		return
+	}
+	inst, uerr := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if uerr == nil && sch.Validate(inst) == nil {
+		if _, nerr := Canonical(raw); nerr == nil {
+			t.Fatalf("schema-valid strict document refused: %v", err)
+		}
+	}
 }

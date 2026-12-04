@@ -83,7 +83,7 @@ func TestHashDetectsEveryValueChange(t *testing.T) {
 
 func TestCanonicalForm(t *testing.T) {
 	got, err := Canonical([]byte(`{ "b" : "<&>é", "a" : [ 1 , 2.50 , null , true ], "c": {"z":1,"y":{}} }`))
-	want := `{"a":[1,2.50,null,true],"b":"<&>é","c":{"y":{},"z":1}}`
+	want := `{"a":[1,25e-1,null,true],"b":"<&>é","c":{"y":{},"z":1}}`
 	if err != nil || string(got) != want {
 		t.Fatalf("got %s want %s (%v)", got, want, err)
 	}

@@ -12,8 +12,8 @@ import (
 )
 
 // Canonical returns the canonical form used for the definition hash: UTF-8 JSON without whitespace, object keys sorted by
-// byte order, strings escaped as RFC 8785 does, numbers kept exactly as written. It is NOT RFC 8785 (key order is by UTF-8
-// bytes, not UTF-16 units; 1 and 1.0 stay different). It refuses input that two readers could read differently: invalid
+// byte order, strings escaped as RFC 8785 does, numbers normalized by normalizeNumber (equal values, equal text). It is NOT RFC 8785 (key order is by UTF-8
+// bytes, not UTF-16 units; numbers are not in ES6 form). It refuses input that two readers could read differently: invalid
 // UTF-8, unpaired surrogate escapes, duplicate keys, syntax errors and trailing data.
 func Canonical(raw []byte) ([]byte, error) {
 	if err := strictCheck(raw); err != nil {
@@ -68,7 +68,11 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 	case string:
 		return writeString(buf, x)
 	case json.Number:
-		buf.WriteString(x.String())
+		n, err := normalizeNumber(x.String())
+		if err != nil {
+			return err
+		}
+		buf.WriteString(n)
 	case bool, nil:
 		b, _ := json.Marshal(x)
 		buf.Write(b)
