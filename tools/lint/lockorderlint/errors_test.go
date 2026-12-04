@@ -44,3 +44,15 @@ func TestCLIExitsTwoWithTheFullList(t *testing.T) {
 	}
 	_ = os.Stdout
 }
+
+func TestEveryBuildConfigurationIsReported(t *testing.T) {
+	_, err := analyse("testdata/tagged")
+	if err == nil {
+		t.Fatal("type errors in two configurations analysed without an error")
+	}
+	for _, want := range []string{"missingDefault", "missingRed", "[default]", "[red]"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q:\n%v", want, err)
+		}
+	}
+}

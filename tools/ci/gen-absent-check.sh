@@ -1,7 +1,7 @@
 #!/bin/sh
 # The lints must not depend on an exception for ungenerated code. On a copy of the tree (never the tree itself) the generated
 # event catalogue is removed: every typed lint must then fail (every one exits 2), and
-# after `make gen-platform` on the copy every lint must pass. The allow file of lockorderlint must hold no row.
+# after `make gen-platform` on the copy every lint must pass. The allow file of lockorderlint must hold no row (checked on the copy, after the LINT_COPY_ROWS mutation).
 # Each lint must also say why: its output must name the missing generated package, so an unrelated tool failure cannot pass.
 # Mutations (the check must then fail): LINT_COPY_ROWS=1 adds the two removed rows back to the copy; LINT_ABSENT_MUTANT=<lint>:<rc>
 # replaces that lint, while the catalogue is absent, by one that prints an unrelated message and exits <rc>.
@@ -13,14 +13,14 @@ fail=0
 want() { # name want-rc got-rc [text-needed output]
   if [ "$3" -ne "$2" ]; then echo "$1: exit $3, want $2"; fail=1; else echo "$1: exit $3"; fi
 }
-rows=$(grep -vc '^#\|^[[:space:]]*$' tools/lint/lockorderlint/unanalysed.allow)
-[ "$rows" -eq 0 ] || { echo "unanalysed.allow holds $rows row(s), want 0"; fail=1; }
 tar -C "$src" --exclude=.git -cf - . | tar -C "$work" -xf -
 cd "$work" || exit 2
 if [ "${LINT_COPY_ROWS:-}" = 1 ]; then
   printf 'package?\tinternal/platform/events [eventcat]\tmutation\n' >> tools/lint/lockorderlint/unanalysed.allow
   printf 'package?\tinternal/platform/events [dbtest+eventcat]\tmutation\n' >> tools/lint/lockorderlint/unanalysed.allow
 fi
+rows=$(grep -vc '^#\|^[[:space:]]*$' tools/lint/lockorderlint/unanalysed.allow)
+[ "$rows" -eq 0 ] || { echo "unanalysed.allow holds $rows row(s), want 0"; fail=1; }
 rm -f internal/gen/eventcat/*.go
 bin=$(mktemp -d "$work/bin.XXXXXX")
 for l in lockorderlint cachekeylint tenantctxlint neonlint; do go build -o "$bin/$l" "./tools/lint/$l" || { echo "$l: build failed"; fail=1; }; done

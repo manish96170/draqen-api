@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"os"
@@ -53,6 +54,7 @@ func analyse(root string) (res result, err error) {
 	}
 	var out []finding
 	var un []unan
+	var fails []string
 	seen, pkgs, covered := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, c := range cfgs {
 		rels, err := src.selected(c)
@@ -66,6 +68,11 @@ func analyse(root string) (res result, err error) {
 		seen[key] = true
 		res.Configs++
 		tw, errs, err := src.world(rels, c.goos)
+		var tc *typeCheckError
+		if errors.As(err, &tc) {
+			fails = append(fails, "["+c.name()+"] "+tc.Error())
+			continue
+		}
 		if err != nil {
 			return res, err
 		}
@@ -77,6 +84,9 @@ func analyse(root string) (res result, err error) {
 		}
 		f, u, n := analyseWorld(tw, errs, src.root, c.name())
 		out, un, res.Functions = append(out, f...), append(un, u...), res.Functions+n
+	}
+	if len(fails) > 0 {
+		return res, errors.New(strings.Join(fails, "\n"))
 	}
 	for _, rel := range src.rels {
 		if !covered[rel] {

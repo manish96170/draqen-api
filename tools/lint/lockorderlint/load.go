@@ -142,5 +142,10 @@ func (l *loader) failure(pkgs int) error {
 		all = append(all, es...)
 	}
 	sort.Strings(all)
-	return fmt.Errorf("type-check failed, refusing to pass an unanalysed tree [%s]: %d errors kept, %d packages loaded:\n\t%s", l.goos, len(all), pkgs, strings.Join(all, "\n\t"))
+	return &typeCheckError{fmt.Sprintf("type-check failed, refusing to pass an unanalysed tree: %d errors kept, %d packages loaded:\n\t%s", len(all), pkgs, strings.Join(all, "\n\t"))}
 }
+
+// typeCheckError is the failure of one build configuration; analyse collects it and goes on to the next configuration.
+type typeCheckError struct{ msg string }
+
+func (e *typeCheckError) Error() string { return e.msg }

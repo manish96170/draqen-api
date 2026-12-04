@@ -36,7 +36,9 @@ for l in tenantctxlint cachekeylint lockorderlint neonlint; do
   GOFLAGS=-nosuchflag "$tmp/$l" -root . >/dev/null 2>&1; rc=$?
   if [ $rc -eq 2 ]; then echo "killed    $l: exits 2 on a broken GOFLAGS"; else echo "SURVIVED  $l: exit $rc on a broken GOFLAGS, want 2"; survived=1; fi
 done
-kill "generated-code check keeps the removed rows" 'lockorderlint, catalogue absent: exit 0, want 1' env LINT_COPY_ROWS=1 sh tools/ci/gen-absent-check.sh
+# Type errors are a tool error (exit 2) whatever the allow file holds, so rows can no longer turn the exit code; the invariant
+# that remains is that the allow file holds no row, which the check must see on the tree it runs the lints on.
+kill "generated-code check sees allow rows added to the copy" 'unanalysed.allow holds 2 row(s), want 0' env LINT_COPY_ROWS=1 sh tools/ci/gen-absent-check.sh
 kill "neonlint exits 0 while the catalogue is absent" 'neonlint, catalogue absent: exit 0, want 2' env LINT_ABSENT_MUTANT=neonlint:0 sh tools/ci/gen-absent-check.sh
 for l in cachekeylint tenantctxlint neonlint; do
   kill "$l: unrelated exit 2 while the catalogue is absent" "$l: output does not name the ungenerated package" env LINT_ABSENT_MUTANT=$l:2 sh tools/ci/gen-absent-check.sh
