@@ -46,18 +46,23 @@ func TestBouncerRealDockerLeavesNothing(t *testing.T) {
 	for _, mode := range []string{"fatal", "wait"} {
 		t.Run(mode, func(t *testing.T) {
 			prefix := "dq-u102-" + mustHex(4)
-			pg := prefix + "-pg"
-			out, err := exec.Command("docker", dockerargs.PGRun(pg, "pw")...).Output()
-			id := strings.TrimSpace(string(out))
-			if err != nil || !fullID.MatchString(id) {
+			// The parent's Postgres is a res too: its cleanup is registered before the create, it is removed by the id captured from the
+			// create output (even if the command then failed), or found again through its own token if no id came back.
+			pg := &res{kind: "container", name: prefix + "-pg", token: mustHex(16)}
+			t.Cleanup(func() {
+				if err := pg.remove(); err != nil {
+					t.Errorf("cannot remove the test postgres: %v", err)
+				}
+			})
+			run := dockerargs.PGRun(pg.name, "pw")
+			if _, err := pg.create(append([]string{"run", "--label", runLabel + "=" + pg.token}, run[1:]...)...); err != nil {
 				t.Fatalf("cannot start postgres: %v", err)
 			}
-			t.Cleanup(func() { _ = exec.Command("docker", "rm", "-fv", id).Run() })
-			port, err := exec.Command("docker", "port", id, "5432/tcp").Output()
+			port, err := dockerBG("port", pg.id, "5432/tcp")
 			if err != nil {
 				t.Fatal("no postgres port")
 			}
-			addr := strings.TrimSpace(strings.Split(string(port), "\n")[0])
+			addr := strings.Split(port, "\n")[0]
 			env := []string{"DQ_U102_REAL=" + mode, "DRAQEN_TEST_CONTAINER_PREFIX=" + prefix, "DQ_U102_DSN=postgres://postgres:pw@" + addr + "/postgres"}
 			var sig os.Signal
 			if mode == "wait" {
@@ -68,8 +73,8 @@ func TestBouncerRealDockerLeavesNothing(t *testing.T) {
 				t.Fatalf("unexpected child outcome %v:\n%s", c.err, c.out)
 			}
 			time.Sleep(time.Second)
-			if cn, nn := dockerNames(t, "container", prefix), dockerNames(t, "network", prefix); cn != pg || nn != "" {
-				t.Fatalf("remaining containers %q (only %q expected) networks %q", cn, pg, nn)
+			if cn, nn := dockerNames(t, "container", prefix), dockerNames(t, "network", prefix); cn != pg.name || nn != "" {
+				t.Fatalf("remaining containers %q (only %q expected) networks %q", cn, pg.name, nn)
 			}
 		})
 	}

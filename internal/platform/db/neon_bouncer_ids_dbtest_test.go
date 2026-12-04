@@ -3,12 +3,17 @@
 package db_test
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 )
@@ -47,4 +52,42 @@ func ownLabels(token string) []string {
 		l = append(l, "--label", dockerargs.LabelStart+"="+strconv.FormatInt(st, 10))
 	}
 	return l
+}
+
+var (
+	cleanupTimeout          = 20 * time.Second
+	bouncerRunTimeout       = 90 * time.Second
+	dockerCtx, cancelDocker = context.WithCancel(context.Background())
+	inflight                sync.WaitGroup
+)
+
+// docker runs one command bounded by timeout. Creation commands pass parent = dockerCtx so a signal cancels them; the signal path waits
+// (inflight) for them to end before it removes anything, so a removal cannot overtake a creation.
+func docker(parent context.Context, timeout time.Duration, args ...string) (string, error) {
+	inflight.Add(1)
+	defer inflight.Done()
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.WaitDelay = 2 * time.Second
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+func dockerBG(args ...string) (string, error) {
+	return docker(context.Background(), cleanupTimeout, args...)
+}
+
+func waitDocker() {
+	done := make(chan struct{})
+	go func() { inflight.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+	}
+}
+
+func absent(out string) bool {
+	o := strings.ToLower(out)
+	return strings.Contains(o, "no such") || strings.Contains(o, "not found")
 }

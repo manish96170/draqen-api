@@ -85,7 +85,9 @@ newid() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 fnd() { f=$(grep -l -e "ID=$2 " "$S"/$1.* 2>/dev/null | head -1); [ -z "$f" ] && [ -f "$S/$1.$2" ] && f="$S/$1.$2"; echo "$f"; }
 nm() { basename "$1" | cut -d. -f2-; }
 lab() { sep=""; for k in $(echo "$2" | grep -o '"[^"]*"' | tr -d '"'); do printf '%s%s' "$sep" "$(tr ' ' '\n' < "$1" | grep "^$k=" | head -1 | cut -d= -f2-)"; sep="|"; done; echo; }
-list() { K=$(echo "$*" | sed -n 's/.*label=\([^ ]*\).*/\1/p'); for f in "$S"/$1.*; do [ -f "$f" ] && tr ' ' '\n' < "$f" | grep -q "^$K$" && printf '%s %s\n' "$(sed 's/^ID=\([0-9a-f]*\) .*/\1/' "$f")" "$(nm "$f")"; done; true; }
+lsfail() { case "$LSFAIL" in always) echo "daemon error" >&2; exit 1;; once) [ -f "$S/lsonce" ] || { touch "$S/lsonce"; echo "daemon error" >&2; exit 1;};; esac; }
+shortid() { case "$*" in *--no-trunc*) cat;; *) cut -c1-12;; esac; }
+list() { lsfail; K=$(echo "$*" | sed -n 's/.*label=\([^ ]*\).*/\1/p'); for f in "$S"/$1.*; do [ -f "$f" ] && tr ' ' '\n' < "$f" | grep -q "^$K$" && printf '%s %s\n' "$(sed 's/^ID=\([0-9a-f]*\) .*/\1/' "$f" | shortid "$@")" "$(nm "$f")"; done; true; }
 rmfail() { case "$RMFAIL" in always) echo "daemon error" >&2; exit 1;; hang) exec sleep 300;; once) [ -f "$S/once" ] || { touch "$S/once"; echo "daemon error" >&2; exit 1;};; esac; }
 case "$1" in
 ps) case "$*" in *publish=*) echo "pgfakeid pgfake";; *) list ctr "$@";; esac;;
@@ -99,13 +101,15 @@ run) while [ "$1" != --name ]; do shift; done; n=$2; id=$(newid)
   [ -f "$S/ctr.$n" ] && { echo "Conflict. The container name is already in use" >&2; exit 125; }
   case "$RUN" in
   fail) exit 1;;
+  errafter) echo "ID=$id $*" > "$S/ctr.$n"; echo "$id"; exit 1;;
+  quiet) echo "ID=$id $*" > "$S/ctr.$n"; touch "$S/conn.$(nm "$nf").$n"; exit 0;;
   late) echo "ID=$id $*" > "$S/pending"; (sleep "${LATE:-1}"; mv "$S/pending" "$S/ctr.$n") </dev/null >/dev/null 2>&1 & exec sleep 30;;
   hang) echo "ID=$id $*" > "$S/ctr.$n"; exec sleep 30;;
   *) echo "ID=$id $*" > "$S/ctr.$n"; touch "$S/conn.$(nm "$nf").$n"; echo "$id";; esac;;
 network) case "$2" in
   create) [ -f "$S/net.$last" ] && { echo "network with name $last already exists" >&2; exit 1; }; id=$(newid)
-    echo "ID=$id $*" > "$S/net.$last"; case "$NETFAIL" in ambiguous) exit 1;; hang) exec sleep 30;; esac; echo "$id";;
-  connect) nf=$(fnd net "$3"); [ -n "$nf" ] || { echo "network $3 not found" >&2; exit 1; }; [ "$NETFAIL" = connect ] && exit 1
+    echo "ID=$id $*" > "$S/net.$last"; case "$NETFAIL" in ambiguous) exit 1;; quiet) exit 0;; hang) exec sleep 30;; esac; echo "$id";;
+  connect) [ -n "$NOCONNECT" ] && exit 0; nf=$(fnd net "$3"); [ -n "$nf" ] || { echo "network $3 not found" >&2; exit 1; }; [ "$NETFAIL" = connect ] && exit 1
     c=$4; [ "$c" = pgfakeid ] && c=pgfake; touch "$S/conn.$(nm "$nf").$c";;
   disconnect) nf=$(fnd net "$4"); [ -n "$nf" ] || exit 1; c=$5; [ "$c" = pgfakeid ] && c=pgfake; rm -f "$S/conn.$(nm "$nf").$c";;
   rm) rmfail; nf=$(fnd net "$last"); [ -n "$nf" ] || { echo "Error: No such network: $last" >&2; exit 1; }

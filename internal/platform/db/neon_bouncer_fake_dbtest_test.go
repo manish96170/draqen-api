@@ -3,7 +3,6 @@
 package db_test
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -15,15 +14,14 @@ import (
 )
 
 // injectFault is the hook run once the bouncer exists. It first proves from the daemon that both owned objects exist and are connected
-// (exit 77 otherwise, which no test accepts), then writes the marker the parent waits for, then injects the failure.
+// (a distinct fatal failure otherwise, after which the registered cleanups still run and no test accepts the outcome), then writes the marker the parent waits for, then injects the failure.
 func injectFault(fault string) func(*testing.T, bouncerRes) {
 	return func(t *testing.T, r bouncerRes) {
 		_, e1 := dockerBG("inspect", "-f", "{{.Id}}", r.CtrID)
 		_, e2 := dockerBG("network", "inspect", "-f", "{{.Id}}", r.NetID)
 		eps, _ := dockerBG("network", "inspect", "-f", "{{range .Containers}}{{.Name}} {{end}}", r.NetID)
 		if e1 != nil || e2 != nil || !strings.Contains(eps, r.CtrName) || !strings.Contains(eps, r.PgName) {
-			fmt.Println("NOT CREATED OR NOT CONNECTED")
-			os.Exit(77)
+			t.Fatalf("NOT CREATED OR NOT CONNECTED (inspect %v, network inspect %v, endpoints %q)", e1, e2, eps)
 		}
 		_ = os.WriteFile(os.Getenv("DQ_U102_MARK"), nil, 0o644)
 		switch fault {
