@@ -4,7 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"net"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -54,10 +55,14 @@ func (e Env) pick(key, def string) string {
 	return def
 }
 
-// devDSN is the owner DSN of the dev Postgres of deploy/compose/dev.yml (a literal 127.0.0.1, a throwaway database).
+// devDSN is the owner DSN of the dev Postgres of deploy/compose/dev.yml: a literal 127.0.0.1, a throwaway database. It is built with
+// net/url, so a password, user or database name that contains @, /, ? or : stays inside its own part of the URL; devTarget still checks the
+// effective hosts of the result like it does for --dsn.
 func (e Env) devDSN() string {
-	return fmt.Sprintf("postgres://%s:%s@127.0.0.1:%s/%s?sslmode=disable", e.pick("PG_USER", "draqen_owner"),
-		e.pick("PG_PASSWORD", "draqen_dev"), e.pick("PG_PORT", "5432"), e.pick("PG_DB", "draqen"))
+	u := url.URL{Scheme: "postgres", User: url.UserPassword(e.pick("PG_USER", "draqen_owner"), e.pick("PG_PASSWORD", "draqen_dev")),
+		Host: net.JoinHostPort("127.0.0.1", e.pick("PG_PORT", "5432")), RawQuery: "sslmode=disable"}
+	u.Path = "/" + e.pick("PG_DB", "draqen")
+	return u.String()
 }
 
 // dsnKeys are the database variables dq dev never inherits: it uses its own compose Postgres (or --dsn) and nothing from the environment.
@@ -96,11 +101,11 @@ func envPairs(get func(string) string, keys ...string) []string {
 	return out
 }
 
+// serverAddr is the listen address of the dev server: HTTP_ADDR (or :PORT), a literal host. An empty host or localhost becomes 127.0.0.1.
+// validateEnv has already refused anything normAddr rejects, so the empty result is not used.
 func (e Env) serverAddr() string {
-	if a := e.Getenv("HTTP_ADDR"); a != "" {
-		return a
-	}
-	return "127.0.0.1:" + e.pick("PORT", "8080")
+	a, _ := normAddr(e.pick("HTTP_ADDR", ":"+e.pick("PORT", "8080")))
+	return a
 }
 
 func healthURL(addr string) string {

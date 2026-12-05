@@ -16,7 +16,7 @@ func (e Env) devTarget(dsn string, allowRemote bool) (string, error) {
 		if allowRemote {
 			return "", fmt.Errorf("%w: --allow-remote needs --dsn", ErrUsage)
 		}
-		return e.devDSN(), nil
+		dsn = e.devDSN() // not trusted: it goes through the same checks as --dsn
 	}
 	u, err := url.Parse(dsn)
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Hostname() == "" {

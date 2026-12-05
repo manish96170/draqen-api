@@ -23,6 +23,9 @@ func (e Env) up(ctx context.Context, args []string) error {
 	if err := e.guardStage("up"); err != nil {
 		return err
 	}
+	if err := e.validateEnv(); err != nil {
+		return err
+	}
 	if *down {
 		a := []string{"down"}
 		if *volumes {
@@ -38,7 +41,7 @@ func (e Env) up(ctx context.Context, args []string) error {
 	}
 	hctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
-	if err := e.waitHTTP(hctx, "http://localhost:"+e.pick("FLOCI_PORT", "4566")+"/", true); err != nil {
+	if err := e.waitHTTP(hctx, "http://127.0.0.1:"+e.pick("FLOCI_PORT", "4566")+"/", true); err != nil {
 		return fmt.Errorf("floci: %w", err)
 	}
 	if err := e.do(ctx, nil, "make", "build-arm64"); err != nil {
@@ -47,7 +50,7 @@ func (e Env) up(ctx context.Context, args []string) error {
 	if _, err := os.Stat(filepath.Join(e.Root, "deploy", "cdk", "package.json")); err != nil {
 		return fmt.Errorf("%w: Floci is running and the zips are built, but deploy/cdk has no app to deploy the dev-local stack (F27); smoke not run", ErrOpen)
 	}
-	env := []string{"AWS_ENDPOINT_URL=http://localhost:" + e.pick("FLOCI_PORT", "4566"), "AWS_ACCESS_KEY_ID=test", "AWS_SECRET_ACCESS_KEY=test", "AWS_REGION=us-east-1"}
+	env := []string{"AWS_ENDPOINT_URL=http://127.0.0.1:" + e.pick("FLOCI_PORT", "4566"), "AWS_ACCESS_KEY_ID=test", "AWS_SECRET_ACCESS_KEY=test", "AWS_REGION=us-east-1"}
 	cdk := []string{"cdk", "deploy", "--require-approval", "never", "-c", "stage=dev-local"}
 	if err := e.do(ctx, env, "npx", append([]string{"--prefix", "deploy/cdk"}, cdk...)...); err != nil {
 		return fmt.Errorf("cdk deploy dev-local: %w", err)

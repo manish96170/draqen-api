@@ -23,10 +23,7 @@ func (e Env) dev(ctx context.Context, args []string) error {
 	if err := e.parse(fs, args); err != nil {
 		return err
 	}
-	if err := e.guardStage("dev"); err != nil {
-		return err
-	}
-	dsn, err := e.devTarget(*dsnFlag, *remote)
+	dsn, err := e.devChecks(*dsnFlag, *remote)
 	if err != nil {
 		return err
 	}
@@ -78,4 +75,15 @@ func (m MigrateFunc) orOpen() MigrateFunc {
 	return func(context.Context, func(string) string, []string) error {
 		return fmt.Errorf("%w: dq migrate is not wired into this binary", ErrOpen)
 	}
+}
+
+// devChecks is everything dq dev verifies before it touches docker or a database: the stage, the environment values and the target DSN.
+func (e Env) devChecks(dsnFlag string, remote bool) (string, error) {
+	if err := e.guardStage("dev"); err != nil {
+		return "", err
+	}
+	if err := e.validateEnv(); err != nil {
+		return "", err
+	}
+	return e.devTarget(dsnFlag, remote)
 }
