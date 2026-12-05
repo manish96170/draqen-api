@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// FlushTimeout bounds the closing flush after the drain, on a context of its own.
+const FlushTimeout = 5 * time.Second
+
 // ShutdownTimeout is the graceful drain of cmd/server after SIGTERM (F00 8.11).
 const ShutdownTimeout = 25 * time.Second
 
@@ -70,7 +73,10 @@ func Serve(ctx context.Context, srv *http.Server, ln net.Listener, o HTTPOptions
 		_ = pp.Shutdown(sctx)
 	}
 	if o.Flush != nil {
-		o.Flush(sctx)
+		// the drain budget may be spent (a request that never ended), so the flush gets its own bounded context
+		fctx, fcancel := context.WithTimeout(context.WithoutCancel(ctx), FlushTimeout)
+		defer fcancel()
+		o.Flush(fctx)
 	}
 	if errors.Is(err, http.ErrServerClosed) {
 		err = nil

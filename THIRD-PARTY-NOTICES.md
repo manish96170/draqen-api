@@ -8,6 +8,22 @@ This file is an inventory. It does not replace the licence and permission texts 
 
 | Module | Version | Licence | Copyright | Direct |
 |---|---|---|---|---|
+| github.com/aws/aws-sdk-go-v2 | v1.49.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
+| github.com/aws/aws-sdk-go-v2/config | v1.33.26 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
+| github.com/aws/aws-sdk-go-v2/credentials | v1.21.7 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/feature/ec2/imds | v1.20.12 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.5.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.8.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/internal/v4a | v1.5.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding | v1.13.27 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/internal/presigned-url | v1.14.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/signin | v1.14.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/sqs | v1.53.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
+| github.com/aws/aws-sdk-go-v2/service/ssm | v1.84.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
+| github.com/aws/aws-sdk-go-v2/service/sso | v1.39.8 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/ssooidc | v1.44.8 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/sts | v1.54.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/smithy-go | v1.28.11 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT | Copyright (c) 2016 Caleb Spare | no |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | Copyright (c) 2009,2014 Google Inc. | yes |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT | Copyright (c) 2019 Jack Christensen | no |
@@ -52,9 +68,9 @@ No copyleft, network-copyleft or unknown licence was found. The graph is pruned:
 - Apache-2.0 (OpenTelemetry, jsonschema): include a copy of the licence; keep any NOTICE file content (none shipped by these modules); state significant changes if the source is modified.
 - gopkg.in/yaml.v3: include the MIT text and the Apache-2.0 text for the files under each (module LICENSE) plus its NOTICE (Copyright 2011-2016 Canonical Ltd.).
 
-## Planned, not yet a dependency: AWS SDK for Go v2
+## AWS SDK for Go v2 (added by F00-U24, `internal/platform/adapters/awssdk`)
 
-Not in go.mod at commit 473e66c9. The plan adds adapters for SQS, SSM and similar services (F00-U15). A probe module (scratch, not committed) importing `aws`, `config`, `service/sqs`, `service/ssm`, `service/secretsmanager`, `service/s3` and `service/scheduler` resolved the following; all LICENSE files were read from the downloaded sources.
+Added to go.mod by F00-U24 (the 16 modules above, audited with `go list -deps ./cmd/...` on Dec 5, 2026). Earlier plan text: adapters for SQS, SSM and similar services (F00-U15). A probe module (scratch, not committed) importing `aws`, `config`, `service/sqs`, `service/ssm`, `service/secretsmanager`, `service/s3` and `service/scheduler` resolved the following; all LICENSE files were read from the downloaded sources.
 
 | Module | Version (probe) | Licence |
 |---|---|---|

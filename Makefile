@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest
+.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -76,9 +76,13 @@ test-db: ## dbtest and eventcat suites (docker required; fails instead of skippi
 build-arm64: ## Lambda zips for provided.al2023 arm64 into bin/
 	@mkdir -p bin
 	@for f in $(FUNCTIONS); do \
-	  $(GOFLAGS_ARM) go build -trimpath -ldflags="-s -w" -o bin/$$f/bootstrap ./cmd/$$f && \
+	  $(GOFLAGS_ARM) go build -tags eventcat -trimpath -ldflags="-s -w" -o bin/$$f/bootstrap ./cmd/$$f && \
 	  (cd bin/$$f && zip -q -j ../$$f.zip bootstrap); \
 	done
+
+check-zip-size: ## Lambda zip budgets in bin/ (lambda 25 MiB, worker 20 MiB, scheduler 10 MiB); the script is self-tested first
+	tools/ci/zipsize-selftest.sh
+	tools/ci/zipsize.sh bin
 
 gen: ## codegen (routes, catalogs, sqlc, SDKs); placeholder until dq lands
 	go run ./cmd/dq gen

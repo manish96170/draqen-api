@@ -14,15 +14,24 @@ import (
 
 const metricsNamespace = "Draqen"
 
-func newObs(o Options, st Settings) (*obs.Core, obs.Metrics) {
+// ObsConfig is the obs.Config BuildWith derives from o and st. A binary passes it to obs.Configure from main (the process-wide logger is
+// package state, which tenantctxlint allows to be written only at start-up).
+func ObsConfig(o Options, st Settings) obs.Config {
 	out := o.Out
 	if out == nil {
 		out = os.Stdout
 	}
-	lvl := func() obs.Level { return st.ObsLevel }
-	cfg := obs.Config{Out: out, Release: st.Release, Stage: st.Stage, Level: lvl, Clock: o.Clock}
-	core := obs.NewCore(cfg)
-	return core, obs.NewEMF(obs.EMFConfig{Namespace: metricsNamespace, Out: out, Level: lvl, Clock: o.Clock})
+	return obs.Config{Out: out, Release: st.Release, Stage: st.Stage, Level: func() obs.Level { return st.ObsLevel }, Clock: o.Clock}
+}
+
+// NewMetrics is the EMF metrics sink BuildWith puts in App.Obs, for a binary that needs the same sink before Build (events.Deps.Metrics).
+func NewMetrics(o Options, st Settings) obs.Metrics {
+	c := ObsConfig(o, st)
+	return obs.NewEMF(obs.EMFConfig{Namespace: metricsNamespace, Out: c.Out, Level: c.Level, Clock: c.Clock})
+}
+
+func newObs(o Options, st Settings) (*obs.Core, obs.Metrics) {
+	return obs.NewCore(ObsConfig(o, st)), NewMetrics(o, st)
 }
 
 // events builds the relay. It needs the system pool, so the api profile gets a Relay that refuses to run. The process-wide events.Configure

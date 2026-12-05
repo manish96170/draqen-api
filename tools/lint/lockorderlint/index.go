@@ -8,12 +8,14 @@ import (
 )
 
 const (
-	modSync   = "/internal/platform/syncid"
-	modDB     = "/internal/platform/db"
-	pgxPath   = "github.com/jackc/pgx/v5"
-	poolPath  = "github.com/jackc/pgx/v5/pgxpool"
-	maxDepth  = 24
-	maxBudget = 3_000_000
+	modSync  = "/internal/platform/syncid"
+	modDB    = "/internal/platform/db"
+	pgxPath  = "github.com/jackc/pgx/v5"
+	poolPath = "github.com/jackc/pgx/v5/pgxpool"
+	maxDepth = 24
+	// maxBudget bounds the steps of one build configuration; exceeding it fails closed. The binaries of F00-U24 (a worker that subscribes through
+	// the queue interface and runs the relay) took the walk to about 4.5 million steps, past the former bound of 3 million, so the bound is raised, not removed.
+	maxBudget = 8_000_000
 )
 
 type decl struct {

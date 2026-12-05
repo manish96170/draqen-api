@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -19,10 +20,19 @@ type APIGWResponse struct {
 	IsBase64   bool              `json:"isBase64Encoded"`
 }
 
+// DefaultMaxBody caps the buffered response body. The payload of a synchronous Lambda response is limited to 6 MiB and a binary body grows by
+// a third when it is base64 encoded, so 4 MiB of body always fits.
+const DefaultMaxBody = 4 << 20
+
+// ErrResponseTooLarge is returned by Write once the body passed the cap; the invocation then answers a 502 problem.
+var ErrResponseTooLarge = errors.New("adapters: response body exceeds the synchronous Lambda limit")
+
 type recorder struct {
 	h      http.Header
 	status int
 	buf    bytes.Buffer
+	max    int
+	over   bool
 }
 
 func (r *recorder) Header() http.Header { return r.h }
@@ -35,6 +45,10 @@ func (r *recorder) WriteHeader(code int) {
 
 func (r *recorder) Write(b []byte) (int, error) {
 	r.WriteHeader(http.StatusOK)
+	if r.over || r.buf.Len()+len(b) > r.max {
+		r.over = true
+		return 0, ErrResponseTooLarge
+	}
 	return r.buf.Write(b)
 }
 
@@ -68,9 +82,11 @@ func (r *recorder) response() APIGWResponse {
 }
 
 // APIGWOptions: Flush runs after the response is complete and before the handler returns (RULE-31: usage and rate-limit flush, no
-// goroutine outlives the invocation).
+// goroutine outlives the invocation). MaxBody caps the buffered body (default DefaultMaxBody): a larger one is a 502 problem, never an
+// oversized or unbounded buffer.
 type APIGWOptions struct {
-	Flush func(ctx context.Context)
+	Flush   func(ctx context.Context)
+	MaxBody int
 }
 
 // APIGWHandler serves each event through h. An unconvertible event is a 400 problem, a panic a 500; neither is an invocation error, so
@@ -84,13 +100,16 @@ func APIGWHandler(h http.Handler, o APIGWOptions) func(context.Context, APIGWReq
 		if err != nil {
 			return problem(http.StatusBadRequest), nil
 		}
-		rec := &recorder{h: http.Header{}}
+		rec := &recorder{h: http.Header{}, max: o.maxBody()}
 		defer func() {
 			if recover() != nil {
 				resp = problem(http.StatusInternalServerError)
 			}
 		}()
 		h.ServeHTTP(rec, req)
+		if rec.over {
+			return problem(http.StatusBadGateway), nil
+		}
 		return rec.response(), nil
 	}
 }
@@ -98,4 +117,11 @@ func APIGWHandler(h http.Handler, o APIGWOptions) func(context.Context, APIGWReq
 func problem(status int) APIGWResponse {
 	return APIGWResponse{StatusCode: status, Headers: map[string]string{"content-type": "application/problem+json"},
 		Body: fmt.Sprintf(`{"type":"about:blank","title":%q,"status":%d}`, http.StatusText(status), status)}
+}
+
+func (o APIGWOptions) maxBody() int {
+	if o.MaxBody > 0 {
+		return o.MaxBody
+	}
+	return DefaultMaxBody
 }
