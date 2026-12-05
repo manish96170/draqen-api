@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes
+.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -54,6 +54,12 @@ lint-fixtures-mutations: ## every mutation of lint-fixtures.sh must fail it (pri
 
 lint-gen-absent: ## typed lints fail closed on a copy without generated code and pass once it is generated
 	tools/ci/gen-absent-check.sh
+
+vacuous-jobs-guard: ## CI jobs that verify nothing yet need a live row in tools/ci/vacuous-jobs.allow
+	tools/ci/vacuous-jobs.sh
+
+vacuous-jobs-selftest: ## the guard fails on missing or expired rows and passes on valid ones (VACUOUS_MUTANT=... must fail it)
+	tools/ci/vacuous-jobs-selftest.sh
 
 test: ## unit tests (race, shuffle)
 	go test -race -shuffle=on -short ./...

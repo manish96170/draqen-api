@@ -25,6 +25,17 @@ jobs:
             deploy: ['deploy/**']
             go: ['**/*.go', 'go.*', 'db/**']
 
+  vacuous-jobs-guard:   # jobs that cannot verify anything yet must be documented, expiring and visibly NOT RUN (tools/ci/vacuous-jobs.allow)
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      integration-postgres: ${{ steps.g.outputs.integration-postgres }}
+      contract-dq-gen: ${{ steps.g.outputs.contract-dq-gen }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: make vacuous-jobs-selftest
+      - id: g
+        run: make vacuous-jobs-guard
+
   lint:   # stage 1
     runs-on: ubuntu-24.04-arm
     steps:
@@ -55,21 +66,28 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: {name: coverage, path: coverage.out}
 
-  contract:   # stage 3
-    needs: lint
+  contract:   # stage 3: fragment tests always run; the dq gen part runs only once dq gen exists (else NOT RUN, see vacuous-jobs-guard)
+    needs: [lint, vacuous-jobs-guard]
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
-      - run: go run ./cmd/dq gen --check   # placeholder until dq gen exists
-      - run: git diff --exit-code
+      - name: contract fragment tests (real check)
+        run: go test -count=1 ./contract/...
+      - name: dq gen --check
+        if: needs.vacuous-jobs-guard.outputs.contract-dq-gen == 'run'
+        run: go run ./cmd/dq gen --check
+      - name: generated output is committed
+        if: needs.vacuous-jobs-guard.outputs.contract-dq-gen == 'run'
+        run: git diff --exit-code
       - name: oasdiff breaking
         if: github.event_name == 'pull_request'
         run: echo "TODO oasdiff breaking against base (F28); allow-list contract/breaking-allow.yaml"
 
-  integration-postgres:   # stage 4
-    needs: unit
+  integration-postgres:   # stage 4: skipped (not success) while no test carries the integration tag; see vacuous-jobs-guard
+    needs: [unit, vacuous-jobs-guard]
+    if: needs.vacuous-jobs-guard.outputs.integration-postgres == 'run'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -140,8 +158,8 @@ jobs:
       - run: echo "TODO syft SBOM + go-licenses check (allow MIT BSD Apache-2.0 ISC MPL-2.0)"
 
   deploy-dev:   # on main: OIDC role, no long-lived keys
-    if: github.repository == 'manish96170/draqen-api' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [integration-postgres, build-arm64, security]
+    if: ${{ !failure() && !cancelled() && github.repository == 'manish96170/draqen-api' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}   # !failure(): integration-postgres may be skipped
+    needs: [vacuous-jobs-guard, integration-postgres, build-arm64, security]
     runs-on: ubuntu-24.04-arm
     environment: dev
     permissions: {id-token: write, contents: read}
