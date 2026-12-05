@@ -27,9 +27,9 @@ func declared(op *openapi3.Operation, res *http.Response) error {
 }
 
 // relative copies the request for validation: the body comes from GetBody (the caller's request is not consumed), the server prefix of
-// the document is dropped from the path, and the path is the escaped form, so an encoded slash (a%2Fb) stays inside one segment while the
+// the document is dropped from the path (a path outside the prefix is an error, never a match), and the path is the escaped form, so an encoded slash (a%2Fb) stays inside one segment while the
 // route matches; Check unescapes the matched parameters.
-func (c *Checker) relative(req *http.Request) *http.Request {
+func (c *Checker) relative(req *http.Request) (*http.Request, error) {
 	r := req.Clone(req.Context())
 	if req.GetBody != nil {
 		if b, err := req.GetBody(); err == nil {
@@ -37,8 +37,12 @@ func (c *Checker) relative(req *http.Request) *http.Request {
 		}
 	}
 	u := *req.URL
-	u.Path = strings.TrimPrefix(u.EscapedPath(), c.prefix)
+	p := u.EscapedPath()
+	if c.prefix != "" && p != c.prefix && !strings.HasPrefix(p, c.prefix+"/") {
+		return nil, fmt.Errorf("route: path %q is outside the server path %q of the document", p, c.prefix)
+	}
+	u.Path = strings.TrimPrefix(p, c.prefix)
 	u.RawPath = ""
 	r.URL = &u
-	return r
+	return r, nil
 }

@@ -50,7 +50,10 @@ func NewChecker(doc *openapi3.T) (*Checker, error) {
 // application/problem+json (unless the operation declares that status with its own non-problem content, as /health does for 503); the
 // header rules of CheckHeaders hold.
 func (c *Checker) Check(ctx context.Context, req *http.Request, res *http.Response) error {
-	req = c.relative(req)
+	req, err := c.relative(req)
+	if err != nil {
+		return err
+	}
 	route, params, err := c.rt.FindRoute(req)
 	if err != nil {
 		return fmt.Errorf("route: %w", err)
@@ -103,7 +106,10 @@ func (c *Checker) checkProblem(op *openapi3.Operation, res *http.Response, body 
 
 // CheckProblem validates a body against the `Problem` schema of the document.
 func (c *Checker) CheckProblem(body []byte) error {
-	ref := c.doc.Components.Schemas["Problem"]
+	var ref *openapi3.SchemaRef
+	if c.doc.Components != nil {
+		ref = c.doc.Components.Schemas["Problem"]
+	}
 	if ref == nil || ref.Value == nil {
 		return fmt.Errorf("document has no Problem schema")
 	}
