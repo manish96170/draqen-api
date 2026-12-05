@@ -1,0 +1,20 @@
+{
+  "version": "2.0",
+  "routeKey": "POST /v1/items/{id}",
+  "rawPath": "/v1/items/a%2Fb",
+  "rawQueryString": "tag=x&tag=y&q=a%20b",
+  "cookies": ["session=secret"],
+  "headers": {
+    "content-type": "application/json",
+    "x-forwarded-for": "6.6.6.6, 203.0.113.9",
+    "x-forwarded-host": "evil.example",
+    "x-request-id": "req-1",
+    "host": "api.example.test"
+  },
+  "requestContext": {
+    "domainName": "abc123.execute-api.eu-west-1.amazonaws.com",
+    "http": {"method": "POST", "path": "/v1/items/a%2Fb", "protocol": "HTTP/1.1", "sourceIp": "203.0.113.9"}
+  },
+  "body": "eyJuYW1lIjoiw6kifQ==",
+  "isBase64Encoded": true
+}

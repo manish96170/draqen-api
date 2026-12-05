@@ -1,0 +1,9 @@
+GET /v1/health
+raw-path: /v1/health
+host: xyz.lambda-url.eu-west-1.on.aws
+remote: 198.51.100.7:0
+content-length: 0
+Accept: application/json
+X-Forwarded-For: 198.51.100.7
+X-Forwarded-Proto: https
+body:

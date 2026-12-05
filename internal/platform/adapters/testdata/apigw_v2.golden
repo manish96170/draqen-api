@@ -1,0 +1,10 @@
+POST /v1/items/a%2Fb?tag=x&tag=y&q=a%20b
+raw-path: /v1/items/a%2Fb
+host: api.example.test
+remote: 203.0.113.9:0
+content-length: 13
+Content-Type: application/json
+X-Forwarded-For: 203.0.113.9
+X-Forwarded-Proto: https
+X-Request-Id: req-1
+body: {"name":"é"}
