@@ -54,6 +54,9 @@ func RunLambda(ctx context.Context, api string, hc *http.Client, h Invoke) error
 		}
 		payload, rerr := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if ctx.Err() != nil {
+			return nil
+		}
 		if rerr != nil || resp.StatusCode != http.StatusOK {
 			return fmt.Errorf("boot: runtime API next: status %d", resp.StatusCode)
 		}
