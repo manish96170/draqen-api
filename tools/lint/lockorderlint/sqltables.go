@@ -9,7 +9,7 @@ import (
 // tableClass maps a written or locked table to its class. Reads that take no row lock never reach it.
 func tableClass(name string, insert bool) syncid.Class {
 	switch name {
-	case "config_drafts", "config_epochs":
+	case "config_drafts", "config_epochs", "config_versions":
 		return syncid.ClassConfig
 	case "statuses", "workflows":
 		return syncid.ClassStatus

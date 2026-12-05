@@ -1,0 +1,61 @@
+package config
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
+
+func merged(t *testing.T, base, live, draft string) (string, []string) {
+	t.Helper()
+	var b, l, d any
+	b = absent{}
+	var err error
+	if base != "" {
+		if b, err = decode(json.RawMessage(base)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, err = decode(json.RawMessage(live)); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = decode(json.RawMessage(draft)); err != nil {
+		t.Fatal(err)
+	}
+	cs := []Conflict{}
+	out, err := json.Marshal(merge3("", b, l, d, &cs))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ptrs := []string{}
+	for _, c := range cs {
+		ptrs = append(ptrs, c.Pointer)
+	}
+	return string(out), ptrs
+}
+
+func TestMerge3(t *testing.T) {
+	cases := []struct {
+		name, base, live, draft, want string
+		conflicts                     []string
+	}{
+		{"draft only changed", `{"a":1,"b":1}`, `{"a":1,"b":1}`, `{"a":2,"b":1}`, `{"a":2,"b":1}`, []string{}},
+		{"live only changed", `{"a":1,"b":1}`, `{"a":1,"b":7}`, `{"a":1,"b":1}`, `{"a":1,"b":7}`, []string{}},
+		{"disjoint changes merge", `{"a":1,"b":1}`, `{"a":1,"b":7}`, `{"a":2,"b":1}`, `{"a":2,"b":7}`, []string{}},
+		{"same change on both sides", `{"a":1}`, `{"a":2}`, `{"a":2}`, `{"a":2}`, []string{}},
+		{"conflict keeps the draft and names the pointer", `{"a":1}`, `{"a":2}`, `{"a":3}`, `{"a":3}`, []string{"/a"}},
+		{"nested conflict pointer is escaped", `{"x/y":{"k":1}}`, `{"x/y":{"k":2}}`, `{"x/y":{"k":3}}`, `{"x/y":{"k":3}}`, []string{"/x~1y/k"}},
+		{"draft removes what live left alone", `{"a":1,"b":1}`, `{"a":1,"b":1}`, `{"a":1}`, `{"a":1}`, []string{}},
+		{"live removes what draft left alone", `{"a":1,"b":1}`, `{"a":1}`, `{"a":1,"b":1}`, `{"a":1}`, []string{}},
+		{"edit against removal conflicts", `{"a":1,"b":1}`, `{"a":1}`, `{"a":1,"b":2}`, `{"a":1,"b":2}`, []string{"/b"}},
+		{"arrays of one length merge by index", `[1,2]`, `[1,5]`, `[9,2]`, `[9,5]`, []string{}},
+		{"arrays of different length are one value", `[1,2]`, `[1,2,3]`, `[0,2]`, `[0,2]`, []string{""}},
+		{"unknown base turns every difference into a conflict", ``, `{"a":1,"b":1}`, `{"a":2,"b":1}`, `{"a":2,"b":1}`, []string{"/a"}},
+	}
+	for _, c := range cases {
+		got, ptrs := merged(t, c.base, c.live, c.draft)
+		if got != c.want || !reflect.DeepEqual(ptrs, c.conflicts) {
+			t.Errorf("%s: got %s %v, want %s %v", c.name, got, ptrs, c.want, c.conflicts)
+		}
+	}
+}

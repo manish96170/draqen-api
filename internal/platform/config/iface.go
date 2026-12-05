@@ -23,6 +23,7 @@ type Resolution struct{ Path, Action string }
 
 type Validation struct {
 	OK          bool
+	Pending     bool // the draft is above SyncValidateLimit and the job config.validate_draft was enqueued; the result is stored on the draft
 	Errors      []Issue
 	Warnings    []Issue
 	Resolutions []Resolution
@@ -30,14 +31,16 @@ type Validation struct {
 }
 
 type Draft struct {
-	ID       uuid.UUID
-	Subject  Subject
-	Version  int
-	Document json.RawMessage
-	Status   string
+	ID          uuid.UUID
+	Subject     Subject
+	Version     int
+	BaseVersion int // additive: the config_versions.version the draft started from
+	Document    json.RawMessage
+	Status      string
 }
 
 type Version struct {
+	ID      uuid.UUID // additive: config_versions.id
 	Subject Subject
 	Number  int
 	Comment string
