@@ -74,30 +74,18 @@ func TestStandardBatchesOfTenAndKeepsGoing(t *testing.T) {
 	}
 }
 
-func TestStandardQueueRoundTripsKeysAndLogicalID(t *testing.T) {
+func TestStandardQueueRoundTripsKeys(t *testing.T) {
 	f := &fakeSQS{}
 	m := msg("std", "grp", "dd")
-	if err := newQ(f).Publish(context.Background(), m, m); err != nil {
+	if err := newQ(f).Publish(context.Background(), m); err != nil {
 		t.Fatal(err)
 	}
-	e1, e2 := f.batches[0][0], f.batches[0][1]
-	got, id1, err := DecodeSQSBody("std", e1.Body)
+	got, err := DecodeSQSBody("std", f.batches[0][0].Body)
 	if err != nil || got.GroupKey != "grp" || got.DedupeKey != "dd" || string(got.Payload) != `{"a":1}` || got.Meta != m.Meta || got.Queue != "std" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if _, id2, _ := DecodeSQSBody("std", e2.Body); id1 != id2 {
-		t.Fatal("a republish with the same dedupe key must keep the logical id")
-	}
-	a, b := msg("std", "", ""), msg("std", "", "")
-	f = &fakeSQS{}
-	_ = newQ(f).Publish(context.Background(), a, b)
-	_, x, _ := DecodeSQSBody("std", f.batches[0][0].Body)
-	_, y, _ := DecodeSQSBody("std", f.batches[0][1].Body)
-	if x == y {
-		t.Fatal("messages without a dedupe key need distinct ids")
-	}
-	for _, bad := range []string{"", "{", `{"v":2,"kind":"k"}`, `{"v":1,"kind":"k"}`} {
-		if _, _, err := DecodeSQSBody("std", bad); !errors.Is(err, ErrBadMessage) {
+	for _, bad := range []string{"", "{", `{"v":2,"kind":"k"}`, `{"v":1}`} {
+		if _, err := DecodeSQSBody("std", bad); !errors.Is(err, ErrBadMessage) {
 			t.Errorf("%q accepted", bad)
 		}
 	}

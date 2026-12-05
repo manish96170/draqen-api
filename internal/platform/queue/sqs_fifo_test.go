@@ -64,8 +64,8 @@ func TestFIFOIdsAreScopedByWorkspaceAndBodyCarriesLogicalKeys(t *testing.T) {
 	if a.DedupeID == b.DedupeID || a.GroupID == b.GroupID || !strings.HasPrefix(a.DedupeID, ws.String()+":") {
 		t.Fatalf("ids are not scoped: %+v %+v", a, b)
 	}
-	got, id, err := DecodeSQSBody("fifo", a.Body)
-	if err != nil || got.GroupKey != "g" || got.DedupeKey != "dd" || got.WorkspaceID != ws || id == uuid.Nil {
+	got, err := DecodeSQSBody("fifo", a.Body)
+	if err != nil || got.GroupKey != "g" || got.DedupeKey != "dd" || got.WorkspaceID != ws {
 		t.Fatalf("%+v %v", got, err)
 	}
 	long := msg("fifo", "g", strings.Repeat("x", 200)+" with space")

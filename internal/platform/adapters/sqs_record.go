@@ -18,15 +18,13 @@ type outcome struct {
 	recErr    error // its error
 }
 
-// delivery builds the Delivery of a record; ID is the logical id carried in the body (the job id), the SQS message id only when the
-// body is malformed. The error is the decode error of a malformed body.
+// delivery builds the Delivery of a record. ID is the SQS message id (stable across redeliveries of one message): it is NOT a jobs row
+// id, because the body carries none (OPEN contract gap, see queue.DecodeSQSBody); jobs.Runner.Handle cannot use this adapter yet.
+// The error is the decode error of a malformed body.
 func (o SQSOptions) delivery(ctx context.Context, rec SQSMessage) (queue.Delivery, error) {
-	m, id, err := queue.DecodeSQSBody(o.Queue, rec.Body)
+	m, err := queue.DecodeSQSBody(o.Queue, rec.Body)
 	attempt, _ := strconv.Atoi(rec.Attributes["ApproximateReceiveCount"])
 	d := queue.Delivery{Message: m, ID: rec.MessageID, Attempt: max(attempt, 1), ReceivedAt: clock.From(ctx).Now().UTC()}
-	if err == nil {
-		d.ID = id.String()
-	}
 	d.Ack = func() error { return nil }
 	d.Extend = func(time.Duration) error { return errNoExtend }
 	return d, err

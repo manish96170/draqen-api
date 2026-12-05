@@ -8,13 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
-
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
-
-func jobID(id string) string { return uuid.NewSHA1(uuid.NameSpaceURL, []byte(id)).String() }
 
 func rec(id, group, kind, recv string) SQSMessage {
 	attrs := map[string]string{"ApproximateReceiveCount": recv}
@@ -22,9 +18,24 @@ func rec(id, group, kind, recv string) SQSMessage {
 		attrs["MessageGroupId"] = "ws:" + group
 		attrs["MessageDeduplicationId"] = "ws:d-" + id
 	}
-	body := fmt.Sprintf(`{"v":1,"id":%q,"kind":%q,"workspace_id":"00000000-0000-0000-0000-000000000001","payload":{"n":1},"group_key":%q,"dedupe_key":"d-%s","meta":{}}`,
-		jobID(id), kind, group, id)
+	body := fmt.Sprintf(`{"v":1,"kind":%q,"workspace_id":"00000000-0000-0000-0000-000000000001","payload":{"n":1},"group_key":%q,"dedupe_key":"d-%s","meta":{}}`,
+		kind, group, id)
 	return SQSMessage{MessageID: "sqs-" + id, Body: body, Attributes: attrs}
+}
+
+func newH(t *testing.T, h queue.Handler, o SQSOptions) func(context.Context, SQSEvent) (SQSEventResponse, error) {
+	t.Helper()
+	if o.MaxReceive == 0 {
+		o.MaxReceive = 5
+	}
+	if o.OnDead == nil {
+		o.OnDead = func(context.Context, queue.Delivery, error) error { return nil }
+	}
+	f, err := SQSHandler(h, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
 }
 
 func failures(r SQSEventResponse) string {
@@ -34,7 +45,7 @@ func failures(r SQSEventResponse) string {
 
 func TestPartialBatchResponseFIFO(t *testing.T) {
 	var ran []string
-	h := SQSHandler(func(_ context.Context, d queue.Delivery) error {
+	h := newH(t, func(_ context.Context, d queue.Delivery) error {
 		ran = append(ran, d.DedupeKey)
 		switch d.Kind {
 		case "bad":
@@ -42,7 +53,7 @@ func TestPartialBatchResponseFIFO(t *testing.T) {
 		case "panic":
 			panic("x")
 		}
-		if d.ID != jobID(d.DedupeKey[2:]) || d.Queue != "q-events" || d.Attempt != 1 || string(d.Payload) != `{"n":1}` {
+		if d.ID != "sqs-"+d.DedupeKey[2:] || d.Queue != "q-events" || d.Attempt != 1 || string(d.Payload) != `{"n":1}` {
 			t.Errorf("delivery %+v", d)
 		}
 		return nil
@@ -61,7 +72,7 @@ func TestPartialBatchResponseFIFO(t *testing.T) {
 
 func TestStandardQueueDoesNotSkipLogicalGroups(t *testing.T) {
 	var ran int
-	h := SQSHandler(func(_ context.Context, d queue.Delivery) error {
+	h := newH(t, func(_ context.Context, d queue.Delivery) error {
 		ran++
 		if d.Kind == "bad" {
 			return errors.New("x")
@@ -85,7 +96,7 @@ func TestDeadlineMarginAndNack(t *testing.T) {
 	ctx, cancel := context.WithDeadline(ctx, start.Add(5*time.Second))
 	defer cancel()
 	var dl time.Time
-	h := SQSHandler(func(c context.Context, d queue.Delivery) error {
+	h := newH(t, func(c context.Context, d queue.Delivery) error {
 		dl, _ = c.Deadline()
 		if d.Extend(time.Minute) == nil || d.Nack(time.Second) == nil {
 			t.Error("Extend and a delayed Nack are unsupported and must say so")

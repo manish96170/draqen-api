@@ -32,7 +32,8 @@ type SQSEventResponse struct {
 }
 
 // SQSOptions configures SQSHandler. Queue is the logical queue name. Group-failure skipping applies only to records that carry a
-// MessageGroupId (a FIFO queue); a standard queue has no order to keep. MaxReceive is the redrive maxReceiveCount of the queue (0 = unknown).
+// MessageGroupId (a FIFO queue); a standard queue has no order to keep. MaxReceive is the redrive maxReceiveCount of the queue and OnDead the DLQ recorder: both are
+// required (SQSHandler returns ErrSQSConfig otherwise).
 //
 // OnDead records system.dlq_message_received for a message that will not be handled again; it must be idempotent per Delivery.ID.
 // It runs (a) for a Permanent or malformed message, which is acked only when the record succeeded, and (b) on the last receive
@@ -47,6 +48,9 @@ type SQSOptions struct {
 	OnDead     func(ctx context.Context, d queue.Delivery, cause error) error
 }
 
+// ErrSQSConfig: SQSHandler needs a handler, a queue name, MaxReceive > 0 and OnDead, so a last receive can always be recorded.
+var ErrSQSConfig = errors.New("adapters: SQSHandler needs Handler, Queue, MaxReceive > 0 and OnDead")
+
 var (
 	errNoExtend     = errors.New("adapters: Extend is not available in a Lambda invocation (no visibility change on the port)")
 	errNoDelay      = errors.New("adapters: Nack delay is not available (the redelivery time is the queue's visibility timeout)")
@@ -56,7 +60,10 @@ var (
 
 // SQSHandler runs h once per record, in order, and reports the failed records. On a FIFO queue the later records of a failed group are
 // reported without running. Each record gets a context that ends Margin before the invocation deadline.
-func SQSHandler(h queue.Handler, o SQSOptions) func(context.Context, SQSEvent) (SQSEventResponse, error) {
+func SQSHandler(h queue.Handler, o SQSOptions) (func(context.Context, SQSEvent) (SQSEventResponse, error), error) {
+	if h == nil || o.Queue == "" || o.MaxReceive <= 0 || o.OnDead == nil {
+		return nil, ErrSQSConfig
+	}
 	return func(ctx context.Context, ev SQSEvent) (SQSEventResponse, error) {
 		resp := SQSEventResponse{BatchItemFailures: []SQSBatchItemFailure{}}
 		failedGroups := map[string]bool{}
@@ -83,5 +90,5 @@ func SQSHandler(h queue.Handler, o SQSOptions) func(context.Context, SQSEvent) (
 			}
 		}
 		return resp, errors.Join(errs...)
-	}
+	}, nil
 }

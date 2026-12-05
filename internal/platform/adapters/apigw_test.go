@@ -33,8 +33,8 @@ func dump(t *testing.T, r *http.Request) string {
 		hs = append(hs, k+": "+strings.Join(v, ","))
 	}
 	sort.Strings(hs)
-	return fmt.Sprintf("%s %s\nraw-path: %s\nhost: %s\nremote: %s\ncontent-length: %d\n%s\nbody: %s\n",
-		r.Method, r.URL.String(), r.URL.EscapedPath(), r.Host, r.RemoteAddr, r.ContentLength, strings.Join(hs, "\n"), body)
+	return fmt.Sprintf("%s %s\nraw-path: %s\nhost: %s\nremote: %s\ncontent-length: %d\n%s\nbody:%s\n",
+		r.Method, r.URL.String(), r.URL.EscapedPath(), r.Host, r.RemoteAddr, r.ContentLength, strings.Join(hs, "\n"), sp(body))
 }
 
 func TestToHTTPGolden(t *testing.T) {
@@ -75,4 +75,11 @@ func TestToHTTPRejects(t *testing.T) {
 	if err != nil || req.Header.Get("X-Forwarded-For") != "" {
 		t.Fatalf("a client X-Forwarded-For survived without a gateway ip: %v %v", err, req.Header)
 	}
+}
+
+func sp(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	return " " + string(b)
 }

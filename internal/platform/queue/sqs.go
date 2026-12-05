@@ -33,7 +33,8 @@ type SQS struct {
 
 var _ Queue = (*SQS)(nil)
 
-// NewSQS publishes with SendMessageBatch (10); urls maps queue name to URL (a URL ending in .fifo is a FIFO queue). The map is copied.
+// NewSQS publishes with SendMessageBatch (10). It is a plain queue.Queue and NOT usable by the ordered event relay: it has no position
+// fence (no PublishFenced, OPEN: needs an owner-approved contract), so eventqueue.NewFencedPublisher cannot take it. urls maps queue name to URL (a URL ending in .fifo is a FIFO queue). The map is copied.
 func NewSQS(client SQSAPI, urls map[string]string, clk clock.Clock) Queue {
 	cp := make(map[string]string, len(urls))
 	for k, v := range urls {

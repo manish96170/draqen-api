@@ -22,7 +22,7 @@ func (r *deadRec) onDead(_ context.Context, d queue.Delivery, _ error) error {
 
 func TestDeadLettering(t *testing.T) {
 	r := &deadRec{}
-	h := SQSHandler(func(_ context.Context, d queue.Delivery) error {
+	h := newH(t, func(_ context.Context, d queue.Delivery) error {
 		if d.Kind == "perm" {
 			return queue.Permanent(errors.New("no"))
 		}
@@ -33,7 +33,7 @@ func TestDeadLettering(t *testing.T) {
 	if err != nil || failures(resp) != `{"batchItemFailures":[{"itemIdentifier":"sqs-b"},{"itemIdentifier":"sqs-c"}]}` {
 		t.Fatalf("%s %v", failures(resp), err)
 	}
-	if len(r.ids) != 3 || r.ids[0] != jobID("a") || r.ids[1] != jobID("c") || r.ids[2] != "sqs-d" {
+	if len(r.ids) != 3 || r.ids[0] != "sqs-a" || r.ids[1] != "sqs-c" || r.ids[2] != "sqs-d" {
 		t.Fatalf("dead %v", r.ids)
 	}
 }
@@ -41,7 +41,7 @@ func TestDeadLettering(t *testing.T) {
 func TestLastReceiveRecordsEveryPath(t *testing.T) {
 	r := &deadRec{}
 	o := SQSOptions{Queue: "q", MaxReceive: 2, OnDead: r.onDead}
-	h := SQSHandler(func(_ context.Context, d queue.Delivery) error {
+	h := newH(t, func(_ context.Context, d queue.Delivery) error {
 		if d.Kind == "bad" {
 			return errors.New("x")
 		}
@@ -49,7 +49,7 @@ func TestLastReceiveRecordsEveryPath(t *testing.T) {
 	}, o)
 	// "bad" fails, the same-group record behind it is skipped: both are on their last receive and both must be recorded
 	resp, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("1", "g", "bad", "2"), rec("2", "g", "ok", "2"), rec("3", "h", "ok", "1")}})
-	if err != nil || len(resp.BatchItemFailures) != 2 || len(r.ids) != 2 || r.ids[0] != jobID("1") || r.ids[1] != jobID("2") {
+	if err != nil || len(resp.BatchItemFailures) != 2 || len(r.ids) != 2 || r.ids[0] != "sqs-1" || r.ids[1] != "sqs-2" {
 		t.Fatalf("%s %v %v", failures(resp), err, r.ids)
 	}
 	// no time left: the record is skipped unrun and still recorded
@@ -66,7 +66,7 @@ func TestLastReceiveRecordsEveryPath(t *testing.T) {
 
 func TestRecorderFailure(t *testing.T) {
 	r := &deadRec{err: errors.New("db down")}
-	h := SQSHandler(func(context.Context, queue.Delivery) error { return errors.New("x") }, SQSOptions{Queue: "q", MaxReceive: 2, OnDead: r.onDead})
+	h := newH(t, func(context.Context, queue.Delivery) error { return errors.New("x") }, SQSOptions{Queue: "q", MaxReceive: 2, OnDead: r.onDead})
 	resp, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "2")}})
 	if err == nil || !errors.Is(err, r.err) || len(resp.BatchItemFailures) != 1 {
 		t.Fatalf("a failing recorder at the last receive must be returned: %v %s", err, failures(resp))
@@ -77,13 +77,27 @@ func TestRecorderFailure(t *testing.T) {
 	if err != nil || len(r.ids) != 0 || len(resp.BatchItemFailures) != 1 {
 		t.Fatalf("%v %v", err, r.ids)
 	}
-	perm := SQSHandler(func(context.Context, queue.Delivery) error { return queue.Permanent(errors.New("no")) }, SQSOptions{Queue: "q", MaxReceive: 5, OnDead: r.onDead})
+	perm := newH(t, func(context.Context, queue.Delivery) error { return queue.Permanent(errors.New("no")) }, SQSOptions{Queue: "q", MaxReceive: 5, OnDead: r.onDead})
 	resp, err = perm(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "1")}})
 	if err != nil || len(resp.BatchItemFailures) != 1 {
 		t.Fatalf("an unrecorded permanent failure must stay failed: %v %s", err, failures(resp))
 	}
-	none := SQSHandler(func(context.Context, queue.Delivery) error { return queue.Permanent(errors.New("no")) }, SQSOptions{Queue: "q"})
-	if resp, _ = none(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "1")}}); len(resp.BatchItemFailures) != 1 {
-		t.Fatal("a permanent error without a recorder must not be dropped")
+}
+
+func TestSQSHandlerFailsFastWithoutRecorder(t *testing.T) {
+	ok := func(context.Context, queue.Delivery) error { return nil }
+	r := &deadRec{}
+	for name, o := range map[string]SQSOptions{
+		"no recorder":    {Queue: "q", MaxReceive: 3},
+		"no max receive": {Queue: "q", OnDead: r.onDead},
+		"negative max":   {Queue: "q", MaxReceive: -1, OnDead: r.onDead},
+		"no queue name":  {MaxReceive: 3, OnDead: r.onDead},
+	} {
+		if h, err := SQSHandler(ok, o); !errors.Is(err, ErrSQSConfig) || h != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := SQSHandler(nil, SQSOptions{Queue: "q", MaxReceive: 3, OnDead: r.onDead}); !errors.Is(err, ErrSQSConfig) {
+		t.Error("nil handler")
 	}
 }
