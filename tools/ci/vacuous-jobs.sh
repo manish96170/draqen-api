@@ -23,16 +23,21 @@ test_files() { # tags-flag-value (may be empty); status is go list's, not sort's
   printf '%s\n' "$out" | LC_ALL=C sort
 }
 
+die() { echo "::error::$1" >&2; exit 1; }
+
 is_vacuous() { # job -> 0 when its precondition is absent
   case $1 in
     integration-postgres)
       # vacuous when go selects no test file that exists only with the integration tag; a go list failure (for example
       # a malformed build constraint) must fail the guard rather than read as "nothing selected"
-      with=$(test_files integration) || { echo "::error::go list -tags integration failed" >&2; exit 1; }
-      without=$(test_files "") || { echo "::error::go list failed" >&2; exit 1; }
-      tmp=$(mktemp -d); printf '%s\n' "$with" > "$tmp/with"; printf '%s\n' "$without" > "$tmp/without"
-      only=$(LC_ALL=C comm -23 "$tmp/with" "$tmp/without" | grep -c .); rm -rf "$tmp"
-      [ "$only" -eq 0 ] ;;
+      with=$(test_files integration) || die "go list -tags integration failed"
+      without=$(test_files "") || die "go list failed"
+      tmp=$(mktemp -d) || die "mktemp failed"
+      printf '%s\n' "$with" > "$tmp/with" || die "writing the temp file failed"
+      printf '%s\n' "$without" > "$tmp/without" || die "writing the temp file failed"
+      only=$(LC_ALL=C comm -23 "$tmp/with" "$tmp/without") || die "comm failed"
+      rm -rf "$tmp"
+      [ -z "$only" ] ;;
     contract-dq-gen)
       ! ls "$root"/cmd/dq/*.go >/dev/null 2>&1 || ! grep -hvE '^[[:space:]]*(//.*)?$' "$root"/cmd/dq/*.go | grep -vE '^(package main|func main\(\) *\{ *\}|func main\(\) *\{|\})$' | grep -q . ;;
   esac

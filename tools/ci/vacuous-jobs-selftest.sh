@@ -1,5 +1,5 @@
 #!/bin/sh
-# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error> runs
+# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm> runs
 # the guard through a sed-weakened copy; the self-test must then FAIL (a mutant that passes is a hole in the test).
 set -u
 export GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local   # the platform of the CI runner that runs the integration job
@@ -14,6 +14,8 @@ case ${VACUOUS_MUTANT:-} in
   ignore-tag) sed 's/\${1:+-tags "\$1"}//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   swallow-error) sed 's/\.\/\.\.\.) || return 1/.\/...) || true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-stale) sed 's/if \[ -n "\$r" \]; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-mktemp) sed 's/|| die "mktemp failed"/|| true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-comm) sed 's/|| die "comm failed"/|| true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
 esac
 fail=0
 mk() { # name: stub tree (no tagged test, empty dq) or real tree (tagged test, dq with body)
@@ -34,11 +36,12 @@ rows 2027-01-31 > "$work/ok.allow"; rows 2026-12-01 > "$work/expired.allow"; : >
 rows 2027-01-31 | head -1 > "$work/half.allow"; printf 'integration-postgres | | o | 2027-01-31\ncontract-dq-gen | r | o | soon\n' > "$work/bad.allow"
 printf 'integration-postgres | r | o | 2027-01-31 | extra\ncontract-dq-gen | r | o | 2027-01-31\n' > "$work/extra.allow"
 printf 'integration-postgres | 100%% done\r | o | 2027-01-31\ncontract-dq-gen | r | o | 2027-01-31\n' > "$work/esc.allow"
-fcase() { # want-rc (0 = go selects an integration-only test so the job is real, 1 = vacuous or failing) relpath content(printf format)
+fcase() { # want-rc (0 = go selects an integration-only test so the job is real, 1 = vacuous or failing) relpath content(printf format) [allow [relpath2 content2]]
   want=$1; t=$work/tc; rm -rf "$t"; mkdir -p "$t/cmd/dq" "$t/x" "$t/$(dirname "$2")"
   printf 'module fx\n\ngo 1.21\n' > "$t/go.mod"; printf 'package main\n\nfunc main() {}\n' > "$t/cmd/dq/main.go"
   printf "$3" > "$t/$2"
-  expect "$2: $(printf '%s' "$3" | sed 's/\\n/ /g;s/\\t/ /g;s/ *package.*//')" "$want" "$t" "${4:-$work/dqonly.allow}" 2026-12-05
+  if [ -n "${5:-}" ]; then mkdir -p "$t/$(dirname "$5")"; printf "$6" > "$t/$5"; fi
+  expect "case $2 with [$(printf '%s' "$3" | sed 's/\\n/ /g;s/\\t/ /g;s/ *package.*//')]${5:+ and $5}" "$want" "$t" "${4:-$work/dqonly.allow}" 2026-12-05
 }
 rows 2027-01-31 | tail -1 > "$work/dqonly.allow"
 T=x/a_test.go; P='\npackage x\n'
@@ -52,7 +55,22 @@ fcase 1 $T "/*\n//go:build integration\n*/\n$P"
 fcase 1 x/a_windows_test.go "//go:build integration\n$P"; fcase 0 x/a_linux_test.go "//go:build integration\n$P"
 fcase 1 _generated/g_test.go "//go:build integration\npackage g\n"; fcase 1 x/testdata/g_test.go "//go:build integration\npackage g\n"
 fcase 1 x/a_test.go "//go:build ((\n$P" "$work/ok.allow"   # a go list failure must fail even when a row would excuse vacuity
+XT='//go:build integration\npackage x_test\n'
+fcase 0 x/a_test.go "$XT"; fcase 1 x/a_test.go '//go:build !integration\npackage x_test\n'
+fcase 0 p1/a_test.go 'package p1\n' "$work/dqonly.allow" p2/a_test.go '//go:build integration\npackage p2\n'
+fcase 1 p1/a_test.go 'package p1\n' "$work/dqonly.allow" p2/a_test.go 'package p2\n'
+fcase 0 p1/a_test.go '//go:build integration\npackage p1\n' "$work/dqonly.allow" p2/a_test.go 'package p2\n'
 fcase 1 vendor/m/g_test.go "//go:build integration\npackage g\n"
+shim=$work/shim; mkdir -p "$shim"
+# the mktemp shim hands out a usable directory but reports failure, so only the exit status check can catch it
+printf '#!/bin/sh\nd=$(dirname "$0")/made; mkdir -p "$d"; echo "$d"; exit 1\n' > "$shim/mktemp"
+printf '#!/bin/sh\nexit 1\n' > "$shim/comm"; chmod +x "$shim/mktemp" "$shim/comm"
+for tool in mktemp comm; do
+  mkdir -p "$work/only-$tool"; cp "$shim/$tool" "$work/only-$tool/"
+  OLDPATH=$PATH; PATH=$work/only-$tool:$PATH
+  expect "failing $tool fails the guard instead of passing" 1 "$work/stub" "$work/ok.allow" 2026-12-05
+  PATH=$OLDPATH
+done
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
 expect "vacuous with a valid row passes" 0 "$work/stub" "$work/ok.allow" 2026-12-05
 expect "vacuous on the expiry day passes" 0 "$work/stub" "$work/ok.allow" 2027-01-31
