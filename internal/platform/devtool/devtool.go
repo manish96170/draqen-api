@@ -90,6 +90,10 @@ func Main(ctx context.Context, env Env, args []string) int {
 	case "lint":
 		err = env.lint(ctx, args[1:])
 	case "migrate":
+		if isHelp(args[1:]) {
+			_, _ = fmt.Fprintln(env.Stdout, usage)
+			return 0
+		}
 		err = env.migrate(ctx, args[1:])
 	case "seed":
 		err = env.seed(ctx, args[1:])
@@ -134,9 +138,13 @@ func (e Env) flags(name string) *flag.FlagSet {
 	return fs
 }
 
-func parse(fs *flag.FlagSet, args []string) error {
+// parse reads the flags of one command. -h and --help print the usage and the flag defaults to stdout and succeed.
+func (e Env) parse(fs *flag.FlagSet, args []string) error {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprintf(e.Stdout, "usage: dq %s [flags]\n", fs.Name())
+			fs.SetOutput(e.Stdout)
+			fs.PrintDefaults()
 			return err
 		}
 		return fmt.Errorf("%w: %s", errUsage, strings.TrimSpace(err.Error()))
@@ -146,3 +154,5 @@ func parse(fs *flag.FlagSet, args []string) error {
 	}
 	return nil
 }
+
+func isHelp(a []string) bool { return len(a) == 1 && (a[0] == "-h" || a[0] == "--help") }

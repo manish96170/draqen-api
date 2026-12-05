@@ -10,16 +10,17 @@ import (
 // generator is one tools/gen command and the file it owns.
 type generator struct {
 	name    string
-	catalog bool   // takes -catalog
-	out     string // default output, relative to the root
+	catalog bool     // takes -catalog
+	out     string   // default output, relative to the root
+	more    []string // other files the same run writes next to out
 }
 
 func generators() []generator {
 	return []generator{
-		{"eventcat", true, "internal/gen/eventcat/events_gen.go"},
-		{"permcat", true, "internal/gen/permcat/atoms_gen.go"},
-		{"registries", true, "internal/gen/registries_gen.go"},
-		{"routes", false, "internal/gen/routes_gen.go"},
+		{"eventcat", true, "internal/gen/eventcat/events_gen.go", nil},
+		{"permcat", true, "internal/gen/permcat/atoms_gen.go", []string{"internal/gen/permcat/catalog_gen.go"}},
+		{"registries", true, "internal/gen/registries_gen.go", nil},
+		{"routes", false, "internal/gen/routes_gen.go", nil},
 	}
 }
 
@@ -30,7 +31,7 @@ func (e Env) gen(ctx context.Context, args []string) error {
 	check := fs.Bool("check", false, "fail when a generated file is missing or stale")
 	cats := fs.String("catalogs", "catalogs-snapshot", "catalogue directory (CATALOGS in the Makefile)")
 	outDir := fs.String("out-dir", "", "write or check the generated files in this directory instead of internal/gen")
-	if err := parse(fs, args); err != nil {
+	if err := e.parse(fs, args); err != nil {
 		return err
 	}
 	var stale []string
@@ -45,12 +46,19 @@ func (e Env) gen(ctx context.Context, args []string) error {
 		if *check {
 			a = append(a, "-check")
 		}
-		if err := e.do(ctx, nil, "go", a...); err != nil {
+		if err := e.do(ctx, goEnv(), "go", a...); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			stale = append(stale, g.name)
 		}
+	}
+	if *check {
+		extra, err := e.extraGenerated(*outDir)
+		if err != nil {
+			return err
+		}
+		stale = append(stale, extra...)
 	}
 	if len(stale) > 0 {
 		what := "failed"

@@ -18,8 +18,13 @@ func (e Env) dev(ctx context.Context, args []string) error {
 	reset := fs.Bool("reset", false, "remove the dev volumes first")
 	stub := fs.Bool("stub", false, "serve /v1/health from the dev stub instead of cmd/server")
 	timeout := fs.Duration("timeout", 60*time.Second, "how long to wait for /v1/health")
-	if err := parse(fs, args); err != nil {
+	if err := e.parse(fs, args); err != nil {
 		return err
+	}
+	if *reset {
+		if err := e.guardStage("dev --reset"); err != nil {
+			return err
+		}
 	}
 	start := e.Clock.Now()
 	if err := e.devInfra(ctx, *reset); err != nil {

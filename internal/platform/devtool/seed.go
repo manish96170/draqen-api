@@ -27,11 +27,14 @@ func (e Env) seed(ctx context.Context, args []string) error {
 	profile := fs.String("profile", "tiny", "tiny|small|large|xl")
 	n := fs.Int64("seed", 1, "random seed; the same profile and seed give the same data")
 	ws := fs.String("workspace", "", "workspace slug")
-	if err := parse(fs, args); err != nil {
+	if err := e.parse(fs, args); err != nil {
 		return err
 	}
 	if !slices.Contains(SeedProfiles(), *profile) {
 		return fmt.Errorf("%w: profile %q, want one of %s", errUsage, *profile, strings.Join(SeedProfiles(), ", "))
+	}
+	if err := e.guardStage("seed"); err != nil {
+		return err
 	}
 	if e.Seed == nil {
 		return fmt.Errorf("%w: no seed generators are registered yet (F00-U27/U28)", ErrOpen)

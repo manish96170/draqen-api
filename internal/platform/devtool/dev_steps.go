@@ -10,15 +10,15 @@ import (
 
 func (e Env) devInfra(ctx context.Context, reset bool) error {
 	if reset {
-		if err := e.compose(ctx, nil, "down", "-v"); err != nil {
+		if err := e.compose(ctx, e.project(), nil, "down", "-v"); err != nil {
 			return fmt.Errorf("reset: %w", err)
 		}
 		_ = os.RemoveAll(filepath.Join(e.Root, "tmp", "dq-seeded"))
 	}
-	if err := e.compose(ctx, nil, "up", "-d"); err != nil {
+	if err := e.compose(ctx, e.project(), nil, "up", "-d"); err != nil {
 		return fmt.Errorf("compose up: %w", err)
 	}
-	if err := e.compose(ctx, nil, "up", "-d", "--wait", "postgres", "mailpit"); err != nil {
+	if err := e.compose(ctx, e.project(), nil, "up", "-d", "--wait", "postgres", "mailpit"); err != nil {
 		return fmt.Errorf("waiting for postgres: %w", err)
 	}
 	return nil

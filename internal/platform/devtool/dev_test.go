@@ -126,7 +126,7 @@ func TestDevSeedsOnceAndSkipsWhenOpen(t *testing.T) {
 func TestUpDownAndOpenDeploy(t *testing.T) {
 	r := &fakeRunner{}
 	env, _, _ := newEnv(t, r)
-	if c := Main(context.Background(), env, []string{"up", "--down"}); c != 0 || !hasLine(r.lines(), "--profile floci down -v") {
+	if c := Main(context.Background(), env, []string{"up", "--down"}); c != 0 || !hasLine(r.lines(), "-p draqen-dev-floci -f deploy/compose/dev.yml --profile floci down") {
 		t.Fatalf("%d %v", c, r.lines())
 	}
 	srv := httptest.NewServer(http.NotFoundHandler()) // any answer counts as Floci being reachable

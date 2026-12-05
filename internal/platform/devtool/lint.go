@@ -19,7 +19,7 @@ func lints() [][]string {
 func (e Env) lint(ctx context.Context, args []string) error {
 	fs := e.flags("lint")
 	base := fs.String("base", "origin/main", "ref migrationlint compares merged migration files against")
-	if err := parse(fs, args); err != nil {
+	if err := e.parse(fs, args); err != nil {
 		return err
 	}
 	var failed []string

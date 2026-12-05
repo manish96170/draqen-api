@@ -13,15 +13,23 @@ import (
 // open item (exit 3) instead of claiming a smoke pass.
 func (e Env) up(ctx context.Context, args []string) error {
 	fs := e.flags("up")
-	down := fs.Bool("down", false, "stop Floci and remove its volume")
+	down := fs.Bool("down", false, "stop Floci (its own project, never the dq dev stack)")
+	volumes := fs.Bool("volumes", false, "with --down: also remove the Floci volume")
 	timeout := fs.Duration("timeout", 2*time.Minute, "how long to wait for Floci")
-	if err := parse(fs, args); err != nil {
+	if err := e.parse(fs, args); err != nil {
 		return err
 	}
 	if *down {
-		return e.compose(ctx, []string{"floci"}, "down", "-v")
+		if err := e.guardStage("up --down"); err != nil {
+			return err
+		}
+		a := []string{"down"}
+		if *volumes {
+			a = append(a, "-v")
+		}
+		return e.compose(ctx, e.flociProject(), []string{"floci"}, a...)
 	}
-	if err := e.compose(ctx, []string{"floci"}, "up", "-d"); err != nil {
+	if err := e.compose(ctx, e.flociProject(), []string{"floci"}, "up", "-d", "floci"); err != nil {
 		return fmt.Errorf("compose up: %w", err)
 	}
 	hctx, cancel := context.WithTimeout(ctx, *timeout)

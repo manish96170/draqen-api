@@ -74,7 +74,7 @@ func TestGenCheckFailsOnDrift(t *testing.T) {
 		if c, msg := run(); c != ExitFail || !strings.Contains(msg, f.gen) {
 			t.Errorf("drifted %s: exit %d %q", f.file, c, msg)
 		}
-		if f.gen == "routes" { // a missing file is also drift
+		{ // a missing file is also drift
 			if err := os.Remove(p); err != nil {
 				t.Fatal(err)
 			}

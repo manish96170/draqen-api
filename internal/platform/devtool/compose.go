@@ -19,8 +19,11 @@ func (e Env) project() string {
 	return devProject
 }
 
-func (e Env) compose(ctx context.Context, profiles []string, args ...string) error {
-	a := []string{"compose", "-p", e.project(), "-f", devCompose}
+// flociProject is the separate Compose project of `dq up`: it never shares containers or volumes with `dq dev`.
+func (e Env) flociProject() string { return e.project() + "-floci" }
+
+func (e Env) compose(ctx context.Context, project string, profiles []string, args ...string) error {
+	a := []string{"compose", "-p", project, "-f", devCompose}
 	for _, p := range profiles {
 		a = append(a, "--profile", p)
 	}
@@ -65,7 +68,7 @@ func (e Env) serverAddr() string {
 	if a := e.Getenv("HTTP_ADDR"); a != "" {
 		return a
 	}
-	return ":" + e.pick("PORT", "8080")
+	return "127.0.0.1:" + e.pick("PORT", "8080")
 }
 
 func healthURL(addr string) string {
