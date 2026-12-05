@@ -58,14 +58,13 @@ func TestConfigTablesEngineSequenceAndPrune(t *testing.T) {
 		t.Errorf("purge of closed drafts: %d %q, want 2 rows (the other workspace keeps its own)", n, st)
 	}
 	step("purge", `DELETE FROM config_drafts WHERE status = 'published'`)
+	if n, st := try(tx, `DELETE FROM config_versions WHERE id = $1`, ver); n != 1 || st != "" {
+		t.Errorf("delete of the formerly referenced version after the purge: %d %q, want 1", n, st)
+	}
 	if n, st := try(tx, `DELETE FROM config_versions WHERE version < 2`); n != 1 || st != "" {
 		t.Errorf("prune of old versions: %d %q, want 1", n, st)
 	}
-	for _, rel := range []string{"config_drafts", "config_versions"} {
-		if got := scalarOf(e, t, `SELECT count(*)::text FROM `+rel+` WHERE workspace_id = $1`, wsB); got != "1" {
-			t.Errorf("%s of the other workspace: %s rows, want 1", rel, got)
-		}
-	}
+	otherWorkspaceUntouched(t, e)
 	otherRolesCannotDelete(t, e)
 }
 
@@ -78,5 +77,13 @@ func otherRolesCannotDelete(t *testing.T, e *env) {
 			}
 		}
 		done2()
+	}
+}
+
+func otherWorkspaceUntouched(t *testing.T, e *env) {
+	for _, rel := range []string{"config_drafts", "config_versions"} {
+		if got := scalarOf(e, t, `SELECT count(*)::text FROM `+rel+` WHERE workspace_id = $1`, wsB); got != "1" {
+			t.Errorf("%s of the other workspace: %s rows, want 1", rel, got)
+		}
 	}
 }

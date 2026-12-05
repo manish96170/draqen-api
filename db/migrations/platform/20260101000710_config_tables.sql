@@ -2,6 +2,9 @@
 -- +phase: expand
 -- Owner: F00 (U105). The three tables of the configuration engine as data-model 03 3.31 to 3.33 define them (U21 persists to them): config_epochs
 -- (monotonic counters per workspace), config_drafts (one editable working copy per subject) and config_versions (immutable published snapshots).
+-- created_at and updated_at: data-model 03 section 2 says every table has both unless its block says "no created_at" / "no updated_at". 3.31 says no created_at
+-- (config_epochs has none), 3.33 says no updated_at (config_versions is immutable: created_at only, never updated). docs ddl 03 lines 9 to 12 also add
+-- config_versions.updated_at, which contradicts the 3.33 block; not followed (owner question in the PR).
 -- config_drafts has an updated_at column (trigger) although the 3.32 column table omits it: its own index (workspace_id, status, updated_at desc) names it.
 -- config_epochs gets an id column (never read, never updated) although 3.31 says none: migrationlint requires UNIQUE (workspace_id, id) on every tenant
 -- table, as workspace_sync and authz_epochs do; the primary key stays (workspace_id).
@@ -54,6 +57,7 @@ CREATE TABLE config_versions (
   published_by_type text,
   published_by_id uuid,
   published_at timestamptz NOT NULL DEFAULT now(),
+  created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id),
   UNIQUE (workspace_id, id),
   UNIQUE NULLS NOT DISTINCT (workspace_id, domain, subject_id, version)
@@ -76,6 +80,7 @@ CREATE TABLE config_drafts (
   updated_by_id uuid NOT NULL,
   published_at timestamptz,
   discarded_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id),
   UNIQUE (workspace_id, id),

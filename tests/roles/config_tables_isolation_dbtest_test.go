@@ -66,7 +66,20 @@ func TestConfigTablesIsolation(t *testing.T) {
 	if err := tx.QueryRow(context.Background(), `UPDATE config_epochs SET updated_at = '2000-01-01', roles_epoch = roles_epoch + 1 RETURNING updated_at`).Scan(&after); err != nil || !after.After(before) {
 		t.Errorf("updated_at after an update: %v (before %v, after %v)", err, before, after)
 	}
+	timestampColumns(t, e)
 	if n := e.migrateUp(t); n != 0 {
 		t.Errorf("second apply ran %d files", n)
+	}
+}
+
+func timestampColumns(t *testing.T, e *env) {
+	for q, want := range map[string]string{
+		`SELECT count(*)::text FROM information_schema.columns WHERE table_name IN ('config_drafts', 'config_versions') AND column_name = 'created_at' AND is_nullable = 'NO' AND column_default LIKE 'now()%'`: "2",
+		`SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'config_versions' AND column_name = 'updated_at'`:                                                                             "0",
+		`SELECT count(*)::text FROM information_schema.columns WHERE table_name = 'config_epochs' AND column_name = 'created_at'`:                                                                               "0",
+	} {
+		if got := scalarOf(e, t, q); got != want {
+			t.Errorf("%s: got %s, want %s", q, got, want)
+		}
 	}
 }
