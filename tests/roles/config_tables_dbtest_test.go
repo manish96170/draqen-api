@@ -10,10 +10,13 @@ import (
 	"github.com/google/uuid"
 )
 
+// idExpr stands for the UUID the caller supplies: the id columns of drafts and versions have no default.
+const idExpr = `md5(random()::text || clock_timestamp()::text)::uuid`
+
 const (
 	insEpoch   = `INSERT INTO config_epochs (workspace_id) VALUES ($1)`
-	insDraft   = `INSERT INTO config_drafts (workspace_id, domain, subject_id, document, status, created_by_id, updated_by_id) VALUES ($1, $2, $3, '{}'::jsonb, $4, $5, $5)`
-	insVersion = `INSERT INTO config_versions (workspace_id, domain, subject_id, version, snapshot, source, checksum) VALUES ($1, $2, $3, $4, '{}'::jsonb, $5, 'x')`
+	insDraft   = `INSERT INTO config_drafts (id, workspace_id, domain, subject_id, document, status, created_by_id, updated_by_id) VALUES (` + idExpr + `, $1, $2, $3, '{}'::jsonb, $4, $5, $5)`
+	insVersion = `INSERT INTO config_versions (id, workspace_id, domain, subject_id, version, snapshot, source, checksum) VALUES (` + idExpr + `, $1, $2, $3, $4, '{}'::jsonb, $5, 'x')`
 )
 
 type cfgTry struct {
@@ -43,7 +46,7 @@ func TestConfigTablesConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	var vB uuid.UUID
-	if err := su.QueryRow(context.Background(), `INSERT INTO config_versions (workspace_id, domain, version, snapshot, checksum) VALUES ($1, 'fields', 1, '{}', 'x') RETURNING id`, wsB).Scan(&vB); err != nil {
+	if err := su.QueryRow(context.Background(), `INSERT INTO config_versions (id, workspace_id, domain, version, snapshot, checksum) VALUES (`+idExpr+`, $1, 'fields', 1, '{}', 'x') RETURNING id`, wsB).Scan(&vB); err != nil {
 		t.Fatal(err)
 	}
 	big := func(n int) string { return fmt.Sprintf(`SELECT to_jsonb(repeat('a', %d))`, n) }
@@ -54,22 +57,24 @@ func TestConfigTablesConstraints(t *testing.T) {
 		{"bump", `UPDATE config_epochs SET rules_epoch = rules_epoch + 1`, nil, 1, ""},
 		{"update of the key", `UPDATE config_epochs SET workspace_id = gen_random_uuid()`, nil, 0, "42501"},
 		{"epoch delete", `DELETE FROM config_epochs`, nil, 0, "42501"},
+		{"draft delete reaches no other workspace", `DELETE FROM config_drafts`, nil, 0, ""},
 		{"unknown draft domain", insDraft, []any{wsA, "bogus", nil, "open", u}, 0, "23514"},
 		{"version-only domain is a draft domain", insDraft, []any{wsA, "blueprint", s, "open", u}, 1, ""},
 		{"unknown draft status", insDraft, []any{wsA, "fields", nil, "bogus", u}, 0, "23514"},
-		{"document at the limit", `INSERT INTO config_drafts (workspace_id, domain, document, created_by_id, updated_by_id) SELECT $1, 'fields', (` + big(4999998) + `), $2, $2`, []any{wsA, u}, 1, ""},
-		{"document over the limit", `INSERT INTO config_drafts (workspace_id, domain, document, created_by_id, updated_by_id) SELECT $1, 'fields', (` + big(4999999) + `), $2, $2`, []any{wsA, u}, 0, "23514"},
-		{"negative base version", `INSERT INTO config_drafts (workspace_id, domain, document, base_version, created_by_id, updated_by_id) VALUES ($1, 'fields', '{}', -1, $2, $2)`, []any{wsA, u}, 0, "23514"},
-		{"draft without author", `INSERT INTO config_drafts (workspace_id, domain, document) VALUES ($1, 'fields', '{}')`, []any{wsA}, 0, "23502"},
+		{"document at the limit", `INSERT INTO config_drafts (id, workspace_id, domain, document, created_by_id, updated_by_id) SELECT ` + idExpr + `, $1, 'fields', (` + big(4999998) + `), $2, $2`, []any{wsA, u}, 1, ""},
+		{"document over the limit", `INSERT INTO config_drafts (id, workspace_id, domain, document, created_by_id, updated_by_id) SELECT ` + idExpr + `, $1, 'fields', (` + big(4999999) + `), $2, $2`, []any{wsA, u}, 0, "23514"},
+		{"negative base version", `INSERT INTO config_drafts (id, workspace_id, domain, document, base_version, created_by_id, updated_by_id) VALUES (` + idExpr + `, $1, 'fields', '{}', -1, $2, $2)`, []any{wsA, u}, 0, "23514"},
+		{"draft without author", `INSERT INTO config_drafts (id, workspace_id, domain, document) VALUES (` + idExpr + `, $1, 'fields', '{}')`, []any{wsA}, 0, "23502"},
 		{"draft of another workspace", insDraft, []any{wsB, "fields", nil, "open", u}, 0, "42501"},
-		{"published version that does not exist", `INSERT INTO config_drafts (workspace_id, domain, document, published_version_id, created_by_id, updated_by_id) VALUES ($1, 'fields', '{}', gen_random_uuid(), $2, $2)`, []any{wsA, u}, 0, "23503"},
-		{"published version of another workspace", `INSERT INTO config_drafts (workspace_id, domain, document, published_version_id, created_by_id, updated_by_id) VALUES ($1, 'fields', '{}', $3, $2, $2)`, []any{wsA, u, vB}, 0, "23503"},
+		{"published version that does not exist", `INSERT INTO config_drafts (id, workspace_id, domain, document, published_version_id, created_by_id, updated_by_id) VALUES (` + idExpr + `, $1, 'fields', '{}', gen_random_uuid(), $2, $2)`, []any{wsA, u}, 0, "23503"},
+		{"published version of another workspace", `INSERT INTO config_drafts (id, workspace_id, domain, document, published_version_id, created_by_id, updated_by_id) VALUES (` + idExpr + `, $1, 'fields', '{}', $3, $2, $2)`, []any{wsA, u, vB}, 0, "23503"},
 		{"version domain blueprint", insVersion, []any{wsA, "blueprint", nil, 1, "publish"}, 0, "23514"},
 		{"version source", insVersion, []any{wsA, "fields", nil, 1, "bogus"}, 0, "23514"},
 		{"version zero", insVersion, []any{wsA, "fields", nil, 0, "publish"}, 0, "23514"},
-		{"version of another workspace", insVersion, []any{wsA, "fields", nil, 1, "publish"}, 1, ""},
+		{"version of another workspace", insVersion, []any{wsB, "fields", nil, 7, "publish"}, 0, "42501"},
+		{"version of the own workspace", insVersion, []any{wsA, "fields", nil, 1, "publish"}, 1, ""},
 		{"version update", `UPDATE config_versions SET comment = 'x'`, nil, 0, "42501"},
-		{"version delete", `DELETE FROM config_versions`, nil, 0, "42501"},
+		{"version delete reaches no other workspace", `DELETE FROM config_versions`, nil, 0, ""},
 	})
 }
 
