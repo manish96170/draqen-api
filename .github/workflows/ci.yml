@@ -105,8 +105,8 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: make build-arm64
-      - name: "size budgets (api 25MB, worker-events 20MB, worker-jobs 25MB, scheduler 10MB)"
-        run: ls -l bin/*.zip   # TODO enforce budgets via a tool in tools/
+      - name: "size budgets (lambda 25 MiB, worker 20 MiB, scheduler 10 MiB)"
+        run: make check-zip-size
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: {name: lambda-zips, path: bin/*.zip}
 

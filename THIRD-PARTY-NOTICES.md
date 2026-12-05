@@ -6,6 +6,22 @@ Each component stays under its own licence; the Draqen Commercial Licence (see L
 
 | Module | Version | Licence | Copyright |
 |---|---|---|---|
+| github.com/aws/aws-sdk-go-v2 | v1.49.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/config | v1.33.26 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/credentials | v1.21.7 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/feature/ec2/imds | v1.20.12 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.5.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.8.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/internal/v4a | v1.5.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding | v1.13.27 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/internal/presigned-url | v1.14.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/signin | v1.14.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/sqs | v1.53.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/ssm | v1.84.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/sso | v1.39.8 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/ssooidc | v1.44.8 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/aws-sdk-go-v2/service/sts | v1.54.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
+| github.com/aws/smithy-go | v1.28.11 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT | Copyright (c) 2016 Caleb Spare |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | Copyright (c) 2009,2014 Google Inc. |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT | Copyright (c) 2019 Jack Christensen |
@@ -35,5 +51,7 @@ Each component stays under its own licence; the Draqen Commercial Licence (see L
 | gopkg.in/yaml.v3 | v3.0.1 | MIT and Apache-2.0 |
 
 Licences of the modules not in the binary were read from the licence files where the module was in the local cache and otherwise taken from the upstream repository; re-verify before release.
+
+AWS SDK for Go v2 (added by F00-U24 for the SSM and SQS adapters in `internal/platform/adapters/awssdk`): Apache-2.0; the NOTICE of `aws-sdk-go-v2` reads "AWS SDK for Go. Copyright 2015 Amazon.com, Inc. or its affiliates. All Rights Reserved. Copyright 2014-2015 Stripe, Inc." and that of `smithy-go` "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."; both are reproduced here as the licence requires. Audited with `go list -deps ./cmd/...` on Dec 5, 2026.
 
 Apache-2.0 components (OpenTelemetry): licensed under the Apache License 2.0, http://www.apache.org/licenses/LICENSE-2.0 . BSD-3-Clause components: redistribution in binary form must reproduce the copyright notice and the licence conditions in the documentation; this file serves that purpose. MIT components: the copyright notice and permission notice above apply.
