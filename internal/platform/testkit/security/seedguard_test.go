@@ -4,10 +4,12 @@ package security
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const anyAppPrivSQL = `SELECT
@@ -46,31 +48,37 @@ type seedProbe struct {
 }
 
 const (
-	glossaryProbeID = "ffffffff-0000-4000-8000-0000000001a1"
-	secretProbeID   = "ffffffff-0000-4000-8000-0000000001b1"
-	versionProbeID  = "ffffffff-0000-4000-8000-0000000001b2"
+	glossaryProbeID = "ffffffff-0000-4000-8000-0000000001a{N}"
+	secretProbeID   = "ffffffff-0000-4000-8000-0000000001b{N}"
+	versionProbeID  = "ffffffff-0000-4000-8000-0000000001c{N}"
 )
 
 var seedProbes = map[string]seedProbe{
 	"public.glossary_entries": {
 		fks:     []string{"workspace_id,glossary_id->glossaries(workspace_id,id)"},
-		parent:  `INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES ('` + glossaryProbeID + `', '` + wsB + `', 'probe', 'team', gen_random_uuid())`,
-		child:   `INSERT INTO public.glossary_entries (id, workspace_id, glossary_id, source_lang, term, term_normalized) VALUES (gen_random_uuid(), '` + wsB + `', '` + glossaryProbeID + `', 'en', 'probe', 'probe')`,
+		parent:  `INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES ('` + glossaryProbeID + `', '{WS}', 'probe', 'team', gen_random_uuid())`,
+		child:   `INSERT INTO public.glossary_entries (id, workspace_id, glossary_id, source_lang, term, term_normalized) VALUES (gen_random_uuid(), '{WS}', '` + glossaryProbeID + `', 'en', 'probe', 'probe')`,
 		cleanup: `DELETE FROM public.glossary_entries WHERE glossary_id = '` + glossaryProbeID + `'; DELETE FROM public.glossaries WHERE id = '` + glossaryProbeID + `'`,
 	},
 	"public.managed_secret_versions": {
 		fks: []string{"workspace_id,secret_id->managed_secrets(workspace_id,id)"},
-		parent: `WITH s AS (INSERT INTO public.managed_secrets (id, workspace_id, owner_domain, owner_ref, purpose, current_version_id) VALUES ('` + secretProbeID + `', '` + wsB + `', 'probe', 'probe', 'generic', '` + versionProbeID + `') RETURNING id)
- INSERT INTO public.managed_secret_versions (id, workspace_id, secret_id, version_no, status) SELECT '` + versionProbeID + `', '` + wsB + `', id, 1, 'active' FROM s`,
-		child:   `INSERT INTO public.managed_secret_versions (id, workspace_id, secret_id, version_no, status) VALUES (gen_random_uuid(), '` + wsB + `', '` + secretProbeID + `', 2, 'next')`,
+		parent: `WITH s AS (INSERT INTO public.managed_secrets (id, workspace_id, owner_domain, owner_ref, purpose, current_version_id) VALUES ('` + secretProbeID + `', '{WS}', 'probe', 'probe', 'generic', '` + versionProbeID + `') RETURNING id)
+ INSERT INTO public.managed_secret_versions (id, workspace_id, secret_id, version_no, status) SELECT '` + versionProbeID + `', '{WS}', id, 1, 'active' FROM s`,
+		child:   `INSERT INTO public.managed_secret_versions (id, workspace_id, secret_id, version_no, status) VALUES (gen_random_uuid(), '{WS}', '` + secretProbeID + `', 2, 'next')`,
 		cleanup: `DELETE FROM public.managed_secrets WHERE id = '` + secretProbeID + `'`,
 	},
 	"public.managed_secrets": {
 		fks: []string{"workspace_id,id,current_version_id->managed_secret_versions(workspace_id,secret_id,id)", "workspace_id,id,next_version_id->managed_secret_versions(workspace_id,secret_id,id)"},
 		// the deferred pointer is not checked inside the never-committed probe transaction, so only the policy can refuse the row
-		child:   `INSERT INTO public.managed_secrets (id, workspace_id, owner_domain, owner_ref, purpose, current_version_id) VALUES (gen_random_uuid(), '` + wsB + `', 'probe', 'probe', 'generic', gen_random_uuid())`,
-		cleanup: `DELETE FROM public.managed_secrets WHERE owner_domain = 'probe' AND workspace_id = '` + wsB + `'`,
+		child:   `INSERT INTO public.managed_secrets (id, workspace_id, owner_domain, owner_ref, purpose, current_version_id) VALUES (gen_random_uuid(), '{WS}', 'probe', 'probe', 'generic', gen_random_uuid())`,
+		cleanup: `DELETE FROM public.managed_secrets WHERE owner_domain = 'probe' AND workspace_id = '{WS}'`,
 	},
+}
+
+type probeWorkspace struct{ ws, n string }
+
+func (w probeWorkspace) expand(sql string) string {
+	return strings.NewReplacer("{WS}", w.ws, "{N}", w.n).Replace(sql)
 }
 
 func fkSignatures(ctx context.Context, e env, rel string) (map[string]bool, error) {
@@ -111,18 +119,32 @@ func appWritableSeedCheck(name string) func(context.Context, env, []table) error
 		if !t.Ins {
 			return fmt.Errorf("%s: the app role cannot INSERT any more: remove the seed plan entry", name)
 		}
-		if pr.parent != "" {
-			if err := ownerAs(e, wsB, pr.parent); err != nil {
-				return fmt.Errorf("%s: the probe parent could not be created (%s)", name, state(err))
+		own, foreign := probeWorkspace{wsA, "2"}, probeWorkspace{wsB, "1"}
+		for _, w := range []probeWorkspace{own, foreign} {
+			if pr.parent != "" {
+				if err := ownerAs(e, w.ws, w.expand(pr.parent)); err != nil {
+					return fmt.Errorf("%s: the probe parent could not be created (%s)", name, state(err))
+				}
 			}
+			defer func(w probeWorkspace) { _ = ownerAs(e, w.ws, w.expand(pr.cleanup)) }(w)
 		}
-		defer func() { _ = ownerAs(e, wsB, pr.cleanup) }()
+		// positive control: the identical child insert into the own workspace must succeed as the app role, so a refusal below is not a missing privilege
+		if err := inTx(e.pool, wsA, false, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, own.expand(pr.child))
+			return err
+		}); err != nil {
+			if state(err) == "42501" {
+				return fmt.Errorf("%s: cannot distinguish RLS from privilege: the child INSERT into the own workspace is refused with 42501 (%v)", name, err)
+			}
+			return fmt.Errorf("%s: the child INSERT into the own workspace failed (%s): %v", name, state(err), err)
+		}
 		err = inTx(e.pool, wsA, false, func(ctx context.Context, tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, pr.child)
+			_, err := tx.Exec(ctx, foreign.expand(pr.child))
 			return err
 		})
-		if state(err) != "42501" {
-			return fmt.Errorf("%s: the child row alone, for another workspace than the context, was not refused by RLS (%s)", name, state(err))
+		var pe *pgconn.PgError
+		if !errors.As(err, &pe) || pe.Code != "42501" || !strings.Contains(pe.Message, "row-level security policy") {
+			return fmt.Errorf("%s: the child row alone, for another workspace than the context, was not refused by the RLS policy (%v)", name, err)
 		}
 		return nil
 	}
