@@ -14,6 +14,7 @@ type Cmd struct {
 	Dir    string
 	Env    []string
 	Unset  []string // variables removed from the inherited environment
+	NoDB   bool     // also remove every inherited DB_*DSN* and DB_*_FILE variable
 	Name   string
 	Args   []string
 	Stdout io.Writer
@@ -29,7 +30,7 @@ func ExecRun(ctx context.Context, c Cmd) error {
 	cmd.Dir = c.Dir
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
-		if !slices.Contains(c.Unset, k) {
+		if !slices.Contains(c.Unset, k) && (!c.NoDB || !isDBSecretVar(k)) {
 			cmd.Env = append(cmd.Env, kv)
 		}
 	}
@@ -40,4 +41,9 @@ func ExecRun(ctx context.Context, c Cmd) error {
 
 func (e Env) do(ctx context.Context, env []string, name string, args ...string) error {
 	return e.Run(ctx, Cmd{Dir: e.Root, Env: env, Name: name, Args: args, Stdout: e.Stdout, Stderr: e.Stderr})
+}
+
+// isDBSecretVar is a database connection setting: DB_..DSN.. (also _SSM, _SECRET_ARN) or a DB_.._FILE (a DSN read from a file).
+func isDBSecretVar(k string) bool {
+	return strings.HasPrefix(k, "DB_") && (strings.Contains(k, "DSN") || strings.HasSuffix(k, "_FILE"))
 }

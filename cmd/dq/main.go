@@ -13,7 +13,7 @@ import (
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	env := devtool.Env{Stdout: os.Stdout, Stderr: os.Stderr, Migrate: runMigrate}
+	env := devtool.Env{Stdout: os.Stdout, Stderr: os.Stderr, Migrate: runMigrate, DSNHosts: dsnHosts}
 	code := devtool.Main(ctx, env, os.Args[1:])
 	stop()
 	os.Exit(code)

@@ -35,9 +35,10 @@ type Env struct {
 	Client   *http.Client
 	LookPath func(string) (string, error) // nil means exec.LookPath
 	Clock    clock.Clock
-	Migrate  MigrateFunc // cmd/dq passes migrate.CLI.Run; nil is an open item
-	Seed     SeedFunc    // nil is an open item (seed generators are F00-U27/U28)
-	Explain  ExplainFunc // nil is an open item (needs a database backed authz engine)
+	Migrate  MigrateFunc                        // cmd/dq passes migrate.CLI.Run; nil is an open item
+	DSNHosts func(dsn string) ([]string, error) // every host a DSN can connect to, fallbacks included (cmd/dq passes a pgconn parser); nil refuses --dsn
+	Seed     SeedFunc                           // nil is an open item (seed generators are F00-U27/U28)
+	Explain  ExplainFunc                        // nil is an open item (needs a database backed authz engine)
 }
 
 func (e Env) withDefaults() Env {

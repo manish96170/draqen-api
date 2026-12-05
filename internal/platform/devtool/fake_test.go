@@ -3,6 +3,7 @@ package devtool
 import (
 	"bytes"
 	"context"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -55,7 +56,7 @@ func newEnv(t *testing.T, r *fakeRunner, kv ...string) (Env, *syncBuf, *syncBuf)
 	}
 	out, errb := &syncBuf{}, &syncBuf{}
 	return Env{Root: t.TempDir(), Stdout: out, Stderr: errb, Getenv: func(k string) string { return m[k] }, Run: r.Run,
-		LookPath: func(string) (string, error) { return "", errNotFound{} }}, out, errb
+		LookPath: func(string) (string, error) { return "", errNotFound{} }, DSNHosts: fakeHosts}, out, errb
 }
 
 type errNotFound struct{}
@@ -69,4 +70,17 @@ func hasLine(lines []string, sub string) bool {
 		}
 	}
 	return false
+}
+
+// fakeHosts mimics the driver for the cases the tests use: a host= parameter replaces the URL host, and a comma list is several hosts.
+func fakeHosts(dsn string) ([]string, error) {
+	u, err := url.Parse(dsn)
+	if err != nil {
+		return nil, err
+	}
+	h := u.Hostname()
+	if q := u.Query().Get("host"); q != "" {
+		h = q
+	}
+	return strings.Split(h, ","), nil
 }

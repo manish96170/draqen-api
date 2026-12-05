@@ -58,6 +58,13 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	if err := fl.Parse(reorder(args[1:])); err != nil {
 		return usageError{fmt.Sprintf("migrate: %v\n%s", err, usage)}
 	}
+	want := 0
+	if args[0] == "new" {
+		want = 2 // <module> <name>
+	}
+	if n := fl.NArg(); n != want {
+		return usageError{fmt.Sprintf("migrate: %s takes %d operand(s), got %d (%q)\n%s", args[0], want, n, fl.Args(), usage)} // before any connection
+	}
 	if args[0] == "new" {
 		return c.scaffold(*dir, *phase, fl.Args(), out)
 	}

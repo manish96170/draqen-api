@@ -46,6 +46,10 @@ func TestDevTargetRules(t *testing.T) {
 		{"", "postgres://u:p@db.example.com/d", false, false}, {"dev", "postgres://u:p@db.example.com/d", false, false},
 		{"dev", "postgres://u:p@db.example.com/d", true, true}, {"", "postgres://u:p@db.example.com/d", true, false},
 		{"production", "postgres://u:p@db.example.com/d", true, false}, {"test", "postgres://u:p@db.example.com/d", true, false},
+		{"dev", "postgres://u:p@localhost:5/d?host=192.0.2.1&sslmode=require", false, false}, {"dev", "postgres://u:p@localhost:5/d?host=127.0.0.1,192.0.2.1", false, false},
+		{"dev", "postgres://u:p@localhost:5/d?host=/var/run/postgresql", false, true}, {"dev", "postgres://u:p@localhost:5/d?host=192.0.2.1", true, true},
+		{"", "postgres://u:p@localhost:5/d?host=192.0.2.1", true, false}, {"dev", "postgres://u:p@localhost:5/d?hostaddr=192.0.2.1", true, false},
+		{"dev", "postgres://u:p@localhost:5/d?service=x", false, false}, {"dev", "postgres://u:p@localhost:5/d?passfile=/x", false, false},
 		{"dev", "host=db user=x", false, false}, {"dev", "mysql://u@localhost/d", false, false}, {"dev", "", true, false},
 	}
 	for _, c := range cases {
@@ -122,5 +126,22 @@ func TestMigrateGuardAndHelpAndUsage(t *testing.T) {
 	env.Migrate = func(context.Context, func(string) string, []string) error { return ErrUsage }
 	if c := run(env, "migrate", "up", "--nope"); c != ExitUsage {
 		t.Errorf("usage error exit %d", c)
+	}
+}
+
+func TestServerChildDropsEveryDatabaseSecretVariable(t *testing.T) {
+	for k, want := range map[string]bool{"DB_MIGRATE_DSN_FILE": true, "DB_APP_FILE": true, "DB_SYSTEM_DSN": true, "DB_APP_DSN_SECRET_ARN": true,
+		"DB_POOL_MAX": false, "STAGE": false, "HTTP_ADDR": false} {
+		if isDBSecretVar(k) != want {
+			t.Errorf("%s: want %v", k, want)
+		}
+	}
+	var srv Cmd
+	r := &fakeRunner{run: func(_ context.Context, c Cmd) error { srv = c; return errors.New("x") }}
+	env, _, _ := newEnv(t, r, "HTTP_ADDR", freeAddr(t))
+	env.Migrate = migrateRecorder(new([]string))
+	run(env, "dev", "--no-seed", "--timeout", "1s")
+	if !srv.NoDB {
+		t.Fatal("the server child keeps inherited DB_*_FILE variables")
 	}
 }

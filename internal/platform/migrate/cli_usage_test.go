@@ -14,7 +14,7 @@ func TestCLIUsageErrorsOpenNothing(t *testing.T) {
 			opened = true
 			return nil, func() {}, errors.New("no")
 		}}
-	for _, args := range [][]string{nil, {"bogus"}, {"up", "-nope"}, {"status", "-n", "x"}} {
+	for _, args := range [][]string{nil, {"bogus"}, {"up", "-nope"}, {"status", "-n", "x"}, {"down", "-yes", "0"}, {"up", "x"}, {"repair", "x"}, {"new", "m"}, {"new", "a", "b", "c"}} {
 		if err := c.Run(context.Background(), args); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: %v", args, err)
 		}
