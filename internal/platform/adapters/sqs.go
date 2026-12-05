@@ -3,6 +3,7 @@ package adapters
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/queue"
@@ -11,10 +12,11 @@ import (
 // SQSMessage, SQSEvent, SQSBatchItemFailure and SQSEventResponse mirror the Lambda SQS event JSON (own types: the binary does not carry
 // the Lambda events package).
 type SQSMessage struct {
-	MessageID     string            `json:"messageId"`
-	ReceiptHandle string            `json:"receiptHandle"`
-	Body          string            `json:"body"`
-	Attributes    map[string]string `json:"attributes"`
+	MessageID      string            `json:"messageId"`
+	ReceiptHandle  string            `json:"receiptHandle"`
+	Body           string            `json:"body"`
+	Attributes     map[string]string `json:"attributes"`
+	EventSourceARN string            `json:"eventSourceARN"`
 }
 
 type SQSEvent struct {
@@ -31,8 +33,9 @@ type SQSEventResponse struct {
 	BatchItemFailures []SQSBatchItemFailure `json:"batchItemFailures"`
 }
 
-// SQSOptions configures SQSHandler. Queue is the logical queue name. Group-failure skipping applies only to records that carry a
-// MessageGroupId (a FIFO queue); a standard queue has no order to keep. MaxReceive is the redrive maxReceiveCount of the queue and OnDead the DLQ recorder: both are
+// SQSOptions configures SQSHandler. Queue is the logical queue name. Group-failure skipping applies only to a FIFO queue, which is
+// read from the record's eventSourceARN (suffix .fifo); FIFO is the fallback when a record carries no ARN. A MessageGroupId alone
+// proves nothing: standard fair queues carry one too. MaxReceive is the redrive maxReceiveCount of the queue and OnDead the DLQ recorder: both are
 // required (SQSHandler returns ErrSQSConfig otherwise).
 //
 // OnDead records system.dlq_message_received for a message that will not be handled again; it must be idempotent per Delivery.ID.
@@ -43,6 +46,7 @@ type SQSEventResponse struct {
 // must also tolerate a message without a record.
 type SQSOptions struct {
 	Queue      string
+	FIFO       bool
 	MaxReceive int
 	Margin     time.Duration // default SafetyMargin
 	OnDead     func(ctx context.Context, d queue.Delivery, cause error) error
@@ -70,7 +74,7 @@ func SQSHandler(h queue.Handler, o SQSOptions) (func(context.Context, SQSEvent) 
 		var errs []error
 		for _, rec := range ev.Records {
 			g := rec.Attributes["MessageGroupId"]
-			fifo := g != "" // only a FIFO queue sets MessageGroupId; the logical group_key of the body never causes skipping
+			fifo := g != "" && o.isFIFO(rec) // the logical group_key of the body never causes skipping
 			d, derr := o.delivery(ctx, rec)
 			var oc outcome
 			if fifo && failedGroups[g] {
@@ -91,4 +95,11 @@ func SQSHandler(h queue.Handler, o SQSOptions) (func(context.Context, SQSEvent) 
 		}
 		return resp, errors.Join(errs...)
 	}, nil
+}
+
+func (o SQSOptions) isFIFO(rec SQSMessage) bool {
+	if rec.EventSourceARN == "" {
+		return o.FIFO
+	}
+	return strings.HasSuffix(rec.EventSourceARN, ".fifo")
 }

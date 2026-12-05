@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
@@ -40,9 +41,9 @@ func (o SQSOptions) run(ctx context.Context, h queue.Handler, d queue.Delivery, 
 	if expired {
 		return outcome{cause: errNoTime}
 	}
-	nacked := false
+	var nacked atomic.Bool
 	d.Nack = func(delay time.Duration) error {
-		nacked = true
+		nacked.Store(true)
 		if delay > 0 {
 			return errNoDelay
 		}
@@ -52,7 +53,7 @@ func (o SQSOptions) run(ctx context.Context, h queue.Handler, d queue.Delivery, 
 	if err == nil {
 		err = call(rctx, h, d)
 	}
-	if err == nil && !nacked {
+	if err == nil && !nacked.Load() {
 		return outcome{ok: true}
 	}
 	if err == nil {

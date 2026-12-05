@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
@@ -46,15 +45,34 @@ func NewSQS(client SQSAPI, urls map[string]string, clk clock.Clock) Queue {
 func (s *SQS) Subscribe(context.Context, string, Handler, SubOpts) error { return ErrUnsupported }
 
 type item struct {
+	idx   int // position in the Publish call
 	queue string
 	group string
 	e     BatchEntry
 }
 
+// PublishError is returned when a send did not complete. Unsent lists the indexes (into the msgs of the Publish call) that are not
+// known to be accepted: rejected entries, entries never attempted and entries of a batch whose outcome is unknown. Retry exactly
+// those; do not resend the accepted ones.
+//
+// Guarantee, narrowly: an entry of a batch with an UNKNOWN outcome (transport error) may already be accepted, so retrying it can
+// deliver twice. A FIFO queue deduplicates only within a 5-minute window, a standard queue never, so delivery is at least once and
+// handlers must be idempotent.
+type PublishError struct {
+	Unsent []int
+	Err    error
+}
+
+func (e *PublishError) Error() string {
+	return fmt.Sprintf("queue: %d message(s) not known to be accepted: %v", len(e.Unsent), e.Err)
+}
+
+func (e *PublishError) Unwrap() error { return e.Err }
+
 // Publish validates every message first (nothing is sent when one is invalid), then sends per queue. A standard queue sends batches of
-// ten and reports every rejection after the last batch. A FIFO queue sends batches in order with at most one entry per group in a
-// batch, and stops at the first rejected entry or unknown outcome: a later batch could otherwise overtake it, so the caller republishes
-// the whole call (the scoped dedupe ids absorb the accepted ones). Not allowed inside a database transaction.
+// ten and carries on after a failure. A FIFO queue sends batches in order with at most one entry per group in a batch, and stops at
+// the first rejected entry or unknown outcome, because a later batch could otherwise overtake it. Any incomplete send returns a
+// *PublishError (see there for the retry contract). Not allowed inside a database transaction.
 func (s *SQS) Publish(ctx context.Context, msgs ...Message) error {
 	if _, in := db.TxInfoFrom(ctx); in {
 		return ErrInTransaction
@@ -64,7 +82,7 @@ func (s *SQS) Publish(ctx context.Context, msgs ...Message) error {
 	}
 	var order []string
 	by := map[string][]item{}
-	for _, m := range msgs {
+	for i, m := range msgs {
 		e, err := s.entry(m)
 		if err != nil {
 			return err
@@ -72,67 +90,21 @@ func (s *SQS) Publish(ctx context.Context, msgs ...Message) error {
 		if _, seen := by[m.Queue]; !seen {
 			order = append(order, m.Queue)
 		}
-		by[m.Queue] = append(by[m.Queue], item{m.Queue, m.GroupKey, e})
+		by[m.Queue] = append(by[m.Queue], item{i, m.Queue, m.GroupKey, e})
 	}
 	var errs []error
+	unsent := map[int]bool{}
 	for _, q := range order {
-		errs = append(errs, s.send(ctx, q, by[q]))
+		errs = append(errs, s.send(ctx, q, by[q], unsent))
 	}
-	return errors.Join(errs...)
-}
-
-// plan splits items into batches of at most ten; on a FIFO queue a group appears at most once per batch and its entries land in
-// increasing batch order.
-func plan(items []item, fifo bool) [][]BatchEntry {
-	var out [][]BatchEntry
-	last := map[string]int{}
-	for _, it := range items {
-		i := 0
-		if fifo {
-			if l, ok := last[it.group]; ok {
-				i = l + 1
+	if err := errors.Join(errs...); err != nil {
+		out := make([]int, 0, len(unsent))
+		for i := range msgs {
+			if unsent[i] {
+				out = append(out, i)
 			}
-		} else if n := len(out); n > 0 {
-			i = n - 1
 		}
-		for i < len(out) && len(out[i]) >= sqsBatch {
-			i++
-		}
-		for i >= len(out) {
-			out = append(out, nil)
-		}
-		it.e.ID = strconv.Itoa(len(out[i]))
-		out[i] = append(out[i], it.e)
-		last[it.group] = i
+		return &PublishError{Unsent: out, Err: err}
 	}
-	return out
-}
-
-func (s *SQS) send(ctx context.Context, queue string, items []item) error {
-	fifo := isFIFO(s.urls[queue])
-	var errs []error
-	for _, batch := range plan(items, fifo) {
-		if err := ctx.Err(); err != nil {
-			return errors.Join(append(errs, err)...)
-		}
-		res, err := s.client.SendBatch(ctx, s.urls[queue], batch)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("queue: send to %q: %w", queue, err))
-		}
-		for _, f := range res.Failed {
-			errs = append(errs, failure(queue, f))
-		}
-		if fifo && (err != nil || len(res.Failed) > 0) {
-			break
-		}
-	}
-	return errors.Join(errs...)
-}
-
-func failure(queue string, f BatchFailure) error {
-	err := fmt.Errorf("queue: entry %s of %q rejected (%s)", f.ID, queue, f.Code)
-	if !f.Retryable {
-		return fmt.Errorf("%w: %w", ErrBadMessage, err)
-	}
-	return err
+	return nil
 }

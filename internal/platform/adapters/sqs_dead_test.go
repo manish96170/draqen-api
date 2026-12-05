@@ -3,6 +3,7 @@ package adapters
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -99,5 +100,22 @@ func TestSQSHandlerFailsFastWithoutRecorder(t *testing.T) {
 	}
 	if _, err := SQSHandler(nil, SQSOptions{Queue: "q", MaxReceive: 3, OnDead: r.onDead}); !errors.Is(err, ErrSQSConfig) {
 		t.Error("nil handler")
+	}
+}
+
+// Nack may be called from a goroutine the handler started; run with -race.
+func TestConcurrentNack(t *testing.T) {
+	h := newH(t, func(_ context.Context, d queue.Delivery) error {
+		var wg sync.WaitGroup
+		for i := 0; i < 8; i++ {
+			wg.Add(1)
+			go func() { defer wg.Done(); _ = d.Nack(0) }()
+		}
+		wg.Wait()
+		return nil
+	}, SQSOptions{Queue: "q"})
+	resp, _ := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "1")}})
+	if len(resp.BatchItemFailures) != 1 {
+		t.Fatal("a nack from another goroutine was lost")
 	}
 }

@@ -20,7 +20,11 @@ func rec(id, group, kind, recv string) SQSMessage {
 	}
 	body := fmt.Sprintf(`{"v":1,"kind":%q,"workspace_id":"00000000-0000-0000-0000-000000000001","payload":{"n":1},"group_key":%q,"dedupe_key":"d-%s","meta":{}}`,
 		kind, group, id)
-	return SQSMessage{MessageID: "sqs-" + id, Body: body, Attributes: attrs}
+	arn := "arn:aws:sqs:eu-west-1:000000000000:q"
+	if group != "" {
+		arn += ".fifo"
+	}
+	return SQSMessage{MessageID: "sqs-" + id, Body: body, Attributes: attrs, EventSourceARN: arn}
 }
 
 func newH(t *testing.T, h queue.Handler, o SQSOptions) func(context.Context, SQSEvent) (SQSEventResponse, error) {
@@ -70,6 +74,19 @@ func TestPartialBatchResponseFIFO(t *testing.T) {
 	}
 }
 
+func TestFIFOOptionWithoutARN(t *testing.T) {
+	for _, fifo := range []bool{true, false} {
+		ran := 0
+		h := newH(t, func(context.Context, queue.Delivery) error { ran++; return errors.New("x") }, SQSOptions{Queue: "q", FIFO: fifo})
+		a, b := rec("1", "g", "k", "1"), rec("2", "g", "k", "1")
+		a.EventSourceARN, b.EventSourceARN = "", ""
+		_, _ = h(context.Background(), SQSEvent{Records: []SQSMessage{a, b}})
+		if want := map[bool]int{true: 1, false: 2}[fifo]; ran != want {
+			t.Fatalf("FIFO=%v ran %d, want %d", fifo, ran, want)
+		}
+	}
+}
+
 func TestStandardQueueDoesNotSkipLogicalGroups(t *testing.T) {
 	var ran int
 	h := newH(t, func(_ context.Context, d queue.Delivery) error {
@@ -83,7 +100,8 @@ func TestStandardQueueDoesNotSkipLogicalGroups(t *testing.T) {
 		return nil
 	}, SQSOptions{Queue: "q"})
 	a, b := rec("1", "g", "bad", "1"), rec("2", "g", "ok", "1")
-	a.Attributes, b.Attributes = map[string]string{}, map[string]string{} // a standard queue sets no group attribute
+	// a standard fair queue carries a MessageGroupId too, but its eventSourceARN has no .fifo suffix
+	a.EventSourceARN, b.EventSourceARN = "arn:aws:sqs:eu-west-1:000000000000:fair", "arn:aws:sqs:eu-west-1:000000000000:fair"
 	resp, _ := h(context.Background(), SQSEvent{Records: []SQSMessage{a, b}})
 	if ran != 2 || failures(resp) != `{"batchItemFailures":[{"itemIdentifier":"sqs-1"}]}` {
 		t.Fatalf("ran %d %s", ran, failures(resp))
