@@ -18,7 +18,7 @@ type SSMAPI interface {
 }
 
 // Secrets reads SSM parameters in batches and keeps every value it has read for the life of the process (one cold start): a name is fetched
-// once, however many times it is asked for. A failed read caches nothing.
+// once, however many times it is asked for. A call is all or nothing: when any batch fails, nothing it read is cached.
 type Secrets struct {
 	api   SSMAPI
 	mu    sync.Mutex
@@ -51,6 +51,7 @@ func (s *Secrets) Get(ctx context.Context, names ...string) (map[string]string, 
 	if len(todo) > 0 && s.api == nil {
 		return nil, errors.New("bootstrap: an SSM reference is set but no SSM client was supplied")
 	}
+	fetched := map[string]string{}
 	for len(todo) > 0 {
 		n := min(ssmBatch, len(todo))
 		s.calls++
@@ -63,9 +64,12 @@ func (s *Secrets) Get(ctx context.Context, names ...string) (map[string]string, 
 			if !ok || v == "" {
 				return nil, fmt.Errorf("bootstrap: ssm parameter %q not found or empty", name)
 			}
-			s.vals[name] = v
+			fetched[name] = v
 		}
 		todo = todo[n:]
+	}
+	for k, v := range fetched { // all or nothing: a failed call leaves the cache as it was
+		s.vals[k] = v
 	}
 	out := make(map[string]string, len(names))
 	for _, n := range names {

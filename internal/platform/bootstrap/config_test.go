@@ -91,3 +91,37 @@ func TestConfigErrorNeverHoldsAValue(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+const sentinel = "S3NTINEL-pw-9f3a"
+
+func TestNoInputValueEverReachesAnError(t *testing.T) {
+	bad := []string{"DB_MODE", "DB_POOL_MAX", "DB_POOL_MIN", "DB_STMT_TIMEOUT", "QUEUE_MODE", "OBS_LEVEL", "MIGRATE_ON_BOOT",
+		"FEATURE_FLAGS_JSON", "QUEUE_URLS_JSON", "DB_APP_DSN_SECRET_ARN"}
+	var kv []string
+	for _, k := range bad {
+		kv = append(kv, k, sentinel)
+	}
+	kv = append(kv, "DB_SYSTEM_DSN", sentinel, "DB_APP_DSN", sentinel, "DB_APP_DSN_SSM", sentinel)
+	_, err := LoadFrom(env(kv...), db.ProfileAPI)
+	if err == nil || strings.Contains(err.Error(), sentinel) {
+		t.Fatalf("err = %v", err)
+	}
+	_, err = LoadFrom(env("DB_APP_DSN", sentinel, "DB_MODE", sentinel), "bad-"+sentinel)
+	if err == nil || strings.Contains(err.Error(), sentinel) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestEveryInvalidDBSettingIsReportedTogether(t *testing.T) {
+	_, err := LoadFrom(env("DB_APP_DSN", dsn, "QUEUE_MODE", "postgres", "DB_MODE", "x", "DB_POOL_MAX", "0", "DB_POOL_MIN", "-1",
+		"DB_STMT_TIMEOUT", "soon"), db.ProfileAPI)
+	var ce *ConfigError
+	if !errors.As(err, &ce) || len(ce.Invalid) != 4 {
+		t.Fatalf("err = %v", err)
+	}
+	for _, w := range []string{"DB_MODE", "DB_POOL_MAX", "DB_POOL_MIN", "DB_STMT_TIMEOUT"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error lacks %s", w)
+		}
+	}
+}

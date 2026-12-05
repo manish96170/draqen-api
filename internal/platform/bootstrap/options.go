@@ -24,7 +24,7 @@ type Options struct {
 	Clock   clock.Clock
 	Out     io.Writer // logs and EMF metrics, default os.Stdout
 	SSM     SSMAPI
-	Secrets *Secrets // shared across Build calls of one process; default NewSecrets(SSM)
+	Secrets *Secrets // default: the cache of Options.SSM when it is a SecretsHolder (NewSSMCache), else a new one per BuildWith
 
 	SQS        queue.SQSAPI // QUEUE_MODE=sqs
 	QueueNames []string     // names expanded with QUEUE_URL_PREFIX into dq-<stage>-<name>

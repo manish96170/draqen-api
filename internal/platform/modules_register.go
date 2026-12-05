@@ -22,8 +22,12 @@ func Wire(base bootstrap.Options) bootstrap.Options {
 	if base.Routes == nil {
 		base.Routes = router.Routes // set by the init of internal/gen, which this package links
 	}
-	if base.Idempotency.RevealOnce == nil && base.Idempotency.ClaimOnly == nil {
-		base.Idempotency = idempotency()
+	gi := idempotency()
+	if base.Idempotency.RevealOnce == nil {
+		base.Idempotency.RevealOnce = gi.RevealOnce
+	}
+	if base.Idempotency.ClaimOnly == nil {
+		base.Idempotency.ClaimOnly = gi.ClaimOnly
 	}
 	if base.AuthzCatalog == nil {
 		base.AuthzCatalog = permcat.Registry{}

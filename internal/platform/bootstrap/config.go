@@ -60,49 +60,13 @@ func LoadFrom(lookup Lookup, p Profile) (Settings, error) {
 		EndpointURL: get("AWS_ENDPOINT_URL"), QueuePrefix: get("QUEUE_URL_PREFIX")}
 	pools, err := PoolsFor(p)
 	if err != nil {
-		ce.bad("%v", err)
+		ce.bad("unknown profile")
 		return s, ce.err()
 	}
 	s.parseDB(lookup, lambda, pools, ce)
 	s.parseQueue(get, lambda, ce)
 	s.parseMisc(get, ce)
 	return s, ce.err()
-}
-
-func (s *Settings) parseDB(lookup Lookup, lambda bool, pools Pools, ce *ConfigError) {
-	get := func(k string) string { v, _ := lookup(k); return strings.TrimSpace(v) }
-	wrapped := func(k string) (string, bool) {
-		switch k {
-		case "DB_PROFILE":
-			return string(s.Profile), true
-		case "DB_MODE":
-			if get(k) == "" && !lambda {
-				return string(db.ModePG), true
-			}
-		}
-		return lookup(k)
-	}
-	cfg, err := db.FromLookup(wrapped)
-	if err != nil {
-		ce.bad("%v", err)
-	}
-	s.DB = cfg
-	for _, v := range dsnVars {
-		direct, ref, arn := get(v.env), get(v.env+"_SSM"), get(v.env+"_SECRET_ARN")
-		switch {
-		case arn != "":
-			ce.bad("%s_SECRET_ARN is not supported yet, use %s_SSM", v.env, v.env)
-		case v.rule(pools) == no && (direct != "" || ref != ""):
-			ce.bad("%s is not permitted for profile %s", v.env, s.Profile)
-		case direct != "" && ref != "":
-			ce.bad("set only one of %s and %s_SSM", v.env, v.env)
-		case v.rule(pools) == required && direct == "" && ref == "":
-			ce.miss(v.env + " (or " + v.env + "_SSM)")
-		}
-		if ref != "" {
-			s.Refs[v.env] = ref
-		}
-	}
 }
 
 func (s *Settings) parseQueue(get func(string) string, lambda bool, ce *ConfigError) {

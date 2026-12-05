@@ -68,3 +68,33 @@ func TestResolveDSNsOneBatchedRead(t *testing.T) {
 		t.Fatalf("second resolve must hit the cache, calls %d", sec.Calls())
 	}
 }
+
+func TestSecretsAreAllOrNothingPerCall(t *testing.T) {
+	f := &fakeSSM{vals: map[string]string{}}
+	var names []string
+	for i := 0; i < 12; i++ {
+		n := fmt.Sprintf("/dq/p%02d", i)
+		names = append(names, n)
+		if i != 11 {
+			f.vals[n] = "value-" + n
+		}
+	}
+	s := NewSecrets(f)
+	if _, err := s.Get(context.Background(), names...); err == nil {
+		t.Fatal("want an error: the last parameter is missing")
+	}
+	if len(s.vals) != 0 {
+		t.Fatalf("a failed call cached %d values", len(s.vals))
+	}
+	f.vals[names[11]] = "value-" + names[11]
+	f.vals[names[0]] = "rotated"
+	got, err := s.Get(context.Background(), names...)
+	if err != nil || got[names[0]] != "rotated" || got[names[11]] != "value-"+names[11] || s.Calls() != 4 {
+		t.Fatalf("a retry must refetch everything and return what was read: %v calls %d err %v", got[names[0]], s.Calls(), err)
+	}
+	for _, n := range names {
+		if got[n] != s.vals[n] || got[n] != f.vals[n] {
+			t.Errorf("%s: returned %q cached %q stored %q", n, got[n], s.vals[n], f.vals[n])
+		}
+	}
+}

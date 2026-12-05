@@ -38,7 +38,7 @@ func BuildWith(ctx context.Context, o Options, p Profile, mods ...Module) (*App,
 		return nil, fmt.Errorf("bootstrap: missing ports for profile %s: %s", p, strings.Join(miss, ", "))
 	}
 	if o.Secrets == nil {
-		o.Secrets = NewSecrets(o.SSM)
+		o.Secrets = defaultSecrets(o.SSM)
 	}
 	if err := ResolveDSNs(ctx, &st, o.Secrets); err != nil {
 		return nil, err
@@ -86,6 +86,8 @@ func (o Options) missing(st Settings, pools Pools) (m []string) {
 	need(o.FlagsSource != nil, "FlagsSource (flags.Source)")
 	need(o.Catalogue != nil, "Catalogue (events.Catalogue)")
 	need(o.LimiterStore != nil || systemPool(st, pools), "LimiterStore (ratelimit.Store; the api profile has no system pool)")
+	need(st.Queue != QueueSQS || st.QueuePrefix == "" || len(o.QueueNames) > 0 || len(st.QueueURLs) > 0,
+		"QueueNames (QUEUE_URL_PREFIX only expands names the caller lists; no queue list exists in the repo)")
 	need(st.Queue != QueueSQS || o.SQS != nil, "SQS (queue.SQSAPI, QUEUE_MODE=sqs)")
 	need(!systemPool(st, pools) || st.Queue != QueueSQS || o.RelayPublisher != nil, "RelayPublisher (events.ModePublisher; the SQS queue has no fenced publish)")
 	return m

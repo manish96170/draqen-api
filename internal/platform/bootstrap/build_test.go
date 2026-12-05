@@ -103,23 +103,6 @@ func TestBuildSQSWorkerNeedsARelayPublisher(t *testing.T) {
 	}
 }
 
-func TestBuildResolvesSSMOncePerProcess(t *testing.T) {
-	f := &fakeSSM{vals: map[string]string{"/dq/app": dsn}}
-	sec := NewSecrets(f)
-	for i := 0; i < 2; i++ {
-		o := fullOptions(env("DB_APP_DSN_SSM", "/dq/app", "QUEUE_MODE", "postgres"))
-		o.Secrets = sec
-		a, err := BuildWith(context.Background(), o, db.ProfileAPI)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = a.Close(context.Background())
-	}
-	if sec.Calls() != 1 {
-		t.Errorf("SSM read %d times, want 1", sec.Calls())
-	}
-}
-
 func TestBuildModuleFailureNamesTheModuleAndClosesTheApp(t *testing.T) {
 	var ran []string
 	_, err := BuildWith(context.Background(), fullOptions(apiEnv()), db.ProfileAPI, fakeMod{name: "billing", err: errors.New("bad"), ran: &ran})

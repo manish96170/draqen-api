@@ -13,6 +13,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/flags"
 	"github.com/manish96170/draqen-api/internal/platform/ratelimit"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
+	"github.com/manish96170/draqen-api/internal/platform/router"
 )
 
 type snaps struct{ authz.SnapshotLoader }
@@ -52,5 +53,30 @@ func TestBuildAPIWithTheGeneratedRoutes(t *testing.T) {
 	t.Cleanup(func() { _ = a.Close(context.Background()) })
 	if a.Router == nil || a.DB == nil {
 		t.Fatal("App not assembled")
+	}
+}
+
+func TestWireKeepsEachCallerPredicateAndRoute(t *testing.T) {
+	yes := func(string) bool { return true }
+	for _, c := range []struct{ reveal, claim bool }{{false, false}, {true, false}, {false, true}, {true, true}} {
+		in := bootstrap.Options{}
+		in.Idempotency.RequireKey = yes
+		in.Idempotency.Routes = map[string]router.IdemRoute{"op": {}}
+		if c.reveal {
+			in.Idempotency.RevealOnce = yes
+		}
+		if c.claim {
+			in.Idempotency.ClaimOnly = yes
+		}
+		out := Wire(in).Idempotency
+		if out.RevealOnce == nil || out.ClaimOnly == nil || out.RequireKey == nil || len(out.Routes) != 1 {
+			t.Fatalf("%+v: Wire dropped a field: %+v", c, out)
+		}
+		if got := out.RevealOnce("not-an-operation"); got != c.reveal {
+			t.Errorf("%+v: RevealOnce kept=%v want %v", c, got, c.reveal)
+		}
+		if got := out.ClaimOnly("not-an-operation"); got != c.claim {
+			t.Errorf("%+v: ClaimOnly kept=%v want %v", c, got, c.claim)
+		}
 	}
 }

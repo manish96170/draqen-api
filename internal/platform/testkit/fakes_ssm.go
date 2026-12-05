@@ -7,7 +7,10 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
 )
 
-var _ bootstrap.SSMAPI = (*SSM)(nil)
+var (
+	_ bootstrap.SSMAPI        = (*SSM)(nil)
+	_ bootstrap.SecretsHolder = (*bootstrap.SSMCache)(nil)
+)
 
 // SSM is an in-memory Parameter Store: Params maps a parameter name to its value, Calls records every batch asked for.
 type SSM struct {
