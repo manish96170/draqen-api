@@ -1,5 +1,5 @@
 #!/bin/sh
-# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary|ignore-awk|ignore-sort|ignore-date|ignore-today-format|ignore-expiry-format> runs
+# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary|ignore-awk|ignore-say|ignore-duplicate|ignore-sort|ignore-date|ignore-today-format|ignore-expiry-format> runs
 # the guard through a sed-weakened copy; the self-test must then FAIL (a mutant that passes is a hole in the test).
 set -u
 export GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local   # the platform of the CI runner that runs the integration job
@@ -23,6 +23,8 @@ case ${VACUOUS_MUTANT:-} in
   ignore-expiry-format) sed 's/ || ! valid_date "\$exp"//;s/if ! \[ "\$today_n" -le "\$exp_n" \] 2>\/dev\/null; then/if [ "$today_n" -gt "$exp_n" ]; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-awk) sed 's/ || die "awk failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-sort) sed 's/ || die "go list -tags integration failed"//;s/ || die "go list failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-say) sed 's/ || die "writing an annotation failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-duplicate) sed '/duplicate or unreadable rows/d;s/g==j {print}/g==j {print; exit}/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
 esac
 fail=0
 mk() { # name: stub tree (no tagged test, empty dq) or real tree (tagged test, dq with body)
@@ -108,6 +110,13 @@ for e in 2027-13-45 20270131 2027-01-31x soon 2027-1-31; do
   rows $e > "$work/malformed.allow"; expect "malformed expiry $e fails" 1 "$work/stub" "$work/malformed.allow" 2026-12-05
 done
 expect "malformed today fails" 1 "$work/stub" "$work/ok.allow" 2026-12-5
+VACUOUS_TODAY=2026-12-05 sh "$guard" "$work/stub" "$work/ok.allow" >&- 2>/dev/null; rc=$?
+if [ "$rc" -eq 1 ]; then echo "ok   closed stdout fails the guard"; else echo "FAIL closed stdout: exit $rc want 1"; fail=1; fi
+{ rows 2027-01-31; printf 'integration-postgres | r2 | o | 2026-12-01\n'; } > "$work/dup.allow"
+{ printf 'integration-postgres | r2 | o | 2026-12-01\n'; rows 2027-01-31; } > "$work/dup2.allow"
+expect "valid row followed by an expired duplicate fails" 1 "$work/stub" "$work/dup.allow" 2026-12-05
+expect "expired row followed by a valid duplicate fails" 1 "$work/stub" "$work/dup2.allow" 2026-12-05
+expect "duplicate row for a job that can run fails" 1 "$work/real" "$work/dup.allow" 2026-12-05
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
 expect "vacuous with a valid row passes" 0 "$work/stub" "$work/ok.allow" 2026-12-05
 expect "vacuous on the expiry day passes" 0 "$work/stub" "$work/ok.allow" 2027-01-31

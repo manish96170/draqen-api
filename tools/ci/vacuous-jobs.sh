@@ -26,7 +26,11 @@ sum=${GITHUB_STEP_SUMMARY:-/dev/null}
 fail=0
 tmp=
 trap '[ -z "$tmp" ] || rm -rf "$tmp"' EXIT
-[ -f "$allow" ] || { echo "::error::allow file $allow missing"; exit 1; }
+[ -f "$allow" ] || die "allow file $allow missing"
+# stdout carries the annotations; say fails when they cannot be written, so a closed or full stdout cannot read as success
+say() { printf '%s\n' "$1"; }
+body=$(grep -v '^[[:space:]]*#' "$allow"); rc=$?   # grep status 1 only means "no non-comment line"
+[ "$rc" -le 1 ] || die "reading the allow file failed"
 
 # *_test.go files go selects: prints one absolute path per line. The flags mirror the integration-postgres job
 # (go test -race -tags=integration ./...); go itself decides build constraints, filename suffixes, testdata and vendor.
@@ -73,41 +77,47 @@ $1
 EOF
 }
 
-row() { # grep status 1 only means "no non-comment line"; anything above is an error
-  body=$(grep -v '^[[:space:]]*#' "$allow"); rc=$?; [ "$rc" -le 1 ] || return 1
-  awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {print; exit}' <<EOF
+row() {
+  awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {print}' <<EOF
+$body
+EOF
+}
+rowcount() {
+  awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {c++} END {print c + 0}' <<EOF
 $body
 EOF
 }
 
 for job in integration-postgres contract-dq-gen; do
+  nrows=$(rowcount "$job") || die "awk failed"
+  [ "$nrows" -le 1 ] 2>/dev/null || die "duplicate or unreadable rows for $job in the allow file"
   r=$(row "$job") || die "awk failed"
   if is_vacuous "$job"; then
     if [ -z "$r" ]; then
-      echo "::error::$job verifies nothing and has no row in tools/ci/vacuous-jobs.allow"; fail=1; continue
+      say "::error::$job verifies nothing and has no row in tools/ci/vacuous-jobs.allow" || die "writing an annotation failed"; fail=1; continue
     fi
     nf=$(nfields "$r") || die "awk failed"
     if ! [ "$nf" -eq 4 ] 2>/dev/null; then
-      echo "::error::$job row must have exactly 4 | separated fields (job | reason | owner | expiry)"; fail=1; continue
+      say "::error::$job row must have exactly 4 | separated fields (job | reason | owner | expiry)" || die "writing an annotation failed"; fail=1; continue
     fi
     reason=$(field "$r" 2) || die "awk failed"
     owner=$(field "$r" 3) || die "awk failed"
     exp=$(field "$r" 4) || die "awk failed"
     if [ -z "$reason" ] || [ -z "$owner" ] || ! valid_date "$exp"; then
-      echo "::error::$job row needs reason, owner and a YYYY-MM-DD expiry"; fail=1; continue
+      say "::error::$job row needs reason, owner and a YYYY-MM-DD expiry" || die "writing an annotation failed"; fail=1; continue
     fi
     exp_n=$(date_num "$exp") || die "date_num failed"
     if ! [ "$today_n" -le "$exp_n" ] 2>/dev/null; then
-      echo "::error::$job row expired on $exp (owner $owner): implement the check or renew the row in review"; fail=1; continue
+      say "::error::$job row expired on $exp (owner $owner): implement the check or renew the row in review" || die "writing an annotation failed"; fail=1; continue
     fi
     msg=$(esc "$reason (owner $owner, expires $exp)") || die "awk failed"
-    echo "::warning title=$job NOT RUN::$msg"
+    say "::warning title=$job NOT RUN::$msg" || die "writing an annotation failed"
     printf '### %s: NOT RUN\n%s. Owner %s, row expires %s. This is not a pass.\n' "$job" "$reason" "$owner" "$exp" >> "$sum" \
       || die "writing GITHUB_STEP_SUMMARY failed"   # one write, so there is no partially written summary to miss
     echo "$job=not-run" >> "$out" || die "writing GITHUB_OUTPUT failed"
   else
     if [ -n "$r" ]; then
-      echo "::error::$job can run real checks now but its row in vacuous-jobs.allow still exists: delete the row"; fail=1; continue
+      say "::error::$job can run real checks now but its row in vacuous-jobs.allow still exists: delete the row" || die "writing an annotation failed"; fail=1; continue
     fi
     echo "$job=run" >> "$out" || die "writing GITHUB_OUTPUT failed"
   fi
