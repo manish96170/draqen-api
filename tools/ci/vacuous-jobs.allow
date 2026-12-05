@@ -2,4 +2,3 @@
 # tools/ci/vacuous-jobs.sh fails the guard job when a vacuous job has no row, when its row has expired, or when the job
 # could run real checks and its row still exists (delete the row then). Extending an expiry is a reviewed change.
 integration-postgres | no test file carries the integration build tag, so go test -tags=integration runs the same tests as the unit job | manish96170 | 2027-01-31
-contract-dq-gen | cmd/dq is an empty main(), so dq gen --check checks nothing and git diff --exit-code has nothing to compare | manish96170 | 2027-01-31
