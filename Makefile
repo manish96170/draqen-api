@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
+.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -20,17 +20,11 @@ lint-lines: ## small-files rule (handlers <= 80, others <= 150)
 CATALOGS ?= catalogs-snapshot
 LINT := go run ./tools/lint
 
-gen-platform: ## generate eventcat, permcat, registries, routes (CATALOGS=<docs>/docs/catalogs)
-	go run ./tools/gen/eventcat -catalog $(CATALOGS)
-	go run ./tools/gen/permcat -catalog $(CATALOGS)
-	go run ./tools/gen/registries -catalog $(CATALOGS)
-	go run ./tools/gen/routes
+gen-platform: ## generate eventcat, permcat, registries, routes (CATALOGS=<docs>/docs/catalogs); same as gen
+	go run ./cmd/dq gen --catalogs $(CATALOGS)
 
-check-gen: ## generated files are present and current (run gen-platform first)
-	go run ./tools/gen/eventcat -catalog $(CATALOGS) -check
-	go run ./tools/gen/permcat -catalog $(CATALOGS) -check
-	go run ./tools/gen/registries -catalog $(CATALOGS) -check
-	go run ./tools/gen/routes -check
+check-gen: ## generated files are present and current (dq gen --check)
+	go run ./cmd/dq gen --catalogs $(CATALOGS) --check
 
 lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/smallfiles
@@ -84,8 +78,16 @@ check-zip-size: ## Lambda zip budgets in bin/ (lambda 25 MiB, worker 20 MiB, sch
 	tools/ci/zipsize-selftest.sh
 	tools/ci/zipsize.sh bin
 
-gen: ## codegen (routes, catalogs, sqlc, SDKs); placeholder until dq lands
-	go run ./cmd/dq gen
+gen: gen-platform ## codegen: routes, eventcat, permcat, registries (sqlc and SDK stubs join when their generators exist)
+
+dq-lint: ## dq lint: every platform lint, all failures reported (BASE=<ref> for migrationlint)
+	go run ./cmd/dq lint --base $(or $(BASE),origin/main)
+
+dev: ## dq dev: compose stack, migrate, seed, server, wait for /v1/health (DQ_FLAGS="--stub" while ports are missing)
+	go run ./cmd/dq dev $(DQ_FLAGS)
+
+floci: ## dq up: Floci, arm64 zips, dev-local deploy; FLOCI_DOWN=1 stops it
+	go run ./cmd/dq up $(if $(FLOCI_DOWN),--down)
 
 up: ## start local dependencies (postgres+pgvector, minio, mailpit); FLOCI=1 adds floci
 	@test -f deploy/compose/.env || cp deploy/compose/.env.example deploy/compose/.env
