@@ -13,9 +13,19 @@ die() { echo "::error::$1" >&2; exit 1; }
 # Every check below fails closed: a command that errors must never read as "not vacuous" or "not expired".
 # No pipelines anywhere in this script: a pipeline reports only its last command's status, so data goes in through
 # here-documents or arguments and each command's own status is checked.
-valid_date() { grep -Eq '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' <<EOF
+valid_date() { # a real calendar date: YYYY-MM-DD with month lengths and leap years
+  grep -Eq '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' <<EOF || return 1
 $1
 EOF
+  vd_y=${1%%-*}; vd_r=${1#*-}; vd_m=${vd_r%%-*}; vd_d=${vd_r#*-}
+  while [ "${vd_y#0}" != "$vd_y" ]; do vd_y=${vd_y#0}; done; vd_y=${vd_y:-0}   # no leading zeros: they read as octal
+  vd_m=${vd_m#0}; vd_d=${vd_d#0}
+  case $vd_m in
+    4|6|9|11) vd_max=30 ;;
+    2) if [ $((vd_y % 4)) -eq 0 ] && { [ $((vd_y % 100)) -ne 0 ] || [ $((vd_y % 400)) -eq 0 ]; }; then vd_max=29; else vd_max=28; fi ;;
+    *) vd_max=31 ;;
+  esac
+  [ "$vd_d" -le "$vd_max" ]
 }
 date_num() { d_rest=${1#*-}; printf '%s%s%s' "${1%%-*}" "${d_rest%%-*}" "${d_rest#*-}"; }   # 2027-01-31 -> 20270131
 if [ -n "${VACUOUS_TODAY:-}" ]; then today=$VACUOUS_TODAY; else today=$(date -u +%Y-%m-%d) || die "date failed"; fi
@@ -34,8 +44,10 @@ body=$(grep -v '^[[:space:]]*#' "$allow"); rc=$?   # grep status 1 only means "n
 
 # *_test.go files go selects: prints one absolute path per line. The flags mirror the integration-postgres job
 # (go test -race -tags=integration ./...); go itself decides build constraints, filename suffixes, testdata and vendor.
-test_files() { # tags-flag-value (may be empty); status is go list's, not sort's
-  out=$(cd "$root" && CGO_ENABLED=1 go list -race ${1:+-tags "$1"} \
+# The environment is made hermetic: GOFLAGS (for example -tags=integration) and the go env file must not change either list,
+# and each call names its tag set explicitly (the untagged list uses the unused tag "none").
+test_files() { # tag-set; status is go list's, not sort's
+  out=$(cd "$root" && CGO_ENABLED=1 GOFLAGS='' GOENV=off go list -race -tags "$1" \
     -f '{{$d := .Dir}}{{range .TestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}' ./...) || return 1
   LC_ALL=C sort <<EOF
 $out
@@ -48,7 +60,7 @@ is_vacuous() { # job -> 0 when its precondition is absent
       # vacuous when go selects no test file that exists only with the integration tag; a go list failure (for example
       # a malformed build constraint) must fail the guard rather than read as "nothing selected"
       with=$(test_files integration) || die "go list -tags integration failed"
-      without=$(test_files "") || die "go list failed"
+      without=$(test_files none) || die "go list failed"
       tmp=$(mktemp -d) || die "mktemp failed"
       printf '%s\n' "$with" > "$tmp/with" || die "writing the temp file failed"
       printf '%s\n' "$without" > "$tmp/without" || die "writing the temp file failed"

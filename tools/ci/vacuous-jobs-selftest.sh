@@ -1,5 +1,5 @@
 #!/bin/sh
-# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary|ignore-awk|ignore-say|ignore-duplicate|ignore-sort|ignore-date|ignore-today-format|ignore-expiry-format> runs
+# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary|ignore-awk|ignore-say|inherit-goflags|inherit-goenv|ignore-calendar|ignore-duplicate|ignore-sort|ignore-date|ignore-today-format|ignore-expiry-format> runs
 # the guard through a sed-weakened copy; the self-test must then FAIL (a mutant that passes is a hole in the test).
 set -u
 export GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local   # the platform of the CI runner that runs the integration job
@@ -11,7 +11,10 @@ case ${VACUOUS_MUTANT:-} in
   ignore-missing) sed 's/if \[ -z "\$r" \]; then/if [ -z "$r" ]; then echo "$job=not-run" >> "$out"; continue; fi; if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-fields) sed 's/if ! \[ "\$nf" -eq 4 \] 2>\/dev\/null; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   no-escape) sed 's/msg=\$(esc "\(.*\)") || die "awk failed"/msg="\1"/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
-  ignore-tag) sed 's/\${1:+-tags "\$1"}//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-tag) sed 's/-tags "\$1"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  inherit-goflags) sed "s/GOFLAGS='' GOENV=off/GOENV=off/" "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  inherit-goenv) sed "s/GOFLAGS='' GOENV=off/GOFLAGS=''/" "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-calendar) sed 's/^  \[ "\$vd_d" -le "\$vd_max" \]$/  true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   swallow-error) sed 's/\.\/\.\.\.) || return 1/.\/...) || true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-stale) sed 's/if \[ -n "\$r" \]; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-mktemp) sed 's/|| die "mktemp failed"/|| true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
@@ -117,6 +120,30 @@ if [ "$rc" -eq 1 ]; then echo "ok   closed stdout fails the guard"; else echo "F
 expect "valid row followed by an expired duplicate fails" 1 "$work/stub" "$work/dup.allow" 2026-12-05
 expect "expired row followed by a valid duplicate fails" 1 "$work/stub" "$work/dup2.allow" 2026-12-05
 expect "duplicate row for a job that can run fails" 1 "$work/real" "$work/dup.allow" 2026-12-05
+# hermetic go list: the caller's GOFLAGS and go env file must not leak in (a tagged test must still count as real)
+# -tags on the go list command line already beats a GOFLAGS -tags, so GOFLAGS=-mod=bogus (go list would fail on it) proves the
+# environment is really neutralised
+mkdir -p "$work/goenv"
+for how in tags flags env envtags; do
+  case $how in
+    tags) GOFLAGS=-tags=integration; export GOFLAGS ;;
+    flags) GOFLAGS=-mod=bogus; export GOFLAGS ;;
+    env) printf 'GOFLAGS=-mod=bogus\n' > "$work/goenv/env"; GOENV=$work/goenv/env; export GOENV ;;
+    envtags) printf 'GOFLAGS=-tags=integration\n' > "$work/goenv/env"; GOENV=$work/goenv/env; export GOENV ;;
+  esac
+  fcase 0 x/a_test.go "//go:build integration\n$P"
+  fcase 1 x/a_test.go "//go:build !integration\n$P"
+  fcase 1 x/a_test.go "package x\n"
+  unset GOFLAGS GOENV
+done
+for e in 2027-02-29 2027-02-30 2027-04-31 2100-02-29 2027-06-31 2027-11-31; do
+  rows $e > "$work/cal.allow"; expect "impossible calendar expiry $e fails" 1 "$work/stub" "$work/cal.allow" 2026-12-05
+done
+for e in 2028-02-29 2000-02-29 2027-02-28 2027-04-30 2027-12-31; do
+  rows $e > "$work/cal.allow"; expect "real calendar expiry $e passes" 0 "$work/stub" "$work/cal.allow" 1999-12-05
+done
+expect "impossible calendar today fails" 1 "$work/stub" "$work/ok.allow" 2027-02-29
+rows 2028-12-31 > "$work/late.allow"; expect "leap day as today passes" 0 "$work/stub" "$work/late.allow" 2028-02-29
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
 expect "vacuous with a valid row passes" 0 "$work/stub" "$work/ok.allow" 2026-12-05
 expect "vacuous on the expiry day passes" 0 "$work/stub" "$work/ok.allow" 2027-01-31
