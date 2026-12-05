@@ -63,7 +63,7 @@ func (e Env) devServer(ctx context.Context, get func(string) string, stub bool, 
 	env := append(envPairs(get, "DB_APP_DSN", "QUEUE_MODE", "STAGE", "MIGRATE_ON_BOOT"), "HTTP_ADDR="+e.serverAddr())
 	done := make(chan error, 1)
 	go func() {
-		done <- e.Run(sctx, Cmd{Dir: e.Root, Env: env, Name: name, Args: args, Stdout: e.Stdout, Stderr: e.Stderr})
+		done <- e.Run(sctx, Cmd{Dir: e.Root, Env: env, Unset: dsnKeys(), Name: name, Args: args, Stdout: e.Stdout, Stderr: e.Stderr})
 		onExit()
 	}()
 	return done, cancel, nil

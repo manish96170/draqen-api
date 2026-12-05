@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -19,12 +20,15 @@ func (e Env) up(ctx context.Context, args []string) error {
 	if err := e.parse(fs, args); err != nil {
 		return err
 	}
+	if err := e.guardStage("up"); err != nil {
+		return err
+	}
 	if *down {
-		if err := e.guardStage("up --down"); err != nil {
-			return err
-		}
 		a := []string{"down"}
 		if *volumes {
+			if !strings.HasPrefix(e.flociProject(), "dq-floci-") {
+				return fmt.Errorf("--volumes refused: project %q is not a dq-floci- project", e.flociProject())
+			}
 			a = append(a, "-v")
 		}
 		return e.compose(ctx, e.flociProject(), []string{"floci"}, a...)

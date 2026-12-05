@@ -18,19 +18,23 @@ func (e Env) dev(ctx context.Context, args []string) error {
 	reset := fs.Bool("reset", false, "remove the dev volumes first")
 	stub := fs.Bool("stub", false, "serve /v1/health from the dev stub instead of cmd/server")
 	timeout := fs.Duration("timeout", 60*time.Second, "how long to wait for /v1/health")
+	dsnFlag := fs.String("dsn", "", "postgres:// DSN to use instead of the compose Postgres (loopback hosts only)")
+	remote := fs.Bool("allow-remote", false, "allow a non-loopback --dsn host; needs STAGE=dev set explicitly")
 	if err := e.parse(fs, args); err != nil {
 		return err
 	}
-	if *reset {
-		if err := e.guardStage("dev --reset"); err != nil {
-			return err
-		}
+	if err := e.guardStage("dev"); err != nil {
+		return err
+	}
+	dsn, err := e.devTarget(*dsnFlag, *remote)
+	if err != nil {
+		return err
 	}
 	start := e.Clock.Now()
 	if err := e.devInfra(ctx, *reset); err != nil {
 		return err
 	}
-	get := e.withDev()
+	get := e.withDev(dsn)
 	if err := e.Migrate.orOpen()(ctx, get, []string{"up"}); err != nil {
 		return fmt.Errorf("migrate up: %w", err)
 	}

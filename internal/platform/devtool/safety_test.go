@@ -21,7 +21,7 @@ func TestFlociUsesItsOwnProjectAndKeepsVolumesUnlessAsked(t *testing.T) {
 		t.Fatalf("exit %d", c)
 	}
 	got := r.lines()
-	if got[0] != "docker compose -p draqen-dev-floci -f deploy/compose/dev.yml --profile floci down" {
+	if got[0] != "docker compose -p "+env.flociProject()+" -f deploy/compose/dev.yml --profile floci down" {
 		t.Fatalf("%v", got)
 	}
 	if got[1] != got[0]+" -v" {
@@ -30,7 +30,7 @@ func TestFlociUsesItsOwnProjectAndKeepsVolumesUnlessAsked(t *testing.T) {
 	r2 := &fakeRunner{}
 	env2, _, _ := newEnv(t, r2, "FLOCI_PORT", "1")
 	run(env2, "up", "--timeout", "1ms")
-	if !hasLine(r2.lines(), "-p draqen-dev-floci -f deploy/compose/dev.yml --profile floci up -d floci") || hasLine(r2.lines(), "-p draqen-dev ") {
+	if !hasLine(r2.lines(), "-p "+env2.flociProject()+" -f deploy/compose/dev.yml --profile floci up -d floci") || hasLine(r2.lines(), "-p "+env2.project()+" ") {
 		t.Fatalf("%v", r2.lines())
 	}
 }
@@ -67,7 +67,7 @@ func TestResetRemovesOnlyTheDevProjectVolumes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	Main(ctx, env, []string{"dev", "--reset", "--stub", "--no-seed"})
-	if r.lines()[0] != "docker compose -p draqen-dev -f deploy/compose/dev.yml down -v" {
+	if r.lines()[0] != "docker compose -p "+env.project()+" -f deploy/compose/dev.yml down -v" {
 		t.Fatalf("%v", r.lines())
 	}
 }

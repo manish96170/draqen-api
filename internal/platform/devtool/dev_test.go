@@ -59,7 +59,7 @@ func TestDevStubServesHealthAfterInfraAndMigrate(t *testing.T) {
 	if c := <-done; c != 0 {
 		t.Fatalf("exit %d: %s", c, errb.String())
 	}
-	if !hasLine(r.lines(), "compose -p t-dev -f deploy/compose/dev.yml up -d --wait postgres mailpit") {
+	if !hasLine(r.lines(), "compose -p "+env.project()+" -f deploy/compose/dev.yml up -d --wait postgres mailpit") {
 		t.Fatalf("%v", r.lines())
 	}
 	if len(order) != 1 || !strings.Contains(order[0], "up postgres://draqen_owner:draqen_dev@localhost:55432/draqen") {
@@ -126,7 +126,7 @@ func TestDevSeedsOnceAndSkipsWhenOpen(t *testing.T) {
 func TestUpDownAndOpenDeploy(t *testing.T) {
 	r := &fakeRunner{}
 	env, _, _ := newEnv(t, r)
-	if c := Main(context.Background(), env, []string{"up", "--down"}); c != 0 || !hasLine(r.lines(), "-p draqen-dev-floci -f deploy/compose/dev.yml --profile floci down") {
+	if c := Main(context.Background(), env, []string{"up", "--down"}); c != 0 || !hasLine(r.lines(), "-p "+env.flociProject()+" -f deploy/compose/dev.yml --profile floci down") {
 		t.Fatalf("%d %v", c, r.lines())
 	}
 	srv := httptest.NewServer(http.NotFoundHandler()) // any answer counts as Floci being reachable

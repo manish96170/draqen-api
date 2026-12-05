@@ -120,7 +120,7 @@ func (e Env) exit(cmd string, err error) int {
 		return 0
 	case errors.Is(err, flag.ErrHelp):
 		return 0
-	case errors.Is(err, errUsage):
+	case errors.Is(err, ErrUsage):
 		_, _ = fmt.Fprintf(e.Stderr, "dq %s: %v\n", cmd, err)
 		return ExitUsage
 	case errors.Is(err, ErrOpen):
@@ -131,7 +131,8 @@ func (e Env) exit(cmd string, err error) int {
 	return ExitFail
 }
 
-var errUsage = errors.New("usage")
+// ErrUsage marks a usage error (exit 2); cmd/dq maps the migration runner's usage errors to it.
+var ErrUsage = errors.New("usage")
 
 func (e Env) flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -148,10 +149,10 @@ func (e Env) parse(fs *flag.FlagSet, args []string) error {
 			fs.PrintDefaults()
 			return err
 		}
-		return fmt.Errorf("%w: %s", errUsage, strings.TrimSpace(err.Error()))
+		return fmt.Errorf("%w: %s", ErrUsage, strings.TrimSpace(err.Error()))
 	}
 	if fs.NArg() > 0 {
-		return fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
+		return fmt.Errorf("%w: unexpected argument %q", ErrUsage, fs.Arg(0))
 	}
 	return nil
 }

@@ -31,7 +31,7 @@ func (e Env) seed(ctx context.Context, args []string) error {
 		return err
 	}
 	if !slices.Contains(SeedProfiles(), *profile) {
-		return fmt.Errorf("%w: profile %q, want one of %s", errUsage, *profile, strings.Join(SeedProfiles(), ", "))
+		return fmt.Errorf("%w: profile %q, want one of %s", ErrUsage, *profile, strings.Join(SeedProfiles(), ", "))
 	}
 	if err := e.guardStage("seed"); err != nil {
 		return err

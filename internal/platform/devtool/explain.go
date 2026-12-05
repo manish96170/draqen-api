@@ -26,7 +26,7 @@ func (e Env) explain(ctx context.Context, args []string) error {
 		return err
 	}
 	if *user == "" || *atom == "" || *scope == "" {
-		return fmt.Errorf("%w: --user, --atom and --scope are required", errUsage)
+		return fmt.Errorf("%w: --user, --atom and --scope are required", ErrUsage)
 	}
 	if err := e.guardStage("explain-authz"); err != nil {
 		return err

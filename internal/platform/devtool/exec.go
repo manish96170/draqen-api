@@ -5,12 +5,15 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
 )
 
 // Cmd is one child process. Env entries are added to the parent environment.
 type Cmd struct {
 	Dir    string
 	Env    []string
+	Unset  []string // variables removed from the inherited environment
 	Name   string
 	Args   []string
 	Stdout io.Writer
@@ -24,7 +27,13 @@ type Runner func(ctx context.Context, c Cmd) error
 func ExecRun(ctx context.Context, c Cmd) error {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...) //nolint:gosec // argv is built by this package, never by a shell
 	cmd.Dir = c.Dir
-	cmd.Env = append(os.Environ(), c.Env...)
+	for _, kv := range os.Environ() {
+		k, _, _ := strings.Cut(kv, "=")
+		if !slices.Contains(c.Unset, k) {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(cmd.Env, c.Env...)
 	cmd.Stdout, cmd.Stderr = c.Stdout, c.Stderr
 	return cmd.Run()
 }

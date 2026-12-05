@@ -23,9 +23,22 @@ type CLI struct {
 
 const usage = "usage: migrate up [-contract] | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN)"
 
+// ErrUsage is matched (errors.Is) by a wrong command, an unknown subcommand or a bad flag; the message is unchanged.
+var ErrUsage = errors.New("migrate usage")
+
+type usageError struct{ msg string }
+
+func (e usageError) Error() string        { return e.msg }
+func (e usageError) Is(target error) bool { return target == ErrUsage }
+
 func (c CLI) Run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return errors.New(usage)
+		return usageError{usage}
+	}
+	switch args[0] {
+	case "up", "down", "status", "repair", "new":
+	default:
+		return usageError{usage} // before any connection is made
 	}
 	getenv, out := c.Getenv, c.Out
 	if getenv == nil {
@@ -43,7 +56,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	n := fl.Int("n", 1, "steps for down")
 	phase := fl.String("phase", "expand", "phase for new")
 	if err := fl.Parse(reorder(args[1:])); err != nil {
-		return fmt.Errorf("migrate: %w\n%s", err, usage)
+		return usageError{fmt.Sprintf("migrate: %v\n%s", err, usage)}
 	}
 	if args[0] == "new" {
 		return c.scaffold(*dir, *phase, fl.Args(), out)
