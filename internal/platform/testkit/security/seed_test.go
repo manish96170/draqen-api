@@ -37,7 +37,7 @@ func statements(ctx context.Context, e env, t table, kids []table) (out []stmt, 
 		return nil, 0, err
 	}
 	if plan.sql != "" {
-		return []stmt{{sql: plan.sql, fixed: true}}, 0, nil
+		return []stmt{{sql: plan.sql, fixed: true, owner: plan.owner}}, 0, nil
 	}
 	cols, err := columnsOf(ctx, e, t)
 	if err != nil {
