@@ -10,7 +10,7 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       WHERE c.relkind IN ('r', 'p') AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
       /*fixture-only*/ AND c.relacl IS NULL LOOP
     CONTINUE WHEN r.base IN ('support_access_grants', 'instance_operator_scopes', 'local_credentials', 'permission_atoms', 'schema_migrations', 'app_releases',
-      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads');
+      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads', 'vouchers');
     SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
       WHERE attrelid = r.oid AND attnum > 0 AND NOT attisdropped
         AND attname NOT IN ('secret_enc', 'private_key_enc') AND attname !~ '(token|key|verifier).*hash';
@@ -31,6 +31,26 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
     ELSIF r.base = 'config_versions' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base IN ('voucher_redemptions', 'workspace_discounts', 'seat_snapshots', 'billing_events', 'subscriptions', 'invoices') THEN
+      EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
+    ELSIF r.base IN ('glossaries', 'glossary_entries', 'translation_providers', 'translation_cache', 'translation_usage', 'audit_verifications', 'audit_sinks') THEN
+      wr := CASE r.base
+        WHEN 'glossaries' THEN 'name, scope, team_id, customer_id, version, is_enabled, updated_at'
+        WHEN 'glossary_entries' THEN 'source_lang, term, term_normalized, match_mode, action, replacements, notes, priority, updated_at'
+        WHEN 'translation_providers' THEN 'name, priority, config, config_enc, config_dek_wrapped, config_kek_id, native_glossaries, monthly_char_cap, hard_cap, is_enabled, status, last_tested_at, updated_at'
+        WHEN 'translation_cache' THEN 'translated_text, applied_terms, glossary_versions, glossary_applied, segment_kind, chars, hits, last_hit_at'
+        WHEN 'translation_usage' THEN 'chars_translated, requests, cache_hits, cache_hit_chars, failures, cost_micros'
+        WHEN 'audit_verifications' THEN 'status, rows_checked, first_bad_seq, anchor_mismatch, finished_at, report, updated_at'
+        ELSE 'name, config, config_enc, config_dek_wrapped, config_kek_id, min_level, categories, is_enabled, cursor_seq, last_delivery_at, last_error_at, consecutive_failures, filter_restricted, updated_at' END;
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (%s) ON %I.%I TO draqen_app', cols, cols, wr, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'translation_settings' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (external_providers_allowed, auto_mode_allowed, max_auto_requests_per_hour, cache_idle_days, detect_language, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+    ELSIF r.base = 'managed_secrets' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (status, rotation_days, expiry_warn_days, current_version_id, next_version_id, version, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+    ELSIF r.base = 'managed_secret_versions' THEN
+      EXECUTE format('GRANT SELECT (id, workspace_id, secret_id, version_no, status, public_cert_pem, fingerprint_sha256, not_before, not_after, created_by_type, created_by_id, activated_at, retired_at, created_at, updated_at), INSERT (%s), UPDATE (status, private_enc, private_dek_wrapped, private_kek_id, activated_at, retired_at, updated_at) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
     ELSIF r.base = 'settings' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (value, is_locked, locked_by_id, version, updated_by_id) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
