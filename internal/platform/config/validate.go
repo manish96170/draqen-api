@@ -16,8 +16,8 @@ import (
 
 const (
 	validateJobKind = "config.validate_draft"
-	storeValidation = `UPDATE config_drafts SET validation = $3::jsonb, validated_at = $4 WHERE workspace_id = $1 AND id = $2`
-	reopenDraft     = `UPDATE config_drafts SET status = 'open', validation = $3::jsonb, validated_at = $4 WHERE workspace_id = $1 AND id = $2`
+	storeValidation = `UPDATE config_drafts SET validation = CASE WHEN validation ? 'unresolved' THEN $3::jsonb || jsonb_build_object('unresolved', validation->'unresolved') ELSE $3::jsonb END, validated_at = $4 WHERE workspace_id = $1 AND id = $2`
+	reopenDraft     = `UPDATE config_drafts SET status = 'open', validation = CASE WHEN validation ? 'unresolved' THEN $3::jsonb || jsonb_build_object('unresolved', validation->'unresolved') ELSE $3::jsonb END, validated_at = $4 WHERE workspace_id = $1 AND id = $2`
 )
 
 type issueDoc struct {
@@ -78,6 +78,9 @@ func (e *Service) Validate(ctx context.Context, tx db.Tx, id uuid.UUID) (Validat
 	if err != nil {
 		return Validation{}, err
 	}
+	if err := lockEpochs(ctx, tx, ws); err != nil {
+		return Validation{}, err
+	}
 	d, err := loadDraft(ctx, tx, ws, id, true)
 	if err != nil {
 		return Validation{}, err
@@ -101,6 +104,9 @@ func (e *Service) Validate(ctx context.Context, tx db.Tx, id uuid.UUID) (Validat
 func (e *Service) RunValidation(ctx context.Context, tx db.Tx, id uuid.UUID) (Validation, error) {
 	ws, err := workspaceOf(ctx)
 	if err != nil {
+		return Validation{}, err
+	}
+	if err := lockEpochs(ctx, tx, ws); err != nil {
 		return Validation{}, err
 	}
 	d, err := loadDraft(ctx, tx, ws, id, true)

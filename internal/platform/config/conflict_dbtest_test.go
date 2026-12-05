@@ -92,29 +92,6 @@ func TestBaseVersionConflictThenThreeWayRebase(t *testing.T) {
 	})
 }
 
-// A conflicted draft whose base is still behind cannot be resolved, only rebased.
-func TestResolveNeedsTheLiveBase(t *testing.T) {
-	r := newRig(t, nil)
-	var d config.Draft
-	r.must(t, func(ctx context.Context, tx db.Tx) (err error) { d, err = r.eng.Open(ctx, tx, subj, admin); return err })
-	r.must(t, func(ctx context.Context, tx db.Tx) error {
-		_, err := execV(ctx, tx, uuid.New(), 1, json.RawMessage(`{}`))
-		return err
-	})
-	r.must(t, func(ctx context.Context, tx db.Tx) error {
-		if v, err := r.eng.Publish(ctx, tx, d.ID, "", admin); err != nil || v.Outcome != config.OutcomeConflicted {
-			t.Errorf("publish: %+v %v", v, err)
-		}
-		return nil
-	})
-	r.must(t, func(ctx context.Context, tx db.Tx) error {
-		if _, err := r.eng.Resolve(ctx, tx, d.ID, admin); !errors.Is(err, config.ErrBaseConflict) {
-			t.Errorf("resolve with a stale base: %v", err)
-		}
-		return nil
-	})
-}
-
 // The base snapshot is gone (pruned): nothing is merged, the draft stays whole, every difference is a conflict.
 func TestRebaseWithoutTheBaseSnapshotIsConservative(t *testing.T) {
 	r := newRig(t, nil)

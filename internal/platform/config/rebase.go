@@ -12,28 +12,31 @@ import (
 )
 
 const (
-	rebaseDraft  = `UPDATE config_drafts SET document = $3::jsonb, base_version = $4, status = $5, validation = NULL, validated_at = NULL, version = version + 1 WHERE workspace_id = $1 AND id = $2`
-	resolveDraft = `UPDATE config_drafts SET status = 'open', version = version + 1, updated_by_id = $3 WHERE workspace_id = $1 AND id = $2`
+	rebaseDraft = `UPDATE config_drafts SET document = $3::jsonb, base_version = $4, status = $5, validated_at = NULL, version = version + 1,
+ validation = CASE WHEN $6::jsonb IS NULL THEN NULL ELSE jsonb_build_object('unresolved', $6::jsonb) END WHERE workspace_id = $1 AND id = $2`
+	resolveDraft = `UPDATE config_drafts SET status = $4, validation = NULL, version = version + 1, updated_by_id = $3 WHERE workspace_id = $1 AND id = $2`
 )
 
 // Rebase merges the live state into the draft (03 4.4 step 2): base is the snapshot of the draft's base version, live the domain's snapshot, draft the
 // document. The draft moves to the live version. Members both sides changed differently keep the DRAFT's value and come back as Conflicts by JSON
-// pointer; with conflicts the draft stays (becomes) 'conflicted' and cannot be published until Resolve says the editor reviewed them. When the base
-// snapshot is gone (pruned) nothing is merged: the draft is kept whole and every pointer where live and draft differ is a conflict.
+// pointer; with conflicts the draft becomes 'conflicted' with an unresolved mark and cannot be published. While the mark is set EVERY Rebase is refused
+// (ErrUnresolved), whether or not live moved again: only Resolve clears it. A draft that is merely behind (conflicted by a publish) has no mark and is
+// rebased normally. When the base snapshot is gone (pruned) nothing is merged: the draft is kept whole and every pointer where live and draft differ
+// is a conflict.
 func (e *Service) Rebase(ctx context.Context, tx db.Tx, id uuid.UUID) (Draft, []Conflict, error) {
 	ws, d, dom, err := e.lockedDraft(ctx, tx, id)
 	if err != nil {
 		return Draft{}, nil, err
+	}
+	if d.unresolved {
+		return Draft{}, nil, conflict(ErrUnresolved, nil)
 	}
 	s := d.subjectOf()
 	cur, _, err := latest(ctx, tx, ws, s)
 	if err != nil {
 		return Draft{}, nil, err
 	}
-	switch {
-	case d.status == "conflicted" && d.base == cur:
-		return Draft{}, nil, conflict(ErrUnresolved, nil)
-	case d.base == cur:
+	if d.base == cur {
 		return d.out(), []Conflict{}, nil
 	}
 	live, err := dom.Snapshot(ctx, tx, ws, s)
@@ -44,37 +47,43 @@ func (e *Service) Rebase(ctx context.Context, tx db.Tx, id uuid.UUID) (Draft, []
 	if err != nil {
 		return Draft{}, nil, err
 	}
-	status := "open"
+	status, mark := "open", []byte(nil)
 	if len(conflicts) > 0 {
 		status = "conflicted"
+		if mark, err = json.Marshal(conflicts); err != nil {
+			return Draft{}, nil, err
+		}
 	}
-	if _, err := execSQL(ctx, tx, rebaseDraft, ws, id, []byte(merged), cur, status); err != nil {
+	if _, err := execSQL(ctx, tx, rebaseDraft, ws, id, []byte(merged), cur, status, mark); err != nil {
 		return Draft{}, nil, mapWrite(err)
 	}
 	d.doc, d.base, d.status, d.version = merged, cur, status, d.version+1
 	return d.out(), conflicts, nil
 }
 
-// Resolve is the editor's acknowledgement of the conflicts a Rebase reported: a conflicted draft that already sits on the live version becomes open.
-// A draft whose base is behind the live version must be rebased first.
+// Resolve is the editor's acknowledgement of the conflicts a Rebase reported (ErrNotUnresolved when there are none). When the draft still sits on the live
+// version it becomes open. When live advanced meanwhile it stays conflicted with the mark cleared, behind the live version: the acknowledgement covered
+// the conflicts the editor saw, not the new changes, so the next step is a Rebase, which merges again and marks again if it finds conflicts.
 func (e *Service) Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) (Draft, error) {
 	ws, d, _, err := e.lockedDraft(ctx, tx, id)
 	if err != nil {
 		return Draft{}, err
 	}
+	if !d.unresolved {
+		return Draft{}, conflict(ErrNotUnresolved, nil)
+	}
 	cur, _, err := latest(ctx, tx, ws, d.subjectOf())
-	switch {
-	case err != nil:
-		return Draft{}, err
-	case d.status != "conflicted":
-		return Draft{}, conflict(ErrDraftNotOpen, nil)
-	case d.base != cur:
-		return Draft{}, conflict(ErrBaseConflict, map[string]any{"base_version": d.base, "live_version": cur})
-	}
-	if _, err := execSQL(ctx, tx, resolveDraft, ws, id, by); err != nil {
+	if err != nil {
 		return Draft{}, err
 	}
-	d.status, d.version = "open", d.version+1
+	status := "open"
+	if d.base != cur {
+		status = "conflicted"
+	}
+	if _, err := execSQL(ctx, tx, resolveDraft, ws, id, by, status); err != nil {
+		return Draft{}, err
+	}
+	d.status, d.version, d.unresolved = status, d.version+1, false
 	return d.out(), nil
 }
 

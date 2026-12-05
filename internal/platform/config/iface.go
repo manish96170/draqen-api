@@ -40,7 +40,8 @@ type Draft struct {
 }
 
 // Outcome of Publish. A draft that cannot be published because its base moved or the domain rejects it is NOT an error: the call returns a Version
-// with that Outcome, wrote nothing but the status of the draft, and the caller commits so the status persists. Check Outcome before using Number.
+// with that Outcome, wrote nothing but the status of the draft, and the caller commits so the status persists. CALLERS MUST CHECK Outcome before using
+// Number or ID: a nil error does not mean a version was published.
 type Outcome string
 
 const (
@@ -84,6 +85,8 @@ type Engine interface {
 	Discard(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) error
 	Restore(ctx context.Context, tx db.Tx, s Subject, version int, by uuid.UUID) (Draft, error)
 	Rebase(ctx context.Context, tx db.Tx, id uuid.UUID) (Draft, []Conflict, error)
+	// Resolve acknowledges the conflicts a Rebase reported (additive); see Service.Resolve.
+	Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) (Draft, error)
 	// DirectPublish creates and publishes in one request (plans without draft_publish).
 	DirectPublish(ctx context.Context, tx db.Tx, s Subject, doc json.RawMessage, by uuid.UUID) (Version, error)
 }
