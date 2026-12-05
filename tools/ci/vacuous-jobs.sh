@@ -13,6 +13,8 @@ today=${VACUOUS_TODAY:-$(date -u +%Y-%m-%d)}
 out=${GITHUB_OUTPUT:-/dev/null}
 sum=${GITHUB_STEP_SUMMARY:-/dev/null}
 fail=0
+tmp=
+trap '[ -z "$tmp" ] || rm -rf "$tmp"' EXIT
 [ -f "$allow" ] || { echo "::error::allow file $allow missing"; exit 1; }
 
 # *_test.go files go selects: prints one absolute path per line. The flags mirror the integration-postgres job
@@ -67,14 +69,14 @@ for job in integration-postgres contract-dq-gen; do
       echo "::error::$job row expired on $exp (owner $owner): implement the check or renew the row in review"; fail=1; continue
     fi
     echo "::warning title=$job NOT RUN::$(esc "$reason (owner $owner, expires $exp)")"
-    echo "### $job: NOT RUN" >> "$sum"
-    echo "$reason. Owner $owner, row expires $exp. This is not a pass." >> "$sum"
-    echo "$job=not-run" >> "$out"
+    echo "### $job: NOT RUN" >> "$sum" || die "writing GITHUB_STEP_SUMMARY failed"
+    echo "$reason. Owner $owner, row expires $exp. This is not a pass." >> "$sum" || die "writing GITHUB_STEP_SUMMARY failed"
+    echo "$job=not-run" >> "$out" || die "writing GITHUB_OUTPUT failed"
   else
     if [ -n "$r" ]; then
       echo "::error::$job can run real checks now but its row in vacuous-jobs.allow still exists: delete the row"; fail=1; continue
     fi
-    echo "$job=run" >> "$out"
+    echo "$job=run" >> "$out" || die "writing GITHUB_OUTPUT failed"
   fi
 done
 exit $fail

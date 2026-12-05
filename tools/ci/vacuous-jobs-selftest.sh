@@ -1,5 +1,5 @@
 #!/bin/sh
-# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm> runs
+# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary> runs
 # the guard through a sed-weakened copy; the self-test must then FAIL (a mutant that passes is a hole in the test).
 set -u
 export GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local   # the platform of the CI runner that runs the integration job
@@ -16,6 +16,8 @@ case ${VACUOUS_MUTANT:-} in
   ignore-stale) sed 's/if \[ -n "\$r" \]; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-mktemp) sed 's/|| die "mktemp failed"/|| true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-comm) sed 's/|| die "comm failed"/|| true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-output) sed 's/ || die "writing GITHUB_OUTPUT failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-summary) sed 's/ || die "writing GITHUB_STEP_SUMMARY failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
 esac
 fail=0
 mk() { # name: stub tree (no tagged test, empty dq) or real tree (tagged test, dq with body)
@@ -71,6 +73,12 @@ for tool in mktemp comm; do
   expect "failing $tool fails the guard instead of passing" 1 "$work/stub" "$work/ok.allow" 2026-12-05
   PATH=$OLDPATH
 done
+GITHUB_OUTPUT=$work/nodir/o; export GITHUB_OUTPUT; expect "unwritable GITHUB_OUTPUT fails (not-run)" 1 "$work/stub" "$work/ok.allow" 2026-12-05; unset GITHUB_OUTPUT
+GITHUB_OUTPUT=$work/nodir/o; export GITHUB_OUTPUT; expect "unwritable GITHUB_OUTPUT fails (run)" 1 "$work/real" "$work/empty.allow" 2026-12-05; unset GITHUB_OUTPUT
+GITHUB_STEP_SUMMARY=$work/nodir/s; export GITHUB_STEP_SUMMARY; expect "unwritable GITHUB_STEP_SUMMARY fails" 1 "$work/stub" "$work/ok.allow" 2026-12-05; unset GITHUB_STEP_SUMMARY
+mkdir -p "$work/tmpd"; OLDPATH=$PATH; PATH=$work/only-comm:$PATH; TMPDIR=$work/tmpd; export TMPDIR
+sh "$guard" "$work/stub" "$work/ok.allow" >/dev/null 2>&1; PATH=$OLDPATH; unset TMPDIR
+[ -z "$(ls -A "$work/tmpd")" ] && echo "ok   temp dir is removed on a failure path" || { echo "FAIL temp dir left behind on a failure path"; fail=1; }
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
 expect "vacuous with a valid row passes" 0 "$work/stub" "$work/ok.allow" 2026-12-05
 expect "vacuous on the expiry day passes" 0 "$work/stub" "$work/ok.allow" 2027-01-31
