@@ -23,6 +23,7 @@ type Resolution struct{ Path, Action string }
 
 type Validation struct {
 	OK          bool
+	Pending     bool // the draft is above SyncValidateLimit and the job config.validate_draft was enqueued; the result is stored on the draft
 	Errors      []Issue
 	Warnings    []Issue
 	Resolutions []Resolution
@@ -30,17 +31,36 @@ type Validation struct {
 }
 
 type Draft struct {
-	ID       uuid.UUID
-	Subject  Subject
-	Version  int
-	Document json.RawMessage
-	Status   string
+	ID          uuid.UUID
+	Subject     Subject
+	Version     int
+	BaseVersion int // additive: the config_versions.version the draft started from
+	Document    json.RawMessage
+	Status      string
+	// ConflictToken and Conflicts are the unresolved rebase conflicts of the draft (additive): set while the draft carries them, also after a reload
+	// (Open of an existing draft returns them). Resolve needs the token, so an acknowledgement of one set cannot clear a newer one.
+	ConflictToken uuid.UUID
+	Conflicts     []Conflict
 }
 
+// Outcome of Publish. A draft that cannot be published because its base moved or the domain rejects it is NOT an error: the call returns a Version
+// with that Outcome, wrote nothing but the status of the draft, and the caller commits so the status persists. CALLERS MUST CHECK Outcome before using
+// Number or ID: a nil error does not mean a version was published.
+type Outcome string
+
+const (
+	OutcomePublished  Outcome = ""           // the version exists
+	OutcomeConflicted Outcome = "conflicted" // the live version moved past the draft's base; the draft is now conflicted (Rebase it)
+	OutcomeInvalid    Outcome = "invalid"    // the domain rejected the document (422 validation_failed); the draft is open again, Validation says why
+)
+
 type Version struct {
-	Subject Subject
-	Number  int
-	Comment string
+	ID         uuid.UUID // additive: config_versions.id
+	Subject    Subject
+	Number     int
+	Comment    string
+	Outcome    Outcome    // additive
+	Validation Validation // additive: set when Outcome is OutcomeInvalid
 }
 
 type Conflict struct{ Pointer string }
@@ -69,6 +89,8 @@ type Engine interface {
 	Discard(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) error
 	Restore(ctx context.Context, tx db.Tx, s Subject, version int, by uuid.UUID) (Draft, error)
 	Rebase(ctx context.Context, tx db.Tx, id uuid.UUID) (Draft, []Conflict, error)
+	// Resolve acknowledges the conflicts a Rebase reported, named by Draft.ConflictToken (additive); see Service.Resolve.
+	Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, token uuid.UUID, by uuid.UUID) (Draft, error)
 	// DirectPublish creates and publishes in one request (plans without draft_publish).
 	DirectPublish(ctx context.Context, tx db.Tx, s Subject, doc json.RawMessage, by uuid.UUID) (Version, error)
 }

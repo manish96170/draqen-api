@@ -6,7 +6,7 @@ type Class int
 
 const (
 	ClassNone        Class = iota
-	ClassConfig            // step 1: config_drafts, config_epochs
+	ClassConfig            // step 1: config_drafts, config_epochs, config_versions (written under the draft lock)
 	ClassStatus            // step 2: statuses and workflows, FOR KEY SHARE or stronger
 	ClassTeamCounter       // step 3: team_counters
 	ClassIssueRow          // step 4: issues rows locked or written
