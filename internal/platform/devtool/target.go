@@ -31,6 +31,7 @@ func (e Env) devTarget(dsn string, allowRemote bool) (string, error) {
 	if e.DSNHosts == nil {
 		return "", errors.New("--dsn cannot be verified in this binary (no DSN parser wired)")
 	}
+	dsn = rewriteLocalhost(u)
 	hosts, err := e.DSNHosts(dsn)
 	if err != nil || len(hosts) == 0 {
 		return "", fmt.Errorf("--dsn cannot be parsed to its effective hosts: %v", err)
@@ -54,11 +55,41 @@ func (e Env) devTarget(dsn string, allowRemote bool) (string, error) {
 	return dsn, nil
 }
 
-// isLoopback: localhost, a loopback IP or a unix socket directory.
+// isLoopback: a literal loopback IP or a unix socket directory. A name is never accepted, not even localhost: the driver would resolve it at
+// connect time, after this check, and a hosts file or resolver could answer with another address. rewriteLocalhost removes the name first.
 func isLoopback(h string) bool {
-	if h == "localhost" || strings.HasPrefix(h, "/") {
+	if strings.HasPrefix(h, "/") {
 		return true
 	}
 	ip := net.ParseIP(h)
 	return ip != nil && ip.IsLoopback()
+}
+
+func isLocalhostName(h string) bool {
+	return strings.TrimSuffix(strings.ToLower(h), ".") == "localhost"
+}
+
+// rewriteLocalhost returns the DSN with every host that is the name localhost (URL host and each entry of a host= list) replaced by the
+// literal 127.0.0.1. The rewritten string, not the original, is what dq dev hands to the migration runner and the server, so nothing is
+// resolved after the check and the check cannot go stale (no time-of-check to time-of-use gap).
+func rewriteLocalhost(u *url.URL) string {
+	c := *u
+	if isLocalhostName(c.Hostname()) {
+		c.Host = "127.0.0.1"
+		if p := u.Port(); p != "" {
+			c.Host = net.JoinHostPort("127.0.0.1", p)
+		}
+	}
+	q := c.Query()
+	if h := q.Get("host"); h != "" {
+		parts := strings.Split(h, ",")
+		for i, p := range parts {
+			if isLocalhostName(p) {
+				parts[i] = "127.0.0.1"
+			}
+		}
+		q.Set("host", strings.Join(parts, ","))
+		c.RawQuery = q.Encode()
+	}
+	return c.String()
 }

@@ -54,9 +54,9 @@ func (e Env) pick(key, def string) string {
 	return def
 }
 
-// devDSN is the owner DSN of the dev Postgres of deploy/compose/dev.yml (always localhost, a throwaway database).
+// devDSN is the owner DSN of the dev Postgres of deploy/compose/dev.yml (a literal 127.0.0.1, a throwaway database).
 func (e Env) devDSN() string {
-	return fmt.Sprintf("postgres://%s:%s@localhost:%s/%s?sslmode=disable", e.pick("PG_USER", "draqen_owner"),
+	return fmt.Sprintf("postgres://%s:%s@127.0.0.1:%s/%s?sslmode=disable", e.pick("PG_USER", "draqen_owner"),
 		e.pick("PG_PASSWORD", "draqen_dev"), e.pick("PG_PORT", "5432"), e.pick("PG_DB", "draqen"))
 }
 

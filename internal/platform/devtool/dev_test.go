@@ -62,7 +62,7 @@ func TestDevStubServesHealthAfterInfraAndMigrate(t *testing.T) {
 	if !hasLine(r.lines(), "compose -p "+env.project()+" -f deploy/compose/dev.yml up -d --wait postgres mailpit") {
 		t.Fatalf("%v", r.lines())
 	}
-	if len(order) != 1 || !strings.Contains(order[0], "up postgres://draqen_owner:draqen_dev@localhost:55432/draqen") {
+	if len(order) != 1 || !strings.Contains(order[0], "up postgres://draqen_owner:draqen_dev@127.0.0.1:55432/draqen") {
 		t.Fatalf("migrate %v", order)
 	}
 	if !strings.Contains(errb.String(), "dev stub") {

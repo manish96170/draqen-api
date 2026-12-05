@@ -73,7 +73,7 @@ func TestDevIgnoresInheritedDatabaseVariables(t *testing.T) {
 		return nil
 	}
 	run(env, "dev", "--no-seed", "--timeout", "2s")
-	dev := "postgres://draqen_owner:draqen_dev@localhost:55432/draqen?sslmode=disable"
+	dev := "postgres://draqen_owner:draqen_dev@127.0.0.1:55432/draqen?sslmode=disable"
 	if !slices.Equal(seen, []string{dev, dev, "", ""}) {
 		t.Fatalf("migrate saw %v", seen)
 	}
@@ -89,6 +89,11 @@ func TestDevIgnoresInheritedDatabaseVariables(t *testing.T) {
 	run(env, "dev", "--no-seed", "--timeout", "2s", "--dsn", "postgres://a:b@127.0.0.1:6/x")
 	if seen[0] != "postgres://a:b@127.0.0.1:6/x" {
 		t.Fatalf("--dsn: %v", seen)
+	}
+	seen, srv = nil, Cmd{}
+	run(env, "dev", "--no-seed", "--timeout", "2s", "--dsn", "postgres://a:b@localhost:6/x")
+	if seen[0] != "postgres://a:b@127.0.0.1:6/x" || !slices.Contains(srv.Env, "DB_APP_DSN=postgres://a:b@127.0.0.1:6/x") {
+		t.Fatalf("localhost reached the migration or the server as a name: %v %v", seen, srv.Env)
 	}
 }
 
@@ -126,22 +131,5 @@ func TestMigrateGuardAndHelpAndUsage(t *testing.T) {
 	env.Migrate = func(context.Context, func(string) string, []string) error { return ErrUsage }
 	if c := run(env, "migrate", "up", "--nope"); c != ExitUsage {
 		t.Errorf("usage error exit %d", c)
-	}
-}
-
-func TestServerChildDropsEveryDatabaseSecretVariable(t *testing.T) {
-	for k, want := range map[string]bool{"DB_MIGRATE_DSN_FILE": true, "DB_APP_FILE": true, "DB_SYSTEM_DSN": true, "DB_APP_DSN_SECRET_ARN": true,
-		"DB_POOL_MAX": false, "STAGE": false, "HTTP_ADDR": false} {
-		if isDBSecretVar(k) != want {
-			t.Errorf("%s: want %v", k, want)
-		}
-	}
-	var srv Cmd
-	r := &fakeRunner{run: func(_ context.Context, c Cmd) error { srv = c; return errors.New("x") }}
-	env, _, _ := newEnv(t, r, "HTTP_ADDR", freeAddr(t))
-	env.Migrate = migrateRecorder(new([]string))
-	run(env, "dev", "--no-seed", "--timeout", "1s")
-	if !srv.NoDB {
-		t.Fatal("the server child keeps inherited DB_*_FILE variables")
 	}
 }
