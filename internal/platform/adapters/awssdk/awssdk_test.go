@@ -84,12 +84,11 @@ func TestSQSMapsEntriesAndFailures(t *testing.T) {
 	}
 }
 
-func TestLazyLoadsOnFirstUseKeepsASuccessAndHonoursCancellation(t *testing.T) {
+func TestLazyLoadsOnFirstUseAndKeepsOnlyASuccess(t *testing.T) {
 	calls := 0
 	boom := errors.New("no config")
 	fail := boom
-	var seen context.Context
-	a := LazySSM(func(ctx context.Context) (aws.Config, error) { calls++; seen = ctx; return aws.Config{}, fail })
+	a := LazySSM(func(context.Context) (aws.Config, error) { calls++; return aws.Config{}, fail })
 	if calls != 0 {
 		t.Fatal("config loaded before first use")
 	}
@@ -98,9 +97,6 @@ func TestLazyLoadsOnFirstUseKeepsASuccessAndHonoursCancellation(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	cancel()
-	if seen.Err() == nil {
-		t.Error("the loader must receive the caller's context")
-	}
 	fail = nil // a failed (or cancelled) first load is not cached
 	_, _ = a.GetParameters(context.Background(), []string{"/a"})
 	_, _ = a.GetParameters(context.Background(), []string{"/a"})

@@ -31,3 +31,14 @@ func (e *ConfigError) err() error {
 	sort.Strings(e.Missing)
 	return e
 }
+
+// MissingPortsError is returned by BuildWith when ports a profile needs were not supplied. Ports holds only the fixed names written in
+// Options.missing, so a caller may print it; a caller must still match it with errors.As, never by its text.
+type MissingPortsError struct {
+	Profile Profile
+	Ports   []string
+}
+
+func (e *MissingPortsError) Error() string {
+	return fmt.Sprintf("bootstrap: missing ports for profile %s: %s", e.Profile, strings.Join(e.Ports, ", "))
+}

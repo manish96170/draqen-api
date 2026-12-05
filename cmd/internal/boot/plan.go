@@ -2,6 +2,7 @@ package boot
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 
@@ -92,13 +93,15 @@ func (p *Plan) checkRelay() error {
 	return nil
 }
 
-// explain makes a Build failure safe to print: the missing-port list is names only and stays; any other failure keeps its text out of the
-// logs (it may quote a value) and is described by its class.
+// explain makes a Build failure safe to print. Only a *bootstrap.MissingPortsError (matched with errors.As, built from the fixed port names of
+// bootstrap) keeps a message, and that message is rebuilt from its fields; any other failure, whatever its text, is described by its class.
 func explain(err error) error {
-	if !strings.Contains(err.Error(), "missing ports for profile") {
+	var mp *bootstrap.MissingPortsError
+	if !errors.As(err, &mp) {
 		return &SafeError{Class: "start", Msg: "start failed, details withheld; see the correlation id", Cause: err}
 	}
-	return &SafeError{Class: "missing-ports", Cause: err, Msg: err.Error() + "; boot: open items (F00-U23 hand-offs, none approved): " +
+	return &SafeError{Class: "missing-ports", Cause: err, Msg: "boot: missing ports for profile " + string(mp.Profile) + ": " + strings.Join(mp.Ports, ", ") +
+		"; boot: open items (F00-U23 hand-offs, none approved): " +
 		"no Postgres flags.Source and no authz.SnapshotLoader exist yet; " +
 		"the api profile has no system pool, so ratelimit.PgStore cannot serve it and a LimiterStore must be injected; " +
 		"the events catalogue needs a build with -tags eventcat; inject the ports through boot.Inputs.Options"}

@@ -3,9 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
-	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -35,7 +33,7 @@ func BuildWith(ctx context.Context, o Options, p Profile, mods ...Module) (*App,
 		return nil, err
 	}
 	if miss := o.missing(st, pools); len(miss) > 0 {
-		return nil, fmt.Errorf("bootstrap: missing ports for profile %s: %s", p, strings.Join(miss, ", "))
+		return nil, &MissingPortsError{Profile: p, Ports: miss}
 	}
 	if o.Secrets == nil {
 		o.Secrets = defaultSecrets(o.SSM)

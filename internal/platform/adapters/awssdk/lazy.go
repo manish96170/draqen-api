@@ -3,6 +3,7 @@ package awssdk
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -19,27 +20,59 @@ type Loader func(ctx context.Context) (aws.Config, error)
 // DefaultLoader is config.LoadDefaultConfig.
 func DefaultLoader(ctx context.Context) (aws.Config, error) { return config.LoadDefaultConfig(ctx) }
 
-// lazy loads the config on first use with the caller's context, so a cancelled caller stops the load. Only a success is kept: a failure
-// (including a cancelled first call) is not cached and the next call loads again.
+// loadTimeout bounds a config load, which runs detached from the callers that wait for it.
+const loadTimeout = 30 * time.Second
+
+// lazy loads the config once, on first use. One loader runs at a time, detached from any caller's cancellation (a first caller that gives up
+// must not fail the others) but bounded by loadTimeout; every caller waits with its own context and returns as soon as that is done. Only a
+// success is kept: a failed load is delivered to the callers that waited for it and the next call starts a new one.
 type lazy struct {
-	load Loader
-	mu   sync.Mutex
-	done bool
+	load   Loader
+	mu     sync.Mutex
+	done   bool
+	cfg    aws.Config
+	flight *flight
+}
+
+type flight struct {
+	done chan struct{}
 	cfg  aws.Config
+	err  error
 }
 
 func (l *lazy) get(ctx context.Context) (aws.Config, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	if l.done {
+		defer l.mu.Unlock()
 		return l.cfg, nil
 	}
-	cfg, err := l.load(ctx)
-	if err != nil {
-		return aws.Config{}, err
+	f := l.flight
+	if f == nil {
+		f = &flight{done: make(chan struct{})}
+		l.flight = f
+		go l.run(context.WithoutCancel(ctx), f)
 	}
-	l.cfg, l.done = cfg, true
-	return cfg, nil
+	l.mu.Unlock()
+	select {
+	case <-f.done:
+		return f.cfg, f.err
+	case <-ctx.Done():
+		return aws.Config{}, ctx.Err()
+	}
+}
+
+func (l *lazy) run(ctx context.Context, f *flight) {
+	ctx, cancel := context.WithTimeout(ctx, loadTimeout)
+	defer cancel()
+	cfg, err := l.load(ctx)
+	l.mu.Lock()
+	if err == nil {
+		l.cfg, l.done = cfg, true
+	}
+	l.flight = nil
+	l.mu.Unlock()
+	f.cfg, f.err = cfg, err
+	close(f.done)
 }
 
 // LazySSM builds the SSM client on the first GetParameters call; a process without SSM references never loads AWS config.
