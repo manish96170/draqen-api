@@ -85,3 +85,21 @@ The probe pulled in no non-AWS third-party module. Notices to carry:
 - Apache-2.0 requires the licence text and NOTICE content to accompany a redistribution.
 
 Re-run this check against the real go.sum when the dependency is added. Other AWS service modules not in the probe: UNVERIFIED (expected to carry the same LICENSE, not read).
+
+## OpenAPI contract harness (added by F00-U27, `internal/platform/testkit/conformance`)
+
+Added to go.mod by F00-U27. The four modules below are imported by the conformance package, which only test code uses: `go list -deps ./cmd/...` lists none of them, so they are in no shipped binary, but they are in test builds. Every licence file was read from the downloaded module source (Go module cache) on Dec 5, 2026.
+
+| Module | Version | Licence | Copyright | Direct |
+|---|---|---|---|---|
+| github.com/getkin/kin-openapi | v0.153.0 | MIT | Copyright (c) 2017-2018 the project authors | yes |
+| github.com/go-openapi/jsonpointer | v0.22.5 | Apache-2.0 (NOTICE below) | Copyright 2015-2025 go-swagger maintainers | no |
+| github.com/go-openapi/swag/jsonname | v0.25.5 | Apache-2.0 (no NOTICE file) | Copyright 2015-2025 go-swagger maintainers (SPDX header) | no |
+| go.yaml.in/yaml/v4 | v4.0.0 | Apache-2.0 for most files; the libyaml port under `internal/libyaml` is MIT (NOTICE below) | Copyright 2011-2019 Canonical Ltd; 2025 The go-yaml Project Contributors; 2006-2010 Kirill Simonov (libyaml files) | no |
+
+Notices to carry if a binary ever includes them:
+
+- `NOTICE` of go-openapi/jsonpointer: "Copyright 2015-2025 go-swagger maintainers"; the software derives from sigu-399/jsonpointer (Copyright 2013 sigu-399), which the NOTICE recalls.
+- `NOTICE` of go.yaml.in/yaml/v4: the libyaml-derived files are MIT (Copyright 2006-2010 Kirill Simonov); the remaining files are Apache-2.0 (Copyright 2011-2019 Canonical Ltd, 2025 The go-yaml Project Contributors).
+
+Module graph only (named by go.mod files of the new modules, not compiled anywhere): github.com/gorilla/mux v1.8.0 (BSD-3-Clause, Copyright (c) 2012-2018 The Gorilla Authors; kin-openapi's gorillamux router, which this repository does not import) and github.com/go-openapi/testify/v2 v2.4.0 (Apache-2.0). No copyleft, network-copyleft or unknown licence was found among the six. `github.com/kr/text` left the indirect block of go.mod when `go mod tidy` ran (still in the module graph, MIT).
