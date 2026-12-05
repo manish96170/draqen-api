@@ -1,5 +1,5 @@
 #!/bin/sh
-# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary|ignore-summary2|ignore-date|ignore-today-format|ignore-expiry-format> runs
+# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error|ignore-mktemp|ignore-comm|ignore-output|ignore-summary|ignore-awk|ignore-sort|ignore-date|ignore-today-format|ignore-expiry-format> runs
 # the guard through a sed-weakened copy; the self-test must then FAIL (a mutant that passes is a hole in the test).
 set -u
 export GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local   # the platform of the CI runner that runs the integration job
@@ -10,7 +10,7 @@ case ${VACUOUS_MUTANT:-} in
   ignore-expiry) sed 's/if ! \[ "\$today_n" -le "\$exp_n" \] 2>\/dev\/null; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-missing) sed 's/if \[ -z "\$r" \]; then/if [ -z "$r" ]; then echo "$job=not-run" >> "$out"; continue; fi; if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-fields) sed 's/if ! \[ "\$nf" -eq 4 \] 2>\/dev\/null; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
-  no-escape) sed 's/\$(esc "\(.*\)")::/\1::/;s/::\$(esc "\(.*\)")"$/::\1"/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  no-escape) sed 's/msg=\$(esc "\(.*\)") || die "awk failed"/msg="\1"/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-tag) sed 's/\${1:+-tags "\$1"}//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   swallow-error) sed 's/\.\/\.\.\.) || return 1/.\/...) || true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-stale) sed 's/if \[ -n "\$r" \]; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
@@ -18,10 +18,11 @@ case ${VACUOUS_MUTANT:-} in
   ignore-comm) sed 's/|| die "comm failed"/|| true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-output) sed 's/ || die "writing GITHUB_OUTPUT failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-summary) sed 's/ || die "writing GITHUB_STEP_SUMMARY failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
-  ignore-summary2) sed '/This is not a pass/s/ || die "writing GITHUB_STEP_SUMMARY failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-date) sed 's/ || die "date failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-today-format) sed '/^valid_date "\$today"/d;s/if ! \[ "\$today_n" -le "\$exp_n" \] 2>\/dev\/null; then/if [ "$today_n" -gt "$exp_n" ]; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-expiry-format) sed 's/ || ! valid_date "\$exp"//;s/if ! \[ "\$today_n" -le "\$exp_n" \] 2>\/dev\/null; then/if [ "$today_n" -gt "$exp_n" ]; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-awk) sed 's/ || die "awk failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-sort) sed 's/ || die "go list -tags integration failed"//;s/ || die "go list failed"//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
 esac
 fail=0
 mk() { # name: stub tree (no tagged test, empty dq) or real tree (tagged test, dq with body)
@@ -86,6 +87,18 @@ sh "$guard" "$work/stub" "$work/ok.allow" >/dev/null 2>&1; PATH=$OLDPATH; unset 
 for tool in date-old date-garbage; do mkdir -p "$work/$tool"; done
 printf '#!/bin/sh\necho 2020-01-01\nexit 1\n' > "$work/date-old/date"; printf '#!/bin/sh\necho oops\n' > "$work/date-garbage/date"
 chmod +x "$work/date-old/date" "$work/date-garbage/date"
+# tools that print their normal output and then exit nonzero: a pipeline would hide the status
+for tool in awk sort; do
+  mkdir -p "$work/late-$tool"; real=$(command -v "$tool")
+  printf '#!/bin/sh\n%s "$@"\nexit 1\n' "$real" > "$work/late-$tool/$tool"; chmod +x "$work/late-$tool/$tool"
+  OLDPATH=$PATH; PATH=$work/late-$tool:$PATH
+  expect "$tool exiting 1 after its output fails the guard" 1 "$work/stub" "$work/ok.allow" 2026-12-05
+  PATH=$OLDPATH
+done
+mkdir -p "$work/late-grep"; printf '#!/bin/sh\nexit 2\n' > "$work/late-grep/grep"; chmod +x "$work/late-grep/grep"
+OLDPATH=$PATH; PATH=$work/late-grep:$PATH
+expect "grep erroring fails the guard" 1 "$work/stub" "$work/ok.allow" 2026-12-05
+PATH=$OLDPATH
 for tool in date-old date-garbage; do
   OLDPATH=$PATH; PATH=$work/$tool:$PATH
   expect "$tool shim fails the guard" 1 "$work/stub" "$work/ok.allow" ""
@@ -95,12 +108,6 @@ for e in 2027-13-45 20270131 2027-01-31x soon 2027-1-31; do
   rows $e > "$work/malformed.allow"; expect "malformed expiry $e fails" 1 "$work/stub" "$work/malformed.allow" 2026-12-05
 done
 expect "malformed today fails" 1 "$work/stub" "$work/ok.allow" 2026-12-5
-# the second summary write must fail on its own: a file size limit lets the short first line fit and the long second one not
-long=$(awk 'BEGIN { while (i++ < 3000) printf "x" }')
-printf 'integration-postgres | %s | o | 2027-01-31\ncontract-dq-gen | r | o | 2027-01-31\n' "$long" > "$work/long.allow"
-head -c 400 /dev/zero > "$work/sum"
-res=$( ulimit -f 1 2>/dev/null; trap '' XFSZ; GITHUB_STEP_SUMMARY=$work/sum VACUOUS_TODAY=2026-12-05 sh "$guard" "$work/stub" "$work/long.allow" 2>&1 | cat; true )
-case $res in *'writing GITHUB_STEP_SUMMARY failed'*) echo "ok   second summary write failing fails the guard" ;; *) echo "FAIL second summary write did not fail the guard"; fail=1 ;; esac
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
 expect "vacuous with a valid row passes" 0 "$work/stub" "$work/ok.allow" 2026-12-05
 expect "vacuous on the expiry day passes" 0 "$work/stub" "$work/ok.allow" 2027-01-31

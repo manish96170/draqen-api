@@ -11,10 +11,16 @@ root=${1:-.}
 allow=${2:-$root/tools/ci/vacuous-jobs.allow}
 die() { echo "::error::$1" >&2; exit 1; }
 # Every check below fails closed: a command that errors must never read as "not vacuous" or "not expired".
-valid_date() { printf '%s\n' "$1" | grep -Eq '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'; }
+# No pipelines anywhere in this script: a pipeline reports only its last command's status, so data goes in through
+# here-documents or arguments and each command's own status is checked.
+valid_date() { grep -Eq '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' <<EOF
+$1
+EOF
+}
+date_num() { d_rest=${1#*-}; printf '%s%s%s' "${1%%-*}" "${d_rest%%-*}" "${d_rest#*-}"; }   # 2027-01-31 -> 20270131
 if [ -n "${VACUOUS_TODAY:-}" ]; then today=$VACUOUS_TODAY; else today=$(date -u +%Y-%m-%d) || die "date failed"; fi
 valid_date "$today" || die "today is not a YYYY-MM-DD date: $today"
-today_n=$(printf '%s' "$today" | tr -d -) || die "tr failed"
+today_n=$(date_num "$today") || die "date_num failed"
 out=${GITHUB_OUTPUT:-/dev/null}
 sum=${GITHUB_STEP_SUMMARY:-/dev/null}
 fail=0
@@ -27,7 +33,9 @@ trap '[ -z "$tmp" ] || rm -rf "$tmp"' EXIT
 test_files() { # tags-flag-value (may be empty); status is go list's, not sort's
   out=$(cd "$root" && CGO_ENABLED=1 go list -race ${1:+-tags "$1"} \
     -f '{{$d := .Dir}}{{range .TestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}' ./...) || return 1
-  printf '%s\n' "$out" | LC_ALL=C sort
+  LC_ALL=C sort <<EOF
+$out
+EOF
 }
 
 is_vacuous() { # job -> 0 when its precondition is absent
@@ -46,42 +54,56 @@ is_vacuous() { # job -> 0 when its precondition is absent
     contract-dq-gen)
       set -- "$root"/cmd/dq/*.go
       [ -e "$1" ] || return 0   # no Go file at all
-      n=$(awk '!/^[ \t]*(\/\/.*)?$/ && !/^(package main|func main\(\) *\{ *\}|func main\(\) *\{|\})$/ {n++} END {print n + 0}' "$@") || die "reading cmd/dq failed"
+      n=$(awk '!/^[ \t]*(\/\/.*)?$/ && !/^(package main|func main\(\) *\{ *\}|func main\(\) *\{|\})$/ {n++} END {print n + 0}' "$@") || die "awk failed"
       [ "$n" = 0 ] ;;
   esac
 }
 
 # GitHub workflow-command data escaping: % first, then CR and LF
-esc() { printf '%s' "$1" | awk 'BEGIN{ORS=""} {gsub(/%/,"%25"); gsub(/\r/,"%0D"); if(NR>1) printf "%%0A"; print}'; }
+esc() { awk 'BEGIN{ORS=""} {gsub(/%/,"%25"); gsub(/\r/,"%0D"); if(NR>1) printf "%%0A"; print}' <<EOF
+$1
+EOF
+}
+field() { awk -F'|' -v n="$2" '{f=$n; gsub(/^[ \t]+|[ \t]+$/,"",f); print f}' <<EOF
+$1
+EOF
+}
+nfields() { awk -F'|' '{print NF}' <<EOF
+$1
+EOF
+}
 
 row() { # grep status 1 only means "no non-comment line"; anything above is an error
   body=$(grep -v '^[[:space:]]*#' "$allow"); rc=$?; [ "$rc" -le 1 ] || return 1
-  printf '%s\n' "$body" | awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {print; exit}'
+  awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {print; exit}' <<EOF
+$body
+EOF
 }
 
 for job in integration-postgres contract-dq-gen; do
-  r=$(row "$job") || die "reading the allow file failed"
+  r=$(row "$job") || die "awk failed"
   if is_vacuous "$job"; then
     if [ -z "$r" ]; then
       echo "::error::$job verifies nothing and has no row in tools/ci/vacuous-jobs.allow"; fail=1; continue
     fi
-    nf=$(echo "$r" | awk -F'|' '{print NF}') || die "awk failed"
+    nf=$(nfields "$r") || die "awk failed"
     if ! [ "$nf" -eq 4 ] 2>/dev/null; then
       echo "::error::$job row must have exactly 4 | separated fields (job | reason | owner | expiry)"; fail=1; continue
     fi
-    reason=$(echo "$r" | awk -F'|' '{print $2}' | sed 's/^ *//;s/ *$//')
-    owner=$(echo "$r" | awk -F'|' '{print $3}' | sed 's/^ *//;s/ *$//')
-    exp=$(echo "$r" | awk -F'|' '{print $4}' | sed 's/^ *//;s/ *$//')
+    reason=$(field "$r" 2) || die "awk failed"
+    owner=$(field "$r" 3) || die "awk failed"
+    exp=$(field "$r" 4) || die "awk failed"
     if [ -z "$reason" ] || [ -z "$owner" ] || ! valid_date "$exp"; then
       echo "::error::$job row needs reason, owner and a YYYY-MM-DD expiry"; fail=1; continue
     fi
-    exp_n=$(printf '%s' "$exp" | tr -d -) || die "tr failed"
+    exp_n=$(date_num "$exp") || die "date_num failed"
     if ! [ "$today_n" -le "$exp_n" ] 2>/dev/null; then
       echo "::error::$job row expired on $exp (owner $owner): implement the check or renew the row in review"; fail=1; continue
     fi
-    echo "::warning title=$job NOT RUN::$(esc "$reason (owner $owner, expires $exp)")"
-    echo "### $job: NOT RUN" >> "$sum" || die "writing GITHUB_STEP_SUMMARY failed"
-    echo "$reason. Owner $owner, row expires $exp. This is not a pass." >> "$sum" || die "writing GITHUB_STEP_SUMMARY failed"
+    msg=$(esc "$reason (owner $owner, expires $exp)") || die "awk failed"
+    echo "::warning title=$job NOT RUN::$msg"
+    printf '### %s: NOT RUN\n%s. Owner %s, row expires %s. This is not a pass.\n' "$job" "$reason" "$owner" "$exp" >> "$sum" \
+      || die "writing GITHUB_STEP_SUMMARY failed"   # one write, so there is no partially written summary to miss
     echo "$job=not-run" >> "$out" || die "writing GITHUB_OUTPUT failed"
   else
     if [ -n "$r" ]; then
