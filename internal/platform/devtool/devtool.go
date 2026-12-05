@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
@@ -155,4 +156,4 @@ func (e Env) parse(fs *flag.FlagSet, args []string) error {
 	return nil
 }
 
-func isHelp(a []string) bool { return len(a) == 1 && (a[0] == "-h" || a[0] == "--help") }
+func isHelp(a []string) bool { return slices.Equal(a, []string{"-h"}) || slices.Equal(a, []string{"--help"}) }
