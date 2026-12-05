@@ -81,6 +81,9 @@ func (e *Service) Open(ctx context.Context, tx db.Tx, s Subject, by uuid.UUID) (
 	if err := e.gate(ctx, ws, dom); err != nil {
 		return Draft{}, err
 	}
+	if err := lockEpochs(ctx, tx, ws); err != nil {
+		return Draft{}, err
+	}
 	var d draftRow
 	switch err := d.scan(queryRow(ctx, tx, draftOfSubj, ws, s.Domain, nilIfZero(s.ID))); {
 	case err == nil:
@@ -110,10 +113,7 @@ func (e *Service) create(ctx context.Context, tx db.Tx, ws uuid.UUID, s Subject,
 	}
 	id := ids.New()
 	if _, err := execSQL(ctx, tx, insertDraft, id, ws, s.Domain, nilIfZero(s.ID), t, []byte(doc), cur, by); err != nil {
-		if isUnique(err) {
-			return Draft{}, conflict(ErrDraftExists, nil)
-		}
-		return Draft{}, err
+		return Draft{}, mapWrite(err)
 	}
 	return Draft{ID: id, Subject: s, Version: 1, BaseVersion: cur, Document: doc, Status: "open"}, nil
 }
@@ -133,7 +133,7 @@ func (e *Service) Save(ctx context.Context, tx db.Tx, id uuid.UUID, doc json.Raw
 		return d.out(), nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return Draft{}, err
+		return Draft{}, mapWrite(err)
 	}
 	cur, err := loadDraft(ctx, tx, ws, id, false)
 	switch {

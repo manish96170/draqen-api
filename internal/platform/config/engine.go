@@ -12,7 +12,6 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/entitlements"
-	"github.com/manish96170/draqen-api/internal/platform/idempotency"
 )
 
 const (
@@ -32,6 +31,7 @@ var (
 	ErrDraftNotOpen      = errors.New("config: the draft is not open")
 	ErrDraftExists       = errors.New("config: the subject already has an open draft")
 	ErrUndeclaredEpoch   = errors.New("config: Apply reported an epoch the engine did not bump before it")
+	ErrUnresolved        = errors.New("config: the draft has unresolved rebase conflicts; resolve it first")
 	ErrStaleVersion      = errors.New("config: the draft changed since it was read")
 )
 
@@ -39,6 +39,9 @@ var (
 type Deps struct {
 	Domains      []Domain
 	Entitlements entitlements.Service
+	// AsyncValidation hands drafts above SyncValidateLimit to the job config.validate_draft and answers Pending. Off by default: no worker handler is
+	// wired yet, so a Pending answer would never resolve. Off, every draft is validated inline whatever its size.
+	AsyncValidation bool
 }
 
 // Service is the Engine: drafts, validation, publish, restore, rebase. Every method runs in the caller's transaction and takes the workspace from
@@ -46,12 +49,13 @@ type Deps struct {
 type Service struct {
 	domains map[string]Domain
 	ent     entitlements.Service
+	async   bool
 }
 
 var _ Engine = (*Service)(nil)
 
 func New(d Deps) (*Service, error) {
-	s := &Service{domains: map[string]Domain{}, ent: d.Entitlements}
+	s := &Service{domains: map[string]Domain{}, ent: d.Entitlements, async: d.AsyncValidation}
 	for _, dom := range d.Domains {
 		n := dom.Name()
 		if !knownDomain(n) || s.domains[n] != nil {
@@ -112,6 +116,11 @@ func conflict(cause error, current any) error {
 	return err
 }
 
+func isCheck(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && pg.Code == "23514"
+}
+
 func isUnique(err error) bool {
 	var pg *pgconn.PgError
 	return errors.As(err, &pg) && pg.Code == "23505"
@@ -124,19 +133,15 @@ func nilIfZero(id uuid.UUID) any {
 	return id
 }
 
-// checkDoc refuses what the table or the checksum cannot hold: not JSON, above 5 MB, or without an RFC 8785 form.
+// checkDoc refuses what the table or the checksum cannot hold: not canonicalisable (see Canonical), or above 5,000,000 bytes as jsonb prints it
+// (the CHECK is on octet_length(document::text), which adds a space after every ':' and ',').
 func checkDoc(doc json.RawMessage) error {
-	bad := func(msg string) error {
-		return apperr.Validation(apperr.FieldError{Path: "/document", Message: msg, Code: "config.document_invalid"})
+	_, extra, err := Canonical(doc)
+	if err == nil && len(doc)+extra > MaxDocumentBytes {
+		err = bad("the document is above %d bytes", MaxDocumentBytes)
 	}
-	switch {
-	case len(doc) > MaxDocumentBytes:
-		return bad("the document is above 5000000 bytes")
-	case !json.Valid(doc):
-		return bad("the document is not JSON")
-	}
-	if _, ok := idempotency.CanonicalJSON(doc); !ok {
-		return bad("the document has no canonical JSON form (duplicate member names or a number out of range)")
+	if err != nil {
+		return apperr.Validation(apperr.FieldError{Path: "/document", Message: err.Error(), Code: "config.document_invalid"})
 	}
 	return nil
 }

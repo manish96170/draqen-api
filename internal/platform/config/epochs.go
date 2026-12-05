@@ -2,9 +2,11 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -74,11 +76,17 @@ func Bump(ctx context.Context, tx db.Tx, ws uuid.UUID, kind string) error {
 	return err
 }
 
-// lockEpochs creates the row when missing and locks it for the rest of the transaction.
+// lockEpochs locks the epoch row of the workspace for the rest of the transaction (lock-order step 1) and creates it when missing. Every engine call that
+// reads the live state and then writes (Open, Restore, Rebase, Resolve, Publish, DirectPublish) takes it FIRST, before any draft row, so a concurrent publish
+// of any subject cannot slip between the snapshot and the version read, and the two orders cannot deadlock.
 func lockEpochs(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
+	var n int64
+	err := queryRow(ctx, tx, lockEpochsSQL, ws).Scan(&n)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
 	if _, err := execSQL(ctx, tx, initEpochsSQL, ws); err != nil {
 		return err
 	}
-	var n int64
 	return queryRow(ctx, tx, lockEpochsSQL, ws).Scan(&n)
 }

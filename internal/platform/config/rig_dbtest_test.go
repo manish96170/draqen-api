@@ -33,8 +33,10 @@ var (
 
 func catalogue(typ string) (events.CatEvent, bool) {
 	switch typ {
-	case "config_version.published", "config_version.restored", "config_draft.discarded":
+	case "config_version.published", "config_version.restored":
 		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "V", Ordering: "W", Audit: true}, true
+	case "config_draft.discarded": // catalogue 3.22: idempotency N, audit only
+		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "N", Ordering: "W", Audit: true}, true
 	}
 	return events.CatEvent{}, false
 }
@@ -59,7 +61,9 @@ type rig struct {
 	clk *clock.FakeClock
 }
 
-func newRig(t *testing.T, ent entitlements.Service) *rig {
+func newRig(t *testing.T, ent entitlements.Service) *rig { return newRigWith(t, ent, false) }
+
+func newRigWith(t *testing.T, ent entitlements.Service, async bool) *rig {
 	t.Helper()
 	if ent == nil {
 		ent = allowEnt{}
@@ -71,7 +75,7 @@ func newRig(t *testing.T, ent entitlements.Service) *rig {
 	}
 	t.Cleanup(dbh.Close)
 	r := &rig{d: d, dbh: dbh, dom: &fakeDomain{name: "workflow", ent: "draft_publish", live: json.RawMessage(`{}`)}, clk: clock.Fake(t0)}
-	if r.eng, err = config.New(config.Deps{Domains: []config.Domain{r.dom}, Entitlements: ent}); err != nil {
+	if r.eng, err = config.New(config.Deps{Domains: []config.Domain{r.dom}, Entitlements: ent, AsyncValidation: async}); err != nil {
 		t.Fatal(err)
 	}
 	return r

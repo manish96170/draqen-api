@@ -16,6 +16,10 @@ func TestDiffIsRFC6902(t *testing.T) {
 		{"pointer escapes", `{"a/b":1,"c~d":1}`, `{"a/b":2,"c~d":2}`, `[{"op":"replace","path":"/a~1b","value":2},{"op":"replace","path":"/c~0d","value":2}]`},
 		{"type change", `{"a":{"x":1}}`, `{"a":[1]}`, `[{"op":"replace","path":"/a","value":[1]}]`},
 		{"null is a value", `{"a":null}`, `{}`, `[{"op":"remove","path":"/a"}]`},
+		{"add null keeps value", `{}`, `{"a":null}`, `[{"op":"add","path":"/a","value":null}]`},
+		{"replace by null keeps value", `{"a":1}`, `{"a":null}`, `[{"op":"replace","path":"/a","value":null}]`},
+		{"replace null", `{"a":null}`, `{"a":false}`, `[{"op":"replace","path":"/a","value":false}]`},
+		{"array add null", `[]`, `[null]`, `[{"op":"add","path":"/0","value":null}]`},
 	}
 	for _, c := range cases {
 		got, err := Diff(json.RawMessage(c.from), json.RawMessage(c.to))

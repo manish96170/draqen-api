@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
@@ -52,4 +53,15 @@ func queryRows(ctx context.Context, q db.Querier, sql string, args ...any) (pgx.
 		return nil, nil, err
 	}
 	return rows, func() { rows.Close(); _ = br.Close() }, nil
+}
+
+// mapWrite turns the two constraint failures a caller can cause into API errors: a second open draft (23505) and a document the CHECK refuses (23514).
+func mapWrite(err error) error {
+	switch {
+	case isUnique(err):
+		return conflict(ErrDraftExists, nil)
+	case isCheck(err):
+		return apperr.Validation(apperr.FieldError{Path: "/document", Message: "the document is above 5000000 bytes", Code: "config.document_invalid"})
+	}
+	return err
 }

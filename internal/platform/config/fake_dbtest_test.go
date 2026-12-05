@@ -5,6 +5,7 @@ package config_test
 import (
 	"context"
 	"encoding/json"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -15,6 +16,9 @@ import (
 
 // fakeDomain keeps its live state in memory: Apply makes the draft live. Fields steer the failure cases.
 type fakeDomain struct {
+	mu        sync.Mutex
+	entered   chan struct{} // closed-by-send when Apply starts, when set
+	hold      chan struct{} // Apply waits for it to be closed, when set
 	name, ent string
 	live      json.RawMessage
 	invalid   func(doc json.RawMessage) bool
@@ -28,6 +32,8 @@ func (f *fakeDomain) Name() string           { return f.name }
 func (f *fakeDomain) EntitlementKey() string { return f.ent }
 
 func (f *fakeDomain) Snapshot(context.Context, db.Querier, uuid.UUID, config.Subject) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.live, nil
 }
 
@@ -48,7 +54,13 @@ func (f *fakeDomain) Apply(ctx context.Context, tx db.Tx, _ *events.Unit, _ uuid
 	if f.applyErr != nil {
 		return config.Applied{}, f.applyErr
 	}
+	if f.entered != nil {
+		f.entered <- struct{}{}
+		<-f.hold
+	}
+	f.mu.Lock()
 	f.live = draft
 	f.applied++
+	f.mu.Unlock()
 	return config.Applied{Epochs: f.epochs}, nil
 }

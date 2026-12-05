@@ -50,7 +50,13 @@ func TestMerge3(t *testing.T) {
 		{"edit against removal conflicts", `{"a":1,"b":1}`, `{"a":1}`, `{"a":1,"b":2}`, `{"a":1,"b":2}`, []string{"/b"}},
 		{"arrays of one length merge by index", `[1,2]`, `[1,5]`, `[9,2]`, `[9,5]`, []string{}},
 		{"arrays of different length are one value", `[1,2]`, `[1,2,3]`, `[0,2]`, `[0,2]`, []string{""}},
-		{"unknown base turns every difference into a conflict", ``, `{"a":1,"b":1}`, `{"a":2,"b":1}`, `{"a":2,"b":1}`, []string{"/a"}},
+		{"scalar became object on both sides conflicts", `{"a":1}`, `{"a":{"x":1}}`, `{"a":{"y":2}}`, `{"a":{"y":2}}`, []string{"/a"}},
+		{"absent on both sides, added differently, conflicts", `{}`, `{"a":{"x":1}}`, `{"a":{"y":2}}`, `{"a":{"y":2}}`, []string{"/a"}},
+		{"object became scalar in live, edited in draft", `{"a":{"x":1}}`, `{"a":5}`, `{"a":{"x":2}}`, `{"a":{"x":2}}`, []string{"/a"}},
+		{"draft deletes what live edited", `{"a":{"x":1},"b":1}`, `{"a":{"x":2},"b":1}`, `{"b":1}`, `{"b":1}`, []string{"/a"}},
+		{"live deletes what draft edited", `{"a":{"x":1},"b":1}`, `{"b":1}`, `{"a":{"x":2},"b":1}`, `{"a":{"x":2},"b":1}`, []string{"/a"}},
+		{"both delete", `{"a":1,"b":1}`, `{"b":1}`, `{"b":1}`, `{"b":1}`, []string{}},
+		{"null is a value, not a deletion", `{"a":1}`, `{"a":null}`, `{"a":2}`, `{"a":2}`, []string{"/a"}},
 	}
 	for _, c := range cases {
 		got, ptrs := merged(t, c.base, c.live, c.draft)

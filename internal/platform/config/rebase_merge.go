@@ -11,7 +11,8 @@ type absent struct{}
 
 // merge3 is the three-way merge of base, live and draft. Where only one side changed, that side wins; where both changed the same value
 // alike, it stays; where both changed it differently the draft wins and the JSON pointer is reported as a conflict. Objects merge member by
-// member, arrays of equal length element by element, anything else as one value.
+// member, arrays of equal length element by element, anything else as one value. Both sides must have started from an object (or array) for it to be
+// merged: a type change, or two independent replacements of what was a scalar or absent, is a conflict.
 func merge3(path string, base, live, draft any, out *[]Conflict) any {
 	switch {
 	case reflect.DeepEqual(draft, base):
@@ -21,8 +22,7 @@ func merge3(path string, base, live, draft any, out *[]Conflict) any {
 	}
 	lm, lok := live.(map[string]any)
 	dm, dok := draft.(map[string]any)
-	if lok && dok {
-		bm, _ := base.(map[string]any)
+	if bm, bok := base.(map[string]any); lok && dok && bok {
 		return mergeObject(path, bm, lm, dm, out)
 	}
 	la, lok := live.([]any)

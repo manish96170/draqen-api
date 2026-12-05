@@ -24,10 +24,15 @@ type pubOpts struct {
 // Apply (config_epochs is lock-order step 1, so no config statement may follow the domain's own rows).
 type epochDeclarer interface{ Epochs(s Subject) []string }
 
-// Publish is the algorithm of 03 4.4 and F00 8.8 in the caller's transaction; any error means the caller rolls back and nothing of it stays.
+// Publish is the algorithm of 03 4.4 and F00 8.8 in the caller's transaction; any error means the caller rolls back and nothing of it stays. A moved base or
+// a rejected document is not an error: see Outcome. Before such an answer the call has written only the status of the draft (and the epoch row if the
+// workspace had none), so a caller that commits persists exactly that.
 func (e *Service) Publish(ctx context.Context, tx db.Tx, id uuid.UUID, comment string, by uuid.UUID) (Version, error) {
 	ws, err := workspaceOf(ctx)
 	if err != nil {
+		return Version{}, err
+	}
+	if err := lockEpochs(ctx, tx, ws); err != nil {
 		return Version{}, err
 	}
 	d, err := loadDraft(ctx, tx, ws, id, true)
@@ -55,12 +60,24 @@ func (e *Service) DirectPublish(ctx context.Context, tx db.Tx, s Subject, doc js
 	if err != nil {
 		return Version{}, err
 	}
+	if err := lockEpochs(ctx, tx, ws); err != nil {
+		return Version{}, err
+	}
 	nd, err := e.create(ctx, tx, ws, s, doc, "", by)
 	if err != nil {
 		return Version{}, err
 	}
 	d := &draftRow{id: nd.ID, domain: s.Domain, subject: subjectPtr(s), doc: doc, base: nd.BaseVersion, status: "open", version: 1}
-	return e.publish(ctx, tx, ws, dom, d, pubOpts{by: by, source: "publish"})
+	v, err := e.publish(ctx, tx, ws, dom, d, pubOpts{by: by, source: "publish"})
+	switch {
+	case err != nil:
+		return Version{}, err
+	case v.Outcome == OutcomeInvalid: // nothing may stay: the draft was created for this call only
+		return Version{}, validationError(v.Validation)
+	case v.Outcome != OutcomePublished:
+		return Version{}, conflict(ErrBaseConflict, nil)
+	}
+	return v, nil
 }
 
 func subjectPtr(s Subject) *uuid.UUID {
@@ -85,16 +102,16 @@ func (e *Service) publish(ctx context.Context, tx db.Tx, ws uuid.UUID, dom Domai
 		return Version{}, conflict(ErrDraftNotOpen, nil)
 	}
 	s := d.subjectOf()
-	// Lock-order step 1 first: the draft row is held, then the epoch row, then every config_* statement; only then the domain's rows.
-	if err := lockEpochs(ctx, tx, ws); err != nil {
-		return Version{}, err
-	}
+	// Lock-order step 1 first (the callers hold the epoch row, then the draft row); every config_* statement precedes the domain's rows.
 	if _, err := execSQL(ctx, tx, markPublishing, ws, d.id, o.by); err != nil {
 		return Version{}, err
 	}
-	st, err := e.check(ctx, tx, ws, dom, d)
+	st, early, err := e.check(ctx, tx, ws, dom, d)
 	if err != nil {
 		return Version{}, err
+	}
+	if early != nil {
+		return *early, nil
 	}
 	diff, err := Diff(st.live, d.doc)
 	if err != nil {

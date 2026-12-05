@@ -17,7 +17,7 @@ import (
 const (
 	validateJobKind = "config.validate_draft"
 	storeValidation = `UPDATE config_drafts SET validation = $3::jsonb, validated_at = $4 WHERE workspace_id = $1 AND id = $2`
-	reopenDraft     = `UPDATE config_drafts SET status = 'open', validation = $3::jsonb, validated_at = $4, version = version + 1 WHERE workspace_id = $1 AND id = $2`
+	reopenDraft     = `UPDATE config_drafts SET status = 'open', validation = $3::jsonb, validated_at = $4 WHERE workspace_id = $1 AND id = $2`
 )
 
 type issueDoc struct {
@@ -71,8 +71,8 @@ func validationError(v Validation) error {
 	return apperr.Validation(f...)
 }
 
-// Validate validates the draft and stores the result on it. A draft above SyncValidateLimit is handed to the job config.validate_draft and
-// answers Pending; when that kind is disabled or unknown the request validates it inline instead (the answer is never lost).
+// Validate validates the draft inline and stores the result on it. Only with Deps.AsyncValidation, a draft above SyncValidateLimit is handed to the
+// job config.validate_draft and answers Pending; when that kind is disabled or unknown the request validates it inline instead.
 func (e *Service) Validate(ctx context.Context, tx db.Tx, id uuid.UUID) (Validation, error) {
 	ws, err := workspaceOf(ctx)
 	if err != nil {
@@ -85,7 +85,7 @@ func (e *Service) Validate(ctx context.Context, tx db.Tx, id uuid.UUID) (Validat
 	if !d.editable() {
 		return Validation{}, conflict(ErrDraftNotOpen, nil)
 	}
-	if len(d.doc) > SyncValidateLimit {
+	if e.async && len(d.doc) > SyncValidateLimit {
 		_, err := jobs.Enqueue(ctx, tx, jobs.Job{Kind: validateJobKind, Payload: map[string]any{"draft_id": id, "version": d.version}, DedupeKey: fmt.Sprintf("%s:%d", id, d.version)})
 		if err == nil {
 			return Validation{Pending: true}, nil

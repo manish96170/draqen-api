@@ -9,14 +9,39 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/manish96170/draqen-api/internal/platform/idempotency"
 )
 
 type patchOp struct {
-	Op    string `json:"op"`
-	Path  string `json:"path"`
-	Value any    `json:"value,omitempty"`
+	Op    string
+	Path  string
+	Value any
+}
+
+// MarshalJSON writes value for add and replace even when it is null (RFC 6902 needs it) and never for remove.
+func (o patchOp) MarshalJSON() ([]byte, error) {
+	if o.Op == "remove" {
+		return json.Marshal(struct {
+			Op   string `json:"op"`
+			Path string `json:"path"`
+		}{o.Op, o.Path})
+	}
+	return json.Marshal(struct {
+		Op    string `json:"op"`
+		Path  string `json:"path"`
+		Value any    `json:"value"`
+	}{o.Op, o.Path, o.Value})
+}
+
+func (o *patchOp) UnmarshalJSON(b []byte) error {
+	var v struct {
+		Op   string `json:"op"`
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		return err
+	}
+	o.Op, o.Path = v.Op, v.Path
+	return nil
 }
 
 func decode(raw json.RawMessage) (any, error) {
@@ -122,11 +147,11 @@ func Summarize(patch json.RawMessage) (s struct{ Added, Changed, Removed int }) 
 	return s
 }
 
-// Checksum is the hex sha256 of the RFC 8785 form of a snapshot (03 3.33).
+// Checksum is the hex sha256 of the canonical form of a snapshot (canon.go), which does not change when the document goes through jsonb.
 func Checksum(doc json.RawMessage) (string, error) {
-	c, ok := idempotency.CanonicalJSON(doc)
-	if !ok {
-		return "", checkDoc(doc)
+	c, _, err := Canonical(doc)
+	if err != nil {
+		return "", err
 	}
 	sum := sha256.Sum256(c)
 	return hex.EncodeToString(sum[:]), nil

@@ -38,7 +38,7 @@ type published struct {
 	warnings int
 }
 
-// emitPublished stages the version event of a publish or restore (03 3.33): audited, a change_log row on the workspace channel.
+// emitPublished stages the version event of a publish or restore (03 3.33): audited, a change_log row on the sys channel (catalogue consumers CI RT AU).
 func emitPublished(ctx context.Context, tx db.Tx, p published) error {
 	st, sid := scopeOf(p.subject)
 	n := p.number
@@ -51,6 +51,6 @@ func emitPublished(ctx context.Context, tx db.Tx, p published) error {
 	return events.From(tx).Emit(ctx, events.Event{
 		Type: p.typ, Entity: ent, Payload: map[string]any{"v": 1, "version": v}, IdempotencyKey: events.IKVersion(p.id, p.number),
 		Audit:  &events.AuditRow{Action: p.typ, Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "config"}},
-		Change: &events.ChangeSpec{EntityType: "config_version", Action: "create", Channels: []string{"ws"}},
+		Change: &events.ChangeSpec{EntityType: "config_version", Action: "create", Channels: []string{"sys"}},
 	})
 }

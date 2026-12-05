@@ -39,11 +39,23 @@ type Draft struct {
 	Status      string
 }
 
+// Outcome of Publish. A draft that cannot be published because its base moved or the domain rejects it is NOT an error: the call returns a Version
+// with that Outcome, wrote nothing but the status of the draft, and the caller commits so the status persists. Check Outcome before using Number.
+type Outcome string
+
+const (
+	OutcomePublished  Outcome = ""           // the version exists
+	OutcomeConflicted Outcome = "conflicted" // the live version moved past the draft's base; the draft is now conflicted (Rebase it)
+	OutcomeInvalid    Outcome = "invalid"    // the domain rejected the document (422 validation_failed); the draft is open again, Validation says why
+)
+
 type Version struct {
-	ID      uuid.UUID // additive: config_versions.id
-	Subject Subject
-	Number  int
-	Comment string
+	ID         uuid.UUID // additive: config_versions.id
+	Subject    Subject
+	Number     int
+	Comment    string
+	Outcome    Outcome    // additive
+	Validation Validation // additive: set when Outcome is OutcomeInvalid
 }
 
 type Conflict struct{ Pointer string }

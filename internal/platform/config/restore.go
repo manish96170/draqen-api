@@ -47,6 +47,9 @@ func (e *Service) Restore(ctx context.Context, tx db.Tx, s Subject, version int,
 	if err := e.gate(ctx, ws, dom); err != nil {
 		return Draft{}, err
 	}
+	if err := lockEpochs(ctx, tx, ws); err != nil {
+		return Draft{}, err
+	}
 	var open draftRow
 	switch err := open.scan(queryRow(ctx, tx, draftOfSubj, ws, s.Domain, nilIfZero(s.ID))); {
 	case err == nil:
