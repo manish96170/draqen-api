@@ -41,7 +41,7 @@ func TestToHTTPGolden(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		url  bool
-	}{{"apigw_v2", false}, {"function_url", true}} {
+	}{{"apigw_v2", false}, {"function_url", true}, {"function_url_post", true}} {
 		ev := load(t, tc.name)
 		if ev.IsFunctionURL() != tc.url {
 			t.Fatalf("%s: IsFunctionURL = %v", tc.name, ev.IsFunctionURL())

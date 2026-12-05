@@ -1,0 +1,13 @@
+{
+  "version": "2.0",
+  "routeKey": "$default",
+  "rawPath": "/v1/upload",
+  "rawQueryString": "name=a%2Bb&name=c&flag",
+  "headers": {"content-type": "application/octet-stream", "x-forwarded-for": "10.9.9.9, 198.51.100.7", "host": "xyz.lambda-url.eu-west-1.on.aws", "x-api-version": "2026-12-01"},
+  "requestContext": {
+    "domainName": "xyz.lambda-url.eu-west-1.on.aws",
+    "http": {"method": "PUT", "path": "/v1/upload", "protocol": "HTTP/1.1", "sourceIp": "2001:db8::7"}
+  },
+  "body": "AAECA/8=",
+  "isBase64Encoded": true
+}

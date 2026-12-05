@@ -3,11 +3,8 @@ package adapters
 import (
 	"context"
 	"errors"
-	"fmt"
-	"strconv"
 	"time"
 
-	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
 
@@ -29,14 +26,20 @@ type SQSBatchItemFailure struct {
 }
 
 // SQSEventResponse is the partial-batch response: only the listed messages return to the queue (the function needs
-// ReportBatchItemFailures on its event source mapping). It is never nil-valued: the JSON always carries the array.
+// ReportBatchItemFailures on its event source mapping). The JSON always carries the array.
 type SQSEventResponse struct {
 	BatchItemFailures []SQSBatchItemFailure `json:"batchItemFailures"`
 }
 
-// SQSOptions configures SQSHandler. MaxReceive is the redrive maxReceiveCount of the queue (0 = unknown). OnDead records a message that
-// will not be retried (a Permanent error, or a failure at the last receive) as system.dlq_message_received; when it fails the message
-// stays a batch failure instead of being lost.
+// SQSOptions configures SQSHandler. Queue is the logical queue name. Group-failure skipping applies only to records that carry a
+// MessageGroupId (a FIFO queue); a standard queue has no order to keep. MaxReceive is the redrive maxReceiveCount of the queue (0 = unknown).
+//
+// OnDead records system.dlq_message_received for a message that will not be handled again; it must be idempotent per Delivery.ID.
+// It runs (a) for a Permanent or malformed message, which is acked only when the record succeeded, and (b) on the last receive
+// (Attempt >= MaxReceive) for EVERY record that goes back to the queue: handler error, panic, nack, a record skipped behind a failed
+// FIFO group, or one skipped for lack of time. A failing recorder at the last receive is returned as the invocation error (the
+// batch is retried), never swallowed; SQS may still redrive a message whose last chance to be recorded failed, so the DLQ consumer
+// must also tolerate a message without a record.
 type SQSOptions struct {
 	Queue      string
 	MaxReceive int
@@ -44,67 +47,41 @@ type SQSOptions struct {
 	OnDead     func(ctx context.Context, d queue.Delivery, cause error) error
 }
 
-var errNoExtend = errors.New("adapters: Extend is not available in a Lambda invocation")
+var (
+	errNoExtend     = errors.New("adapters: Extend is not available in a Lambda invocation (no visibility change on the port)")
+	errNoDelay      = errors.New("adapters: Nack delay is not available (the redelivery time is the queue's visibility timeout)")
+	errGroupSkipped = errors.New("adapters: skipped behind a failed message of the same FIFO group")
+	errNoTime       = errors.New("adapters: not enough invocation time left")
+)
 
-// SQSHandler runs h once per record, in order, and reports the failed records. After a failure the later records of the same message
-// group are reported without running (FIFO order). Each record gets a context that ends Margin before the invocation deadline.
+// SQSHandler runs h once per record, in order, and reports the failed records. On a FIFO queue the later records of a failed group are
+// reported without running. Each record gets a context that ends Margin before the invocation deadline.
 func SQSHandler(h queue.Handler, o SQSOptions) func(context.Context, SQSEvent) (SQSEventResponse, error) {
 	return func(ctx context.Context, ev SQSEvent) (SQSEventResponse, error) {
 		resp := SQSEventResponse{BatchItemFailures: []SQSBatchItemFailure{}}
 		failedGroups := map[string]bool{}
+		var errs []error
 		for _, rec := range ev.Records {
 			g := rec.Attributes["MessageGroupId"]
-			if (g != "" && failedGroups[g]) || !o.record(ctx, h, rec) {
-				resp.BatchItemFailures = append(resp.BatchItemFailures, SQSBatchItemFailure{rec.MessageID})
+			fifo := g != "" // only a FIFO queue sets MessageGroupId; the logical group_key of the body never causes skipping
+			d, derr := o.delivery(ctx, rec)
+			var oc outcome
+			if fifo && failedGroups[g] {
+				oc = outcome{cause: errGroupSkipped}
+			} else {
+				oc = o.run(ctx, h, d, derr)
+			}
+			if oc.ok {
+				continue
+			}
+			resp.BatchItemFailures = append(resp.BatchItemFailures, SQSBatchItemFailure{rec.MessageID})
+			if fifo {
 				failedGroups[g] = true
 			}
+			if err := o.lastReceive(ctx, d, oc); err != nil {
+				errs = append(errs, err)
+			}
 		}
-		return resp, nil
+		return resp, errors.Join(errs...)
 	}
-}
-
-// record reports whether the record is finished (acked or dead-lettered).
-func (o SQSOptions) record(ctx context.Context, h queue.Handler, rec SQSMessage) (ok bool) {
-	now := clock.From(ctx).Now().UTC()
-	margin := o.Margin
-	if margin <= 0 {
-		margin = SafetyMargin
-	}
-	rctx, cancel, expired := WithMargin(ctx, margin, now)
-	defer cancel()
-	if expired {
-		return false
-	}
-	m, err := queue.DecodeSQSBody(o.Queue, rec.Body, rec.Attributes["MessageGroupId"], rec.Attributes["MessageDeduplicationId"])
-	attempt, _ := strconv.Atoi(rec.Attributes["ApproximateReceiveCount"])
-	d := queue.Delivery{Message: m, ID: rec.MessageID, Attempt: max(attempt, 1), ReceivedAt: now}
-	nacked := false
-	d.Ack = func() error { return nil }
-	d.Nack = func(time.Duration) error { nacked = true; return nil }
-	d.Extend = func(time.Duration) error { return errNoExtend }
-	if err == nil {
-		err = call(rctx, h, d)
-	}
-	if err == nil && !nacked {
-		return true
-	}
-	if err == nil {
-		err = errors.New("adapters: handler nacked")
-	}
-	if queue.IsPermanent(err) || errors.Is(err, queue.ErrBadMessage) {
-		return o.OnDead != nil && o.OnDead(ctx, d, err) == nil
-	}
-	if o.MaxReceive > 0 && d.Attempt >= o.MaxReceive && o.OnDead != nil {
-		_ = o.OnDead(ctx, d, err) // last receive: the redrive moves it to the DLQ; the record is best effort
-	}
-	return false
-}
-
-func call(ctx context.Context, h queue.Handler, d queue.Delivery) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("adapters: handler panicked (%T)", r)
-		}
-	}()
-	return h(ctx, d)
 }
