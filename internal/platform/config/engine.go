@@ -32,6 +32,7 @@ var (
 	ErrDraftExists       = errors.New("config: the subject already has an open draft")
 	ErrUndeclaredEpoch   = errors.New("config: Apply reported an epoch the engine did not bump before it")
 	ErrUnresolved        = errors.New("config: the draft has unresolved rebase conflicts; resolve it first")
+	ErrStaleConflict     = errors.New("config: the conflict token is not the draft's current one; reload the draft")
 	ErrNotUnresolved     = errors.New("config: the draft has no unresolved rebase conflicts")
 	ErrStaleVersion      = errors.New("config: the draft changed since it was read")
 )

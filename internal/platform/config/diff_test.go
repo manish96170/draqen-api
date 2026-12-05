@@ -8,6 +8,7 @@ import (
 func TestDiffIsRFC6902(t *testing.T) {
 	cases := []struct{ name, from, to, want string }{
 		{"equal", `{"a":1}`, `{"a":1}`, `[]`},
+		{"1 and 1.0 are the same value", `{"a":1,"b":[0]}`, `{"a":1.0,"b":[-0]}`, `[]`},
 		{"replace scalar", `{"a":1}`, `{"a":2}`, `[{"op":"replace","path":"/a","value":2}]`},
 		{"add and remove sorted", `{"b":1,"a":1}`, `{"c":1,"a":1}`, `[{"op":"remove","path":"/b"},{"op":"add","path":"/c","value":1}]`},
 		{"nested", `{"a":{"b":[1,2]}}`, `{"a":{"b":[1,3]}}`, `[{"op":"replace","path":"/a/b/1","value":3}]`},

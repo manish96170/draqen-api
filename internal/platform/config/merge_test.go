@@ -59,6 +59,9 @@ func TestMerge3(t *testing.T) {
 		{"object became scalar in live, edited in draft", `{"a":{"x":1}}`, `{"a":5}`, `{"a":{"x":2}}`, `{"a":{"x":2}}`, []string{"/a"}},
 		{"draft deletes what live edited", `{"a":{"x":1},"b":1}`, `{"a":{"x":2},"b":1}`, `{"b":1}`, `{"b":1}`, []string{"/a"}},
 		{"live deletes what draft edited", `{"a":{"x":1},"b":1}`, `{"b":1}`, `{"a":{"x":2},"b":1}`, `{"a":{"x":2},"b":1}`, []string{"/a"}},
+		{"1 and 1.0 are the same value", `{"a":1}`, `{"a":2}`, `{"a":1.0}`, `{"a":2}`, []string{}},
+		{"-0 and 0 are the same value", `{"a":0}`, `{"a":5}`, `{"a":-0}`, `{"a":5}`, []string{}},
+		{"1e0 against 1 on the live side", `{"a":1}`, `{"a":1e0}`, `{"a":3}`, `{"a":3}`, []string{}},
 		{"both delete", `{"a":1,"b":1}`, `{"b":1}`, `{"b":1}`, `{"b":1}`, []string{}},
 		{"null is a value, not a deletion", `{"a":1}`, `{"a":null}`, `{"a":2}`, `{"a":2}`, []string{"/a"}},
 	}

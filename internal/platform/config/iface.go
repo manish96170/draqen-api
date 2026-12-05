@@ -37,6 +37,10 @@ type Draft struct {
 	BaseVersion int // additive: the config_versions.version the draft started from
 	Document    json.RawMessage
 	Status      string
+	// ConflictToken and Conflicts are the unresolved rebase conflicts of the draft (additive): set while the draft carries them, also after a reload
+	// (Open of an existing draft returns them). Resolve needs the token, so an acknowledgement of one set cannot clear a newer one.
+	ConflictToken uuid.UUID
+	Conflicts     []Conflict
 }
 
 // Outcome of Publish. A draft that cannot be published because its base moved or the domain rejects it is NOT an error: the call returns a Version
@@ -85,8 +89,8 @@ type Engine interface {
 	Discard(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) error
 	Restore(ctx context.Context, tx db.Tx, s Subject, version int, by uuid.UUID) (Draft, error)
 	Rebase(ctx context.Context, tx db.Tx, id uuid.UUID) (Draft, []Conflict, error)
-	// Resolve acknowledges the conflicts a Rebase reported (additive); see Service.Resolve.
-	Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) (Draft, error)
+	// Resolve acknowledges the conflicts a Rebase reported, named by Draft.ConflictToken (additive); see Service.Resolve.
+	Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, token uuid.UUID, by uuid.UUID) (Draft, error)
 	// DirectPublish creates and publishes in one request (plans without draft_publish).
 	DirectPublish(ctx context.Context, tx db.Tx, s Subject, doc json.RawMessage, by uuid.UUID) (Version, error)
 }

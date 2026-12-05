@@ -40,7 +40,7 @@ func (ConfigEngine) Rebase(context.Context, db.Tx, uuid.UUID) (config.Draft, []c
 	return config.Draft{}, nil, nil
 }
 
-func (ConfigEngine) Resolve(_ context.Context, _ db.Tx, id uuid.UUID, _ uuid.UUID) (config.Draft, error) {
+func (ConfigEngine) Resolve(_ context.Context, _ db.Tx, id uuid.UUID, _ uuid.UUID, _ uuid.UUID) (config.Draft, error) {
 	return config.Draft{ID: id, Status: "open"}, nil
 }
 

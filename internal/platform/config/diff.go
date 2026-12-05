@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -82,7 +81,7 @@ func diffValue(path string, a, b any, ops []patchOp) []patchOp {
 			return diffArray(path, x, y, ops)
 		}
 	}
-	if reflect.DeepEqual(a, b) {
+	if same(a, b) {
 		return ops
 	}
 	return append(ops, patchOp{"replace", path, b})

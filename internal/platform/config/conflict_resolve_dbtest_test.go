@@ -30,7 +30,7 @@ func TestResolveNeedsUnresolvedConflicts(t *testing.T) {
 		return nil
 	})
 	r.must(t, func(ctx context.Context, tx db.Tx) error {
-		if _, err := r.eng.Resolve(ctx, tx, d.ID, admin); !errors.Is(err, config.ErrNotUnresolved) {
+		if _, err := r.eng.Resolve(ctx, tx, d.ID, d.ConflictToken, admin); !errors.Is(err, config.ErrNotUnresolved) {
 			t.Errorf("resolve without conflicts: %v", err)
 		}
 		return nil
@@ -79,7 +79,7 @@ func TestUnresolvedConflictsSurviveLaterRebases(t *testing.T) {
 		return nil
 	})
 	r.must(t, func(ctx context.Context, tx db.Tx) error {
-		got, err := r.eng.Resolve(ctx, tx, d.ID, admin)
+		got, err := r.eng.Resolve(ctx, tx, d.ID, d.ConflictToken, admin)
 		if err != nil || got.Status != "conflicted" || got.BaseVersion != 2 {
 			t.Errorf("resolve while live is ahead: %+v %v", got, err)
 		}

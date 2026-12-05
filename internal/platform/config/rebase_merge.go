@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"reflect"
 	"sort"
 )
@@ -15,9 +16,9 @@ type absent struct{}
 // merged: a type change, or two independent replacements of what was a scalar or absent, is a conflict.
 func merge3(path string, base, live, draft any, out *[]Conflict) any {
 	switch {
-	case reflect.DeepEqual(draft, base):
+	case same(draft, base):
 		return live
-	case reflect.DeepEqual(live, base), reflect.DeepEqual(live, draft):
+	case same(live, base), same(live, draft):
 		return draft
 	}
 	lm, lok := live.(map[string]any)
@@ -56,4 +57,29 @@ func mergeObject(path string, base, live, draft map[string]any, out *[]Conflict)
 		}
 	}
 	return res
+}
+
+// same compares two decoded values by VALUE, as the checksum does: 1 and 1.0 and 1e0 are equal, -0 equals 0, member order does not matter. It falls back
+// to structural equality for what has no canonical form (which Save refuses to store anyway).
+func same(a, b any) bool {
+	_, aGone := a.(absent)
+	_, bGone := b.(absent)
+	if aGone || bGone {
+		return aGone && bGone
+	}
+	ca, ea := canonOf(a)
+	cb, eb := canonOf(b)
+	if ea != nil || eb != nil {
+		return reflect.DeepEqual(a, b)
+	}
+	return string(ca) == string(cb)
+}
+
+func canonOf(v any) ([]byte, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	c, _, err := Canonical(raw)
+	return c, err
 }

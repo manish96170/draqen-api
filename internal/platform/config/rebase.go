@@ -14,7 +14,7 @@ import (
 const (
 	rebaseDraft = `UPDATE config_drafts SET document = $3::jsonb, base_version = $4, status = $5, validated_at = NULL, version = version + 1,
  validation = CASE WHEN $6::jsonb IS NULL THEN NULL ELSE jsonb_build_object('unresolved', $6::jsonb) END WHERE workspace_id = $1 AND id = $2`
-	resolveDraft = `UPDATE config_drafts SET status = $4, validation = NULL, version = version + 1, updated_by_id = $3 WHERE workspace_id = $1 AND id = $2`
+	resolveDraft = `UPDATE config_drafts SET status = $4, validation = NULL, validated_at = NULL, version = version + 1, updated_by_id = $3 WHERE workspace_id = $1 AND id = $2`
 )
 
 // Rebase merges the live state into the draft (03 4.4 step 2): base is the snapshot of the draft's base version, live the domain's snapshot, draft the
@@ -50,27 +50,32 @@ func (e *Service) Rebase(ctx context.Context, tx db.Tx, id uuid.UUID) (Draft, []
 	status, mark := "open", []byte(nil)
 	if len(conflicts) > 0 {
 		status = "conflicted"
-		if mark, err = json.Marshal(conflicts); err != nil {
+		if mark, _, err = newMark(conflicts); err != nil {
 			return Draft{}, nil, err
 		}
 	}
 	if _, err := execSQL(ctx, tx, rebaseDraft, ws, id, []byte(merged), cur, status, mark); err != nil {
 		return Draft{}, nil, mapWrite(err)
 	}
-	d.doc, d.base, d.status, d.version = merged, cur, status, d.version+1
+	d.doc, d.base, d.status, d.version, d.mark = merged, cur, status, d.version+1, mark
 	return d.out(), conflicts, nil
 }
 
-// Resolve is the editor's acknowledgement of the conflicts a Rebase reported (ErrNotUnresolved when there are none). When the draft still sits on the live
+// Resolve is the editor's acknowledgement of the conflicts a Rebase reported (ErrNotUnresolved when there are none). The token is the one the draft
+// carried when the editor saw the conflicts (Draft.ConflictToken, from Rebase or from Open); a token that is not the current one (a newer Rebase made
+// new conflicts meanwhile) is refused with ErrStaleConflict and changes nothing. When the draft still sits on the live
 // version it becomes open. When live advanced meanwhile it stays conflicted with the mark cleared, behind the live version: the acknowledgement covered
 // the conflicts the editor saw, not the new changes, so the next step is a Rebase, which merges again and marks again if it finds conflicts.
-func (e *Service) Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.UUID) (Draft, error) {
+func (e *Service) Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, token uuid.UUID, by uuid.UUID) (Draft, error) {
 	ws, d, _, err := e.lockedDraft(ctx, tx, id)
 	if err != nil {
 		return Draft{}, err
 	}
 	if !d.unresolved {
 		return Draft{}, conflict(ErrNotUnresolved, nil)
+	}
+	if cur, _ := d.conflictInfo(); cur != token {
+		return Draft{}, conflict(ErrStaleConflict, map[string]any{"conflict_token": cur})
 	}
 	cur, _, err := latest(ctx, tx, ws, d.subjectOf())
 	if err != nil {
@@ -83,7 +88,7 @@ func (e *Service) Resolve(ctx context.Context, tx db.Tx, id uuid.UUID, by uuid.U
 	if _, err := execSQL(ctx, tx, resolveDraft, ws, id, by, status); err != nil {
 		return Draft{}, err
 	}
-	d.status, d.version, d.unresolved = status, d.version+1, false
+	d.status, d.version, d.unresolved, d.mark = status, d.version+1, false, nil
 	return d.out(), nil
 }
 

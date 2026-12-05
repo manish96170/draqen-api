@@ -81,7 +81,7 @@ func TestBaseVersionConflictThenThreeWayRebase(t *testing.T) {
 		return nil
 	})
 	r.must(t, func(ctx context.Context, tx db.Tx) error {
-		if _, err := r.eng.Resolve(ctx, tx, d.ID, admin); err != nil {
+		if _, err := r.eng.Resolve(ctx, tx, d.ID, d.ConflictToken, admin); err != nil {
 			return err
 		}
 		v, err := r.eng.Publish(ctx, tx, d.ID, "", admin)
