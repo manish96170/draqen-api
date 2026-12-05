@@ -13,6 +13,9 @@ import (
 // AWS_LAMBDA_FUNCTION_NAME is set). DSN presence is checked by Open per profile; errors never contain a DSN.
 func FromEnv() (Config, error) { return fromEnv(os.LookupEnv) }
 
+// FromLookup is FromEnv over any lookup function (bootstrap parses its own env source, tests pass a map).
+func FromLookup(lookup func(string) (string, bool)) (Config, error) { return fromEnv(lookup) }
+
 func fromEnv(lookup func(string) (string, bool)) (Config, error) {
 	get := func(k string) string { v, _ := lookup(k); return strings.TrimSpace(v) }
 	mode, err := ParseMode(get("DB_MODE"))
