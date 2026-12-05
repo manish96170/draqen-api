@@ -2,6 +2,8 @@
 
 Audited on Dec 5, 2026 at commit 473e66c9 (`main`) with `go list -deps ./...` (compiled packages), `go list -deps -test ./...` (test builds) and `go list -m all` (module graph); every licence file below was read from the downloaded module source. Each component stays under its own licence; the Draqen Commercial Licence (see LICENSE) does not apply to them. The Go standard library and toolchain (BSD-3-Clause, Copyright 2009 The Go Authors) are also part of every binary.
 
+This file is an inventory. It does not replace the licence and permission texts (and NOTICE files) that must accompany any distribution of a binary; release packaging must generate and ship a full licence-text bundle (see the release-packaging item in draqen-docs `TODO.md`).
+
 ## Modules compiled into the binaries (direct and indirect)
 
 | Module | Version | Licence | Copyright | Direct |
