@@ -33,9 +33,9 @@ var seedPlans = map[string]plan{
 	"public.workspace_entitlement_overrides": {owner: true, why: viaOwner + " (app SELECT only)"},
 }
 
-// oneRowTables hold one row per (workspace, context user) and the app role writes them itself (no seedPlans entry): only the first row layout is
-// valid, the others would repeat the key (F00-U65, user_cursors; the suite acts for the single member suiteUser).
-var oneRowTables = map[string]bool{"public.user_cursors": true}
+// oneRowTables hold one row per workspace or per (workspace, context user) and the app role writes them itself (no seedPlans entry): only the first row layout is
+// valid, the others would repeat the key (F00-U65, user_cursors; the suite acts for the single member suiteUser; F00-U105, config_epochs: one row per workspace).
+var oneRowTables = map[string]bool{"public.user_cursors": true, "public.config_epochs": true}
 
 func seedReasons() map[string]string {
 	m := map[string]string{}
