@@ -2,16 +2,25 @@ package conformance
 
 import (
 	"fmt"
+	"net/url"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
-// Load reads an OpenAPI document with its external `$ref`s (a fragment next to common.yaml loads standalone) and validates it. Failures
-// carry the file name and the parser message only.
+// Load reads an OpenAPI document with its external `$ref`s (a fragment next to common.yaml loads standalone) and validates it. External
+// references resolve to local files under the directory of the document only: a URL (http or any other scheme) or a path outside that
+// directory is an error. Failures carry the file name and the parser message only.
 func Load(path string) (*openapi3.T, error) {
+	root, err := filepath.Abs(filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
 	l := openapi3.NewLoader()
 	l.IsExternalRefsAllowed = true
+	l.ReadFromURIFunc = localFiles(root)
 	doc, err := l.LoadFromFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("conformance: load %s: %w", path, err)
@@ -49,4 +58,20 @@ func Operations(doc *openapi3.T) int {
 		n += len(item.Operations())
 	}
 	return n
+}
+
+func localFiles(root string) openapi3.ReadFromURIFunc {
+	return func(_ *openapi3.Loader, u *url.URL) ([]byte, error) {
+		if u.Scheme != "" || u.Host != "" {
+			return nil, fmt.Errorf("conformance: reference %q is not a local file", u.String())
+		}
+		p, err := filepath.Abs(filepath.FromSlash(u.Path))
+		if err != nil {
+			return nil, err
+		}
+		if rel, err := filepath.Rel(root, p); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("conformance: reference %q leaves the contract directory", u.Path)
+		}
+		return os.ReadFile(p) //nolint:gosec // G304: the path is confined to the contract directory above
+	}
 }

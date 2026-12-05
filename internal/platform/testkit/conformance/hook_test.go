@@ -10,7 +10,7 @@ import (
 
 func TestSchemathesisArgsArePinned(t *testing.T) {
 	got := conformance.SchemathesisArgs("openapi.yaml", "http://localhost:8080/v1", 42)
-	want := []string{"run", "openapi.yaml", "--url", "http://localhost:8080/v1", "--hypothesis-seed", "42", "--checks",
+	want := []string{"run", "openapi.yaml", "--url", "http://localhost:8080/v1", "--seed", "42", "--checks",
 		"not_a_server_error,response_schema_conformance,status_code_conformance,content_type_conformance"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("args = %v", got)
@@ -28,18 +28,18 @@ func TestCheckHeadersRules(t *testing.T) {
 		}
 		return out
 	}
-	if err := conformance.CheckHeaders(h("Retry-After", "3"), 429); err != nil {
+	if err := conformance.CheckHeaders(h("Retry-After", "3"), 429, conformance.RequestIDOnly); err != nil {
 		t.Errorf("429 with Retry-After: %v", err)
 	}
-	if err := conformance.CheckHeaders(h(), 429); err == nil {
+	if err := conformance.CheckHeaders(h(), 429, conformance.RequestIDOnly); err == nil {
 		t.Error("429 without Retry-After passed")
 	}
 	ep := h("X-RateLimit-Endpoint-Requests-Limit", "5", "X-RateLimit-Endpoint-Requests-Remaining", "4", "X-RateLimit-Endpoint-Requests-Reset", "9")
-	if err := conformance.CheckHeaders(ep, 200); err == nil {
+	if err := conformance.CheckHeaders(ep, 200, conformance.RequestIDOnly); err == nil {
 		t.Error("endpoint group without a name passed")
 	}
 	ep.Set("X-RateLimit-Endpoint-Name", "search")
-	if err := conformance.CheckHeaders(ep, 200); err != nil {
+	if err := conformance.CheckHeaders(ep, 200, conformance.RequestIDOnly); err != nil {
 		t.Errorf("complete endpoint group: %v", err)
 	}
 }

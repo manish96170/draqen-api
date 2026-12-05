@@ -3,20 +3,25 @@ package conformance
 import (
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/getkin/kin-openapi/openapi3"
 )
+
+// seedFile is the F28 mock seed (contract/examples/<module>/seed.json): data for `dq mock`, not an example request. It is reserved and
+// ignored here.
+const seedFile = "seed.json"
 
 // exampleFile is the file format of contract/examples/<module>/<operationId>.<name>.json (F28):
 //
 //	{"path": {"id": "..."}, "query": {"first": "5"}, "header": {"X-Foo": "bar"}, "body": {...}, "status": 201}
 //
-// Every key is optional. The operation id is the part before the first dot of the file name. Path values replace {name} segments of the
-// operation path; query, header and body are added to the derived request (the body replaces it); status is the wanted status.
+// Every key is optional. The operation id is the part before the first dot of the file name, the label the rest. A value overrides the
+// spec example and also satisfies a required input that has no spec example; body replaces the derived body; status is the exact status
+// wanted (0: any declared status).
 type exampleFile struct {
 	Path   map[string]string `json:"path"`
 	Query  map[string]string `json:"query"`
@@ -25,68 +30,60 @@ type exampleFile struct {
 	Status int               `json:"status"`
 }
 
-// withFiles adds the cases of dir/**.json to base; a file whose operation id is unknown is an error. An empty or missing dir adds nothing.
-func withFiles(base []Case, dir string) ([]Case, error) {
+type namedFile struct {
+	name, label string
+	file        exampleFile
+}
+
+// value returns the file's value for a parameter of the given location.
+func (ef *exampleFile) value(in, name string) (string, bool) {
+	if ef == nil {
+		return "", false
+	}
+	m := map[string]map[string]string{"path": ef.Path, "query": ef.Query, "header": ef.Header}[in]
+	v, ok := m[name]
+	return v, ok
+}
+
+// loadFiles reads dir/<module>/*.json by operation id; seed.json is skipped and a file whose operation id is not in the document is an
+// error. An empty dir or none adds nothing.
+func loadFiles(doc *openapi3.T, dir string) (map[string][]namedFile, error) {
+	out := map[string][]namedFile{}
 	if dir == "" {
-		return base, nil
+		return out, nil
+	}
+	known := map[string]bool{}
+	for _, item := range doc.Paths.Map() {
+		for _, op := range item.Operations() {
+			known[op.OperationID] = true
+		}
 	}
 	files, err := filepath.Glob(filepath.Join(dir, "*", "*.json"))
 	if err != nil {
 		return nil, err
 	}
 	sort.Strings(files)
-	byOp := map[string]Case{}
-	for _, c := range base {
-		byOp[c.OperationID] = c
-	}
-	out := base
 	for _, f := range files {
 		name := filepath.Base(f)
+		if name == seedFile {
+			continue
+		}
 		opID, label, _ := strings.Cut(strings.TrimSuffix(name, ".json"), ".")
-		b, ok := byOp[opID]
-		if !ok {
+		if !known[opID] {
 			return nil, fmt.Errorf("conformance: example %s: unknown operation %q", name, opID)
+		}
+		if label == "" {
+			label = "file"
 		}
 		raw, err := os.ReadFile(f) //nolint:gosec // G304: f comes from a Glob under the examples directory the caller passed
 		if err != nil {
 			return nil, err
 		}
-		var ef exampleFile
-		if err := json.Unmarshal(raw, &ef); err != nil {
+		nf := namedFile{name: name, label: label}
+		if err := json.Unmarshal(raw, &nf.file); err != nil {
 			return nil, fmt.Errorf("conformance: example %s: %w", name, err)
 		}
-		out = append(out, ef.apply(b, label))
+		out[opID] = append(out[opID], nf)
 	}
 	return out, nil
-}
-
-func (ef exampleFile) apply(b Case, label string) Case {
-	c := b
-	c.Name = label
-	c.WantStatus = ef.Status
-	c.Query = url.Values{}
-	for k, v := range b.Query {
-		c.Query[k] = v
-	}
-	c.Header = http.Header{}
-	for k, v := range b.Header {
-		c.Header[k] = v
-	}
-	c.Params = map[string]string{}
-	for k, v := range b.Params {
-		c.Params[k] = v
-	}
-	for k, v := range ef.Path {
-		c.Params[k] = v
-	}
-	for k, v := range ef.Query {
-		c.Query.Set(k, v)
-	}
-	for k, v := range ef.Header {
-		c.Header.Set(k, v)
-	}
-	if len(ef.Body) > 0 {
-		c.Body = ef.Body
-	}
-	return c
 }

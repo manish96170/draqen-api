@@ -33,13 +33,12 @@ func exampleOf(ex any, exs openapi3.Examples, s *openapi3.SchemaRef) (any, bool)
 	return nil, false
 }
 
-func lowest2xx(op *openapi3.Operation) int {
-	best := 0
+func has2xx(op *openapi3.Operation) bool {
 	for k := range op.Responses.Map() {
 		var n int
-		if _, err := fmt.Sscanf(k, "%d", &n); err == nil && n >= 200 && n < 300 && (best == 0 || n < best) {
-			best = n
+		if _, err := fmt.Sscanf(k, "%d", &n); err == nil && n >= 200 && n < 300 {
+			return true
 		}
 	}
-	return best
+	return false
 }

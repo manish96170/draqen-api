@@ -45,6 +45,7 @@ func inline(t *testing.T) (*conformance.Checker, *openapi3.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c.Headers = conformance.RequestIDOnly
 	return c, doc
 }
 
@@ -114,5 +115,5 @@ func TestRunPassesAConformingHandler(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"id":"t1"}`))
 	})
-	conformance.Run(t, doc, conformance.HandlerDoer{Handler: h}, conformance.Options{})
+	conformance.Run(t, doc, conformance.HandlerDoer{Handler: h}, conformance.Options{Headers: conformance.RequestIDOnly})
 }

@@ -23,10 +23,15 @@ func init() {
 
 // Checker validates request and response pairs against one document.
 type Checker struct {
-	doc    *openapi3.T
-	rt     routers.Router
-	prefix string
+	// Headers is the required header profile; the zero value is the full contract (see HeaderProfile).
+	Headers HeaderProfile
+	doc     *openapi3.T
+	rt      routers.Router
+	prefix  string
 }
+
+// ownBodyErrors are the only documented error statuses whose declared body is not a Problem: the /health 503 answers with the Health body.
+var ownBodyErrors = map[string]int{"getHealth": http.StatusServiceUnavailable}
 
 // NewChecker builds the route table of the document.
 func NewChecker(doc *openapi3.T) (*Checker, error) {
@@ -60,6 +65,10 @@ func (c *Checker) Check(ctx context.Context, req *http.Request, res *http.Respon
 	if err := openapi3filter.ValidateRequest(ctx, in); err != nil {
 		return fmt.Errorf("example request: %w", err)
 	}
+	op := route.Operation
+	if err := declared(op, res); err != nil {
+		return err
+	}
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
 		return fmt.Errorf("read response: %w", err)
@@ -73,26 +82,49 @@ func (c *Checker) Check(ctx context.Context, req *http.Request, res *http.Respon
 		return fmt.Errorf("response: %w", err)
 	}
 	if res.StatusCode >= http.StatusBadRequest {
-		if err := c.checkProblem(route.Operation, res, body); err != nil {
+		if err := c.checkProblem(op, res, body); err != nil {
 			return err
 		}
 	}
-	return CheckHeaders(res.Header, res.StatusCode)
+	return CheckHeaders(res.Header, res.StatusCode, c.Headers)
+}
+
+// declared enforces what kin-openapi skips for HEAD requests and redirects: the status is declared by the operation (or by `default`) and
+// every header the declaration marks required is present. For every other exchange kin-openapi repeats these checks and adds value checks.
+func declared(op *openapi3.Operation, res *http.Response) error {
+	r := op.Responses.Status(res.StatusCode)
+	if r == nil {
+		r = op.Responses.Default()
+	}
+	if r == nil || r.Value == nil {
+		return fmt.Errorf("response: status %d is not declared by operation %s", res.StatusCode, op.OperationID)
+	}
+	for name, h := range r.Value.Headers {
+		if h.Value != nil && h.Value.Required && res.Header.Get(name) == "" {
+			return fmt.Errorf("response: required header %s missing", name)
+		}
+	}
+	return nil
 }
 
 func (c *Checker) checkProblem(op *openapi3.Operation, res *http.Response, body []byte) error {
+	if want, ok := ownBodyErrors[op.OperationID]; ok && want == res.StatusCode {
+		return nil
+	}
 	if !strings.HasPrefix(res.Header.Get("Content-Type"), problemType) {
-		if declaresOwnBody(op, res.StatusCode) {
-			return nil
-		}
 		return fmt.Errorf("error response %d is not %s", res.StatusCode, problemType)
 	}
 	return c.CheckProblem(body)
 }
 
-// relative drops the server prefix (/v1) of the document from the request path: paths of the document are relative to it.
+// relative copies the request for validation (restoring the body from GetBody, so the caller's request is not consumed) and drops the server prefix (/v1) of the document from the request path: paths of the document are relative to it.
 func (c *Checker) relative(req *http.Request) *http.Request {
 	r := req.Clone(req.Context())
+	if req.GetBody != nil {
+		if b, err := req.GetBody(); err == nil {
+			r.Body = b
+		}
+	}
 	r.URL.Path = strings.TrimPrefix(r.URL.Path, c.prefix)
 	r.URL.RawPath = ""
 	return r
@@ -108,19 +140,8 @@ func (c *Checker) CheckProblem(body []byte) error {
 	if err := json.Unmarshal(body, &v); err != nil {
 		return fmt.Errorf("problem body is not JSON: %w", err)
 	}
-	if err := ref.Value.VisitJSON(v); err != nil {
+	if err := ref.Value.VisitJSON(v, openapi3.EnableJSONSchema2020()); err != nil {
 		return fmt.Errorf("problem body: %w", err)
 	}
 	return nil
-}
-
-// declaresOwnBody reports whether the operation declares the status with JSON content other than a Problem.
-func declaresOwnBody(op *openapi3.Operation, status int) bool {
-	r := op.Responses.Status(status)
-	if r == nil || r.Value == nil {
-		return false
-	}
-	_, isJSON := r.Value.Content["application/json"]
-	_, isProblem := r.Value.Content[problemType]
-	return isJSON && !isProblem
 }

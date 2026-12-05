@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -52,7 +53,7 @@ func TestPlatformContractAgainstRouter(t *testing.T) {
 		t.Fatalf("operations = %d, want 2", n)
 	}
 	_, d := platformServer(t)
-	conformance.Run(t, doc, d, conformance.Options{ExamplesDir: "testdata/examples"})
+	conformance.Run(t, doc, d, conformance.Options{ExamplesDir: "testdata/examples", Headers: conformance.RequestIDOnly})
 }
 
 // Every fragment of contract/ loads standalone; a fragment that gains operations must also pass the harness (a placeholder has none).
@@ -96,11 +97,26 @@ func TestRouterErrorBodiesAreProblems(t *testing.T) {
 		if err := c.CheckProblem(res.Body); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
-		if err := conformance.CheckHeaders(res.Header, res.Status); err != nil {
+		if err := conformance.CheckHeaders(res.Header, res.Status, conformance.RequestIDOnly); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
 	}
 	if err := c.CheckProblem([]byte(`{"status":404}`)); err == nil || !strings.Contains(err.Error(), "problem body") {
 		t.Errorf("an incomplete problem passed: %v", err)
+	}
+}
+
+// OPEN (F19 limiter wiring): the platform chain emits X-Request-Id only. The profile above asserts what is emitted today; this test pins the
+// exact gap, so it fails (and the profile must be dropped) once the section 8 headers are emitted.
+func TestPlatformMissesTheRateLimitHeadersToday(t *testing.T) {
+	s, _ := platformServer(t)
+	res := s.Do(t, testkit.TestActor{}, http.MethodGet, "/v1/health", nil)
+	want := []string{"X-RateLimit-Requests-Limit", "X-RateLimit-Requests-Remaining", "X-RateLimit-Requests-Reset",
+		"X-RateLimit-Complexity-Limit", "X-RateLimit-Complexity-Remaining", "X-RateLimit-Complexity-Reset", "X-Complexity"}
+	if got := conformance.MissingHeaders(res.Header); !reflect.DeepEqual(got, want) {
+		t.Fatalf("missing headers = %v, want %v", got, want)
+	}
+	if err := conformance.CheckHeaders(res.Header, res.Status, conformance.StrictHeaders); err == nil {
+		t.Fatal("strict profile accepted a response without the rate-limit headers")
 	}
 }
