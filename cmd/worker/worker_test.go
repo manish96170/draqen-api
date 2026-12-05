@@ -128,3 +128,16 @@ func TestJobsRoleSealsTheRegistryAndServesAllJobQueues(t *testing.T) {
 		t.Errorf("handlers %d", len(hs))
 	}
 }
+
+func TestInvalidRoleInLambdaIsPostedToInitErrorBeforeExit(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rt := bootest.NewRuntime(t, cancel)
+	var out bytes.Buffer
+	in := boot.Inputs{Out: &out, Lookup: bootest.Env("AWS_LAMBDA_RUNTIME_API", rt.Addr(), "WORKER_ROLE", "email-"+"SENTINEL")}
+	plan, _, code := prepare(ctx, nil, in, rt.Client())
+	got := rt.Posted()
+	if plan != nil || code == 0 || len(got) != 1 || !strings.HasPrefix(got[0], "init-error ") || !strings.Contains(got[0], "events or jobs") || strings.Contains(got[0], "SENTINEL") {
+		t.Fatalf("plan=%v code=%d posted=%q", plan, code, got)
+	}
+}

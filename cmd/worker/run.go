@@ -14,17 +14,16 @@ import (
 // run starts the worker of one role. Inside Lambda it serves SQS events through the U15 adapter; elsewhere it subscribes to every queue of
 // the role (and, for the events role, runs the outbox relay) until ctx ends (SIGTERM). Both end with the closing flush.
 func run(ctx context.Context, plan *boot.Plan, r role, getenv func(string) string, hc *http.Client) int {
-	out, api := plan.Options.Out, getenv("AWS_LAMBDA_RUNTIME_API")
-	app, hs, err := build(ctx, plan, r, api != "")
+	out := plan.Options.Out
+	rt := boot.Runtime{API: getenv("AWS_LAMBDA_RUNTIME_API"), Client: hc, Out: out}
+	app, hs, err := build(ctx, plan, r, rt.API != "")
 	if err != nil {
-		boot.Report(out, "worker: start failed", err)
-		if api != "" {
-			_ = boot.InitError(ctx, api, hc, err)
-		}
+		rt.InitError(ctx, "worker: start failed", err)
 		return 1
 	}
-	if api != "" {
-		err = serveLambda(ctx, plan, api, hc, hs)
+	if rt.API != "" {
+		rt.Flush = boot.InvocationFlush(app, out)
+		err = serveLambda(ctx, plan, rt, hs)
 	} else {
 		err = consume(ctx, app, r, hs)
 	}
@@ -39,12 +38,12 @@ func run(ctx context.Context, plan *boot.Plan, r role, getenv func(string) strin
 	return code
 }
 
-func serveLambda(ctx context.Context, plan *boot.Plan, api string, hc *http.Client, hs map[string]queue.Handler) error {
+func serveLambda(ctx context.Context, plan *boot.Plan, rt boot.Runtime, hs map[string]queue.Handler) error {
 	h, err := lambdaHandler(hs, plan.Settings.Stage, plan.OnDead)
 	if err != nil {
 		return err
 	}
-	return boot.RunLambda(ctx, api, hc, boot.Typed(h))
+	return boot.RunLambda(ctx, rt, boot.Typed(h))
 }
 
 // consume runs one Subscribe per queue; the first failure stops the others.

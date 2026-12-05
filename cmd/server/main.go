@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"os"
 
 	"github.com/manish96170/draqen-api/cmd/internal/boot"
@@ -13,18 +14,17 @@ import (
 )
 
 func main() {
-	in := boot.OS()
-	plan, err := boot.NewPlan(in, db.ProfileAPI)
-	if err != nil {
-		boot.Report(in.Out, "server: invalid configuration", err)
-		os.Exit(2)
+	ctx, stop := boot.SignalContext(context.Background())
+	plan, code := boot.StartPlan(ctx, boot.OS(), db.ProfileAPI, "server", &http.Client{})
+	if plan == nil {
+		stop()
+		os.Exit(code)
 	}
 	// Process-wide state: only a main may write it (tenantctxlint).
 	events.Configure(plan.EventsDeps())
 	obs.Configure(plan.ObsConfig())
 
-	ctx, stop := boot.SignalContext(context.Background())
-	code := run(ctx, plan, os.Getenv)
+	code = run(ctx, plan, os.Getenv)
 	stop()
 	os.Exit(code)
 }

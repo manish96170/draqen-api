@@ -19,17 +19,27 @@ type Loader func(ctx context.Context) (aws.Config, error)
 // DefaultLoader is config.LoadDefaultConfig.
 func DefaultLoader(ctx context.Context) (aws.Config, error) { return config.LoadDefaultConfig(ctx) }
 
-// lazy loads the config once, on first use, and keeps it (and the error) for the life of the process.
+// lazy loads the config on first use with the caller's context, so a cancelled caller stops the load. Only a success is kept: a failure
+// (including a cancelled first call) is not cached and the next call loads again.
 type lazy struct {
 	load Loader
-	once sync.Once
+	mu   sync.Mutex
+	done bool
 	cfg  aws.Config
-	err  error
 }
 
 func (l *lazy) get(ctx context.Context) (aws.Config, error) {
-	l.once.Do(func() { l.cfg, l.err = l.load(context.WithoutCancel(ctx)) })
-	return l.cfg, l.err
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.done {
+		return l.cfg, nil
+	}
+	cfg, err := l.load(ctx)
+	if err != nil {
+		return aws.Config{}, err
+	}
+	l.cfg, l.done = cfg, true
+	return cfg, nil
 }
 
 // LazySSM builds the SSM client on the first GetParameters call; a process without SSM references never loads AWS config.

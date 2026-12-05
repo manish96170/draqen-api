@@ -14,23 +14,33 @@ import (
 )
 
 func main() {
-	in := boot.OS()
-	role, err := parseRole(os.Args[1:], os.Getenv)
-	if err != nil {
-		boot.Report(in.Out, "worker: invalid role", err)
-		os.Exit(2)
-	}
-	plan, err := boot.NewPlan(in, db.ProfileWorker)
-	if err != nil {
-		boot.Report(in.Out, "worker: invalid configuration", err)
-		os.Exit(2)
+	ctx, stop := boot.SignalContext(context.Background())
+	hc := &http.Client{}
+	plan, r, code := prepare(ctx, os.Args[1:], boot.OS(), hc)
+	if plan == nil {
+		stop()
+		os.Exit(code)
 	}
 	// Process-wide state: only a main may write it (tenantctxlint).
 	events.Configure(plan.EventsDeps())
 	obs.Configure(plan.ObsConfig())
 
-	ctx, stop := boot.SignalContext(context.Background())
-	code := run(ctx, plan, role, os.Getenv, &http.Client{})
+	code = run(ctx, plan, r, os.Getenv, hc)
 	stop()
 	os.Exit(code)
+}
+
+// prepare reads the role and the configuration. A failure of either is reported, and posted to /init/error when the process runs in
+// Lambda, before the exit code is returned with a nil plan.
+func prepare(ctx context.Context, args []string, in boot.Inputs, hc *http.Client) (*boot.Plan, role, int) {
+	getenv := func(k string) string {
+		v, _ := in.Lookup(k)
+		return v
+	}
+	r, err := parseRole(args, getenv)
+	if err != nil {
+		return nil, "", boot.FailStart(ctx, in, hc, "worker: invalid role", err)
+	}
+	plan, code := boot.StartPlan(ctx, in, db.ProfileWorker, "worker", hc)
+	return plan, r, code
 }

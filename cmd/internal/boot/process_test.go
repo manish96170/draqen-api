@@ -29,7 +29,8 @@ func TestSignalContextEndsOnSIGTERM(t *testing.T) {
 func TestReportWritesOneJSONLineWithoutValues(t *testing.T) {
 	var b bytes.Buffer
 	Report(&b, "start failed", errors.New("bootstrap: missing DB_APP_DSN"))
-	if got := b.String(); got != `{"error":"bootstrap: missing DB_APP_DSN","level":"error","msg":"start failed"}`+"\n" {
+	got := b.String()
+	if strings.Contains(got, "DB_APP_DSN") || !strings.Contains(got, `"error_class":"*errors.errorString"`) || !strings.Contains(got, `"msg":"start failed"`) {
 		t.Errorf("%q", got)
 	}
 }

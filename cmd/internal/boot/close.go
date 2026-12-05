@@ -8,7 +8,7 @@ import (
 )
 
 // FlushTimeout bounds the closing flush of usage, limiter and pools after SIGTERM (cmd/server drains for 25 s first, F00 8.11).
-const FlushTimeout = 10 * time.Second
+const FlushTimeout = 5 * time.Second
 
 // Flush closes the App (usage buffer and limiter flush, then the pools) on a context that outlives the cancelled one.
 func Flush(ctx context.Context, app *bootstrap.App) error {

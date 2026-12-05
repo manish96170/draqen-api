@@ -54,6 +54,7 @@ func (r *Runtime) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		w.Header().Set("Lambda-Runtime-Aws-Request-Id", "req"+strconv.Itoa(r.n))
 		w.Header().Set("Lambda-Runtime-Deadline-Ms", "4102444800000")
+		w.Header().Set("Lambda-Runtime-Trace-Id", "Root=1-test-trace")
 		_, _ = io.WriteString(w, r.events[r.n])
 		r.n++
 		return

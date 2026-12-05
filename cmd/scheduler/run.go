@@ -12,17 +12,16 @@ import (
 // container ticker until ctx ends (SIGTERM). Both end with the closing flush.
 func run(ctx context.Context, plan *boot.Plan, getenv func(string) string, hc *http.Client) int {
 	out := plan.Options.Out
+	rt := boot.Runtime{API: getenv("AWS_LAMBDA_RUNTIME_API"), Client: hc, Out: out}
 	app, s, err := build(ctx, plan)
 	if err != nil {
-		boot.Report(out, "scheduler: start failed", err)
-		if api := getenv("AWS_LAMBDA_RUNTIME_API"); api != "" {
-			_ = boot.InitError(ctx, api, hc, err)
-		}
+		rt.InitError(ctx, "scheduler: start failed", err)
 		return 1
 	}
 	code := 0
-	if api := getenv("AWS_LAMBDA_RUNTIME_API"); api != "" {
-		err = boot.RunLambda(ctx, api, hc, boot.TypedErr(adapters.TickHandler(s)))
+	if rt.API != "" {
+		rt.Flush = boot.InvocationFlush(app, out)
+		err = boot.RunLambda(ctx, rt, boot.TypedErr(adapters.TickHandler(s)))
 	} else {
 		err = s.Run(ctx)
 	}

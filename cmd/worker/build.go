@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/manish96170/draqen-api/cmd/internal/boot"
@@ -14,7 +13,7 @@ import (
 )
 
 // ErrNoDeadRecorder: in Lambda the SQS redrive to the DLQ must be recorded as system.dlq_message_received, and no recorder for SQS exists yet.
-var ErrNoDeadRecorder = errors.New("worker: an SQS worker needs a DLQ recorder (system.dlq_message_received) and none exists yet (open item); inject boot.Inputs.OnDead")
+var ErrNoDeadRecorder error = &boot.SafeError{Class: "open-item", Msg: "worker: an SQS worker needs a DLQ recorder (system.dlq_message_received) and none exists yet (open item); inject boot.Inputs.OnDead"}
 
 // build assembles the App and the handler of every queue of the role. The consumer registry and the job registry are sealed here, after
 // the modules registered in Build; a module registers a job handler on App.Jobs. No module registers an events consumer yet (the App has

@@ -84,20 +84,28 @@ func TestSQSMapsEntriesAndFailures(t *testing.T) {
 	}
 }
 
-func TestLazyLoadsConfigOnceAndOnlyOnUse(t *testing.T) {
+func TestLazyLoadsOnFirstUseKeepsASuccessAndHonoursCancellation(t *testing.T) {
 	calls := 0
 	boom := errors.New("no config")
-	a := LazySSM(func(context.Context) (aws.Config, error) { calls++; return aws.Config{}, boom })
+	fail := boom
+	var seen context.Context
+	a := LazySSM(func(ctx context.Context) (aws.Config, error) { calls++; seen = ctx; return aws.Config{}, fail })
 	if calls != 0 {
 		t.Fatal("config loaded before first use")
 	}
-	for range 2 {
-		if _, err := a.GetParameters(context.Background(), []string{"/a"}); !errors.Is(err, boom) {
-			t.Fatalf("err = %v", err)
-		}
+	ctx, cancel := context.WithCancel(context.Background())
+	if _, err := a.GetParameters(ctx, []string{"/a"}); !errors.Is(err, boom) {
+		t.Fatalf("err = %v", err)
 	}
-	if calls != 1 {
-		t.Errorf("loader ran %d times", calls)
+	cancel()
+	if seen.Err() == nil {
+		t.Error("the loader must receive the caller's context")
+	}
+	fail = nil // a failed (or cancelled) first load is not cached
+	_, _ = a.GetParameters(context.Background(), []string{"/a"})
+	_, _ = a.GetParameters(context.Background(), []string{"/a"})
+	if calls != 2 {
+		t.Errorf("loader ran %d times, want 2 (one failure, one kept success)", calls)
 	}
 	q := LazySQS(func(context.Context) (aws.Config, error) { return aws.Config{}, boom })
 	if _, err := q.SendBatch(context.Background(), "u", nil); !errors.Is(err, boom) {

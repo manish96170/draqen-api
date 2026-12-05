@@ -2,7 +2,6 @@ package boot
 
 import (
 	"context"
-	"errors"
 	"os"
 	"strings"
 
@@ -18,8 +17,8 @@ import (
 // ErrRelayPublisher: a worker or scheduler in QUEUE_MODE=sqs has no publisher for the outbox relay. The SQS queue has no fenced publish
 // (open item B46-1, owner decision on the fence design) and the Postgres transaction publisher is not valid for a network queue, so the
 // binary refuses to start instead of relaying with a fence it invented.
-var ErrRelayPublisher = errors.New("boot: QUEUE_MODE=sqs needs an events.ModePublisher for the outbox relay, and the SQS queue has no fenced publish yet " +
-	"(open item B46-1, awaiting the owner); use QUEUE_MODE=postgres, or inject Options.RelayPublisher")
+var ErrRelayPublisher error = &SafeError{Class: "open-item", Msg: "boot: QUEUE_MODE=sqs needs an events.ModePublisher for the outbox relay, and the SQS queue has no fenced publish yet " +
+	"(open item B46-1, awaiting the owner); use QUEUE_MODE=postgres, or inject Options.RelayPublisher"}
 
 // DeadRecorder records system.dlq_message_received for a delivery that will not be handled again (idempotent per Delivery.ID).
 type DeadRecorder func(ctx context.Context, d queue.Delivery, cause error) error
@@ -93,11 +92,14 @@ func (p *Plan) checkRelay() error {
 	return nil
 }
 
+// explain makes a Build failure safe to print: the missing-port list is names only and stays; any other failure keeps its text out of the
+// logs (it may quote a value) and is described by its class.
 func explain(err error) error {
 	if !strings.Contains(err.Error(), "missing ports for profile") {
-		return err
+		return &SafeError{Class: "start", Msg: "start failed, details withheld; see the correlation id", Cause: err}
 	}
-	return errors.Join(err, errors.New("boot: open items (F00-U23 hand-offs, none approved): no Postgres flags.Source and no authz.SnapshotLoader exist yet; "+
-		"the api profile has no system pool, so ratelimit.PgStore cannot serve it and a LimiterStore must be injected; "+
-		"the events catalogue needs a build with -tags eventcat; inject the ports through boot.Inputs.Options"))
+	return &SafeError{Class: "missing-ports", Cause: err, Msg: err.Error() + "; boot: open items (F00-U23 hand-offs, none approved): " +
+		"no Postgres flags.Source and no authz.SnapshotLoader exist yet; " +
+		"the api profile has no system pool, so ratelimit.PgStore cannot serve it and a LimiterStore must be injected; " +
+		"the events catalogue needs a build with -tags eventcat; inject the ports through boot.Inputs.Options"}
 }

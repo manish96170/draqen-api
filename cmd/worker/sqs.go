@@ -3,13 +3,15 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 
 	"github.com/manish96170/draqen-api/cmd/internal/boot"
 	"github.com/manish96170/draqen-api/internal/platform/adapters"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
+
+// errUnservedQueue carries no message id or ARN: both come from the event.
+var errUnservedQueue error = &boot.SafeError{Class: "queue", Msg: "worker: a record comes from a queue this role does not serve"}
 
 type sqsHandler = func(context.Context, adapters.SQSEvent) (adapters.SQSEventResponse, error)
 
@@ -39,7 +41,7 @@ func lambdaHandler(hs map[string]queue.Handler, stage string, onDead boot.DeadRe
 			q, ok := queueOf(rec.EventSourceARN, stage)
 			if per[q] == nil || !ok {
 				resp.BatchItemFailures = append(resp.BatchItemFailures, adapters.SQSBatchItemFailure{ItemIdentifier: rec.MessageID})
-				errs = append(errs, fmt.Errorf("worker: record %s comes from a queue this role does not serve", rec.MessageID))
+				errs = append(errs, errUnservedQueue)
 				continue
 			}
 			byQueue[q] = append(byQueue[q], rec)

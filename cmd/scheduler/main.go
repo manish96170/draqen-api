@@ -14,18 +14,18 @@ import (
 )
 
 func main() {
-	in := boot.OS()
-	plan, err := boot.NewPlan(in, db.ProfileScheduler)
-	if err != nil {
-		boot.Report(in.Out, "scheduler: invalid configuration", err)
-		os.Exit(2)
+	ctx, stop := boot.SignalContext(context.Background())
+	hc := &http.Client{}
+	plan, code := boot.StartPlan(ctx, boot.OS(), db.ProfileScheduler, "scheduler", hc)
+	if plan == nil {
+		stop()
+		os.Exit(code)
 	}
 	// Process-wide state: only a main may write it (tenantctxlint).
 	events.Configure(plan.EventsDeps())
 	obs.Configure(plan.ObsConfig())
 
-	ctx, stop := boot.SignalContext(context.Background())
-	code := run(ctx, plan, os.Getenv, &http.Client{})
+	code = run(ctx, plan, os.Getenv, hc)
 	stop()
 	os.Exit(code)
 }

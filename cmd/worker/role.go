@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"io"
 	"slices"
@@ -23,12 +22,12 @@ func parseRole(args []string, getenv func(string) string) (role, error) {
 	fl.SetOutput(io.Discard)
 	v := fl.String("role", getenv("WORKER_ROLE"), "events or jobs")
 	if err := fl.Parse(args); err != nil {
-		return "", err
+		return "", &boot.SafeError{Class: "role", Msg: "worker: the arguments are not valid; use --role=events|jobs", Cause: err}
 	}
 	if r := role(*v); r == roleEvents || r == roleJobs {
 		return r, nil
 	}
-	return "", errors.New("worker: --role (or WORKER_ROLE) must be events or jobs")
+	return "", &boot.SafeError{Class: "role", Msg: "worker: --role (or WORKER_ROLE) must be events or jobs"}
 }
 
 func (r role) queues() []string {
