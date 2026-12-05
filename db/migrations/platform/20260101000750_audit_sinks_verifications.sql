@@ -3,7 +3,7 @@
 -- Owner: F00 (U112). audit_verifications and audit_sinks of data-model 06 sections 12.4 and 12.5 (the audit tables not in U64). Additive: nothing existing is
 -- altered. Both are tenant tables: ENABLE and FORCE RLS with the DEC-1 ws_isolation policy and UNIQUE (workspace_id, id); ids have no default (callers supply UUIDv7).
 -- Foreign keys: docs ddl 06 has none for these tables. audit_verifications.requested_by_id references users(id) in data-model terms (schema.json extracts it): users
--- does not exist yet, the FK is added by the identity base unit (rule of db/migrations-order.md; OPEN item of the PR).
+-- does not exist yet, the FK is added by the identity base unit (F02-48) (rule of db/migrations-order.md; OPEN item of the PR).
 -- Grants (draqen_app only, nothing for PUBLIC or any other role). Verifications are read, created, advanced by the verify job (status, counters, report, finished_at)
 -- and deleted (2 year retention); sinks are read, created, edited, deleted, and the delivery state (cursor_seq, last_*, consecutive_failures) is updated by the
 -- events-audit-siem consumer, which runs as the app role after the claim. The envelope columns of a sink are readable by the app role (the consumer decrypts them).

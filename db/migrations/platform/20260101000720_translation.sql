@@ -7,9 +7,11 @@
 -- translation_cache: (workspace_id, key), translation_usage: (workspace_id, month, provider)) get a surrogate id with a gen_random_uuid() default, never read,
 -- only because migrationlint requires UNIQUE (workspace_id, id) on every tenant table (the same open convention question as U81 and U105; owner decision pending).
 -- Foreign keys follow docs ddl 06: glossary_entries -> glossaries (composite, NO ACTION as the DDL line has it; data-model 15.2 says ON DELETE CASCADE, DDL wins).
--- glossaries.team_id -> teams and glossaries.customer_id -> customers (composite) are added by the later identity and service desk base migrations (rule of
--- db/migrations-order.md; those tables do not exist yet); their FK-support indexes from the DDL are created here. translation_settings.workspace_id ->
--- workspaces(id) ON DELETE CASCADE is added by the identity base unit (F02-48), as for config_epochs.
+-- Deferred foreign keys, with the unit that must add each (rule of docs db/migrations-order.md: the later migration adds a FK whose target is created later):
+-- glossaries.team_id -> teams (workspace_id, id): F02-48 (identity base migrations, creates teams); glossaries.customer_id -> customers (workspace_id, id): F14-U-44
+-- (service desk base migrations, creates customers); both are in docs ddl 06 and their FK-support indexes are created here. No ordering guarantee exists yet: neither
+-- unit is merged and nothing depends on U112, so each must list U112 as a dependency and add the FK with NOT VALID then VALIDATE. translation_settings.workspace_id has
+-- NO foreign key by design (data-model 15.4 "No FK (by design)"): the tenant root is not referenced, the row is created by the workspace bootstrap.
 -- Not created: the gin (term_normalized gin_trgm_ops) admin-search index of 15.2 (needs the pg_trgm extension, which no migration of this tree installs; OPEN).
 -- glossaries.created_by_id (the ACTOR line of 15.1) is not created: the DDL and the column list of the extracted schema do not have it (OPEN).
 -- set_updated_at() is the helper named in 00-conventions (0001_roles_grants_helpers); defined here with CREATE OR REPLACE so that the later helper migration or

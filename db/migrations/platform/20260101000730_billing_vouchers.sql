@@ -13,7 +13,7 @@
 -- Foreign keys. In docs ddl 06 none of these seven tables has a foreign key line; data-model 13 lists them (and schema.json extracts them): the ones whose target
 -- exists here or already on main are created (voucher_redemptions -> vouchers, the voucher_redemptions <-> workspace_discounts pair, subscriptions.plan_key ->
 -- plans(key), invoices -> subscriptions); the model/DDL difference is an OPEN item of the PR. users(id) (vouchers.created_by_id, voucher_redemptions.redeemed_by_id)
--- and workspaces(id) are added by the identity base unit (rule of db/migrations-order.md). The model's third FK of managed_secrets (a duplicate to "versions") is
+-- and workspaces(id) are added by the identity base unit (F02-48) (rule of db/migrations-order.md). The model's third FK of managed_secrets (a duplicate to "versions") is
 -- not created.
 -- Not decided here (OPEN): the trigger that checks vouchers.plan_keys against plans (13.11); vouchers.code is text with an upper-case CHECK and a unique index
 -- instead of citext (no migration installs the citext extension); vouchers.valid_to has no default (the model default now() would fail the valid_to > valid_from

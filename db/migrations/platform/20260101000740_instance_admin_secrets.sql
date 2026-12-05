@@ -3,6 +3,8 @@
 -- Owner: F00 (U112). managed_secrets and managed_secret_versions of data-model 06 section 5.4 (certificates and keys with rotation; the owner of the SAML
 -- certificates of the identity domain). Additive: nothing existing is altered. Both are tenant tables: ENABLE and FORCE RLS with the DEC-1 ws_isolation policy and
 -- UNIQUE (workspace_id, id); ids have no default (callers supply UUIDv7).
+-- The pointers are bound to their own secret: (workspace_id, id, current_version_id) and (workspace_id, id, next_version_id) reference versions
+-- (workspace_id, secret_id, id), so a secret cannot point at a version of another secret (review round 1). MATCH SIMPLE: a NULL next_version_id is not checked.
 -- Foreign keys: versions -> secrets (composite, ON DELETE CASCADE) and secrets.current_version_id and next_version_id -> versions (composite, DEFERRABLE
 -- INITIALLY DEFERRED: the secret and its first version are created in one transaction). Docs ddl 06 has no FK line for these two tables, only their two FK-support
 -- indexes (created here); the FKs come from data-model 5.4 and the difference is an OPEN item of the PR. The model also lists a third FK to a table "versions"
@@ -56,14 +58,15 @@ CREATE TABLE managed_secret_versions (
   PRIMARY KEY (id),
   UNIQUE (workspace_id, id),
   UNIQUE (secret_id, version_no),
+  UNIQUE (workspace_id, secret_id, id),
   CHECK (not_before IS NULL OR not_after IS NULL OR not_after > not_before),
   FOREIGN KEY (workspace_id, secret_id) REFERENCES managed_secrets (workspace_id, id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX ux_managed_secret_versions_active ON managed_secret_versions (secret_id) WHERE status = 'active';
 CREATE INDEX ix_managed_secret_versions_expiry ON managed_secret_versions (not_after) WHERE status IN ('active', 'next');
 
-ALTER TABLE managed_secrets ADD CONSTRAINT fk_managed_secrets_current_version_id FOREIGN KEY (workspace_id, current_version_id) REFERENCES managed_secret_versions (workspace_id, id) DEFERRABLE INITIALLY DEFERRED;
-ALTER TABLE managed_secrets ADD CONSTRAINT fk_managed_secrets_next_version_id FOREIGN KEY (workspace_id, next_version_id) REFERENCES managed_secret_versions (workspace_id, id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE managed_secrets ADD CONSTRAINT fk_managed_secrets_current_version_id FOREIGN KEY (workspace_id, id, current_version_id) REFERENCES managed_secret_versions (workspace_id, secret_id, id) DEFERRABLE INITIALLY DEFERRED;
+ALTER TABLE managed_secrets ADD CONSTRAINT fk_managed_secrets_next_version_id FOREIGN KEY (workspace_id, id, next_version_id) REFERENCES managed_secret_versions (workspace_id, secret_id, id) DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE managed_secrets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE managed_secrets FORCE ROW LEVEL SECURITY;

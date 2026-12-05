@@ -31,6 +31,7 @@ func TestBaseTablesManagedSecrets(t *testing.T) {
 		{"secret delete", `DELETE FROM managed_secrets`, nil, 0, "42501"},
 	})
 	su := e.conn(t, "postgres", "draqen")
+	crossSecretPointers(t, e)
 	// the foreign key to the versions is deferred: a secret whose current version does not exist fails at commit
 	tx, err := su.Begin(ctx)
 	if err != nil {
@@ -47,5 +48,36 @@ func TestBaseTablesManagedSecrets(t *testing.T) {
 	}
 	if n := scalarOf(e, t, `SELECT count(*)::text FROM managed_secret_versions`); n != "0" {
 		t.Errorf("versions left after the secret was deleted: %s", n)
+	}
+}
+
+// The current and next pointers of a secret reach only versions of that same secret (checked at commit: the pointers are deferred).
+func crossSecretPointers(t *testing.T, e *env) {
+	t.Helper()
+	ctx := context.Background()
+	su := e.conn(t, "postgres", "draqen")
+	for _, p := range []string{"saml_sp_signing", "generic"} {
+		if _, err := su.Exec(ctx, insSecretPair, wsA, "auth_realm:1", p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() { _, _ = su.Exec(ctx, `DELETE FROM managed_secrets WHERE workspace_id = $1`, wsA) }()
+	for _, col := range []string{"current_version_id", "next_version_id"} {
+		tx, err := su.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, `UPDATE managed_secrets SET `+col+` = (SELECT v.id FROM managed_secret_versions v JOIN managed_secrets o ON o.id = v.secret_id WHERE o.owner_ref = 'auth_realm:1' AND o.purpose = 'generic' AND v.version_no = 1) WHERE owner_ref = 'auth_realm:1' AND purpose = 'saml_sp_signing'`)
+		if err != nil {
+			t.Fatalf("%s: deferred check ran early: %v", col, err)
+		}
+		if st := sqlState(tx.Commit(ctx)); st != "23503" {
+			t.Errorf("%s at a version of another secret: commit state %q, want 23503", col, st)
+		}
+	}
+	for _, col := range []string{"current_version_id", "next_version_id"} {
+		if _, err := su.Exec(ctx, `UPDATE managed_secrets SET `+col+` = (SELECT id FROM managed_secret_versions WHERE secret_id = managed_secrets.id AND version_no = 1) WHERE owner_ref = 'auth_realm:1' AND purpose = 'saml_sp_signing'`); err != nil {
+			t.Errorf("%s at a version of the same secret: %v", col, err)
+		}
 	}
 }
