@@ -25,10 +25,10 @@ func init() {
 // Checker validates request and response pairs against one document.
 type Checker struct {
 	// Headers is the required header profile; the zero value is the full contract (see HeaderProfile).
-	Headers HeaderProfile
-	doc     *openapi3.T
-	rt      routers.Router
-	prefix  string
+	Headers  HeaderProfile
+	doc      *openapi3.T
+	rt       routers.Router
+	prefixes []string
 }
 
 // ownBodyErrors are the only documented error statuses whose declared body is not a Problem: the /health 503 answers with the Health body.
@@ -42,7 +42,7 @@ func NewChecker(doc *openapi3.T) (*Checker, error) {
 	if err != nil {
 		return nil, fmt.Errorf("conformance: router: %w", err)
 	}
-	return &Checker{doc: doc, rt: rt, prefix: serverPrefix(doc)}, nil
+	return &Checker{doc: doc, rt: rt, prefixes: serverPrefixes(doc)}, nil
 }
 
 // Check validates one exchange. The request must itself satisfy the contract (an example that breaks it is a harness failure); the response

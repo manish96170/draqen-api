@@ -45,15 +45,23 @@ func has2xx(op *openapi3.Operation) bool {
 	return false
 }
 
-// serverPrefix is the path of the first server URL: "/v1" for "/v1" and for "https://host/v1". The host plays no part in in-process
-// requests. A server URL that does not parse is used as written.
-func serverPrefix(doc *openapi3.T) string {
+// serverPrefixes are the paths of every server URL, "/v1" for "/v1" and for "https://host/v1", "" for a server without a path or with "/".
+// The host plays no part in in-process requests. A server URL that does not parse is used as written. A document without servers has
+// the single prefix "".
+func serverPrefixes(doc *openapi3.T) []string {
 	if len(doc.Servers) == 0 {
-		return ""
+		return []string{""}
 	}
-	raw := doc.Servers[0].URL
-	if u, err := url.Parse(raw); err == nil {
-		raw = u.EscapedPath()
+	var out []string
+	for _, s := range doc.Servers {
+		raw := s.URL
+		if u, err := url.Parse(raw); err == nil {
+			raw = u.EscapedPath()
+		}
+		out = append(out, strings.TrimRight(raw, "/"))
 	}
-	return strings.TrimRight(raw, "/")
+	return out
 }
+
+// serverPrefix is the first server's path: examples are built against it.
+func serverPrefix(doc *openapi3.T) string { return serverPrefixes(doc)[0] }

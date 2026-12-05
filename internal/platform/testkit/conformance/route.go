@@ -26,8 +26,8 @@ func declared(op *openapi3.Operation, res *http.Response) error {
 	return nil
 }
 
-// relative copies the request for validation: the body comes from GetBody (the caller's request is not consumed), the server prefix of
-// the document is dropped from the path (a path outside the prefix is an error, never a match), and the path is the escaped form, so an encoded slash (a%2Fb) stays inside one segment while the
+// relative copies the request for validation: the body comes from GetBody (the caller's request is not consumed), the matching server
+// prefix of the document is dropped from the path (a path outside every server path is an error, never a match), and the path is the escaped form, so an encoded slash (a%2Fb) stays inside one segment while the
 // route matches; Check unescapes the matched parameters.
 func (c *Checker) relative(req *http.Request) (*http.Request, error) {
 	r := req.Clone(req.Context())
@@ -38,11 +38,23 @@ func (c *Checker) relative(req *http.Request) (*http.Request, error) {
 	}
 	u := *req.URL
 	p := u.EscapedPath()
-	if c.prefix != "" && p != c.prefix && !strings.HasPrefix(p, c.prefix+"/") {
-		return nil, fmt.Errorf("route: path %q is outside the server path %q of the document", p, c.prefix)
+	prefix, ok := c.match(p)
+	if !ok {
+		return nil, fmt.Errorf("route: path %q is outside the server paths %q of the document", p, c.prefixes)
 	}
-	u.Path = strings.TrimPrefix(p, c.prefix)
+	u.Path = strings.TrimPrefix(p, prefix)
 	u.RawPath = ""
 	r.URL = &u
 	return r, nil
+}
+
+// match returns the longest server path that p equals or is below (on a segment boundary); the empty path matches everything.
+func (c *Checker) match(p string) (string, bool) {
+	best, found := "", false
+	for _, s := range c.prefixes {
+		if (s == "" || p == s || strings.HasPrefix(p, s+"/")) && (!found || len(s) > len(best)) {
+			best, found = s, true
+		}
+	}
+	return best, found
 }
