@@ -5,9 +5,6 @@ package security
 import (
 	"context"
 	"fmt"
-	"strings"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // approvals: key "list:entry". Owner and expiry of every entry; the removal test is what makes the entry fail the run once its reason
@@ -40,7 +37,7 @@ func init() {
 		if err := plainRegistry("public.vouchers")(ctx, e, tabs); err != nil {
 			return err
 		}
-		return noAppAccess("public.vouchers")(ctx, e, tabs)
+		return noAppPrivilege("public.vouchers")(ctx, e, tabs)
 	}}
 	for k := range seedPlans {
 		approvals["seedPlan:"+k] = approval{f00, review, "", appCannotWrite(k)}
@@ -108,36 +105,4 @@ var definerPins = map[string]string{
 	"ops.limiter_read_bucket(uuid,text,text,text)":                                                     "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
 	"ops.read_outbox_envelope(uuid,timestamp with time zone)":                                          "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
 	"ops.claim_consumer_inbox(text,uuid)":                                                              "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
-}
-
-const fkCountSQL = `SELECT count(*) FROM pg_constraint WHERE conrelid = $1::regclass AND contype = 'f'`
-
-// appWritableSeedCheck: the reason of a one-statement seed still holds (the app role writes the table and it still has a foreign key that a generated INSERT
-// cannot satisfy), and the same statement aimed at another workspace than the context is refused by RLS.
-func appWritableSeedCheck(name string) func(context.Context, env, []table) error {
-	return func(ctx context.Context, e env, tabs []table) error {
-		t, err := find(tabs, name)
-		if err != nil {
-			return err
-		}
-		var fks int
-		if err := e.pool.QueryRow(ctx, fkCountSQL, t.q()).Scan(&fks); err != nil {
-			return fmt.Errorf("foreign key query failed (%s)", state(err))
-		}
-		if !t.Ins || fks == 0 {
-			return fmt.Errorf("%s: the seed statement is no longer needed (app INSERT %v, %d foreign keys): seed it with generated INSERTs and remove the entry", name, t.Ins, fks)
-		}
-		foreign := strings.ReplaceAll(seedPlans[name].sql, "nullif(current_setting('app.workspace_id', true), '')::uuid", "'"+wsB+"'::uuid")
-		if foreign == seedPlans[name].sql {
-			return fmt.Errorf("%s: the seed statement no longer takes the workspace from the context, so the cross-tenant probe cannot be derived", name)
-		}
-		err = inTx(e.pool, wsA, false, func(ctx context.Context, tx pgx.Tx) error {
-			var v any
-			return tx.QueryRow(ctx, foreign).Scan(&v)
-		})
-		if state(err) != "42501" {
-			return fmt.Errorf("%s: an INSERT for another workspace than the context was not refused by RLS (%s)", name, state(err))
-		}
-		return nil
-	}
 }
