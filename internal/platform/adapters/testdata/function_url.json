@@ -1,0 +1,12 @@
+{
+  "version": "2.0",
+  "routeKey": "$default",
+  "rawPath": "/v1/health",
+  "rawQueryString": "",
+  "headers": {"accept": "application/json", "x-forwarded-for": "198.51.100.7", "x-forwarded-proto": "http"},
+  "requestContext": {
+    "domainName": "xyz.lambda-url.eu-west-1.on.aws",
+    "http": {"method": "GET", "path": "/v1/health", "protocol": "HTTP/1.1", "sourceIp": "198.51.100.7"}
+  },
+  "isBase64Encoded": false
+}
