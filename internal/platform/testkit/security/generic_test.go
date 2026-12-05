@@ -23,7 +23,7 @@ var overrides = map[string]map[string]string{
 	"public.rate_limit_overrides":            {"subject_kind": "'workspace'", "subject_id": "gen_random_uuid()"},
 	"public.workspace_entitlement_overrides": {"feature_key": "(SELECT key FROM public.feature_registry ORDER BY key OFFSET {n} LIMIT 1)"},
 	"public.user_cursors":                    {"user_id": "'" + suiteUser + "'::uuid"},
-	"public.config_drafts":                   {"domain": "'fields'", "status": "'discarded'", "base_version": "0", "version": "1"},
+	"public.config_drafts":                   {"domain": "'fields'", "status": "'discarded'", "base_version": "0", "version": "1", "published_version_id": "NULL"},
 	"public.config_versions":                 {"domain": "'fields'", "source": "'publish'", "version": "{n} + 1"},
 	"public.settings":                        {"scope_type": "'workspace'", "scope_id": "$1::uuid", "key": "'sec.probe.{n}'", "value": "'1'::jsonb", "version": "1"},
 	"public.usage_events":                    {"kind": "'warning_80'", "behavior": "'paused'"},
