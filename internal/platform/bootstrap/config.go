@@ -64,7 +64,9 @@ func LoadFrom(lookup Lookup, p Profile) (Settings, error) {
 		return s, ce.err()
 	}
 	s.parseDB(lookup, lambda, pools, ce)
-	s.parseQueue(get, lambda, ce)
+	if p != db.ProfileMigrate { // the migrate profile builds no queue
+		s.parseQueue(get, lambda, ce)
+	}
 	s.parseMisc(get, ce)
 	return s, ce.err()
 }
@@ -81,6 +83,12 @@ func (s *Settings) parseQueue(get func(string) string, lambda bool, ce *ConfigEr
 	if v := get("QUEUE_URLS_JSON"); v != "" {
 		if err := json.Unmarshal([]byte(v), &s.QueueURLs); err != nil {
 			ce.bad("QUEUE_URLS_JSON must be a JSON object of queue name to URL")
+		}
+		for n, u := range s.QueueURLs {
+			if n == "" || strings.TrimSpace(u) == "" {
+				ce.bad("QUEUE_URLS_JSON must not hold an empty queue name or URL")
+				break
+			}
 		}
 	}
 	if s.Queue == QueueSQS && s.QueuePrefix == "" && len(s.QueueURLs) == 0 {

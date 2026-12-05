@@ -125,3 +125,31 @@ func TestEveryInvalidDBSettingIsReportedTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrateNeedsNoQueueConfiguration(t *testing.T) {
+	s, err := LoadFrom(env("DB_MIGRATE_DSN", dsn, "AWS_LAMBDA_FUNCTION_NAME", "f", "QUEUE_MODE", "kafka"), db.ProfileMigrate)
+	if err != nil || s.Queue != "" {
+		t.Fatalf("migrate on Lambda defaults: %+v %v", s.Queue, err)
+	}
+}
+
+func TestConflictingPoolBoundsAreReportedWithOtherErrors(t *testing.T) {
+	_, err := LoadFrom(env("DB_APP_DSN", dsn, "QUEUE_MODE", "postgres", "DB_POOL_MIN", "40", "DB_POOL_MAX", "7", "OBS_LEVEL", sentinel), db.ProfileAPI)
+	var ce *ConfigError
+	if !errors.As(err, &ce) || len(ce.Invalid) != 2 || !strings.Contains(err.Error(), "DB_POOL_MIN must not exceed DB_POOL_MAX") ||
+		strings.Contains(err.Error(), "40") || strings.Contains(err.Error(), sentinel) {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := LoadFrom(env("DB_APP_DSN", dsn, "QUEUE_MODE", "postgres", "DB_POOL_MIN", "5", "DB_POOL_MAX", "5"), db.ProfileAPI); err != nil {
+		t.Fatalf("equal bounds are fine: %v", err)
+	}
+}
+
+func TestEmptyQueueURLsAreRejected(t *testing.T) {
+	for _, j := range []string{`{"events":""}`, `{"":"https://q/e"}`, `{"events":"  "}`} {
+		_, err := LoadFrom(env("DB_APP_DSN", dsn, "QUEUE_MODE", "sqs", "QUEUE_URLS_JSON", j), db.ProfileAPI)
+		if err == nil || !strings.Contains(err.Error(), "empty queue name or URL") {
+			t.Errorf("%s: err = %v", j, err)
+		}
+	}
+}

@@ -26,6 +26,9 @@ func (s *Settings) parseDB(lookup Lookup, lambda bool, pools Pools, ce *ConfigEr
 	if err != nil {
 		ce.bad("DB settings are invalid") // the db error may quote an input value, so it is never copied
 	}
+	if err == nil && cfg.PoolMin > cfg.PoolMax {
+		ce.bad("DB_POOL_MIN must not exceed DB_POOL_MAX")
+	}
 	s.DB = cfg
 	for _, v := range dsnVars {
 		direct, ref, arn := get(v.env), get(v.env+"_SSM"), get(v.env+"_SECRET_ARN")

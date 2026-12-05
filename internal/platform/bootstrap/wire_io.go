@@ -8,9 +8,7 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/events/eventqueue"
-	"github.com/manish96170/draqen-api/internal/platform/jobs"
 	"github.com/manish96170/draqen-api/internal/platform/obs"
-	"github.com/manish96170/draqen-api/internal/platform/queue"
 	"github.com/manish96170/draqen-api/internal/platform/usage"
 )
 
@@ -25,25 +23,6 @@ func newObs(o Options, st Settings) (*obs.Core, obs.Metrics) {
 	cfg := obs.Config{Out: out, Release: st.Release, Stage: st.Stage, Level: lvl, Clock: o.Clock}
 	core := obs.NewCore(cfg)
 	return core, obs.NewEMF(obs.EMFConfig{Namespace: metricsNamespace, Out: out, Level: lvl, Clock: o.Clock})
-}
-
-func (w *wiring) queue(context.Context) error {
-	w.a.Jobs = jobs.NewRegistry()
-	if w.st.Queue == QueueSQS {
-		urls := map[string]string{}
-		for _, n := range w.o.QueueNames {
-			if w.st.QueuePrefix != "" {
-				urls[n] = w.st.QueuePrefix + "dq-" + w.st.Stage + "-" + n
-			}
-		}
-		for n, u := range w.st.QueueURLs {
-			urls[n] = u
-		}
-		w.a.Queue = queue.NewSQS(w.o.SQS, urls, w.a.Clock)
-		return nil
-	}
-	w.a.Queue = queue.NewPostgres(w.a.DB, w.a.Clock, queue.PGOpts{})
-	return nil
 }
 
 // events builds the relay. It needs the system pool, so the api profile gets a Relay that refuses to run. The process-wide events.Configure
