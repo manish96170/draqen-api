@@ -156,4 +156,6 @@ func (e Env) parse(fs *flag.FlagSet, args []string) error {
 	return nil
 }
 
-func isHelp(a []string) bool { return slices.Equal(a, []string{"-h"}) || slices.Equal(a, []string{"--help"}) }
+func isHelp(a []string) bool {
+	return slices.Equal(a, []string{"-h"}) || slices.Equal(a, []string{"--help"})
+}
