@@ -2,7 +2,9 @@ package conformance
 
 import (
 	"fmt"
+	"net/url"
 	"sort"
+	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
 )
@@ -41,4 +43,17 @@ func has2xx(op *openapi3.Operation) bool {
 		}
 	}
 	return false
+}
+
+// serverPrefix is the path of the first server URL: "/v1" for "/v1" and for "https://host/v1". The host plays no part in in-process
+// requests. A server URL that does not parse is used as written.
+func serverPrefix(doc *openapi3.T) string {
+	if len(doc.Servers) == 0 {
+		return ""
+	}
+	raw := doc.Servers[0].URL
+	if u, err := url.Parse(raw); err == nil {
+		raw = u.EscapedPath()
+	}
+	return strings.TrimRight(raw, "/")
 }

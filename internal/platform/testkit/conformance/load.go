@@ -12,15 +12,19 @@ import (
 
 // Load reads an OpenAPI document with its external `$ref`s (a fragment next to common.yaml loads standalone) and validates it. External
 // references resolve to local files under the directory of the document only: a URL (http or any other scheme) or a path outside that
-// directory is an error. Failures carry the file name and the parser message only.
+// directory, also through a symlink, is an error (both sides are resolved with EvalSymlinks). Failures carry the file name and the parser message only.
 func Load(path string) (*openapi3.T, error) {
 	root, err := filepath.Abs(filepath.Dir(path))
+	var real string
+	if err == nil {
+		real, err = filepath.EvalSymlinks(root)
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("conformance: resolve %s: %w", path, err)
 	}
 	l := openapi3.NewLoader()
 	l.IsExternalRefsAllowed = true
-	l.ReadFromURIFunc = localFiles(root)
+	l.ReadFromURIFunc = localFiles(root, real)
 	doc, err := l.LoadFromFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("conformance: load %s: %w", path, err)
@@ -60,7 +64,8 @@ func Operations(doc *openapi3.T) int {
 	return n
 }
 
-func localFiles(root string) openapi3.ReadFromURIFunc {
+// localFiles confines reads to root as written (lexically) and, after resolving symlinks, to real, the resolved root.
+func localFiles(root, realRoot string) openapi3.ReadFromURIFunc {
 	return func(_ *openapi3.Loader, u *url.URL) ([]byte, error) {
 		if u.Scheme != "" || u.Host != "" {
 			return nil, fmt.Errorf("conformance: reference %q is not a local file", u.String())
@@ -69,9 +74,22 @@ func localFiles(root string) openapi3.ReadFromURIFunc {
 		if err != nil {
 			return nil, err
 		}
-		if rel, err := filepath.Rel(root, p); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		if !inside(root, p) {
 			return nil, fmt.Errorf("conformance: reference %q leaves the contract directory", u.Path)
 		}
-		return os.ReadFile(p) //nolint:gosec // G304: the path is confined to the contract directory above
+		resolved, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return nil, err
+		}
+		if !inside(realRoot, resolved) {
+			return nil, fmt.Errorf("conformance: reference %q leaves the contract directory", u.Path)
+		}
+		return os.ReadFile(resolved) //nolint:gosec // G304: the resolved path is confined to the resolved contract directory above
 	}
+}
+
+// inside reports whether p is root or below it (both absolute and cleaned).
+func inside(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

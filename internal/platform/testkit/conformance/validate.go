@@ -6,8 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
-	"strings"
+	"net/url"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -41,11 +42,7 @@ func NewChecker(doc *openapi3.T) (*Checker, error) {
 	if err != nil {
 		return nil, fmt.Errorf("conformance: router: %w", err)
 	}
-	prefix := ""
-	if len(doc.Servers) > 0 {
-		prefix = strings.TrimRight(doc.Servers[0].URL, "/")
-	}
-	return &Checker{doc: doc, rt: rt, prefix: prefix}, nil
+	return &Checker{doc: doc, rt: rt, prefix: serverPrefix(doc)}, nil
 }
 
 // Check validates one exchange. The request must itself satisfy the contract (an example that breaks it is a harness failure); the response
@@ -57,6 +54,11 @@ func (c *Checker) Check(ctx context.Context, req *http.Request, res *http.Respon
 	route, params, err := c.rt.FindRoute(req)
 	if err != nil {
 		return fmt.Errorf("route: %w", err)
+	}
+	for k, p := range params {
+		if params[k], err = url.PathUnescape(p); err != nil {
+			return fmt.Errorf("route: path parameter %q: %w", k, err)
+		}
 	}
 	in := &openapi3filter.RequestValidationInput{
 		Request: req, PathParams: params, Route: route,
@@ -89,45 +91,14 @@ func (c *Checker) Check(ctx context.Context, req *http.Request, res *http.Respon
 	return CheckHeaders(res.Header, res.StatusCode, c.Headers)
 }
 
-// declared enforces what kin-openapi skips for HEAD requests and redirects: the status is declared by the operation (or by `default`) and
-// every header the declaration marks required is present. For every other exchange kin-openapi repeats these checks and adds value checks.
-func declared(op *openapi3.Operation, res *http.Response) error {
-	r := op.Responses.Status(res.StatusCode)
-	if r == nil {
-		r = op.Responses.Default()
-	}
-	if r == nil || r.Value == nil {
-		return fmt.Errorf("response: status %d is not declared by operation %s", res.StatusCode, op.OperationID)
-	}
-	for name, h := range r.Value.Headers {
-		if h.Value != nil && h.Value.Required && res.Header.Get(name) == "" {
-			return fmt.Errorf("response: required header %s missing", name)
-		}
-	}
-	return nil
-}
-
 func (c *Checker) checkProblem(op *openapi3.Operation, res *http.Response, body []byte) error {
 	if want, ok := ownBodyErrors[op.OperationID]; ok && want == res.StatusCode {
 		return nil
 	}
-	if !strings.HasPrefix(res.Header.Get("Content-Type"), problemType) {
+	if mt, _, err := mime.ParseMediaType(res.Header.Get("Content-Type")); err != nil || mt != problemType {
 		return fmt.Errorf("error response %d is not %s", res.StatusCode, problemType)
 	}
 	return c.CheckProblem(body)
-}
-
-// relative copies the request for validation (restoring the body from GetBody, so the caller's request is not consumed) and drops the server prefix (/v1) of the document from the request path: paths of the document are relative to it.
-func (c *Checker) relative(req *http.Request) *http.Request {
-	r := req.Clone(req.Context())
-	if req.GetBody != nil {
-		if b, err := req.GetBody(); err == nil {
-			r.Body = b
-		}
-	}
-	r.URL.Path = strings.TrimPrefix(r.URL.Path, c.prefix)
-	r.URL.RawPath = ""
-	return r
 }
 
 // CheckProblem validates a body against the `Problem` schema of the document.

@@ -53,10 +53,7 @@ func (c Case) Request() (*http.Request, error) {
 // (see file.go). A file supplies values before derivation fails: an operation whose derived case lacks an example for a required input is
 // served by its files alone; without files it is an error naming the operation, because a route without an example cannot be tested.
 func Cases(doc *openapi3.T, dir string) ([]Case, error) {
-	prefix := ""
-	if len(doc.Servers) > 0 {
-		prefix = strings.TrimRight(doc.Servers[0].URL, "/")
-	}
+	prefix := serverPrefix(doc)
 	files, err := loadFiles(doc, dir)
 	if err != nil {
 		return nil, err
