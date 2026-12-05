@@ -8,9 +8,9 @@ guard=$here/vacuous-jobs.sh
 case ${VACUOUS_MUTANT:-} in
   ignore-expiry) sed 's/if \[ "\$(echo "\$today".*; then$/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-missing) sed 's/if \[ -z "\$r" \]; then/if [ -z "$r" ]; then echo "$job=not-run" >> "$out"; continue; fi; if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
-  ignore-fields) sed 's/-ne 4 \]/-ne -1 ]/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-fields) sed 's/-ne 4 \]/-lt 0 ]/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   no-escape) sed 's/\$(esc "\(.*\)")::/\1::/;s/::\$(esc "\(.*\)")"$/::\1"/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
-  ignore-negation) sed "s/\[^!\[:alnum:\]_\]/[^[:alnum:]_]/" "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-negation) sed 's/return !p_not()/return p_not()/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-stale) sed 's/if \[ -n "\$r" \]; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
 esac
 fail=0
@@ -37,6 +37,16 @@ printf '//go:build integration\n\npackage x\n' > "$work/neg/testdata/b_test.go"
 printf '//go:build integration\n\npackage x\n' > "$work/neg/vendor/m/c_test.go"
 printf 'integration-postgres | r | o | 2027-01-31 | extra\ncontract-dq-gen | r | o | 2027-01-31\n' > "$work/extra.allow"
 printf 'integration-postgres | 100%% done\r | o | 2027-01-31\ncontract-dq-gen | r | o | 2027-01-31\n' > "$work/esc.allow"
+tagcase() { # want-rc (0 = satisfiable integration tag so the job is real, 1 = still vacuous without a row) header-lines...
+  want=$1; shift; t=$work/tc; rm -rf "$t"; mkdir -p "$t/cmd/dq" "$t/x"
+  printf 'package main\n\nfunc main() {}\n' > "$t/cmd/dq/main.go"
+  { for l in "$@"; do printf '%s\n' "$l"; done; printf '\npackage x\n'; } > "$t/x/a_test.go"
+  expect "tag [$*]" "$want" "$t" "$work/dqonly.allow" 2026-12-05
+}
+rows 2027-01-31 | tail -1 > "$work/dqonly.allow"
+for c in '//go:build integration' '//go:build integration && linux' '//go:build linux && integration' '//go:build (integration || foo) && !windows' '//go:build !windows && (integration)'; do tagcase 0 "$c"; done
+for c in '//go:build !integration' '//go:build !(integration)' '//go:build ! integration' '//go:build !(integration || foo)' '//go:build linux' '//go:build integration && !integration' '//go:build !!!integration' '//go:build integration &&' '//go:build integration && windows' '//go:build integration && !linux'; do tagcase 1 "$c"; done
+tagcase 0 '// +build integration'; tagcase 1 '// +build !integration'; tagcase 0 '// +build foo integration'; tagcase 1 '// +build integration,foo'
 expect "negated, testdata and vendor tags stay vacuous (row required)" 1 "$work/neg" "$work/empty.allow" 2026-12-05
 expect "negated, testdata and vendor tags stay vacuous (row present)" 0 "$work/neg" "$work/esc.allow" 2026-12-05
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
