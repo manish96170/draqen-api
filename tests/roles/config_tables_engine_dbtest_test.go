@@ -66,6 +66,10 @@ func TestConfigTablesEngineSequenceAndPrune(t *testing.T) {
 			t.Errorf("%s of the other workspace: %s rows, want 1", rel, got)
 		}
 	}
+	otherRolesCannotDelete(t, e)
+}
+
+func otherRolesCannotDelete(t *testing.T, e *env) {
 	for _, r := range []string{"draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"} {
 		tx2, done2 := inRole(e, t, r, wsA.String())
 		for _, rel := range []string{"config_drafts", "config_versions", "config_epochs"} {
