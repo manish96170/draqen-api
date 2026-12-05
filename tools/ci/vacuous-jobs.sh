@@ -15,49 +15,24 @@ sum=${GITHUB_STEP_SUMMARY:-/dev/null}
 fail=0
 [ -f "$allow" ] || { echo "::error::allow file $allow missing"; exit 1; }
 
-# Prints a file name when its //go:build line (or all // +build lines, space=OR comma=AND, ! negates) holds with integration (and only then a hit: it must turn the result from false to true), linux, arm64, unix, gc and go1.N true and every other tag false.
-TAGEVAL='
-function lex(str,   t) { n = 0; pos = 1
-  while (pos <= length(str)) { c = substr(str, pos, 1)
-    if (c ~ /[ \t]/) { pos++; continue }
-    if (substr(str, pos, 2) == "&&" || substr(str, pos, 2) == "||") { tok[++n] = substr(str, pos, 2); pos += 2; continue }
-    if (c == "(" || c == ")" || c == "!") { tok[++n] = c; pos++; continue }
-    if (match(substr(str, pos), /^[A-Za-z0-9_.]+/)) { tok[++n] = substr(str, pos, RLENGTH); pos += RLENGTH; continue }
-    bad = 1; return 0 }
+# *_test.go files go selects: prints one absolute path per line. The flags mirror the integration-postgres job
+# (go test -race -tags=integration ./...); go itself decides build constraints, filename suffixes, testdata and vendor.
+test_files() { # tags-flag-value (may be empty); status is go list's, not sort's
+  out=$(cd "$root" && CGO_ENABLED=1 go list -race ${1:+-tags "$1"} \
+    -f '{{$d := .Dir}}{{range .TestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}{{range .XTestGoFiles}}{{$d}}/{{.}}{{"\n"}}{{end}}' ./...) || return 1
+  printf '%s\n' "$out" | LC_ALL=C sort
 }
-function tagtrue(t) { return ((t == "integration" && ival) || t == "linux" || t == "arm64" || t == "unix" || t == "gc" || t ~ /^go1\.[0-9]+$/) }
-function p_or(   v, w) { v = p_and(); while (i <= n && tok[i] == "||") { i++; w = p_and(); v = (v || w) } return v }
-function p_and(   v, w) { v = p_not(); while (i <= n && tok[i] == "&&") { i++; w = p_not(); v = (v && w) } return v }
-function p_not(   v) {
-  if (i > n) { bad = 1; return 0 }
-  if (tok[i] == "!") { i++; return !p_not() }
-  if (tok[i] == "(") { i++; v = p_or(); if (tok[i] == ")") i++; else bad = 1; return v }
-  if (tok[i] ~ /^(\)|&&|\|\|)$/) { bad = 1; return 0 }
-  return tagtrue(tok[i++])
-}
-function legacy(line,   k, m, terms, parts, j, any, all, w) { # one // +build line
-  m = split(line, terms, /[ \t]+/); any = 0
-  for (k = 1; k <= m; k++) { if (terms[k] == "") continue
-    split(terms[k], parts, ","); all = 1
-    for (j = 1; j in parts; j++) { w = parts[j]; if (substr(w, 1, 1) == "!") all = all && !tagtrue(substr(w, 2)); else all = all && tagtrue(w) }
-    delete parts; any = any || all }
-  return any }
-function evalgo(expr,   v) { bad = 0; i = 1; lex(expr); v = p_or(); return (!bad && i > n && v) }
-FNR == 1 { done = 0; seenlegacy = 0; legok = 1; hit = 0 }
-done { next }
-/^package / { done = 1; if (!hit && seenlegacy && legok) print FILENAME; next }
-/^\/\/go:build / { sub(/^\/\/go:build /, ""); e = $0; ival = 1; a = evalgo(e); ival = 0; b = evalgo(e); if (a && !b) print FILENAME; done = 1; next }
-/^\/\/ \+build / { sub(/^\/\/ \+build /, ""); seenlegacy = 1; ival = 1; a = legacy($0); ival = 0; b = legacy($0); legok = legok && a && !b }
-'
 
 is_vacuous() { # job -> 0 when its precondition is absent
   case $1 in
     integration-postgres)
-      # a file counts when its build constraint is satisfiable with integration=true on the CI platform (linux/arm64) and every other tag false; negations
-      # (!integration, !(integration), ! integration), testdata and vendor trees never count
-      hits=$(find "$root" \( -name testdata -o -name vendor \) -prune -o -type f -name '*_test.go' -exec awk "$TAGEVAL" {} +) \
-        || { echo "::error::build-tag evaluation failed" >&2; exit 1; }
-      [ -z "$hits" ] ;;
+      # vacuous when go selects no test file that exists only with the integration tag; a go list failure (for example
+      # a malformed build constraint) must fail the guard rather than read as "nothing selected"
+      with=$(test_files integration) || { echo "::error::go list -tags integration failed" >&2; exit 1; }
+      without=$(test_files "") || { echo "::error::go list failed" >&2; exit 1; }
+      tmp=$(mktemp -d); printf '%s\n' "$with" > "$tmp/with"; printf '%s\n' "$without" > "$tmp/without"
+      only=$(LC_ALL=C comm -23 "$tmp/with" "$tmp/without" | grep -c .); rm -rf "$tmp"
+      [ "$only" -eq 0 ] ;;
     contract-dq-gen)
       ! ls "$root"/cmd/dq/*.go >/dev/null 2>&1 || ! grep -hvE '^[[:space:]]*(//.*)?$' "$root"/cmd/dq/*.go | grep -vE '^(package main|func main\(\) *\{ *\}|func main\(\) *\{|\})$' | grep -q . ;;
   esac

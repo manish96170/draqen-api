@@ -1,7 +1,8 @@
 #!/bin/sh
-# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale> runs
+# Self-test of vacuous-jobs.sh on throwaway trees. Mutation: VACUOUS_MUTANT=<ignore-expiry|ignore-missing|ignore-stale|ignore-fields|no-escape|ignore-tag|swallow-error> runs
 # the guard through a sed-weakened copy; the self-test must then FAIL (a mutant that passes is a hole in the test).
 set -u
+export GOOS=linux GOARCH=arm64 GOTOOLCHAIN=local   # the platform of the CI runner that runs the integration job
 here=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 guard=$here/vacuous-jobs.sh
@@ -10,12 +11,13 @@ case ${VACUOUS_MUTANT:-} in
   ignore-missing) sed 's/if \[ -z "\$r" \]; then/if [ -z "$r" ]; then echo "$job=not-run" >> "$out"; continue; fi; if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-fields) sed 's/-ne 4 \]/-lt 0 ]/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   no-escape) sed 's/\$(esc "\(.*\)")::/\1::/;s/::\$(esc "\(.*\)")"$/::\1"/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
-  ignore-negation) sed 's/return !p_not()/return p_not()/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  ignore-tag) sed 's/\${1:+-tags "\$1"}//' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
+  swallow-error) sed 's/\.\/\.\.\.) || return 1/.\/...) || true/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
   ignore-stale) sed 's/if \[ -n "\$r" \]; then/if false; then/' "$guard" > "$work/g.sh"; guard=$work/g.sh ;;
 esac
 fail=0
 mk() { # name: stub tree (no tagged test, empty dq) or real tree (tagged test, dq with body)
-  d=$work/$1; mkdir -p "$d/cmd/dq" "$d/x" "$d/tools/ci"
+  d=$work/$1; mkdir -p "$d/cmd/dq" "$d/x" "$d/tools/ci"; printf 'module fx\n\ngo 1.21\n' > "$d/go.mod"
   if [ "$2" = stub ]; then
     printf 'package main\n\nfunc main() {}\n' > "$d/cmd/dq/main.go"; printf 'package x\n' > "$d/x/a_test.go"
   else
@@ -30,25 +32,27 @@ expect() { # name want-rc tree allow today
 mk stub stub; mk real real
 rows 2027-01-31 > "$work/ok.allow"; rows 2026-12-01 > "$work/expired.allow"; : > "$work/empty.allow"
 rows 2027-01-31 | head -1 > "$work/half.allow"; printf 'integration-postgres | | o | 2027-01-31\ncontract-dq-gen | r | o | soon\n' > "$work/bad.allow"
-mkdir -p "$work/neg/cmd/dq" "$work/neg/testdata" "$work/neg/vendor/m" "$work/neg/x"
-printf 'package main\n\nfunc main() {}\n' > "$work/neg/cmd/dq/main.go"
-printf '//go:build !integration\n\npackage x\n' > "$work/neg/x/a_test.go"
-printf '//go:build integration\n\npackage x\n' > "$work/neg/testdata/b_test.go"
-printf '//go:build integration\n\npackage x\n' > "$work/neg/vendor/m/c_test.go"
 printf 'integration-postgres | r | o | 2027-01-31 | extra\ncontract-dq-gen | r | o | 2027-01-31\n' > "$work/extra.allow"
 printf 'integration-postgres | 100%% done\r | o | 2027-01-31\ncontract-dq-gen | r | o | 2027-01-31\n' > "$work/esc.allow"
-tagcase() { # want-rc (0 = satisfiable integration tag so the job is real, 1 = still vacuous without a row) header-lines...
-  want=$1; shift; t=$work/tc; rm -rf "$t"; mkdir -p "$t/cmd/dq" "$t/x"
-  printf 'package main\n\nfunc main() {}\n' > "$t/cmd/dq/main.go"
-  { for l in "$@"; do printf '%s\n' "$l"; done; printf '\npackage x\n'; } > "$t/x/a_test.go"
-  expect "tag [$*]" "$want" "$t" "$work/dqonly.allow" 2026-12-05
+fcase() { # want-rc (0 = go selects an integration-only test so the job is real, 1 = vacuous or failing) relpath content(printf format)
+  want=$1; t=$work/tc; rm -rf "$t"; mkdir -p "$t/cmd/dq" "$t/x" "$t/$(dirname "$2")"
+  printf 'module fx\n\ngo 1.21\n' > "$t/go.mod"; printf 'package main\n\nfunc main() {}\n' > "$t/cmd/dq/main.go"
+  printf "$3" > "$t/$2"
+  expect "$2: $(printf '%s' "$3" | sed 's/\\n/ /g;s/\\t/ /g;s/ *package.*//')" "$want" "$t" "${4:-$work/dqonly.allow}" 2026-12-05
 }
 rows 2027-01-31 | tail -1 > "$work/dqonly.allow"
-for c in '//go:build integration' '//go:build integration && linux' '//go:build linux && integration' '//go:build (integration || foo) && !windows' '//go:build !windows && (integration)'; do tagcase 0 "$c"; done
-for c in '//go:build !integration' '//go:build !(integration)' '//go:build ! integration' '//go:build !(integration || foo)' '//go:build linux' '//go:build integration && !integration' '//go:build !!!integration' '//go:build integration &&' '//go:build integration && windows' '//go:build integration && !linux'; do tagcase 1 "$c"; done
-tagcase 0 '// +build integration'; tagcase 1 '// +build !integration'; tagcase 0 '// +build foo integration'; tagcase 1 '// +build integration,foo'
-expect "negated, testdata and vendor tags stay vacuous (row required)" 1 "$work/neg" "$work/empty.allow" 2026-12-05
-expect "negated, testdata and vendor tags stay vacuous (row present)" 0 "$work/neg" "$work/esc.allow" 2026-12-05
+T=x/a_test.go; P='\npackage x\n'
+for c in 'integration' 'integration && linux' 'linux && integration' 'integration && race' '(integration || foo) && !windows' '!windows && (integration)'; do fcase 0 $T "//go:build $c\n$P"; done
+fcase 0 $T "//go:build\tintegration\n$P"
+for c in '!integration' '!(integration)' '! integration' '!(integration || foo)' 'linux' 'integration && !integration' '!!!integration' 'integration && windows' 'integration && !linux' 'integration && go1.99'; do fcase 1 $T "//go:build $c\n$P"; done
+fcase 1 $T "//go:build integration &&\n$P"; fcase 1 $T "//go:build ((\n$P"
+fcase 0 $T "// +build integration\n$P"; fcase 1 $T "// +build !integration\n$P"; fcase 0 $T "// +build foo integration\n$P"; fcase 1 $T "// +build integration,foo\n$P"
+fcase 0 $T "// +build integration\n// +build linux\n$P"; fcase 1 $T "// +build linux\n// +build integration,windows\n$P"; fcase 1 $T "// +build integration\n// +build windows\n$P"
+fcase 1 $T "/*\n//go:build integration\n*/\n$P"
+fcase 1 x/a_windows_test.go "//go:build integration\n$P"; fcase 0 x/a_linux_test.go "//go:build integration\n$P"
+fcase 1 _generated/g_test.go "//go:build integration\npackage g\n"; fcase 1 x/testdata/g_test.go "//go:build integration\npackage g\n"
+fcase 1 x/a_test.go "//go:build ((\n$P" "$work/ok.allow"   # a go list failure must fail even when a row would excuse vacuity
+fcase 1 vendor/m/g_test.go "//go:build integration\npackage g\n"
 expect "row with an extra | field fails" 1 "$work/stub" "$work/extra.allow" 2026-12-05
 expect "vacuous with a valid row passes" 0 "$work/stub" "$work/ok.allow" 2026-12-05
 expect "vacuous on the expiry day passes" 0 "$work/stub" "$work/ok.allow" 2027-01-31
