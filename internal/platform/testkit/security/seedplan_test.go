@@ -15,6 +15,7 @@ const (
 	auditWrite = `SELECT audit.write('probe', 'log', 'success', 'probe', gen_random_uuid(), '{}'::jsonb)`
 	noAppWrite = "the app role has deliberately no INSERT privilege on the table: "
 	viaOwner   = noAppWrite + "rows are seeded through the owner step and read isolation is tested"
+	viaApp     = "the app role can write the table, but a generated INSERT cannot satisfy its foreign keys: the seed is one reviewed statement run as the app role"
 	viaDefiner = noAppWrite + "rows are seeded through its definer interface, as the app does"
 )
 
@@ -31,11 +32,20 @@ var seedPlans = map[string]plan{
 	"public.rate_limit_overrides":            {owner: true, why: viaOwner + " (app SELECT only)"},
 	"public.workspace_plans":                 {owner: true, oneRow: true, why: viaOwner + " (app SELECT only)"},
 	"public.workspace_entitlement_overrides": {owner: true, why: viaOwner + " (app SELECT only)"},
+	"public.managed_secrets":                 {sql: `WITH ids AS (SELECT gen_random_uuid() AS sid, gen_random_uuid() AS vid), s AS (INSERT INTO public.managed_secrets (id, workspace_id, owner_domain, owner_ref, purpose, current_version_id) SELECT sid, nullif(current_setting('app.workspace_id', true), '')::uuid, 'probe', md5(random()::text), 'generic', vid FROM ids RETURNING id), v AS (INSERT INTO public.managed_secret_versions (id, workspace_id, secret_id, version_no, status) SELECT vid, nullif(current_setting('app.workspace_id', true), '')::uuid, sid, 1, 'active' FROM ids RETURNING id) SELECT true`, why: viaApp + " (the deferred circular FK to its versions needs both rows in one statement)"},
+	"public.managed_secret_versions":         {sql: `WITH ids AS (SELECT gen_random_uuid() AS sid, gen_random_uuid() AS vid), s AS (INSERT INTO public.managed_secrets (id, workspace_id, owner_domain, owner_ref, purpose, current_version_id) SELECT sid, nullif(current_setting('app.workspace_id', true), '')::uuid, 'probe', md5(random()::text), 'generic', vid FROM ids RETURNING id), v AS (INSERT INTO public.managed_secret_versions (id, workspace_id, secret_id, version_no, status) SELECT vid, nullif(current_setting('app.workspace_id', true), '')::uuid, sid, 1, 'active' FROM ids RETURNING id) SELECT true`, why: viaApp + " (a version needs its secret, which needs a version: one statement)"},
+	"public.glossary_entries":                {sql: `WITH g AS (INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES (gen_random_uuid(), nullif(current_setting('app.workspace_id', true), '')::uuid, md5(random()::text), 'team', gen_random_uuid()) RETURNING id, workspace_id) INSERT INTO public.glossary_entries (id, workspace_id, glossary_id, source_lang, term, term_normalized) SELECT gen_random_uuid(), workspace_id, id, 'en', 'probe term', md5(random()::text) FROM g RETURNING true`, why: viaApp + " (an entry needs a glossary row of the same workspace)"},
+	"public.invoices":                        {sql: `WITH s AS (INSERT INTO public.subscriptions (id, workspace_id, billing_provider, external_customer_id, external_subscription_id, status, plan_key, interval, seats, unit_price_cents, currency, period_start, period_end, last_synced_at) VALUES (gen_random_uuid(), nullif(current_setting('app.workspace_id', true), '')::uuid, 'manual', md5(random()::text), md5(random()::text), 'canceled', 'free', 'month', 1, 0, 'USD', now(), now(), now()) RETURNING id) INSERT INTO public.invoices (id, workspace_id, subscription_id, external_invoice_id, status, currency, subtotal_cents, total_cents) SELECT gen_random_uuid(), nullif(current_setting('app.workspace_id', true), '')::uuid, id, md5(random()::text), 'draft', 'USD', 0, 0 FROM s RETURNING true`, owner: true, why: viaOwner + " (app SELECT only; the owner step also creates the subscription the invoice mirrors)"},
+	"public.voucher_redemptions":             {owner: true, oneRow: true, why: viaOwner + " (app SELECT only; written by billing.redeem_voucher)"},
+	"public.workspace_discounts":             {owner: true, why: viaOwner + " (app SELECT only)"},
+	"public.seat_snapshots":                  {owner: true, why: viaOwner + " (app SELECT only)"},
+	"public.billing_events":                  {owner: true, why: viaOwner + " (app SELECT only)"},
+	"public.subscriptions":                   {owner: true, why: viaOwner + " (app SELECT only)"},
 }
 
 // oneRowTables hold one row per workspace or per (workspace, context user) and the app role writes them itself (no seedPlans entry): only the first row layout is
 // valid, the others would repeat the key (F00-U65, user_cursors; the suite acts for the single member suiteUser; F00-U105, config_epochs: one row per workspace).
-var oneRowTables = map[string]bool{"public.user_cursors": true, "public.config_epochs": true}
+var oneRowTables = map[string]bool{"public.user_cursors": true, "public.config_epochs": true, "public.translation_settings": true}
 
 func seedReasons() map[string]string {
 	m := map[string]string{}
