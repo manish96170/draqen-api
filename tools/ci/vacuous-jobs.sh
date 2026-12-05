@@ -9,7 +9,12 @@
 set -u
 root=${1:-.}
 allow=${2:-$root/tools/ci/vacuous-jobs.allow}
-today=${VACUOUS_TODAY:-$(date -u +%Y-%m-%d)}
+die() { echo "::error::$1" >&2; exit 1; }
+# Every check below fails closed: a command that errors must never read as "not vacuous" or "not expired".
+valid_date() { printf '%s\n' "$1" | grep -Eq '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'; }
+if [ -n "${VACUOUS_TODAY:-}" ]; then today=$VACUOUS_TODAY; else today=$(date -u +%Y-%m-%d) || die "date failed"; fi
+valid_date "$today" || die "today is not a YYYY-MM-DD date: $today"
+today_n=$(printf '%s' "$today" | tr -d -) || die "tr failed"
 out=${GITHUB_OUTPUT:-/dev/null}
 sum=${GITHUB_STEP_SUMMARY:-/dev/null}
 fail=0
@@ -25,8 +30,6 @@ test_files() { # tags-flag-value (may be empty); status is go list's, not sort's
   printf '%s\n' "$out" | LC_ALL=C sort
 }
 
-die() { echo "::error::$1" >&2; exit 1; }
-
 is_vacuous() { # job -> 0 when its precondition is absent
   case $1 in
     integration-postgres)
@@ -41,31 +44,39 @@ is_vacuous() { # job -> 0 when its precondition is absent
       rm -rf "$tmp"
       [ -z "$only" ] ;;
     contract-dq-gen)
-      ! ls "$root"/cmd/dq/*.go >/dev/null 2>&1 || ! grep -hvE '^[[:space:]]*(//.*)?$' "$root"/cmd/dq/*.go | grep -vE '^(package main|func main\(\) *\{ *\}|func main\(\) *\{|\})$' | grep -q . ;;
+      set -- "$root"/cmd/dq/*.go
+      [ -e "$1" ] || return 0   # no Go file at all
+      n=$(awk '!/^[ \t]*(\/\/.*)?$/ && !/^(package main|func main\(\) *\{ *\}|func main\(\) *\{|\})$/ {n++} END {print n + 0}' "$@") || die "reading cmd/dq failed"
+      [ "$n" = 0 ] ;;
   esac
 }
 
 # GitHub workflow-command data escaping: % first, then CR and LF
 esc() { printf '%s' "$1" | awk 'BEGIN{ORS=""} {gsub(/%/,"%25"); gsub(/\r/,"%0D"); if(NR>1) printf "%%0A"; print}'; }
 
-row() { grep -v '^[[:space:]]*#' "$allow" | awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {print; exit}'; }
+row() { # grep status 1 only means "no non-comment line"; anything above is an error
+  body=$(grep -v '^[[:space:]]*#' "$allow"); rc=$?; [ "$rc" -le 1 ] || return 1
+  printf '%s\n' "$body" | awk -F'|' -v j="$1" '{g=$1; gsub(/^[ \t]+|[ \t]+$/,"",g)} g==j {print; exit}'
+}
 
 for job in integration-postgres contract-dq-gen; do
-  r=$(row "$job")
+  r=$(row "$job") || die "reading the allow file failed"
   if is_vacuous "$job"; then
     if [ -z "$r" ]; then
       echo "::error::$job verifies nothing and has no row in tools/ci/vacuous-jobs.allow"; fail=1; continue
     fi
-    if [ "$(echo "$r" | awk -F'|' '{print NF}')" -ne 4 ]; then
+    nf=$(echo "$r" | awk -F'|' '{print NF}') || die "awk failed"
+    if ! [ "$nf" -eq 4 ] 2>/dev/null; then
       echo "::error::$job row must have exactly 4 | separated fields (job | reason | owner | expiry)"; fail=1; continue
     fi
     reason=$(echo "$r" | awk -F'|' '{print $2}' | sed 's/^ *//;s/ *$//')
     owner=$(echo "$r" | awk -F'|' '{print $3}' | sed 's/^ *//;s/ *$//')
     exp=$(echo "$r" | awk -F'|' '{print $4}' | sed 's/^ *//;s/ *$//')
-    if [ -z "$reason" ] || [ -z "$owner" ] || ! echo "$exp" | grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+    if [ -z "$reason" ] || [ -z "$owner" ] || ! valid_date "$exp"; then
       echo "::error::$job row needs reason, owner and a YYYY-MM-DD expiry"; fail=1; continue
     fi
-    if [ "$(echo "$today" | tr -d -)" -gt "$(echo "$exp" | tr -d -)" ]; then
+    exp_n=$(printf '%s' "$exp" | tr -d -) || die "tr failed"
+    if ! [ "$today_n" -le "$exp_n" ] 2>/dev/null; then
       echo "::error::$job row expired on $exp (owner $owner): implement the check or renew the row in review"; fail=1; continue
     fi
     echo "::warning title=$job NOT RUN::$(esc "$reason (owner $owner, expires $exp)")"
