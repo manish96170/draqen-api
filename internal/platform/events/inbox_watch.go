@@ -29,69 +29,6 @@ type watchKey struct {
 	ws           uuid.UUID
 }
 
-type aheadEv struct {
-	pos  Position
-	prev uuid.UUID
-}
-
-type stream struct {
-	tip      Position
-	tipID    uuid.UUID
-	ahead    map[uuid.UUID]aheadEv
-	learned  map[uuid.UUID]bool
-	attempts int
-	next     time.Time
-	reported bool
-}
-
-// linked: the predecessor is the tip, was learned from a catch-up, or lies below the tip.
-func (s *stream) linked(prev uuid.UUID, pos Position) bool {
-	return prev == s.tipID || s.learned[prev] || !s.tip.Less(pos)
-}
-
-// lowest reports whether no event handled behind the gap lies below pos.
-func (s *stream) lowest(pos Position) bool {
-	for _, a := range s.ahead {
-		if a.pos.Less(pos) {
-			return false
-		}
-	}
-	return true
-}
-
-// absorb moves the tip over every ahead event whose predecessor is now known. An event that carried no predecessor (the first of a later relay batch
-// of a grouped queue) is held like the others and is taken only when nothing handled behind the gap lies below it, so it can never move the lower
-// bound of an open gap.
-func (s *stream) absorb() {
-	for moved := true; moved; {
-		moved = false
-		for id, a := range s.ahead {
-			byTip, byLearn := a.prev != uuid.Nil && a.prev == s.tipID, a.prev != uuid.Nil && s.learned[a.prev]
-			if byTip || byLearn || a.prev == uuid.Nil && s.lowest(a.pos) {
-				if s.tip.Less(a.pos) {
-					s.tip, s.tipID = a.pos, id
-				}
-				delete(s.ahead, id)
-				delete(s.learned, a.prev) // consumed: nothing keeps a learned id once the event behind it was absorbed
-				moved = true
-			}
-		}
-	}
-	if len(s.ahead) == 0 {
-		s.attempts, s.reported, s.learned = 0, false, nil
-	}
-}
-
-func (s *stream) top() Position {
-	to := s.tip
-	for _, a := range s.ahead {
-		if to.Less(a.pos) {
-			to = a.pos
-		}
-	}
-	return to
-}
-
 // observe records a handled delivery and says whether a catch-up is needed; unresolved is true once, when a gap used up its retries or overflowed.
 func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, id uuid.UUID, h PosHint) (sig CatchUpSignal, need, unresolved bool) {
 	w.mu.Lock()
@@ -119,13 +56,13 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, id uuid.UUID,
 		sig.Reason, sig.From, sig.To = ReasonReorder, h.Position, s.tip
 		return sig, true, false
 	case len(s.ahead) == 0 && (h.Prev == nil || s.linked(h.Prev.EventID, h.Prev.Position)),
-		len(s.ahead) > 0 && h.Prev != nil && (h.Prev.EventID == s.tipID || s.learned[h.Prev.EventID]):
+		len(s.ahead) > 0 && h.Prev != nil && h.Prev.EventID == s.tipID:
 		s.tip, s.tipID = h.Position, id
 		s.absorb()
 	default: // an open gap holds every later delivery: the tip is its lower bound and stays
 		a := aheadEv{pos: h.Position}
 		if h.Prev != nil {
-			a.prev = h.Prev.EventID
+			a.prev, a.prevPos = h.Prev.EventID, h.Prev.Position
 		}
 		s.ahead[id] = a
 		if len(s.ahead) > aheadCap {

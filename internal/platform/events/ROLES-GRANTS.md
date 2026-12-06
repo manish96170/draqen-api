@@ -76,6 +76,9 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   handled); it guarantees that nothing is missed. A consumer that needs strict order must hold such work back itself and treat the signal as "re-read first".
 - **An open gap keeps its lower bound.** While a gap is open every later delivery of the stream is held behind it (also one that names no predecessor, such as the first event of a
   later relay batch of a grouped queue); the chain tip is the bound and does not move until the missing event arrives, so every retry reads from it.
+- **The tip is a contiguous prefix.** It advances only over events chained back to it, lowest first: a held event whose predecessor was learned from a catch-up but whose chain
+  does not reach the tip (an earlier gap is open) stays held, and a held event is taken only when no unseen predecessor lies below it. The catch-up lower bound is therefore always the
+  earliest open gap; when it closes the tip runs through every contiguous held event.
 - **Open gaps are retried.** The watch keeps, per (queue, workspace, group), a chain tip that does not move past an event whose predecessor was not seen; the event is kept behind
   the gap. The gap is signalled again on later deliveries of the stream after a back-off (2 s doubling to 1 min, six signals), and closes when the missing event arrives from the
   transport or when a catch-up delivers it. A row claimed by a relay but not yet marked is in flight and is not read by the catch-up (it arrives by the transport), so the first
