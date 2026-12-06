@@ -21,6 +21,9 @@ const (
 	CodeSecurityUndefined  = "E_SECURITY_UNDEFINED"
 	CodeBaseMissing        = "E_BASE_MISSING"
 	CodeParse              = "E_PARSE"
+	CodeYAMLTooComplex     = "E_YAML_TOO_COMPLEX"
+	CodeInputTooLarge      = "E_INPUT_TOO_LARGE"
+	CodeInputRejected      = "E_INPUT_REJECTED"
 )
 
 // Problem is one failure of the merge.

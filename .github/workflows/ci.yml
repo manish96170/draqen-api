@@ -50,6 +50,7 @@ jobs:
         run: |
           go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
           PATH="$(go env GOPATH)/bin:$PATH" make lint-golangci
+      # TODO(F28-U36, RULE-1): lint only the merged contract (the contract job builds it); this fragment lint stays until then.
       - name: openapi lint
         run: npx --yes @stoplight/spectral-cli lint contract/*.yaml
       - name: pr title (conventional commits)

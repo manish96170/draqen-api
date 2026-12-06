@@ -3,7 +3,6 @@ package merge
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 )
 
 // Param is one parameter of an operation, with a component $ref already resolved.
@@ -16,6 +15,7 @@ type Param struct {
 // Operation is one row of operations.json, the input of the SDK generators and the CLI command generator (F28 8.3).
 type Operation struct {
 	OperationID string   `json:"operation_id"`
+	Kind        string   `json:"kind"`
 	Method      string   `json:"method"`
 	Path        string   `json:"path"`
 	Module      string   `json:"module"`
@@ -35,11 +35,15 @@ func (r *Result) Operations() []Operation {
 	out := make([]Operation, 0, len(r.Ops))
 	for _, rec := range r.Ops {
 		op := rec.op
-		item, _ := r.Doc["paths"].(map[string]any)[rec.path].(map[string]any)
+		section := "paths"
+		if rec.kind == KindWebhook {
+			section = "webhooks"
+		}
+		item, _ := r.Doc[section].(map[string]any)[rec.path].(map[string]any)
 		ps := params(comps, item["parameters"], op["parameters"])
-		o := Operation{OperationID: rec.id, Method: rec.method, Path: rec.path, Module: rec.module, Tags: strs(op["tags"]),
+		o := Operation{OperationID: rec.id, Kind: rec.kind, Method: rec.method, Path: rec.path, Module: rec.module, Tags: strs(op["tags"]),
 			Params: ps, Paginated: op["x-draqen-paginated"] == true || (has(ps, "first") && has(ps, "after")),
-			Idempotent: op["x-idempotent"] == true, Permissions: permissions(op), BodySchema: bodySchema(op), Internal: op["x-internal"] == true}
+			Idempotent: op["x-idempotent"] == true, Permissions: permissions(op), BodySchema: bodySchema(comps, op), Internal: op["x-internal"] == true}
 		o.Filter, _ = op["x-draqen-filter"].(string)
 		out = append(out, o)
 	}
@@ -62,11 +66,7 @@ func params(comps map[string]any, lists ...any) []Param {
 	for _, l := range lists {
 		items, _ := l.([]any)
 		for _, x := range items {
-			m, _ := x.(map[string]any)
-			if ref, ok := m["$ref"].(string); ok {
-				name := ref[strings.LastIndex(ref, "/")+1:]
-				m, _ = comps["parameters"].(map[string]any)[name].(map[string]any)
-			}
+			m := deref(comps, x, "parameters")
 			p := Param{}
 			p.Name, _ = m["name"].(string)
 			p.In, _ = m["in"].(string)
@@ -100,15 +100,6 @@ func permissions(op map[string]any) []string {
 		return []string{s}
 	}
 	return []string{}
-}
-
-func bodySchema(op map[string]any) string {
-	body, _ := op["requestBody"].(map[string]any)
-	content, _ := body["content"].(map[string]any)
-	js, _ := content["application/json"].(map[string]any)
-	schema, _ := js["schema"].(map[string]any)
-	ref, _ := schema["$ref"].(string)
-	return ref[strings.LastIndex(ref, "/")+1:]
 }
 
 func strs(v any) []string {

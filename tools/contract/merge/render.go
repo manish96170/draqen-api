@@ -25,7 +25,11 @@ func Render(dir string) (map[string][]byte, error) {
 	if out[FileOpenAPIJSON], err = JSON(res.Doc); err != nil {
 		return nil, err
 	}
-	if out[FilePublicYAML], err = YAML(Public(res.Doc)); err != nil {
+	pub := Public(res.Doc)
+	if ps := Validate(pub, "public"); len(ps) > 0 {
+		return nil, ps
+	}
+	if out[FilePublicYAML], err = YAML(pub); err != nil {
 		return nil, err
 	}
 	out[FileOperations], err = res.OperationsJSON()

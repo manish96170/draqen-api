@@ -24,7 +24,7 @@ const (
 
 func child(k kind, key string) kind {
 	switch {
-	case k == root && key == "paths":
+	case k == root && (key == "paths" || key == "webhooks"):
 		return paths
 	case k == paths:
 		return pathItem

@@ -1,14 +1,13 @@
 package merge
 
 import (
-	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
 // Files that sit next to the fragments but are not fragments. openapi.yaml and openapi.public.yaml are the merge outputs, so a run
@@ -47,14 +46,19 @@ func Load(dir string) ([]Fragment, error) {
 		return nil, Problems{{CodeBaseMissing, "_base.yaml not found in " + filepath.Base(dir)}}
 	}
 	out := make([]Fragment, 0, len(files))
+	var total int64
 	for _, f := range files {
-		raw, err := os.ReadFile(filepath.Join(dir, f)) //nolint:gosec // G304: dir is the -dir flag of a developer tool and f comes from its own glob
+		raw, err := readFragment(dir, f, &total)
 		if err != nil {
 			return nil, err
 		}
 		doc, err := Parse(raw)
 		if err != nil {
-			return nil, Problems{{CodeParse, f + ": " + err.Error()}}
+			code := CodeParse
+			if errors.Is(err, errComplex) {
+				code = CodeYAMLTooComplex
+			}
+			return nil, Problems{{code, f + ": " + err.Error()}}
 		}
 		out = append(out, Fragment{File: f, Doc: doc})
 	}
@@ -71,60 +75,47 @@ func rank(f string) string {
 	return "2" + f
 }
 
-// Parse decodes one YAML document into maps, slices and scalars. Duplicate mapping keys are an error and timestamps stay strings.
-func Parse(raw []byte) (map[string]any, error) {
-	var n yaml.Node
-	if err := yaml.NewDecoder(bytes.NewReader(raw)).Decode(&n); err != nil {
-		return nil, err
-	}
-	v, err := toAny(&n)
+// Input limits: one file, all files together, and the YAML nodes a document may expand to through aliases (RULE-1 input hygiene).
+var (
+	maxFileBytes  int64 = 8 << 20
+	maxTotalBytes int64 = 64 << 20
+)
+
+// readFragment reads one regular file inside dir. A symlink is followed only when its target is a regular file below dir.
+func readFragment(dir, name string, total *int64) ([]byte, error) {
+	path := filepath.Join(dir, name)
+	root, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return nil, err
 	}
-	m, ok := v.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("the document is not a mapping")
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
 	}
-	return m, nil
-}
-
-func toAny(n *yaml.Node) (any, error) {
-	switch n.Kind {
-	case yaml.DocumentNode:
-		if len(n.Content) == 0 {
-			return nil, fmt.Errorf("empty document")
-		}
-		return toAny(n.Content[0])
-	case yaml.AliasNode:
-		return toAny(n.Alias)
-	case yaml.MappingNode:
-		m := make(map[string]any, len(n.Content)/2)
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			k := n.Content[i].Value
-			if _, dup := m[k]; dup {
-				return nil, fmt.Errorf("line %d: duplicate key %q", n.Content[i].Line, k)
-			}
-			v, err := toAny(n.Content[i+1])
-			if err != nil {
-				return nil, err
-			}
-			m[k] = v
-		}
-		return m, nil
-	case yaml.SequenceNode:
-		s := make([]any, 0, len(n.Content))
-		for _, c := range n.Content {
-			v, err := toAny(c)
-			if err != nil {
-				return nil, err
-			}
-			s = append(s, v)
-		}
-		return s, nil
+	if rel, err := filepath.Rel(root, real); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, Problems{{CodeInputRejected, name + ": symlink resolves outside the input directory"}}
 	}
-	if n.Tag == "!!timestamp" {
-		return n.Value, nil
+	f, err := os.Open(real) //nolint:gosec // G304: real is inside the -dir flag directory of a developer tool, checked above
+	if err != nil {
+		return nil, err
 	}
-	var v any
-	return v, n.Decode(&v)
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, Problems{{CodeInputRejected, name + ": not a regular file"}}
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > maxFileBytes {
+		return nil, Problems{{CodeInputTooLarge, fmt.Sprintf("%s: more than %d bytes", name, maxFileBytes)}}
+	}
+	if *total += int64(len(raw)); *total > maxTotalBytes {
+		return nil, Problems{{CodeInputTooLarge, fmt.Sprintf("%s: the fragments together exceed %d bytes", name, maxTotalBytes)}}
+	}
+	return raw, nil
 }

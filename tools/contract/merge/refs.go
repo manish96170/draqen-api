@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"path"
 	"regexp"
 	"strings"
 )
@@ -23,6 +24,10 @@ func (r refs) rewrite(v any, file, loc string) any {
 				out[k] = r.one(s, file, loc)
 				continue
 			}
+			if d, ok := x.(map[string]any); ok && k == "discriminator" {
+				out[k] = r.discriminator(d, file, loc+"/"+k)
+				continue
+			}
 			out[k] = r.rewrite(x, file, loc+"/"+k)
 		}
 		return out
@@ -38,7 +43,10 @@ func (r refs) rewrite(v any, file, loc string) any {
 
 func (r refs) one(ref, file, loc string) string {
 	target, ptr, ok := strings.Cut(ref, "#")
-	if !ok || !strings.HasPrefix(ptr, "/components/") || (target != "" && !fileRef.MatchString(target)) {
+	if target != "" {
+		target = path.Clean(target)
+	}
+	if !ok || len(pointerSegments(ptr)) < 3 || !strings.HasPrefix(ptr, "/components/") || (target != "" && !fileRef.MatchString(target)) {
 		r.c.add(CodeRefUnsupported, "%s: %s (%s)", file, ref, loc)
 		return ref
 	}
@@ -51,41 +59,6 @@ func (r refs) one(ref, file, loc string) string {
 		return ref
 	}
 	return "#" + ptr
-}
-
-func pointerExists(doc any, ptr string) bool {
-	for _, seg := range strings.Split(strings.TrimPrefix(ptr, "/"), "/") {
-		seg = strings.ReplaceAll(strings.ReplaceAll(seg, "~1", "/"), "~0", "~")
-		switch t := doc.(type) {
-		case map[string]any:
-			next, ok := t[seg]
-			if !ok {
-				return false
-			}
-			doc = next
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-// collect returns every $ref string below v.
-func collect(v any, into func(string)) {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, x := range t {
-			if s, ok := x.(string); ok && k == "$ref" {
-				into(s)
-				continue
-			}
-			collect(x, into)
-		}
-	case []any:
-		for _, x := range t {
-			collect(x, into)
-		}
-	}
 }
 
 // aliasCycles reports pure alias components ({$ref: ...} only) that lead back to themselves.
@@ -122,4 +95,34 @@ func aliasOf(comps map[string]any, ref string) (string, bool) {
 		return "", false
 	}
 	return s, true
+}
+
+// discriminator rewrites the values of discriminator.mapping: a bare schema name stays, a "<file>.yaml#/components/..." reference
+// is rewritten like a $ref, anything else is unsupported.
+func (r refs) discriminator(d map[string]any, file, loc string) map[string]any {
+	out := make(map[string]any, len(d))
+	for k, v := range d {
+		out[k] = v
+	}
+	mapping, ok := d["mapping"].(map[string]any)
+	if !ok {
+		return out
+	}
+	nm := make(map[string]any, len(mapping))
+	for k, v := range mapping {
+		s, isStr := v.(string)
+		switch {
+		case !isStr:
+			nm[k] = v
+		case strings.Contains(s, "#"):
+			nm[k] = r.one(s, file, loc+"/mapping/"+k)
+		case strings.ContainsAny(s, "/."):
+			r.c.add(CodeRefUnsupported, "%s: %s (%s)", file, s, loc+"/mapping/"+k)
+			nm[k] = v
+		default:
+			nm[k] = v
+		}
+	}
+	out["mapping"] = nm
+	return out
 }

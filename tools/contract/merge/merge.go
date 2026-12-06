@@ -7,16 +7,15 @@ import (
 )
 
 type merger struct {
-	refs     refs
-	c        *collector
-	comps    map[string]map[string]any
-	origins  map[string]origin
-	items    map[string]map[string]any
-	pathFile map[string]string
-	sites    map[string]opSite
-	ids      map[string]string
-	ops      []opRec
-	tags     map[string]any
+	refs    refs
+	c       *collector
+	comps   map[string]map[string]any
+	origins map[string]origin
+	pathSec *section
+	hookSec *section
+	ids     map[string]string
+	ops     []opRec
+	tags    map[string]any
 }
 
 // Result is the merged contract.
@@ -33,7 +32,7 @@ func Merge(frags []Fragment) (*Result, error) {
 		byFile[f.File] = f
 	}
 	m := &merger{refs: refs{byFile, c}, c: c, comps: map[string]map[string]any{}, origins: map[string]origin{},
-		items: map[string]map[string]any{}, pathFile: map[string]string{}, sites: map[string]opSite{}, ids: map[string]string{}, tags: map[string]any{}}
+		pathSec: newSection(KindPath), hookSec: newSection(KindWebhook), ids: map[string]string{}, tags: map[string]any{}}
 	for _, f := range frags {
 		m.paths(f)
 		m.components(f)
@@ -43,6 +42,9 @@ func Merge(frags []Fragment) (*Result, error) {
 	m.checkSecurity(doc)
 	comps, _ := doc["components"].(map[string]any)
 	aliasCycles(comps, c)
+	for _, p := range Validate(doc, "merged") {
+		c.add(p.Code, "%s", p.Detail)
+	}
 	if ps := c.list(); len(ps) > 0 {
 		return nil, ps
 	}
@@ -65,11 +67,10 @@ func (m *merger) document(base Fragment) map[string]any {
 		}
 		doc["tags"] = tags
 	}
-	paths := make(map[string]any, len(m.items))
-	for p, item := range m.items {
-		paths[p] = item
+	doc["paths"] = m.pathSec.doc()
+	if len(m.hookSec.items) > 0 {
+		doc["webhooks"] = m.hookSec.doc()
 	}
-	doc["paths"] = paths
 	comps := make(map[string]any, len(m.comps))
 	for k, v := range m.comps {
 		comps[k] = v
@@ -111,4 +112,12 @@ func (m *merger) checkSecurity(doc map[string]any) {
 			check(sec, strings.ToUpper(rec.method)+" "+rec.path)
 		}
 	}
+}
+
+func (s *section) doc() map[string]any {
+	out := make(map[string]any, len(s.items))
+	for p, item := range s.items {
+		out[p] = item
+	}
+	return out
 }

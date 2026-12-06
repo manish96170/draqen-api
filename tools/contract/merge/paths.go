@@ -4,66 +4,97 @@ import "reflect"
 
 var methodOrder = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 
+// Kinds of operation records.
+const (
+	KindPath    = "path"
+	KindWebhook = "webhook"
+)
+
 type opRec struct {
-	id, method, path, module string
-	op                       map[string]any
+	id, method, path, module, kind string
+	op                             map[string]any
 }
 
 type opSite struct{ method, path, file string }
 
-// paths merges the paths of one fragment: a path and method in one file only (RULE-2), unique operationId, tags present (RULE-4).
+// section is the merged state of one path-item map: the root paths or the root webhooks.
+type section struct {
+	kind  string
+	items map[string]map[string]any
+	files map[string]string
+	sites map[string]opSite
+}
+
+func newSection(kind string) *section {
+	return &section{kind: kind, items: map[string]map[string]any{}, files: map[string]string{}, sites: map[string]opSite{}}
+}
+
+func (s *section) label(name string) string {
+	if s.kind == KindWebhook {
+		return "webhook " + name
+	}
+	return name
+}
+
+// paths merges the paths and webhooks of one fragment: a name and method in one file only (RULE-2), unique operationId, tags
+// present (RULE-4).
 func (m *merger) paths(f Fragment) {
-	paths, _ := f.Doc["paths"].(map[string]any)
-	for _, p := range sortedKeys(paths) {
-		item, _ := m.refs.rewrite(paths[p], f.File, "/paths/"+p).(map[string]any)
-		if m.items[p] == nil {
-			m.items[p] = map[string]any{}
+	for _, s := range []*section{m.pathSec, m.hookSec} {
+		key := "paths"
+		if s.kind == KindWebhook {
+			key = "webhooks"
 		}
-		for _, k := range sortedKeys(item) {
-			if isMethod(k) {
-				m.operation(f, p, k, item[k])
-			} else {
-				m.pathKey(f, p, k, item[k])
+		items, _ := f.Doc[key].(map[string]any)
+		for _, p := range sortedKeys(items) {
+			item, _ := m.refs.rewrite(items[p], f.File, "/"+key+"/"+p).(map[string]any)
+			if s.items[p] == nil {
+				s.items[p] = map[string]any{}
+			}
+			for _, k := range sortedKeys(item) {
+				if isMethod(k) {
+					m.operation(s, f, p, k, item[k])
+				} else {
+					m.pathKey(s, f, p, k, item[k])
+				}
 			}
 		}
 	}
 }
 
-func (m *merger) pathKey(f Fragment, p, k string, v any) {
-	if prev, ok := m.items[p][k]; ok && !reflect.DeepEqual(prev, v) {
-		m.c.add(CodePathConflict, "%s %s in %s, %s", p, k, m.pathFile[p], f.File)
+func (m *merger) pathKey(s *section, f Fragment, p, k string, v any) {
+	if prev, ok := s.items[p][k]; ok && !reflect.DeepEqual(prev, v) {
+		m.c.add(CodePathConflict, "%s %s in %s, %s", s.label(p), k, s.files[p], f.File)
 		return
 	}
-	m.items[p][k] = v
-	if _, ok := m.pathFile[p]; !ok {
-		m.pathFile[p] = f.File
+	s.items[p][k] = v
+	if _, ok := s.files[p]; !ok {
+		s.files[p] = f.File
 	}
 }
 
-func (m *merger) operation(f Fragment, p, method string, v any) {
-	key := p + " " + method
-	if prev, dup := m.sites[key]; dup {
-		m.c.add(CodePathConflict, "%s %s in %s, %s", p, method, prev.file, f.File)
+func (m *merger) operation(s *section, f Fragment, p, method string, v any) {
+	if prev, dup := s.sites[p+" "+method]; dup {
+		m.c.add(CodePathConflict, "%s %s in %s, %s", s.label(p), method, prev.file, f.File)
 		return
 	}
-	m.sites[key] = opSite{method, p, f.File}
-	m.items[p][method] = v
-	if _, ok := m.pathFile[p]; !ok {
-		m.pathFile[p] = f.File
+	s.sites[p+" "+method] = opSite{method, p, f.File}
+	s.items[p][method] = v
+	if _, ok := s.files[p]; !ok {
+		s.files[p] = f.File
 	}
 	op, _ := v.(map[string]any)
 	id, _ := op["operationId"].(string)
 	switch {
 	case id == "":
-		m.c.add(CodeOperationIDMissing, "%s %s in %s", p, method, f.File)
+		m.c.add(CodeOperationIDMissing, "%s %s in %s", s.label(p), method, f.File)
 	case m.ids[id] != "":
 		m.c.add(CodeOperationIDDup, "%s in %s, %s", id, m.ids[id], f.File)
 	default:
 		m.ids[id] = f.File
-		m.ops = append(m.ops, opRec{id, method, p, f.Module(), op})
+		m.ops = append(m.ops, opRec{id, method, p, f.Module(), s.kind, op})
 	}
 	if tags, _ := op["tags"].([]any); len(tags) == 0 {
-		m.c.add(CodeTagsMissing, "%s %s in %s", p, method, f.File)
+		m.c.add(CodeTagsMissing, "%s %s in %s", s.label(p), method, f.File)
 	}
 }
 
