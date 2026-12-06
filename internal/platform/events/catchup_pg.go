@@ -18,10 +18,15 @@ import (
 // and arrives by the transport) but it is known to exist, so it keeps the watch's tip below it until it has been seen. It never reads an envelope itself.
 const (
 	catchupLimit = 200
-	catchupPages = 25 // rows per call are bounded (5000); the next retry continues at the new tip
-	posExpr      = `(coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint)`
-	catchupSQL   = `SELECT id, created_at, type, topics, coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint, relayed_at IS NOT NULL FROM outbox WHERE ` + pred +
-		` AND ` + posExpr + ` > ($2::bigint, $3::int, $4::bigint) AND ` + posExpr + ` <= ($5::bigint, $6::int, $7::bigint) AND ($9::text = '' OR ordering_key = $9)
+	catchupPages = 25 // stream rows per call (5000); an unfinished pass resumes at its cursor, not at the tip
+	// catchupSkew widens the creation-time window that lets PostgreSQL prune the daily partitions of outbox: a position is ordered by sync id (commit
+	// order) and a row's created_at is the start of its transaction, so a row inside a position range can have started a little earlier or later than the
+	// rows that bound it. A transaction does not run for an hour.
+	catchupSkew = time.Hour
+	posExpr     = `(coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint)`
+	catchupSQL  = `SELECT id, created_at, type, topics, coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint, relayed_at IS NOT NULL FROM outbox WHERE ` + pred +
+		` AND created_at >= 'epoch'::timestamptz + $10::bigint * interval '1 microsecond' AND created_at <= 'epoch'::timestamptz + $11::bigint * interval '1 microsecond'` +
+		` AND topics && $12::text[] AND ` + posExpr + ` > ($2::bigint, $3::int, $4::bigint) AND ` + posExpr + ` <= ($5::bigint, $6::int, $7::bigint) AND ($9::text = '' OR ordering_key = $9)
  ORDER BY coalesce(sync_id, 0), seq, created_at LIMIT $8`
 )
 
@@ -53,21 +58,19 @@ func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *Po
 func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (n int, err error) {
 	ctx = context.WithValue(ctx, catchCtx{}, true)
 	var seen []catchRow
+	from, upTo, complete := d.watch.resumeFrom(s.Queue, s.Workspace, s.Group, s.From), s.From, false
 	defer func() {
-		if lost := d.watch.verify(s.Queue, s.Workspace, s.Group, seen); lost > 0 && d.cfg.Metrics != nil {
+		if lost := d.watch.verify(s.Queue, s.Workspace, s.Group, seen, upTo, complete); lost > 0 && d.cfg.Metrics != nil {
 			d.cfg.Metrics.Count(ctx, "consumer_catchup_unresolved_total", float64(lost), obs.Dim{Key: "queue", Value: s.Queue})
 		}
 	}()
-	from := s.From
+	upTo = from
 	for p := 0; p < catchupPages; p++ {
 		page, err := d.catchPage(ctx, s, from)
 		if err != nil {
 			return n, err
 		}
 		for _, r := range page {
-			if !routesTo(r.topics, s.Queue) {
-				continue
-			}
 			if r.relayed {
 				body, _ := json.Marshal(ref{V: 1, OutboxID: r.id, CreatedAt: r.created.UTC(), Type: r.typ})
 				if err := d.Deliver(ctx, s.Queue, s.Workspace, DispatchKind, body); err != nil {
@@ -75,9 +78,10 @@ func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (n int, err e
 				}
 				n++
 			}
-			seen = append(seen, catchRow{r.pos, r.relayed})
+			seen, upTo = append(seen, catchRow{r.pos, r.relayed}), r.pos
 		}
 		if len(page) < catchupLimit {
+			upTo, complete = s.To, true
 			break
 		}
 		from = page[len(page)-1].pos
@@ -97,7 +101,7 @@ type outbound struct {
 func (d *Dispatcher) catchPage(ctx context.Context, s CatchUpSignal, from Position) (out []outbound, err error) {
 	err = d.cfg.DB.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true, Placement: d.cfg.Placement}, func(ctx context.Context, tx db.Tx) error {
 		out = nil
-		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(s.Workspace), from.SyncID, from.Seq, from.Micros, s.To.SyncID, s.To.Seq, s.To.Micros, catchupLimit, s.Group}, func(rows pgx.Rows) error {
+		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(s.Workspace), from.SyncID, from.Seq, from.Micros, s.To.SyncID, s.To.Seq, s.To.Micros, catchupLimit, s.Group, from.Micros - catchupSkew.Microseconds(), s.To.Micros + catchupSkew.Microseconds(), topicsOf(s.Queue)}, func(rows pgx.Rows) error {
 			var c outbound
 			if e := rows.Scan(&c.id, &c.created, &c.typ, &c.topics, &c.pos.SyncID, &c.pos.Seq, &c.pos.Micros, &c.relayed); e != nil {
 				return e

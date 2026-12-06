@@ -64,3 +64,15 @@ func knownQueue(q string) bool {
 	}
 	return false
 }
+
+// topicsOf lists the topics that route to queue: the catch-up filters outbox rows on them in SQL, before its page limit.
+func topicsOf(queue string) []string {
+	var out []string
+	for t, r := range routes {
+		if r.Queue == queue {
+			out = append(out, t)
+		}
+	}
+	sort.Strings(out)
+	return out
+}

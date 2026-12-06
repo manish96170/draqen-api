@@ -79,6 +79,12 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   unrelayed row exists but has not arrived (in flight or waiting for a resend), so it keeps the tip below it. The tip then moves to the last row such that all rows up to it are
   handled. The lower bound of every catch-up is the tip, never above the smallest unhandled row. A catch-up cannot restore strict handler order (it runs after the newer event was
   handled); it guarantees that nothing is missed.
+- **Scan cursor.** The read filters in SQL, before its page limit, on the workspace (or instance), the topics that route to the queue (`topics && ...`) and the group, so rows of
+  other queues are never read. A call reads at most 5000 stream rows; the watch keeps a scan cursor independent of the tip: an unfinished pass resumes at the cursor (the unrelayed
+  rows it found are remembered as blockers), a finished pass starts again at the tip so rows marked since are seen, and a delivery that lands below the cursor restarts the pass.
+  An unfinished pass continues on the next delivery without back-off. The tip still moves only over verified contiguity (just below the lowest blocker). The read is bounded by a
+  creation-time window (position range widened by one hour, the longest transaction) so PostgreSQL prunes the daily partitions of `outbox` and reads the workspace through the
+  unique index that starts with `workspace_id`; no new index (see the plan in the PR and `TestCatchUpReadPrunesPartitions`).
 - **Retries.** No signal budget: while the stream sees deliveries and a gap persists, the catch-up repeats with back-off 2 s doubling to 60 s (a late arrival repeats it at once).
   A gap older than one hour, or more than 1000 positions waiting behind it, is given up (the oldest first) and counted by `consumer_catchup_unresolved_total`. There is no
   timer (a silent stream is not retried), events newer than the highest delivered position are invisible to the watch, and a restart loses it (the first event seen becomes the tip).

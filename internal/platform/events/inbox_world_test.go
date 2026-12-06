@@ -26,11 +26,14 @@ type world struct {
 	sigs    []CatchUpSignal
 	sigTime []time.Time
 	lost    int
+	budget  int // stream rows one catch-up call reads (0: unlimited)
+	scanned int // rows read by all catch-up calls
 }
 
 type wRow struct {
 	group  string
 	marked bool
+	other  bool // routed to another queue: the stream never sees it
 }
 
 func newWorld(t *testing.T) *world {
@@ -38,9 +41,12 @@ func newWorld(t *testing.T) *world {
 }
 
 // add creates the row of event n; marked rows are visible to a catch-up as relayed.
-func (x *world) add(n int, group string, marked bool) { x.rows[n] = &wRow{group, marked} }
-func (x *world) mark(n int)                           { x.rows[n].marked = true }
-func (x *world) tick(d time.Duration)                 { x.now = x.now.Add(d) }
+func (x *world) add(n int, group string, marked bool) {
+	x.rows[n] = &wRow{group: group, marked: marked}
+}
+func (x *world) addOther(n int)       { x.rows[n] = &wRow{other: true} }
+func (x *world) mark(n int)           { x.rows[n].marked = true }
+func (x *world) tick(d time.Duration) { x.now = x.now.Add(d) }
 
 func (x *world) handle(p Position) { x.feeds++; x.done[p] = true }
 
@@ -62,13 +68,19 @@ func (x *world) deliver(n, prev int) {
 }
 
 func (x *world) catchUp(s CatchUpSignal) {
+	from := x.w.resumeFrom("q", x.ws, s.Group, s.From)
 	var ns []int
 	for n, r := range x.rows {
-		if (s.Group == "" || r.group == s.Group) && s.From.Less(pos(n)) && !s.To.Less(pos(n)) {
+		if !r.other && (s.Group == "" || r.group == s.Group) && from.Less(pos(n)) && !s.To.Less(pos(n)) {
 			ns = append(ns, n)
 		}
 	}
 	sort.Ints(ns)
+	upTo, complete := s.To, true
+	if x.budget > 0 && len(ns) > x.budget {
+		ns, complete = ns[:x.budget], false
+		upTo = pos(ns[len(ns)-1])
+	}
 	var seen []catchRow
 	for _, n := range ns {
 		if x.rows[n].marked {
@@ -76,7 +88,8 @@ func (x *world) catchUp(s CatchUpSignal) {
 		}
 		seen = append(seen, catchRow{pos(n), x.rows[n].marked})
 	}
-	x.lost += x.w.verify("q", x.ws, s.Group, seen)
+	x.scanned += len(ns)
+	x.lost += x.w.verify("q", x.ws, s.Group, seen, upTo, complete)
 }
 
 func (x *world) stream(group string) *stream { return x.w.st[watchKey{"q", group, x.ws}] }

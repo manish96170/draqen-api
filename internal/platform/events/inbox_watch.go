@@ -39,10 +39,21 @@ type stream struct {
 	handled      map[Position]bool
 	next, since  time.Time
 	backoff      time.Duration
+	// scan pass: cursor is the last position a catch-up scanned, independent of the tip; a pass that ran out of page budget resumes there. blocked holds the
+	// unrelayed rows (not yet arrived) that this pass found, lowest first matters: the tip stays below the lowest one.
+	cursor   Position
+	scanning bool
+	blocked  map[Position]bool
 }
 
 func (s *stream) reset() {
 	s.handled, s.next, s.since, s.backoff = map[Position]bool{}, time.Time{}, time.Time{}, gapBackoff
+	s.restartPass()
+}
+
+// restartPass makes the next catch-up start again at the tip.
+func (s *stream) restartPass() {
+	s.cursor, s.scanning, s.blocked = Position{}, false, map[Position]bool{}
 }
 
 // catchRow is a row of the outbox that routes to the stream, as read by a catch-up. relayed rows were fed through Deliver, so they are handled; an
@@ -77,6 +88,10 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 	late := false
 	if s.tip.Less(h.Position) && !s.handled[h.Position] {
 		late = h.Less(s.maxSeen) // a hole is filled behind a newer event
+		delete(s.blocked, h.Position)
+		if s.scanning && h.Less(s.cursor) { // a delivery lands below the scan cursor: scan again from the tip
+			s.restartPass()
+		}
 		if len(s.handled) == 0 && h.Prev != nil && h.Prev.Position == s.tip {
 			s.tip, s.maxSeen = h.Position, h.Position // the next event of the chain directly after the tip: nothing in between
 		} else {
@@ -86,11 +101,7 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 			}
 		}
 	}
-	if len(s.handled) > handledCap { // the oldest gap is given up
-		s.tip = lowest(s.handled)
-		delete(s.handled, s.tip)
-		unresolved = true
-	}
+	unresolved = s.trim() > 0 // the oldest gap is given up
 	if len(s.handled) == 0 {
 		return CatchUpSignal{}, false, unresolved
 	}
@@ -110,54 +121,4 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 		sig.Reason = ReasonReorder
 	}
 	return sig, true, unresolved
-}
-
-func lowest(m map[Position]bool) (low Position) {
-	first := true
-	for p := range m {
-		if first || p.Less(low) {
-			low, first = p, false
-		}
-	}
-	return low
-}
-
-// verify applies what a catch-up read: rows are the stream's rows in (From, To] in position order (relayed ones were just fed). The tip moves to the
-// last row such that every row up to it is handled; an unrelayed row that has not arrived stops it. Positions at or below the tip are forgotten. The
-// stream is closed again when nothing handled is left above the tip.
-func (w *watch) verify(queue string, ws uuid.UUID, group string, rows []catchRow) (dropped int) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	s := w.st[watchKey{queue, group, ws}]
-	if s == nil {
-		return 0
-	}
-	for _, r := range rows {
-		if r.relayed && s.tip.Less(r.pos) {
-			s.handled[r.pos] = true
-		}
-	}
-	for _, r := range rows {
-		if !s.tip.Less(r.pos) {
-			continue
-		}
-		if !s.handled[r.pos] {
-			break
-		}
-		s.tip = r.pos
-	}
-	for p := range s.handled {
-		if !s.tip.Less(p) {
-			delete(s.handled, p)
-		}
-	}
-	for len(s.handled) > handledCap {
-		s.tip = lowest(s.handled)
-		delete(s.handled, s.tip)
-		dropped++
-	}
-	if len(s.handled) == 0 {
-		s.reset()
-	}
-	return dropped
 }

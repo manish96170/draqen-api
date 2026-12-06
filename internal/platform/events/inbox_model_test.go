@@ -37,6 +37,10 @@ func plan(r *rand.Rand, x *world) []step {
 	var steps []step
 	markAt := time.Duration(0)
 	for e := 1; e <= n; e++ {
+		if r.Intn(3) == 0 {
+			x.addOther(e) // a row of another queue: a sparse stream
+			continue
+		}
 		g := groups[r.Intn(len(groups))]
 		x.add(e, g, false)
 		markAt += time.Duration(r.Intn(40)) * time.Second
@@ -46,7 +50,7 @@ func plan(r *rand.Rand, x *world) []step {
 			prev = 0 // first event of a relay batch of a grouped queue names no predecessor
 		}
 		last[g] = e
-		for i := []int{0, 1, 1, 1, 2, 3}[r.Intn(6)]; i > 0; i-- {
+		for i := []int{0, 0, 0, 1, 2, 3}[r.Intn(6)]; i > 0; i-- {
 			steps = append(steps, step{at: time.Duration(r.Intn(900)) * time.Second, del: e, prev: prev})
 		}
 	}
@@ -74,7 +78,9 @@ func memoryBounded(t *testing.T, seed int64, x *world) {
 func runModel(t *testing.T, seed int64) {
 	t.Helper()
 	x := newWorld(t)
-	steps := plan(rand.New(rand.NewSource(seed)), x)
+	rnd := rand.New(rand.NewSource(seed))
+	x.budget = rnd.Intn(4) // 0: unlimited, else a few rows per call: passes span several calls
+	steps := plan(rnd, x)
 	first, high := map[string]int{}, map[string]int{}
 	for _, s := range steps {
 		x.now = t0.Add(s.at)
@@ -98,22 +104,41 @@ func runModel(t *testing.T, seed int64) {
 			}
 		}
 	}
-	for e := range x.rows {
-		x.rows[e].marked = true
+	// settle: everything is marked except the lowest unhandled row above the first position seen of its stream, which stays in flight for 40 rounds. It
+	// blocks the tip, so the rest must still be recovered by the scan cursor (a restart at the tip would re-read the blocker for ever with a small budget).
+	held := 0
+	for e := 1; e <= len(x.rows) && held == 0; e++ {
+		if row := x.rows[e]; !row.other && first[row.group] != 0 && e > first[row.group] && e <= high[row.group] && !x.done[pos(e)] {
+			held = e
+		}
 	}
-	for round := 0; round < 40; round++ {
-		x.tick(61 * time.Second)
+	for e, row := range x.rows {
+		row.marked = !row.other && e != held
+	}
+	for round := 0; round < 80; round++ {
+		if round == 40 {
+			requireHandled(t, seed, x, first, high, held)
+			if held != 0 {
+				x.mark(held)
+			}
+		}
+		x.tick(31 * time.Second)
 		for _, h := range high {
 			x.deliver(h, 0)
 			memoryBounded(t, seed, x)
 		}
 	}
-	for e, row := range x.rows {
-		if g := row.group; high[g] != 0 && e > first[g] && e <= high[g] && !x.done[pos(e)] {
-			t.Fatalf("seed %d: marked event %d of group %q never handled (first %d high %d)", seed, e, g, first[g], high[g])
-		}
-	}
+	requireHandled(t, seed, x, first, high, 0)
 	if x.lost != 0 {
 		t.Fatalf("seed %d: %d gaps given up", seed, x.lost)
+	}
+}
+
+func requireHandled(t *testing.T, seed int64, x *world, first, high map[string]int, except int) {
+	t.Helper()
+	for e, row := range x.rows {
+		if g := row.group; !row.other && e != except && high[g] != 0 && e > first[g] && e <= high[g] && !x.done[pos(e)] {
+			t.Fatalf("seed %d: marked event %d of group %q never handled (first %d high %d)", seed, e, g, first[g], high[g])
+		}
 	}
 }
