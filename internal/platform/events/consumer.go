@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/obs"
 	"github.com/manish96170/draqen-api/internal/platform/tenancy"
@@ -31,8 +32,11 @@ type DispatcherConfig struct {
 	Placement *tenancy.Placement
 	Registry  *ConsumerRegistry
 	Resolve   PayloadResolver
-	// OnCatchUp is told (after the delivery was handled, never instead of it) that a position hint shows a gap or a reorder; it may call Dispatcher.CatchUp.
+	// OnCatchUp is told, after the delivery was handled and never instead of it, that a position hint shows a gap or a reorder; it may call Dispatcher.CatchUp.
+	// A catch-up cannot restore strict handler order: it runs after the newer event was handled and only guarantees that no event is missed. A gap that
+	// a catch-up could not fill (the missing event is still in flight) stays open and is signalled again on later deliveries of the stream, with back-off.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
+	Clock     clock.Clock // default clock.System(): paces the gap retries
 }
 
 // Dispatcher runs the consumers of a queue for one relayed event: per consumer one transaction that claims the inbox, loads the envelope as
@@ -50,6 +54,9 @@ func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
 	}
 	if c.Registry == nil {
 		return nil, errors.New("events: dispatcher needs a ConsumerRegistry")
+	}
+	if c.Clock == nil {
+		c.Clock = clock.System()
 	}
 	return &Dispatcher{cfg: c}, nil
 }
@@ -88,7 +95,7 @@ func (d *Dispatcher) Deliver(ctx context.Context, queue string, ws uuid.UUID, ki
 	if len(transient) > 0 {
 		return errors.Join(transient...)
 	}
-	d.hint(ctx, queue, ws, r.Pos)
+	d.hint(ctx, queue, ws, r.OutboxID, r.Pos)
 	return errors.Join(final...)
 }
 

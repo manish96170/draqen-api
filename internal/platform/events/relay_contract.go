@@ -93,6 +93,7 @@ var contractChecks = []check{
 	{"system role is a superuser or has BYPASSRLS", "no_bypass", sys, "", "", ""},
 	{"draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox", "any_none", app, "outbox", "SELECT,UPDATE,REFERENCES", ""},
 	{"draqen_app has a privilege on consumer_inbox", "any_none", app, "consumer_inbox", "SELECT,INSERT,UPDATE,REFERENCES", ""},
+	{"draqen_app has a privilege on outbox_relay_state (position fence rows)", "any_none", app, "outbox_relay_state", "SELECT,INSERT,UPDATE,REFERENCES", ""},
 	{"ops.read_outbox_envelope(uuid, timestamptz) is missing or differs from the contract (body, owner, search_path or EXECUTE grants)", "definer_pin", app, "ops.read_outbox_envelope(uuid, timestamptz)", readEnvelopeMD5, ""},
 	{"consumer_inbox has no RESTRICTIVE nil-only policy for the system role on SELECT", "restrictive_pin", sys, "consumer_inbox", "SELECT", "all"},
 	{"consumer_inbox has no RESTRICTIVE nil-only policy for the system role on INSERT", "restrictive_pin", sys, "consumer_inbox", "INSERT", "all"},

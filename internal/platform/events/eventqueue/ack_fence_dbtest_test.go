@@ -97,3 +97,28 @@ func TestCrashedHolderBlocksUntilTheLeaseEnds(t *testing.T) {
 		t.Fatalf("%+v %v", doc, leader)
 	}
 }
+
+// The token is compared as well as the epoch: a row whose epoch still matches but whose holder is somebody else (an operator or another relay wrote it)
+// is not ours to settle.
+func TestSettleNeedsTheTokenNotOnlyTheEpoch(t *testing.T) {
+	e := startPG(t)
+	ws := uuid.New()
+	seed(t, e.admin, ws, 1, 3, "events-index")
+	f, m := newFifo(), &metrics{}
+	release := make(chan struct{})
+	f.hold, f.inCall = release, make(chan struct{})
+	a := ackRelay(t, e.open(t), f, m)
+	aErr := make(chan error, 1)
+	go func() { _, err := a.Sweep(context.Background(), 0); aErr <- err }()
+	<-f.inCall
+	if _, err := e.admin.Exec(context.Background(), "UPDATE outbox_relay_state SET leader_id = 'someone-else' WHERE relay_name = 'fence:' || $1::text", ws); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := <-aErr; !errors.Is(err, events.ErrFenced) || m.get("relay_fenced_total") != 1 {
+		t.Fatalf("a holder whose token was replaced must be fenced: %v", err)
+	}
+	if scalar[int](t, e.admin, "SELECT count(*) FROM outbox WHERE relayed_at IS NOT NULL") != 0 {
+		t.Fatal("nothing may be marked by a fenced relay")
+	}
+}

@@ -44,6 +44,8 @@ func TestRoleContractMutations(t *testing.T) {
 		{"ALTER ROLE draqen_system BYPASSRLS", "BYPASSRLS"},
 		{"GRANT SELECT ON consumer_inbox TO draqen_app", "draqen_app has a privilege on consumer_inbox"},
 		{"GRANT INSERT (consumer) ON consumer_inbox TO draqen_app", "draqen_app has a privilege on consumer_inbox"},
+		{"GRANT SELECT ON outbox_relay_state TO draqen_app", "draqen_app has a privilege on outbox_relay_state"},
+		{"GRANT UPDATE (leader_id) ON outbox_relay_state TO draqen_app", "draqen_app has a privilege on outbox_relay_state"},
 		{"GRANT SELECT (id) ON outbox TO draqen_app", "draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox"},
 		{"GRANT UPDATE (attempts) ON outbox TO draqen_app", "draqen_app has a SELECT, UPDATE or REFERENCES privilege on outbox"},
 		{"GRANT UPDATE (workspace_id) ON outbox TO draqen_system", "system role can UPDATE a column of outbox other than"},

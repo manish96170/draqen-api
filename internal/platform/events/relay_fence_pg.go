@@ -21,6 +21,7 @@ const (
 	fenceInitSQL = `INSERT INTO outbox_relay_state (relay_name, topics) VALUES ($1, '{}') ON CONFLICT (relay_name) DO NOTHING`
 	fenceLockSQL = `SELECT coalesce(leader_id, ''), coalesce(lease_until > now(), false), coalesce(last_relayed_ref, '{}'::jsonb)
  FROM outbox_relay_state WHERE relay_name = $1 FOR UPDATE`
+	fenceLiveSQL = `SELECT EXISTS (SELECT 1 FROM outbox_relay_state WHERE relay_name = $1 AND leader_id IS NOT NULL AND lease_until > now())`
 	fenceTakeSQL = `UPDATE outbox_relay_state SET leader_id = $2, lease_until = now() + make_interval(secs => $3::float8), last_relayed_ref = $4::jsonb WHERE relay_name = $1`
 	fenceDoneSQL = `UPDATE outbox_relay_state SET leader_id = NULL, lease_until = NULL, last_relayed_ref = $2::jsonb,
  last_relayed_at = CASE WHEN $3::int > 0 THEN now() ELSE last_relayed_at END WHERE relay_name = $1`
@@ -64,6 +65,13 @@ type fenceClaim struct {
 // takeFence locks the scope's fence row and takes it unless another holder's lease is still live.
 func (r *PGRelay) takeFence(ctx context.Context, tx db.Tx, ws uuid.UUID, token string) (c *fenceClaim, busy bool, err error) {
 	name := fenceName(ws)
+	var got bool // the scope's advisory lock as well: it is what a relay of any other mode holds while it sends and marks, so the modes exclude each other
+	if err = sqlRow(ctx, tx, lockSQL, lockArg(ws)).Scan(&got); err != nil {
+		return nil, false, failure("fence lock", err)
+	}
+	if !got {
+		return nil, true, nil
+	}
 	if _, err = sqlExec(ctx, tx, fenceInitSQL, name); err != nil {
 		return nil, false, failure("fence init", err)
 	}
@@ -122,4 +130,14 @@ func (r *PGRelay) settleFence(ctx context.Context, tx db.Tx, c *fenceClaim, acke
 		return failure("fence settle", err)
 	}
 	return nil
+}
+
+// fenceLive reports whether a fenced relay holds the scope (live lease). The caller holds the scope's advisory lock, and takeFence takes it too before
+// it writes the lease, so one relay of another mode that checked before the claim holds the lock and keeps the fenced relay out, and one that checks
+// after the claim committed sees the lease. A lease that ran out (a crashed holder) no longer blocks; the holder, if it is still alive, is then fenced.
+func fenceLive(ctx context.Context, tx db.Tx, ws uuid.UUID) (live bool, err error) {
+	if err = sqlRow(ctx, tx, fenceLiveSQL, fenceName(ws)).Scan(&live); err != nil {
+		return false, failure("fence check", err)
+	}
+	return live, nil
 }

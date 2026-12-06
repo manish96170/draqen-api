@@ -129,6 +129,9 @@ func (r *PGRelay) relayScope(ctx context.Context, ws uuid.UUID, older time.Durat
 		if e := sqlRow(ctx, tx, lockSQL, lockArg(ws)).Scan(&got); e != nil || !got {
 			return e
 		}
+		if live, e := fenceLive(ctx, tx, ws); e != nil || live { // a fenced relay (ModeFencedPG) holds this scope: its rows are not ours to send or mark
+			return e
+		}
 		rows, e := r.load(ctx, tx, ws, older)
 		if e != nil || len(rows) == 0 {
 			return e

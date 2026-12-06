@@ -14,7 +14,8 @@ import (
 
 // The catch-up reads the relayed outbox rows of the workspace between two positions as the system role (metadata columns only, like the relay) and
 // feeds each one that routes to the queue through Deliver: the inbox dedupes by event id, so an event the consumer already handled is a no-op and one
-// it missed is handled now, in position order. It never reads an envelope itself.
+// it missed is handled now, in position order. It never reads an envelope itself. Only rows marked relayed are read: a row that is claimed by a
+// relay but not yet marked is in flight (or waits for a resend) and arrives by the transport; the watch keeps that gap open and signals again later.
 const (
 	catchupLimit = 200
 	posExpr      = `(coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint)`
@@ -27,11 +28,14 @@ type catchCtx struct{}
 
 // hint records the position of a handled delivery and, on a gap or a reorder, counts it and calls OnCatchUp. A delivery made by CatchUp itself
 // raises nothing. The hint never decides whether a message is handled.
-func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *PosHint) {
+func (d *Dispatcher) hint(ctx context.Context, queue string, ws, id uuid.UUID, h *PosHint) {
 	if h == nil || ctx.Value(catchCtx{}) != nil {
 		return
 	}
-	sig, ok := d.watch.observe(queue, ws, *h)
+	sig, ok, lost := d.watch.observe(d.cfg.Clock.Now(), queue, ws, id, *h)
+	if lost && d.cfg.Metrics != nil { // the gap used up its retries (or overflowed): the missing event never showed up, an operator replay or the sweep must find it
+		d.cfg.Metrics.Count(ctx, "consumer_catchup_unresolved_total", 1, obs.Dim{Key: "queue", Value: queue})
+	}
 	if !ok {
 		return
 	}
@@ -62,6 +66,7 @@ func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (int, error) 
 				return n, err
 			}
 			n++
+			d.watch.learn(s.Queue, s.Workspace, s.Group, p.id)
 		}
 		if len(page) < catchupLimit {
 			return n, nil

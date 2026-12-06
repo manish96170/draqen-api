@@ -15,36 +15,6 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 )
 
-func ackDispatcher(t *testing.T, e env, on func(context.Context, events.CatchUpSignal), m *metrics, cs ...events.Consumer) *events.Dispatcher {
-	t.Helper()
-	cfg := events.DispatcherConfig{DB: e.open(t), Registry: sealed(t, cs...), OnCatchUp: on}
-	if m != nil {
-		cfg.Metrics = m
-	}
-	d, err := events.NewDispatcher(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return d
-}
-
-type fenceDoc struct {
-	Epoch  int64 `json:"epoch"`
-	Queues map[string]struct {
-		SyncID  int64     `json:"sync_id"`
-		EventID uuid.UUID `json:"event_id"`
-	} `json:"queues"`
-}
-
-func (e env) fenceDoc(t *testing.T, ws uuid.UUID) (d fenceDoc, leader *string) {
-	t.Helper()
-	l, ref := e.fence(t, ws)
-	if err := json.Unmarshal([]byte(ref), &d); err != nil {
-		t.Fatal(err)
-	}
-	return d, l
-}
-
 // The position fence row is claimed, the acknowledged rows are marked, the fence moves to the last acknowledged position and the lease is released;
 // every message carries the workspace-namespaced dedupe id and a position hint that links to the previous event of the queue.
 func TestAckedRelayHappyPath(t *testing.T) {
