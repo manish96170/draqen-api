@@ -61,18 +61,19 @@ type Publisher interface {
 
 // RelayConfig: DB and Publisher are required, the rest has defaults. Construct with keyed fields.
 type RelayConfig struct {
-	DB        db.DB
-	Publisher Publisher
-	Clock     clock.Clock
-	Metrics   obs.Metrics
-	Placement *tenancy.Placement
-	Name      string        // outbox_relay_state row, default "outbox"
-	Batch     int           // rows per workspace transaction, default 100
-	PerPass   int           // workspaces per pass, default 50
-	Idle      time.Duration // wait when idle, default 1 s
-	Backoff   time.Duration // first retry delay of a failed row, default 1 s, doubled per attempt
-	MaxBack   time.Duration // cap, default 5 min (F00 8.9)
-	LagAlert  time.Duration // unrelayed age that raises system.outbox_lag_alert, default 10 min
+	DB         db.DB
+	Publisher  Publisher
+	Clock      clock.Clock
+	Metrics    obs.Metrics
+	Placement  *tenancy.Placement
+	Name       string        // outbox_relay_state row, default "outbox"
+	Batch      int           // rows per workspace transaction, default 100
+	PerPass    int           // workspaces per pass, default 50
+	Idle       time.Duration // wait when idle, default 1 s
+	Backoff    time.Duration // first retry delay of a failed row, default 1 s, doubled per attempt
+	MaxBack    time.Duration // cap, default 5 min (F00 8.9)
+	LagAlert   time.Duration // unrelayed age that raises system.outbox_lag_alert, default 10 min
+	FenceLease time.Duration // ModeFencedPG: how long a dead holder blocks a scope, default 30 s
 }
 
 var errRelayConfig = errors.New("events: relay needs DB and Publisher")
@@ -86,6 +87,7 @@ type PGRelay struct {
 	mu     sync.Mutex
 	cursor uuid.UUID // workspace id the next pass starts after (round robin: a blocked workspace cannot starve the others)
 	health time.Time
+	ack    AckPublisher // set for ModeFencedPG
 }
 
 var _ Relay = (*PGRelay)(nil)
@@ -94,8 +96,9 @@ func NewRelay(c RelayConfig) (*PGRelay, error) {
 	if c.DB == nil || c.Publisher == nil {
 		return nil, errRelayConfig
 	}
-	if mp, ok := c.Publisher.(ModePublisher); !ok || mp.DeliveryMode() != ModeAtomic && mp.DeliveryMode() != ModeFenced && mp.DeliveryMode() != ModeDeduped {
-		return nil, ErrUnsafePublisher
+	ack, err := checkMode(c.Publisher)
+	if err != nil {
+		return nil, err
 	}
 	def := func(p *time.Duration, d time.Duration) {
 		if *p <= 0 {
@@ -106,6 +109,7 @@ func NewRelay(c RelayConfig) (*PGRelay, error) {
 	def(&c.Backoff, time.Second)
 	def(&c.MaxBack, 5*time.Minute)
 	def(&c.LagAlert, 10*time.Minute)
+	def(&c.FenceLease, 30*time.Second)
 	if c.Batch <= 0 {
 		c.Batch = 100
 	}
@@ -118,7 +122,7 @@ func NewRelay(c RelayConfig) (*PGRelay, error) {
 	if c.Clock == nil {
 		c.Clock = clock.System()
 	}
-	return &PGRelay{cfg: c, kick: make(chan struct{}, 1)}, nil
+	return &PGRelay{cfg: c, kick: make(chan struct{}, 1), ack: ack}, nil
 }
 
 // Kick wakes the loop after a commit (best effort, never for correctness: the sweeper finds every row).

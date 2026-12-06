@@ -14,7 +14,7 @@ import (
 
 // exempt lists the relations without a workspace_id column, each with its reason.
 var exempt = map[string]string{
-	"public.outbox_relay_state":  "relay leader and lag state of the process, no tenant data (data-model 06)",
+	"public.outbox_relay_state":  "relay leader, lag and per-scope position fence state (U107): a fence row is named by its workspace id and holds event ids and positions, never an envelope; system role only (data-model 06)",
 	"public.partition_registry":  "partition inventory of the platform job, no tenant data (U80)",
 	"platform.schema_migrations": "migration bookkeeping, the app role has no grant",
 	"platform.app_releases":      "release table, read-only for the app role",

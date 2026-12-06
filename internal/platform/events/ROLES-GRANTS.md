@@ -52,3 +52,19 @@ restarts from the oldest unrelayed position, so order is restored by the positio
   DELETE need a pinned USING, INSERT a pinned WITH CHECK, and a FOR ALL or UPDATE policy without WITH CHECK is checked by its USING, which must then be the pin.
 - **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
   expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.
+
+## Ordered SQS relay (U107, B46-1): `ModeFencedPG`
+No new role, grant or migration: the position fence reuses `outbox_relay_state` (the system role already has SELECT, INSERT and UPDATE, checked by `RelayContract`).
+- **Fence row.** One row per scope named `fence:<workspace id>` (`fence:instance` for workspace NULL). `leader_id` is the holder's claim token, `lease_until` bounds a dead holder
+  (`RelayConfig.FenceLease`, 30 s), `last_relayed_ref` is `{v, epoch, queues: {queue: {sync_id, seq, micros, event_id}}}` (the epoch rises with every claim, a queue entry is the
+  highest position and event id the transport acknowledged and never decreases). The relay's own row (`outbox`: pause flag, lag) is untouched.
+- **Claim transaction (system).** Lock the fence row, refuse when another holder's lease is live, load the unrelayed rows in position order, write token, lease and epoch + 1.
+- **Send.** Outside any transaction (a network send must not join one). `AckPublisher.PublishAcked` returns an acknowledgment per message; the dedupe id is the workspace id and
+  `<outbox id>:<queue>`, stable across resends.
+- **Acknowledge transaction (system).** Lock the fence row again; token or epoch changed: `ErrFenced`, nothing is marked and the fence is not moved (a stale or delayed relay). Else
+  mark only the acknowledged prefix of the rows, merge the positions, release the lease and record the failed attempt of the first unacknowledged row. The relay never advances past
+  position N before N is acknowledged; an unknown outcome is simply unacknowledged and resent.
+- **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`) is a hint:
+  `Dispatcher` raises `CatchUpSignal` (`gap`, `reorder`, counted by `consumer_catchup_needed_total`) after the delivery is handled; `Dispatcher.CatchUp` re-reads the relayed rows
+  of the range as the system role (metadata columns only) and feeds them through `Deliver`.
+- **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).

@@ -119,6 +119,9 @@ func (r *PGRelay) load(ctx context.Context, tx db.Tx, ws uuid.UUID, older time.D
 var errStop = errors.New("stop")
 
 func (r *PGRelay) relayScope(ctx context.Context, ws uuid.UUID, older time.Duration) (n int, err error) {
+	if r.ack != nil {
+		return r.relayFenced(ctx, ws, older)
+	}
 	var failed *outRow
 	err = r.cfg.DB.WithTx(ctx, r.txOpts(ws), func(ctx context.Context, tx db.Tx) error {
 		n, failed = 0, nil

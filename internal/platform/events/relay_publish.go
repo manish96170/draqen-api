@@ -16,10 +16,11 @@ type ref struct {
 	OutboxID  uuid.UUID `json:"outbox_id"`
 	CreatedAt time.Time `json:"created_at"`
 	Type      string    `json:"type"`
+	Pos       *PosHint  `json:"pos,omitempty"` // position hint of the acked relay (ModeFencedPG), absent otherwise
 }
 
 func (r *PGRelay) publish(ctx context.Context, ws uuid.UUID, o outRow) error {
-	body, err := json.Marshal(ref{1, o.id, o.created.UTC(), o.typ})
+	body, err := json.Marshal(ref{V: 1, OutboxID: o.id, CreatedAt: o.created.UTC(), Type: o.typ})
 	if err != nil {
 		return err
 	}
