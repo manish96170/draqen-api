@@ -48,8 +48,11 @@ func (r *PGRelay) mark(ctx context.Context, tx db.Tx, ws uuid.UUID, rows []outRo
 		ids[i], ats[i] = o.id, o.created
 	}
 	n, err := sqlExec(ctx, tx, markSQL, nilUUID(ws), ids, ats)
-	if err == nil && n != int64(len(rows)) {
-		err = fmt.Errorf("marked %d of %d rows", n, len(rows))
+	if err == nil && n != int64(len(rows)) { // rows a stale fenced settle marked meanwhile count as relayed; any other shortfall is an error
+		var done int
+		if err = sqlRow(ctx, tx, markedSQL, nilUUID(ws), ids, ats).Scan(&done); err == nil && n+int64(done) != int64(len(rows)) {
+			err = fmt.Errorf("marked %d of %d rows", n, len(rows))
+		}
 	}
 	return err
 }

@@ -27,6 +27,7 @@ const (
  next_attempt_at = now() + make_interval(secs => least($4::float8, power(2, least(attempts, 20)) * $5::float8)) WHERE ` + pred + ` AND id = $2 AND created_at = $3`
 	claimSQL = `SELECT workspace_id FROM outbox WHERE relayed_at IS NULL AND workspace_id > $1 GROUP BY workspace_id
  HAVING bool_or(next_attempt_at IS NULL OR next_attempt_at <= now()) ORDER BY workspace_id LIMIT $2`
+	markedSQL = `SELECT count(*) FROM outbox WHERE ` + pred + ` AND relayed_at IS NOT NULL AND (id, created_at) IN (SELECT * FROM unnest($2::uuid[], $3::timestamptz[]))`
 	pausedSQL = `SELECT coalesce((SELECT paused FROM outbox_relay_state WHERE relay_name = $1), false)`
 )
 

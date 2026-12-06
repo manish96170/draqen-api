@@ -91,12 +91,16 @@ func (f *fifoSQS) delivered() []delivery {
 func (f *fifoSQS) callCount() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.calls) }
 
 func ackRelay(t *testing.T, d db.DB, f *fifoSQS, m *metrics) *events.PGRelay {
+	return ackRelayN(t, d, f, m, 0)
+}
+
+func ackRelayN(t *testing.T, d db.DB, f *fifoSQS, m *metrics, batch int) *events.PGRelay {
 	t.Helper()
 	q, err := queue.NewSQSFIFO(f, fifoURLs, f.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := events.RelayConfig{DB: d, Publisher: eventqueue.NewAckedPublisher(q), Backoff: time.Millisecond}
+	cfg := events.RelayConfig{DB: d, Publisher: eventqueue.NewAckedPublisher(q), Backoff: time.Millisecond, Batch: batch}
 	if m != nil {
 		cfg.Metrics = m
 	}

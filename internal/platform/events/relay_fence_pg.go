@@ -102,7 +102,14 @@ func (r *PGRelay) writeTake(ctx context.Context, tx db.Tx, c *fenceClaim) error 
 
 // settleFence runs inside the acknowledging transaction: it fails with ErrFenced unless the row still carries this claim's token and epoch, then
 // stores the merged positions (never lower than the stored ones) and releases the lease.
-func (r *PGRelay) settleFence(ctx context.Context, tx db.Tx, c *fenceClaim, acked []outRow, queues map[string]queuePos) error {
+func (r *PGRelay) settleFence(ctx context.Context, tx db.Tx, ws uuid.UUID, c *fenceClaim, acked []outRow, queues map[string]queuePos) error {
+	var got bool // same order as the claim: the scope's advisory lock first. A relay of another mode that holds it is sending and marking this scope, so a stale settle fails closed
+	if err := sqlRow(ctx, tx, lockSQL, lockArg(ws)).Scan(&got); err != nil {
+		return failure("fence lock", err)
+	}
+	if !got {
+		return ErrFenced
+	}
 	var leader string
 	var live bool
 	var raw []byte

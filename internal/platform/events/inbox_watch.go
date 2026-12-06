@@ -49,16 +49,30 @@ func (s *stream) linked(prev uuid.UUID, pos Position) bool {
 	return prev == s.tipID || s.learned[prev] || !s.tip.Less(pos)
 }
 
-// absorb moves the tip over every ahead event whose predecessor is now known.
+// lowest reports whether no event handled behind the gap lies below pos.
+func (s *stream) lowest(pos Position) bool {
+	for _, a := range s.ahead {
+		if a.pos.Less(pos) {
+			return false
+		}
+	}
+	return true
+}
+
+// absorb moves the tip over every ahead event whose predecessor is now known. An event that carried no predecessor (the first of a later relay batch
+// of a grouped queue) is held like the others and is taken only when nothing handled behind the gap lies below it, so it can never move the lower
+// bound of an open gap.
 func (s *stream) absorb() {
 	for moved := true; moved; {
 		moved = false
 		for id, a := range s.ahead {
-			if a.prev == s.tipID || s.learned[a.prev] {
+			byTip, byLearn := a.prev != uuid.Nil && a.prev == s.tipID, a.prev != uuid.Nil && s.learned[a.prev]
+			if byTip || byLearn || a.prev == uuid.Nil && s.lowest(a.pos) {
 				if s.tip.Less(a.pos) {
 					s.tip, s.tipID = a.pos, id
 				}
 				delete(s.ahead, id)
+				delete(s.learned, a.prev) // consumed: nothing keeps a learned id once the event behind it was absorbed
 				moved = true
 			}
 		}
@@ -104,11 +118,16 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, id uuid.UUID,
 	case !s.tip.Less(h.Position): // at or below the tip: late
 		sig.Reason, sig.From, sig.To = ReasonReorder, h.Position, s.tip
 		return sig, true, false
-	case h.Prev == nil || s.linked(h.Prev.EventID, h.Prev.Position):
+	case len(s.ahead) == 0 && (h.Prev == nil || s.linked(h.Prev.EventID, h.Prev.Position)),
+		len(s.ahead) > 0 && h.Prev != nil && (h.Prev.EventID == s.tipID || s.learned[h.Prev.EventID]):
 		s.tip, s.tipID = h.Position, id
 		s.absorb()
-	default:
-		s.ahead[id] = aheadEv{h.Position, h.Prev.EventID}
+	default: // an open gap holds every later delivery: the tip is its lower bound and stays
+		a := aheadEv{pos: h.Position}
+		if h.Prev != nil {
+			a.prev = h.Prev.EventID
+		}
+		s.ahead[id] = a
 		if len(s.ahead) > aheadCap {
 			delete(w.st, k)
 			return CatchUpSignal{}, false, true
@@ -143,7 +162,7 @@ func (w *watch) learn(queue string, ws uuid.UUID, group string, id uuid.UUID) {
 	if _, behind := s.ahead[id]; !wanted || behind || id == s.tipID {
 		return
 	}
-	if s.learned == nil {
+	if s.learned == nil || len(s.learned) >= aheadCap {
 		s.learned = map[uuid.UUID]bool{}
 	}
 	s.learned[id] = true

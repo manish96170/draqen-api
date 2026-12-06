@@ -67,11 +67,15 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
 - **Modes exclude each other per scope.** The fenced claim also takes the scope's advisory lock (the one `ModeDeduped` and `ModeAtomic` relays hold while they send and
   mark) inside the claim transaction, and a relay of any other mode checks, after taking that lock, that the fence lease of the scope is not live (`fenceLive`) and then skips the
   scope. So a relay of another mode that started first keeps the fenced relay out, and one that starts after the claim committed sees the lease and sends and marks nothing. A lease
-  that ran out (a crashed holder) no longer blocks the other mode; the fenced holder, if it is still alive, then finds its rows marked and its settle fails (a duplicate send at most).
+  that ran out (a crashed holder) no longer blocks the other mode. A stale holder fails closed: its settle takes the scope lock first (not got: `ErrFenced`), compares token and
+  epoch, and treats an already marked row as `ErrFenced` too (nothing changes, at most a duplicate send that the dedupe id or the inbox absorbs). A relay of another mode counts rows
+  that a stale settle marked between its load and its mark as relayed.
 - **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`) is a hint:
   after a delivery is handled, `Dispatcher` raises `CatchUpSignal` (`gap`, `reorder`, counted by `consumer_catchup_needed_total`). `Dispatcher.CatchUp` re-reads the relayed rows
   of the range as the system role (metadata columns only) and feeds them through `Deliver`. A catch-up cannot restore strict handler order (it runs after the newer event was
   handled); it guarantees that nothing is missed. A consumer that needs strict order must hold such work back itself and treat the signal as "re-read first".
+- **An open gap keeps its lower bound.** While a gap is open every later delivery of the stream is held behind it (also one that names no predecessor, such as the first event of a
+  later relay batch of a grouped queue); the chain tip is the bound and does not move until the missing event arrives, so every retry reads from it.
 - **Open gaps are retried.** The watch keeps, per (queue, workspace, group), a chain tip that does not move past an event whose predecessor was not seen; the event is kept behind
   the gap. The gap is signalled again on later deliveries of the stream after a back-off (2 s doubling to 1 min, six signals), and closes when the missing event arrives from the
   transport or when a catch-up delivers it. A row claimed by a relay but not yet marked is in flight and is not read by the catch-up (it arrives by the transport), so the first

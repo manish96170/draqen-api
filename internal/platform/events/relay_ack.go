@@ -72,11 +72,11 @@ func (r *PGRelay) relayFenced(ctx context.Context, ws uuid.UUID, older time.Dura
 func (r *PGRelay) settle(ctx context.Context, ws uuid.UUID, c *fenceClaim, s sendResult) (int, error) {
 	acked := c.rows[:s.acked]
 	err := r.cfg.DB.WithTx(ctx, r.txOpts(ws), func(ctx context.Context, tx db.Tx) error {
-		if e := r.settleFence(ctx, tx, c, acked, s.queues()); e != nil {
+		if e := r.settleFence(ctx, tx, ws, c, acked, s.queues()); e != nil {
 			return e
 		}
 		if len(acked) > 0 {
-			if e := r.mark(ctx, tx, ws, acked); e != nil {
+			if e := r.markAcked(ctx, tx, ws, acked); e != nil {
 				return e
 			}
 		}
@@ -109,4 +109,21 @@ func checkMode(p Publisher) (AckPublisher, error) {
 		}
 	}
 	return nil, ErrUnsafePublisher
+}
+
+// markAcked marks the acknowledged rows. A row that is already marked means somebody else relayed it after this holder's lease ran out (a relay of
+// another mode, the sweep or an operator): the holder is stale, so the settle fails closed with ErrFenced and changes nothing.
+func (r *PGRelay) markAcked(ctx context.Context, tx db.Tx, ws uuid.UUID, rows []outRow) error {
+	ids, ats := make([]uuid.UUID, len(rows)), make([]time.Time, len(rows))
+	for i, o := range rows {
+		ids[i], ats[i] = o.id, o.created
+	}
+	n, err := sqlExec(ctx, tx, markSQL, nilUUID(ws), ids, ats)
+	if err != nil {
+		return failure("relay mark", err)
+	}
+	if n != int64(len(rows)) {
+		return ErrFenced
+	}
+	return nil
 }

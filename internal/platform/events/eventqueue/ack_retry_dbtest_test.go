@@ -66,3 +66,55 @@ func TestACatchUpThatFindsNothingIsRetriedOnALaterDelivery(t *testing.T) {
 		t.Fatal("the closed gap is not signalled again")
 	}
 }
+
+// The lower bound of an open gap survives later deliveries. Events 1 and 3 arrive (2 is in flight and unmarked, the first catch-up finds nothing); event 4
+// comes from the next relay batch of the same group and carries no predecessor. It must not move the bound: when row 2 is marked, the retry starts at 1 and
+// the handler sees 1, 2, 3 and 4 once each.
+func TestAGapKeepsItsLowerBoundWhenALaterBatchHasNoPrev(t *testing.T) {
+	e := startPG(t)
+	ws := uuid.New()
+	seed(t, e.admin, ws, 1, 4, "events-rules")
+	if _, err := e.admin.Exec(context.Background(), "UPDATE outbox SET ordering_key = 'issue:shared'"); err != nil {
+		t.Fatal(err)
+	}
+	ids := e.ids(t, ws)
+	f, m := newFifo(), &metrics{}
+	f.lose = func(d string) bool { return d == ws.String()+":"+ids[1].String()+":events-rules" }
+	if n, err := ackRelayN(t, e.open(t), f, nil, 3).Sweep(context.Background(), 0); err != nil || n != 4 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if _, err := e.admin.Exec(context.Background(), "UPDATE outbox SET relayed_at = NULL WHERE sync_id = 2"); err != nil {
+		t.Fatal(err)
+	}
+	out := f.delivered() // 1, 3, 4
+	if len(out) != 3 {
+		t.Fatalf("%d deliveries", len(out))
+	}
+	clk := clock.Fake(time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	c := &qprobe{probe{name: "c"}, "events-rules"}
+	var d *events.Dispatcher
+	var sigs []events.CatchUpSignal
+	d = ackDispatcherAt(t, e, clk, func(ctx context.Context, s events.CatchUpSignal) {
+		sigs = append(sigs, s)
+		if _, err := d.CatchUp(ctx, s); err != nil {
+			t.Error(err)
+		}
+	}, m, c)
+	feed(t, d, out) // 1; 3 opens the gap and finds nothing; 4 has no prev and is held behind the gap
+	if len(sigs) != 1 || c.seen[ids[1].String()] != 0 {
+		t.Fatalf("%+v", sigs)
+	}
+	if _, err := e.admin.Exec(context.Background(), "UPDATE outbox SET relayed_at = now() WHERE sync_id = 2"); err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(5 * time.Second)
+	feed(t, d, out[2:]) // event 4 again: the retry
+	if len(sigs) != 2 || sigs[1].From.SyncID != 1 || sigs[1].To.SyncID != 4 {
+		t.Fatalf("the retry must start at the last contiguous event: %+v", sigs)
+	}
+	for _, id := range ids {
+		if c.seen[id.String()] != 1 {
+			t.Fatalf("event %s handled %d times", id, c.seen[id.String()])
+		}
+	}
+}
