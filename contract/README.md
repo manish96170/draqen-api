@@ -11,10 +11,18 @@ Per-module OpenAPI 3.1 fragments. The merged `openapi.yaml` and `openapi.public.
 | `_base.yaml` | `info`, `servers` (`/v1`), global `security` and the `bearerAuth` scheme. The merge tool loads it first. | F00 |
 | `common.yaml` | Shared components: schemas `Id`, `Problem`, `FieldError`, `PageInfo`, `GateFailed`, `MutationResult`; parameters; headers; error responses. | F00 |
 | `<module>.yaml` | Paths and module-specific components of one module. | the module's feature |
-| `operations.json` | Generated list of operation ids (F28-U01). Not hand edited. | F28 |
+| `operations.json` | Generated list of operations (F28-U01), written to `contract/out/`. Not hand edited, not committed. | F28 |
 | `examples/` | Request and response examples per `<module>/<operationId>.<name>.json` (F28). | F28 |
 | `conformance/` | Language neutral test vectors (F28-U38). | F28 |
 | `breaking-allow.yaml` | Intentional breaking changes, CODEOWNERS approved. | F28 |
+
+## Merge tool (F28-U01)
+
+`dq contract merge` (or `make contract`) merges `_base.yaml`, `common.yaml` and the module fragments (sorted by file name) into `contract/out/openapi.yaml`, `openapi.json`, `openapi.public.yaml` and `operations.json`. `dq contract merge --check` (`make contract-check`) merges twice in memory and writes nothing. The output is deterministic (RULE-1) and never committed: `contract/out/` is git-ignored and CI publishes it as the `contract-merged` artefact. The output directory is `contract/out/` and not `contract/` because `dq gen`, the fragment tests and `spectral lint contract/*.yaml` read every `contract/*.yaml` and would take the merged file for a fragment; `-out` overrides it, and the loader skips `openapi.yaml` and `openapi.public.yaml` in the input directory.
+
+Every failure is one line `E_...` and the run exits 1: `E_PATH_CONFLICT <path> <method> in <fileA>, <fileB>` (RULE-2), `E_OPERATION_ID_DUPLICATE`, `E_OPERATION_ID_MISSING`, `E_TAGS_MISSING`, `E_COMPONENT_CLASH <kind>/<name> in <moduleA>, <moduleB>` and `E_COMPONENT_REDEFINED` (RULE-3; a shared component of `_base.yaml` or `common.yaml` may be repeated only when deep-equal), `E_REF_DANGLING`, `E_REF_UNSUPPORTED`, `E_REF_CYCLE` (alias chains), `E_SECURITY_UNDEFINED`, `E_TAG_CONFLICT`, `E_BASE_MISSING`, `E_PARSE`. The public file drops `x-internal: true` operations and every component no remaining operation reaches (RULE-5); security schemes stay.
+
+The merge does not check extension names. Which spelling of `x-permissions`, `x-cost` and the rest the contract uses is open (PD-API-1, SKIP-LIST O11, F00-U74), and `contract/developer-platform.yaml` stays a placeholder until it is decided, because the routes generator rejects `x-internal`, `x-draqen-paginated` and the other names of section 4 of the F28 feature doc.
 
 ## Naming rule
 

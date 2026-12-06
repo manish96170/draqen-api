@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
+.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen contract contract-check dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -25,6 +25,12 @@ gen-platform: ## generate eventcat, permcat, registries, routes (CATALOGS=<docs>
 
 check-gen: ## generated files are present and current (dq gen --check)
 	go run ./cmd/dq gen --catalogs $(CATALOGS) --check
+
+contract: ## merge contract/*.yaml into contract/out (openapi.yaml, openapi.public.yaml, openapi.json, operations.json; never committed)
+	go run ./cmd/dq contract merge
+
+contract-check: ## merge twice in memory, fail on a conflict, a dangling $ref or non-deterministic output
+	go run ./cmd/dq contract merge --check
 
 lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/smallfiles

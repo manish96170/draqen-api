@@ -77,6 +77,16 @@ jobs:
         with: {go-version-file: go.mod, cache: true}
       - name: contract fragment tests (real check)
         run: go test -count=1 ./contract/...
+      - name: contract merge (F28-U01, deterministic, lints the merged file)
+        run: |
+          go run ./cmd/dq contract merge --check
+          go run ./cmd/dq contract merge
+          cp -r contract/out "$RUNNER_TEMP/merge-first"
+          go run ./cmd/dq contract merge
+          diff -r "$RUNNER_TEMP/merge-first" contract/out
+          npx --yes @stoplight/spectral-cli lint contract/out/openapi.yaml contract/out/openapi.public.yaml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: {name: contract-merged, path: contract/out}
       - name: dq gen --check
         if: needs.vacuous-jobs-guard.outputs.contract-dq-gen == 'run'
         run: go run ./cmd/dq gen --check
