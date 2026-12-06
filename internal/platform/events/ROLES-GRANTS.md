@@ -52,3 +52,43 @@ restarts from the oldest unrelayed position, so order is restored by the positio
   DELETE need a pinned USING, INSERT a pinned WITH CHECK, and a FOR ALL or UPDATE policy without WITH CHECK is checked by its USING, which must then be the pin.
 - **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
   expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.
+
+## Ordered SQS relay (U107, B46-1): `ModeFencedPG`
+No new role, grant or migration: the position fence reuses `outbox_relay_state` (the system role already has SELECT, INSERT and UPDATE, checked by `RelayContract`).
+- **Fence row.** One row per scope named `fence:<workspace id>` (`fence:instance` for workspace NULL). `leader_id` is the holder's claim token, `lease_until` bounds a dead holder
+  (`RelayConfig.FenceLease`, 30 s), `last_relayed_ref` is `{v, epoch, queues: {queue: {sync_id, seq, micros, event_id}}}` (the epoch rises with every claim, a queue entry is the
+  highest position and event id the transport acknowledged and never decreases). The relay's own row (`outbox`: pause flag, lag) is untouched.
+- **Claim transaction (system).** Lock the fence row, refuse when another holder's lease is live, load the unrelayed rows in position order, write token, lease and epoch + 1.
+- **Send.** Outside any transaction (a network send must not join one). `AckPublisher.PublishAcked` returns an acknowledgment per message; the dedupe id is the workspace id and
+  `<outbox id>:<queue>`, stable across resends.
+- **Acknowledge transaction (system).** Lock the fence row again; token or epoch changed: `ErrFenced`, nothing is marked and the fence is not moved (a stale or delayed relay). Else
+  mark only the acknowledged prefix of the rows, merge the positions, release the lease and record the failed attempt of the first unacknowledged row. The relay never advances past
+  position N before N is acknowledged; an unknown outcome is simply unacknowledged and resent.
+- **Modes exclude each other per scope.** The fenced claim also takes the scope's advisory lock (the one `ModeDeduped` and `ModeAtomic` relays hold while they send and
+  mark) inside the claim transaction, and a relay of any other mode checks, after taking that lock, that the fence lease of the scope is not live (`fenceLive`) and then skips the
+  scope. So a relay of another mode that started first keeps the fenced relay out, and one that starts after the claim committed sees the lease and sends and marks nothing. A lease
+  that ran out (a crashed holder) no longer blocks the other mode. A stale holder fails closed: its settle takes the scope lock first (not got: `ErrFenced`), compares token and
+  epoch, and treats an already marked row as `ErrFenced` too (nothing changes, at most a duplicate send that the dedupe id or the inbox absorbs). A relay of another mode counts rows
+  that a stale settle marked between its load and its mark as relayed.
+- **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`, with the
+  predecessor the relay sent before) is a hint. Per (queue, workspace, group) the consumer's watch keeps: the **tip** (the highest position such that every outbox row of the stream
+  at or below it is known handled), the handled positions above it (at most 1000) and the highest position delivered. The stream is open while handled positions wait above the tip.
+  The prev link only raises a catch-up early (and moves the tip over the one event that directly follows it); the tip passes more than that only on what Postgres says.
+- **Catch-up.** A signal (`gap`, or `reorder` for a late arrival, counted by `consumer_catchup_needed_total`) makes `Dispatcher.CatchUp` read the stream's outbox rows in
+  (tip, highest delivered] as the system role (metadata columns only), the unrelayed ones too. Relayed rows are fed through `Deliver` (the inbox makes a handled event a no-op); an
+  unrelayed row exists but has not arrived (in flight or waiting for a resend), so it keeps the tip below it. The tip then moves to the last row such that all rows up to it are
+  handled. The lower bound of every catch-up is the tip, never above the smallest unhandled row. A catch-up cannot restore strict handler order (it runs after the newer event was
+  handled); it guarantees that nothing is missed.
+- **Scan cursor.** The read filters in SQL, before its page limit, on the workspace (or instance), the topics that route to the queue (`topics && ...`) and the group, so rows of
+  other queues are never read. A call reads at most 5000 stream rows; the watch keeps a scan cursor independent of the tip: an unfinished pass resumes at the cursor (the unrelayed
+  rows it found are remembered as blockers), a finished pass starts again at the tip so rows marked since are seen, and a delivery that lands below the cursor restarts the pass.
+  An unfinished pass continues on the next delivery without back-off. The tip still moves only over verified contiguity (just below the lowest blocker). The read is bounded by workspace and
+  position range only: `created_at` is not near the neighbouring positions of a row (a time-keyed event carries its occurrence time, a long transaction or a skewed clock the same),
+  so no creation window may decide which positions the tip can pass. PostgreSQL reads the workspace through an index that starts with `workspace_id` in every partition; there is no
+  index on the sync id range (OPEN: migrationlint refuses the only online way to build one on a partitioned table). The cost of one page is the workspace's retained outbox rows,
+  paid only while a gap is open and rate limited by the back-off (`TestCatchUpReadUsesTheWorkspaceIndex`).
+- **Retries.** No signal budget: while the stream sees deliveries and a gap persists, the catch-up repeats with back-off 2 s doubling to 60 s (a late arrival repeats it at once).
+  A gap older than one hour, or more than 1000 positions waiting behind it, is given up (the oldest first) and counted by `consumer_catchup_unresolved_total`. There is no
+  timer (a silent stream is not retried), events newer than the highest delivered position are invisible to the watch, and a restart loses it (the first event seen becomes the tip).
+- **Contract check.** `CheckRoleContract` also refuses to start when `draqen_app` holds any privilege on `outbox_relay_state` (the fence rows).
+- **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).

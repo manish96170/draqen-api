@@ -27,6 +27,7 @@ const (
  next_attempt_at = now() + make_interval(secs => least($4::float8, power(2, least(attempts, 20)) * $5::float8)) WHERE ` + pred + ` AND id = $2 AND created_at = $3`
 	claimSQL = `SELECT workspace_id FROM outbox WHERE relayed_at IS NULL AND workspace_id > $1 GROUP BY workspace_id
  HAVING bool_or(next_attempt_at IS NULL OR next_attempt_at <= now()) ORDER BY workspace_id LIMIT $2`
+	markedSQL = `SELECT count(*) FROM outbox WHERE ` + pred + ` AND relayed_at IS NOT NULL AND (id, created_at) IN (SELECT * FROM unnest($2::uuid[], $3::timestamptz[]))`
 	pausedSQL = `SELECT coalesce((SELECT paused FROM outbox_relay_state WHERE relay_name = $1), false)`
 )
 
@@ -119,11 +120,17 @@ func (r *PGRelay) load(ctx context.Context, tx db.Tx, ws uuid.UUID, older time.D
 var errStop = errors.New("stop")
 
 func (r *PGRelay) relayScope(ctx context.Context, ws uuid.UUID, older time.Duration) (n int, err error) {
+	if r.ack != nil {
+		return r.relayFenced(ctx, ws, older)
+	}
 	var failed *outRow
 	err = r.cfg.DB.WithTx(ctx, r.txOpts(ws), func(ctx context.Context, tx db.Tx) error {
 		n, failed = 0, nil
 		var got bool
 		if e := sqlRow(ctx, tx, lockSQL, lockArg(ws)).Scan(&got); e != nil || !got {
+			return e
+		}
+		if live, e := fenceLive(ctx, tx, ws); e != nil || live { // a fenced relay (ModeFencedPG) holds this scope: its rows are not ours to send or mark
 			return e
 		}
 		rows, e := r.load(ctx, tx, ws, older)
