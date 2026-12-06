@@ -95,7 +95,7 @@ func TestContractChecksAreUnique(t *testing.T) {
 		}
 		seen[c.what] = true
 	}
-	if len(contractChecks) != 44 {
+	if len(contractChecks) != 45 {
 		t.Fatalf("%d checks", len(contractChecks))
 	}
 }

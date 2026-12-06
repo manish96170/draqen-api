@@ -52,3 +52,34 @@ restarts from the oldest unrelayed position, so order is restored by the positio
   DELETE need a pinned USING, INSERT a pinned WITH CHECK, and a FOR ALL or UPDATE policy without WITH CHECK is checked by its USING, which must then be the pin.
 - **Reviewed bodies.** `CheckRoleContract` pins owner, `search_path`, the exact EXECUTE set, an md5 of the whitespace-normalized body and the deparsed policy
   expression of `definer_tenant_envelope`. Changing a body on purpose means updating the constant in `relay_contract.go` in the same commit.
+
+## Ordered SQS relay (U107, B46-1): `ModeFencedPG`
+No new role, grant or migration: the position fence reuses `outbox_relay_state` (the system role already has SELECT, INSERT and UPDATE, checked by `RelayContract`).
+- **Fence row.** One row per scope named `fence:<workspace id>` (`fence:instance` for workspace NULL). `leader_id` is the holder's claim token, `lease_until` bounds a dead holder
+  (`RelayConfig.FenceLease`, 30 s), `last_relayed_ref` is `{v, epoch, queues: {queue: {sync_id, seq, micros, event_id}}}` (the epoch rises with every claim, a queue entry is the
+  highest position and event id the transport acknowledged and never decreases). The relay's own row (`outbox`: pause flag, lag) is untouched.
+- **Claim transaction (system).** Lock the fence row, refuse when another holder's lease is live, load the unrelayed rows in position order, write token, lease and epoch + 1.
+- **Send.** Outside any transaction (a network send must not join one). `AckPublisher.PublishAcked` returns an acknowledgment per message; the dedupe id is the workspace id and
+  `<outbox id>:<queue>`, stable across resends.
+- **Acknowledge transaction (system).** Lock the fence row again; token or epoch changed: `ErrFenced`, nothing is marked and the fence is not moved (a stale or delayed relay). Else
+  mark only the acknowledged prefix of the rows, merge the positions, release the lease and record the failed attempt of the first unacknowledged row. The relay never advances past
+  position N before N is acknowledged; an unknown outcome is simply unacknowledged and resent.
+- **Modes exclude each other per scope.** The fenced claim also takes the scope's advisory lock (the one `ModeDeduped` and `ModeAtomic` relays hold while they send and
+  mark) inside the claim transaction, and a relay of any other mode checks, after taking that lock, that the fence lease of the scope is not live (`fenceLive`) and then skips the
+  scope. So a relay of another mode that started first keeps the fenced relay out, and one that starts after the claim committed sees the lease and sends and marks nothing. A lease
+  that ran out (a crashed holder) no longer blocks the other mode. A stale holder fails closed: its settle takes the scope lock first (not got: `ErrFenced`), compares token and
+  epoch, and treats an already marked row as `ErrFenced` too (nothing changes, at most a duplicate send that the dedupe id or the inbox absorbs). A relay of another mode counts rows
+  that a stale settle marked between its load and its mark as relayed.
+- **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`) is a hint:
+  after a delivery is handled, `Dispatcher` raises `CatchUpSignal` (`gap`, `reorder`, counted by `consumer_catchup_needed_total`). `Dispatcher.CatchUp` re-reads the relayed rows
+  of the range as the system role (metadata columns only) and feeds them through `Deliver`. A catch-up cannot restore strict handler order (it runs after the newer event was
+  handled); it guarantees that nothing is missed. A consumer that needs strict order must hold such work back itself and treat the signal as "re-read first".
+- **An open gap keeps its lower bound.** While a gap is open every later delivery of the stream is held behind it (also one that names no predecessor, such as the first event of a
+  later relay batch of a grouped queue); the chain tip is the bound and does not move until the missing event arrives, so every retry reads from it.
+- **Open gaps are retried.** The watch keeps, per (queue, workspace, group), a chain tip that does not move past an event whose predecessor was not seen; the event is kept behind
+  the gap. The gap is signalled again on later deliveries of the stream after a back-off (2 s doubling to 1 min, six signals), and closes when the missing event arrives from the
+  transport or when a catch-up delivers it. A row claimed by a relay but not yet marked is in flight and is not read by the catch-up (it arrives by the transport), so the first
+  catch-up may find nothing; the retry finds it once the acknowledging transaction has marked it. A gap that used up its retries (or overflowed 1000 events) is dropped and counted by
+  `consumer_catchup_unresolved_total`; there is no timer, retries ride on deliveries.
+- **Contract check.** `CheckRoleContract` also refuses to start when `draqen_app` holds any privilege on `outbox_relay_state` (the fence rows).
+- **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).
