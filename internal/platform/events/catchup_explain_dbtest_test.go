@@ -11,9 +11,10 @@ import (
 	"github.com/google/uuid"
 )
 
-// The catch-up read is bounded by the workspace and a creation-time window, so PostgreSQL prunes the daily partitions of outbox and reads the workspace
-// through the unique index that starts with workspace_id; no new index is needed. The plan is checked here and logged (go test -v) for the PR.
-func TestCatchUpReadPrunesPartitions(t *testing.T) {
+// The catch-up read is bounded by the workspace and the position range only (created_at says nothing about a row's neighbours). PostgreSQL reads the workspace
+// through an index that starts with workspace_id in every partition that is big enough for one (a small partition is scanned); there is no index on the sync id range, because migrationlint refuses the only
+// online way to build one on a partitioned table. The plan is logged (go test -v) for the PR.
+func TestCatchUpReadUsesTheWorkspaceIndex(t *testing.T) {
 	admin, _ := startPG(t)
 	ctx := context.Background()
 	ws := uuid.New()
@@ -34,7 +35,7 @@ func TestCatchUpReadPrunesPartitions(t *testing.T) {
 		t.Fatal(err)
 	}
 	mid := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).UnixMicro()
-	rows, err := admin.Query(ctx, "EXPLAIN (COSTS OFF) "+catchupSQL, ws, 10, 0, mid, 200, 0, mid+60_000_000, 200, "", mid-catchupSkew.Microseconds(), mid+60_000_000+catchupSkew.Microseconds(), []string{"events-index"})
+	rows, err := admin.Query(ctx, "EXPLAIN (COSTS OFF) "+catchupSQL, ws, 10, 0, mid, 200, 0, mid+60_000_000, 200, "", []string{"events-index"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,10 +50,7 @@ func TestCatchUpReadPrunesPartitions(t *testing.T) {
 	}
 	text := strings.Join(plan, "\n")
 	t.Log("\n" + text)
-	if !strings.Contains(text, "Index") && !strings.Contains(text, "Bitmap") {
-		t.Fatalf("the workspace must be read through an index, not by scanning the day:\n%s", text)
-	}
-	if !strings.Contains(text, "outbox_2026_12_01") || strings.Contains(text, "outbox_2026_11_25") || strings.Contains(text, "outbox_2026_12_05") || strings.Contains(text, "outbox_default") {
-		t.Fatalf("only the partition of the window may be read:\n%s", text)
+	if !strings.Contains(text, "Index Scan using outbox_2026_12_01_workspace_id") || strings.Contains(text, "Seq Scan on outbox_2026_12_01 ") {
+		t.Fatalf("a partition that holds many rows must be read through an index that starts with workspace_id:\n%s", text)
 	}
 }

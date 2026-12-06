@@ -30,6 +30,7 @@ type step struct {
 // plan builds the events (rows in x), the marks and the deliveries of a seed, sorted by time.
 func plan(r *rand.Rand, x *world) []step {
 	n, groups := 4+r.Intn(30), []string{""}
+	x.maxN = n
 	if r.Intn(2) == 0 {
 		groups = []string{"a", "b", "c"}
 	}
@@ -37,12 +38,16 @@ func plan(r *rand.Rand, x *world) []step {
 	var steps []step
 	markAt := time.Duration(0)
 	for e := 1; e <= n; e++ {
+		if r.Intn(6) == 0 {
+			continue // a hole: the counter skipped it (a rolled-back transaction), there is no row
+		}
 		if r.Intn(3) == 0 {
 			x.addOther(e) // a row of another queue: a sparse stream
 			continue
 		}
 		g := groups[r.Intn(len(groups))]
 		x.add(e, g, false)
+		x.rows[e].old = r.Intn(5) == 0
 		markAt += time.Duration(r.Intn(40)) * time.Second
 		steps = append(steps, step{at: markAt, mark: e})
 		prev := last[g]
@@ -98,7 +103,7 @@ func runModel(t *testing.T, seed int64) {
 		memoryBounded(t, seed, x)
 		for _, sig := range x.sigs[before:] {
 			for m, row := range x.rows {
-				if row.group == sig.Group && first[g] < m && !sig.From.Less(pos(m)) && !x.done[pos(m)] && row.marked {
+				if row.group == sig.Group && first[g] < m && !sig.From.Less(pos(m)) && !x.done[x.p(m)] && row.marked {
 					t.Fatalf("seed %d: catch-up from %v skips the unhandled marked row %d", seed, sig.From, m)
 				}
 			}
@@ -107,8 +112,8 @@ func runModel(t *testing.T, seed int64) {
 	// settle: everything is marked except the lowest unhandled row above the first position seen of its stream, which stays in flight for 40 rounds. It
 	// blocks the tip, so the rest must still be recovered by the scan cursor (a restart at the tip would re-read the blocker for ever with a small budget).
 	held := 0
-	for e := 1; e <= len(x.rows) && held == 0; e++ {
-		if row := x.rows[e]; !row.other && first[row.group] != 0 && e > first[row.group] && e <= high[row.group] && !x.done[pos(e)] {
+	for e := 1; e <= x.maxN && held == 0; e++ {
+		if row := x.rows[e]; row != nil && !row.other && first[row.group] != 0 && e > first[row.group] && e <= high[row.group] && !x.done[x.p(e)] {
 			held = e
 		}
 	}
@@ -137,7 +142,7 @@ func runModel(t *testing.T, seed int64) {
 func requireHandled(t *testing.T, seed int64, x *world, first, high map[string]int, except int) {
 	t.Helper()
 	for e, row := range x.rows {
-		if g := row.group; !row.other && e != except && high[g] != 0 && e > first[g] && e <= high[g] && !x.done[pos(e)] {
+		if g := row.group; !row.other && e != except && high[g] != 0 && e > first[g] && e <= high[g] && !x.done[x.p(e)] {
 			t.Fatalf("seed %d: marked event %d of group %q never handled (first %d high %d)", seed, e, g, first[g], high[g])
 		}
 	}

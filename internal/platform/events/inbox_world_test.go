@@ -28,12 +28,22 @@ type world struct {
 	lost    int
 	budget  int // stream rows one catch-up call reads (0: unlimited)
 	scanned int // rows read by all catch-up calls
+	maxN    int // highest event number the model planned (rows may be missing: holes)
 }
 
 type wRow struct {
 	group  string
 	marked bool
 	other  bool // routed to another queue: the stream never sees it
+	old    bool // created_at far from its neighbours (a time-keyed event, a long transaction, a skewed clock): only the micros of its position differ
+}
+
+// p is the position of event n: ordered by sync id first, so an old creation time never changes the order.
+func (x *world) p(n int) Position {
+	if r := x.rows[n]; r != nil && r.old {
+		return Position{SyncID: int64(n), Micros: int64(n) - 72*3600*1_000_000}
+	}
+	return pos(n)
 }
 
 func newWorld(t *testing.T) *world {
@@ -52,9 +62,9 @@ func (x *world) handle(p Position) { x.feeds++; x.done[p] = true }
 
 // deliver is a delivery of event n by the transport; prev is the predecessor named by the relay (0: none).
 func (x *world) deliver(n, prev int) {
-	h := PosHint{Position: pos(n), Group: x.rows[n].group}
+	h := PosHint{Position: x.p(n), Group: x.rows[n].group}
 	if prev > 0 {
-		h.Prev = &PrevHint{Position: pos(prev), EventID: uuid.New()}
+		h.Prev = &PrevHint{Position: x.p(prev), EventID: uuid.New()}
 	}
 	x.handle(h.Position)
 	sig, ok, lost := x.w.observe(x.now, "q", x.ws, h)
@@ -71,7 +81,7 @@ func (x *world) catchUp(s CatchUpSignal) {
 	from := x.w.resumeFrom("q", x.ws, s.Group, s.From)
 	var ns []int
 	for n, r := range x.rows {
-		if !r.other && (s.Group == "" || r.group == s.Group) && from.Less(pos(n)) && !s.To.Less(pos(n)) {
+		if !r.other && (s.Group == "" || r.group == s.Group) && from.Less(x.p(n)) && !s.To.Less(x.p(n)) {
 			ns = append(ns, n)
 		}
 	}
@@ -84,9 +94,9 @@ func (x *world) catchUp(s CatchUpSignal) {
 	var seen []catchRow
 	for _, n := range ns {
 		if x.rows[n].marked {
-			x.handle(pos(n))
+			x.handle(x.p(n))
 		}
-		seen = append(seen, catchRow{pos(n), x.rows[n].marked})
+		seen = append(seen, catchRow{x.p(n), x.rows[n].marked})
 	}
 	x.scanned += len(ns)
 	x.lost += x.w.verify("q", x.ws, s.Group, seen, upTo, complete)
