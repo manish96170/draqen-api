@@ -31,19 +31,13 @@ type Operation struct {
 
 // Operations lists every operation of the merged document, ordered by operationId.
 func (r *Result) Operations() []Operation {
-	comps, _ := r.Doc["components"].(map[string]any)
 	out := make([]Operation, 0, len(r.Ops))
 	for _, rec := range r.Ops {
 		op := rec.op
-		section := "paths"
-		if rec.kind == KindWebhook {
-			section = "webhooks"
-		}
-		item, _ := r.Doc[section].(map[string]any)[rec.path].(map[string]any)
-		ps := params(comps, item["parameters"], op["parameters"])
+		ps := params(r.Doc, rec.shared, op["parameters"])
 		o := Operation{OperationID: rec.id, Kind: rec.kind, Method: rec.method, Path: rec.path, Module: rec.module, Tags: strs(op["tags"]),
 			Params: ps, Paginated: op["x-draqen-paginated"] == true || (has(ps, "first") && has(ps, "after")),
-			Idempotent: op["x-idempotent"] == true, Permissions: permissions(op), BodySchema: bodySchema(comps, op), Internal: op["x-internal"] == true}
+			Idempotent: op["x-idempotent"] == true, Permissions: permissions(op), BodySchema: bodySchema(r.Doc, op), Internal: op["x-internal"] == true}
 		o.Filter, _ = op["x-draqen-filter"].(string)
 		out = append(out, o)
 	}
@@ -60,13 +54,13 @@ func (r *Result) OperationsJSON() ([]byte, error) {
 	return b.Bytes(), err
 }
 
-func params(comps map[string]any, lists ...any) []Param {
+func params(doc map[string]any, lists ...any) []Param {
 	out := []Param{}
 	idx := map[string]int{}
 	for _, l := range lists {
 		items, _ := l.([]any)
 		for _, x := range items {
-			m := deref(comps, x, "parameters")
+			m := deref(doc, x)
 			p := Param{}
 			p.Name, _ = m["name"].(string)
 			p.In, _ = m["in"].(string)

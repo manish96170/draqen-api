@@ -30,7 +30,7 @@ func TestRefsIntoArraysAndDotSlashFiles(t *testing.T) {
 	wantCode(t, map[string]string{"a.yaml": a, "b.yaml": strings.Replace(b, "oneOf/1", "oneOf/2", 1)}, CodeRefDangling, "oneOf/2")
 	wantCode(t, map[string]string{"a.yaml": a, "b.yaml": strings.Replace(b, "oneOf/1", "oneOf/-", 1)}, CodeRefDangling, "oneOf/-")
 	wantCode(t, map[string]string{"a.yaml": a, "b.yaml": strings.Replace(b, "'./a.yaml#", "'../a.yaml#", 1)}, CodeRefUnsupported, "../a.yaml")
-	wantCode(t, map[string]string{"a.yaml": a, "b.yaml": strings.Replace(b, "#/components/schemas/Thing/oneOf/1", "#/components/schemas", 1)}, CodeRefUnsupported, "a.yaml#/components/schemas")
+	wantCode(t, map[string]string{"a.yaml": a, "b.yaml": strings.Replace(b, "#/components/schemas/Thing/oneOf/1", "#", 1)}, CodeRefUnsupported, "a.yaml#")
 }
 
 func TestOperationsResolveRefChains(t *testing.T) {

@@ -13,6 +13,7 @@ const (
 type opRec struct {
 	id, method, path, module, kind string
 	op                             map[string]any
+	shared                         any // path-level parameters of the (resolved) path item
 }
 
 type opSite struct{ method, path, file string }
@@ -52,10 +53,16 @@ func (m *merger) paths(f Fragment) {
 			}
 			for _, k := range sortedKeys(item) {
 				if isMethod(k) {
-					m.operation(s, f, p, k, item[k])
+					m.operation(s, f, p, k, item[k], item["parameters"])
 				} else {
 					m.pathKey(s, f, p, k, item[k])
 				}
+			}
+			if raw, _ := items[p].(map[string]any); raw["$ref"] != nil {
+				m.indexRef(s, f, p, raw)
+			}
+			if _, isRef := s.items[p]["$ref"]; isRef && m.hasInline(s, p) {
+				m.c.add(CodePathConflict, "%s $ref and operations in %s, %s", s.label(p), s.files[p], f.File)
 			}
 		}
 	}
@@ -72,13 +79,29 @@ func (m *merger) pathKey(s *section, f Fragment, p, k string, v any) {
 	}
 }
 
-func (m *merger) operation(s *section, f Fragment, p, method string, v any) {
+func (m *merger) operation(s *section, f Fragment, p, method string, v, shared any) {
+	if m.index(s, f, p, method, v, shared) {
+		s.items[p][method] = v
+	}
+}
+
+// hasInline reports whether path p has an operation written in the path item itself (not through a $ref).
+func (m *merger) hasInline(s *section, p string) bool {
+	for _, k := range methodOrder {
+		if _, ok := s.items[p][k]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// index records one operation (conflict, operationId and tag checks) and reports whether it was new.
+func (m *merger) index(s *section, f Fragment, p, method string, v, shared any) bool {
 	if prev, dup := s.sites[p+" "+method]; dup {
 		m.c.add(CodePathConflict, "%s %s in %s, %s", s.label(p), method, prev.file, f.File)
-		return
+		return false
 	}
 	s.sites[p+" "+method] = opSite{method, p, f.File}
-	s.items[p][method] = v
 	if _, ok := s.files[p]; !ok {
 		s.files[p] = f.File
 	}
@@ -91,11 +114,12 @@ func (m *merger) operation(s *section, f Fragment, p, method string, v any) {
 		m.c.add(CodeOperationIDDup, "%s in %s, %s", id, m.ids[id], f.File)
 	default:
 		m.ids[id] = f.File
-		m.ops = append(m.ops, opRec{id, method, p, f.Module(), s.kind, op})
+		m.ops = append(m.ops, opRec{id, method, p, f.Module(), s.kind, op, shared})
 	}
 	if tags, _ := op["tags"].([]any); len(tags) == 0 {
 		m.c.add(CodeTagsMissing, "%s %s in %s", s.label(p), method, f.File)
 	}
+	return true
 }
 
 func isMethod(k string) bool {

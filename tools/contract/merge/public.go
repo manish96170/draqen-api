@@ -1,7 +1,5 @@
 package merge
 
-import "strings"
-
 // Public is the public view (RULE-5): operations with x-internal: true are dropped from paths, webhooks, callbacks (any depth)
 // and reusable path items; emptied callbacks and path items go with them. Then every component no remaining operation reaches
 // is dropped. Security schemes stay. The input is not changed.
@@ -108,32 +106,30 @@ func pruneComponents(comps map[string]any) {
 }
 
 func reachable(comps map[string]any, doc map[string]any) map[string]any {
-	keep := map[string]bool{}
-	var queue []string
+	type key struct{ kind, name string }
+	keep := map[key]bool{}
+	var queue []key
 	visit := func(ref string) {
-		parts := strings.Split(strings.TrimPrefix(ref, "#/components/"), "/")
-		if len(parts) < 2 || !strings.HasPrefix(ref, "#/components/") {
-			return
-		}
-		if key := parts[0] + "/" + parts[1]; !keep[key] {
-			keep[key] = true
-			queue = append(queue, key)
+		kind, name, ok := componentKey(ref)
+		if k := (key{kind, name}); ok && !keep[k] {
+			keep[k] = true
+			queue = append(queue, k)
 		}
 	}
 	refsIn(doc["paths"], visit)
 	refsIn(doc["webhooks"], visit)
 	for len(queue) > 0 {
-		kind, name, _ := strings.Cut(queue[0], "/")
+		k := queue[0]
 		queue = queue[1:]
-		items, _ := comps[kind].(map[string]any)
-		refsIn(items[name], visit)
+		items, _ := comps[k.kind].(map[string]any)
+		refsIn(items[k.name], visit)
 	}
 	out := map[string]any{}
 	for kind, v := range comps {
 		items, _ := v.(map[string]any)
 		sub := map[string]any{}
 		for name, c := range items {
-			if keep[kind+"/"+name] || kind == "securitySchemes" {
+			if keep[key{kind, name}] || kind == "securitySchemes" {
 				sub[name] = c
 			}
 		}

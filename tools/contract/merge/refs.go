@@ -41,19 +41,34 @@ func (r refs) rewrite(v any, file, loc string) any {
 	return v
 }
 
-func (r refs) one(ref, file, loc string) string {
-	target, ptr, ok := strings.Cut(ref, "#")
-	if target != "" {
-		target = path.Clean(target)
+// target splits a reference into the fragment it names (file when it has no file part) and a JSON pointer with at least one segment.
+func (r refs) target(ref, file string) (tfile, ptr string, ok bool) {
+	t, ptr, found := strings.Cut(ref, "#")
+	if t != "" {
+		t = path.Clean(t)
 	}
-	if !ok || len(pointerSegments(ptr)) < 3 || !strings.HasPrefix(ptr, "/components/") || (target != "" && !fileRef.MatchString(target)) {
+	if !found || len(pointerSegments(ptr)) < 1 || ptr[0] != '/' || (t != "" && !fileRef.MatchString(t)) {
+		return "", "", false
+	}
+	if t == "" {
+		t = file
+	}
+	return t, ptr, true
+}
+
+// one rewrites a reference to a local pointer of the merged document. Any pointer that resolves in the named fragment is accepted;
+// a local pointer outside components, such as #/paths/~1x/get/responses/404, may also name another fragment's content. Whether the
+// target survives in the merged and the public file is checked by Validate.
+func (r refs) one(ref, file, loc string) string {
+	t, ptr, ok := r.target(ref, file)
+	if !ok {
 		r.c.add(CodeRefUnsupported, "%s: %s (%s)", file, ref, loc)
 		return ref
 	}
-	if target == "" {
-		target = file
+	f, found := r.frags[t]
+	if found && t == file && !strings.HasPrefix(ptr, "/components/") && !pointerExists(f.Doc, ptr) {
+		return "#" + ptr // a local pointer outside components may name another fragment's path; Validate checks the merged document
 	}
-	f, found := r.frags[target]
 	if !found || !pointerExists(f.Doc, ptr) {
 		r.c.add(CodeRefDangling, "%s: %s (%s)", file, ref, loc)
 		return ref
@@ -66,10 +81,10 @@ func aliasCycles(comps map[string]any, c *collector) {
 	for kind, items := range comps {
 		m, _ := items.(map[string]any)
 		for name := range m {
-			cur, seen := "#/components/"+kind+"/"+name, map[string]bool{}
+			cur, seen := "#/components/"+escape(kind)+"/"+escape(name), map[string]bool{}
 			for {
 				if seen[cur] {
-					c.add(CodeRefCycle, "%s", "#/components/"+kind+"/"+name)
+					c.add(CodeRefCycle, "%s", "#/components/"+escape(kind)+"/"+escape(name))
 					break
 				}
 				seen[cur] = true
@@ -84,12 +99,12 @@ func aliasCycles(comps map[string]any, c *collector) {
 }
 
 func aliasOf(comps map[string]any, ref string) (string, bool) {
-	parts := strings.Split(strings.TrimPrefix(ref, "#/components/"), "/")
-	if len(parts) != 2 {
+	kind, name, ok := componentKey(ref)
+	if !ok {
 		return "", false
 	}
-	items, _ := comps[parts[0]].(map[string]any)
-	m, _ := items[parts[1]].(map[string]any)
+	items, _ := comps[kind].(map[string]any)
+	m, _ := items[name].(map[string]any)
 	s, ok := m["$ref"].(string)
 	if !ok || len(m) != 1 {
 		return "", false

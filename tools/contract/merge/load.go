@@ -95,7 +95,14 @@ func readFragment(dir, name string, total *int64) ([]byte, error) {
 	if rel, err := filepath.Rel(root, real); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return nil, Problems{{CodeInputRejected, name + ": symlink resolves outside the input directory"}}
 	}
-	f, err := os.Open(real) //nolint:gosec // G304: real is inside the -dir flag directory of a developer tool, checked above
+	li, err := os.Lstat(real)
+	if err != nil {
+		return nil, err
+	}
+	if !li.Mode().IsRegular() {
+		return nil, Problems{{CodeInputRejected, name + ": not a regular file"}}
+	}
+	f, err := os.OpenFile(real, openFlags, 0) //nolint:gosec // G304: real is inside the -dir flag directory of a developer tool, checked above
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +111,8 @@ func readFragment(dir, name string, total *int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !st.Mode().IsRegular() {
-		return nil, Problems{{CodeInputRejected, name + ": not a regular file"}}
+	if !st.Mode().IsRegular() || !os.SameFile(li, st) {
+		return nil, Problems{{CodeInputRejected, name + ": not a regular file, or it changed while it was opened"}}
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
 	if err != nil {

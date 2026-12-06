@@ -102,7 +102,28 @@ func mappingRefs(d any, into func(string)) {
 		case strings.HasPrefix(s, "#"):
 			into(s)
 		case !strings.ContainsAny(s, "/.:"):
-			into("#/components/schemas/" + s)
+			into("#/components/schemas/" + escape(s))
 		}
 	}
+}
+
+// escape encodes one name as a JSON pointer segment in a URI fragment (the inverse of unescape).
+func escape(name string) string {
+	return strings.NewReplacer("%", "%25", "~", "~0", "/", "~1").Replace(name)
+}
+
+// componentKey reads "#/components/<kind>/<name>[/...]" with decoded segments.
+func componentKey(ref string) (kind, name string, ok bool) {
+	ptr, found := strings.CutPrefix(ref, "#")
+	segs := pointerSegments(ptr)
+	if !found || len(segs) < 3 || ptr[0] != '/' {
+		return "", "", false
+	}
+	var parts [3]string
+	for i := range parts {
+		if parts[i], ok = unescape(segs[i]); !ok {
+			return "", "", false
+		}
+	}
+	return parts[1], parts[2], parts[0] == "components"
 }
