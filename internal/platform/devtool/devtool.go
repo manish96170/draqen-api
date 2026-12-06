@@ -74,6 +74,7 @@ const usage = `usage: dq <command> [flags]
   up [--down]
   migrate up|down|status|repair|new ...
   gen [--check] [--catalogs dir]
+  contract merge [--check] [--dir dir] [--out-dir dir]
   seed --profile tiny|small|large|xl [--seed N] [--workspace slug]
   lint [--base ref]
   explain-authz --user ID --atom ATOM --scope SCOPE`
@@ -89,6 +90,8 @@ func Main(ctx context.Context, env Env, args []string) int {
 	switch args[0] {
 	case "gen":
 		err = env.gen(ctx, args[1:])
+	case "contract":
+		err = env.contract(ctx, args[1:])
 	case "lint":
 		err = env.lint(ctx, args[1:])
 	case "migrate":
