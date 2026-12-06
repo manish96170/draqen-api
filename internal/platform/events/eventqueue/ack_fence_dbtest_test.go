@@ -66,8 +66,8 @@ func TestStaleSendAfterLeaseLossNeverAdvancesTheFence(t *testing.T) {
 					t.Fatalf("event %s handled %d times", id, c.seen[id.String()])
 				}
 			}
-			if (signals > 0) != (wait > 0) {
-				t.Fatalf("a late duplicate behind newer events is a reorder hint (%d signals), an absorbed one is silent", signals)
+			if signals != 0 {
+				t.Fatalf("a duplicate at or below the verified tip raises nothing (%d signals)", signals)
 			}
 		})
 	}

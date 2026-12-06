@@ -70,19 +70,17 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   that ran out (a crashed holder) no longer blocks the other mode. A stale holder fails closed: its settle takes the scope lock first (not got: `ErrFenced`), compares token and
   epoch, and treats an already marked row as `ErrFenced` too (nothing changes, at most a duplicate send that the dedupe id or the inbox absorbs). A relay of another mode counts rows
   that a stale settle marked between its load and its mark as relayed.
-- **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`) is a hint:
-  after a delivery is handled, `Dispatcher` raises `CatchUpSignal` (`gap`, `reorder`, counted by `consumer_catchup_needed_total`). `Dispatcher.CatchUp` re-reads the relayed rows
-  of the range as the system role (metadata columns only) and feeds them through `Deliver`. A catch-up cannot restore strict handler order (it runs after the newer event was
-  handled); it guarantees that nothing is missed. A consumer that needs strict order must hold such work back itself and treat the signal as "re-read first".
-- **An open gap keeps its lower bound.** While a gap is open every later delivery of the stream is held behind it (also one that names no predecessor, such as the first event of a
-  later relay batch of a grouped queue); the chain tip is the bound and does not move until the missing event arrives, so every retry reads from it.
-- **The tip is a contiguous prefix.** It advances only over events chained back to it, lowest first: a held event whose predecessor was learned from a catch-up but whose chain
-  does not reach the tip (an earlier gap is open) stays held, and a held event is taken only when no unseen predecessor lies below it. The catch-up lower bound is therefore always the
-  earliest open gap; when it closes the tip runs through every contiguous held event.
-- **Open gaps are retried.** The watch keeps, per (queue, workspace, group), a chain tip that does not move past an event whose predecessor was not seen; the event is kept behind
-  the gap. The gap is signalled again on later deliveries of the stream after a back-off (2 s doubling to 1 min, six signals), and closes when the missing event arrives from the
-  transport or when a catch-up delivers it. A row claimed by a relay but not yet marked is in flight and is not read by the catch-up (it arrives by the transport), so the first
-  catch-up may find nothing; the retry finds it once the acknowledging transaction has marked it. A gap that used up its retries (or overflowed 1000 events) is dropped and counted by
-  `consumer_catchup_unresolved_total`; there is no timer, retries ride on deliveries.
+- **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`, with the
+  predecessor the relay sent before) is a hint. Per (queue, workspace, group) the consumer's watch keeps: the **tip** (the highest position such that every outbox row of the stream
+  at or below it is known handled), the handled positions above it (at most 1000) and the highest position delivered. The stream is open while handled positions wait above the tip.
+  The prev link only raises a catch-up early (and moves the tip over the one event that directly follows it); the tip passes more than that only on what Postgres says.
+- **Catch-up.** A signal (`gap`, or `reorder` for a late arrival, counted by `consumer_catchup_needed_total`) makes `Dispatcher.CatchUp` read the stream's outbox rows in
+  (tip, highest delivered] as the system role (metadata columns only), the unrelayed ones too. Relayed rows are fed through `Deliver` (the inbox makes a handled event a no-op); an
+  unrelayed row exists but has not arrived (in flight or waiting for a resend), so it keeps the tip below it. The tip then moves to the last row such that all rows up to it are
+  handled. The lower bound of every catch-up is the tip, never above the smallest unhandled row. A catch-up cannot restore strict handler order (it runs after the newer event was
+  handled); it guarantees that nothing is missed.
+- **Retries.** No signal budget: while the stream sees deliveries and a gap persists, the catch-up repeats with back-off 2 s doubling to 60 s (a late arrival repeats it at once).
+  A gap older than one hour, or more than 1000 positions waiting behind it, is given up (the oldest first) and counted by `consumer_catchup_unresolved_total`. There is no
+  timer (a silent stream is not retried), events newer than the highest delivered position are invisible to the watch, and a restart loses it (the first event seen becomes the tip).
 - **Contract check.** `CheckRoleContract` also refuses to start when `draqen_app` holds any privilege on `outbox_relay_state` (the fence rows).
 - **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).

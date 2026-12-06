@@ -3,58 +3,146 @@ package events
 import (
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
 )
 
-// An open gap keeps its lower bound: an event of a later batch that names no predecessor is held behind the gap, it does not move the tip, so every
-// retry still starts at the last contiguous event.
-func TestWatchGapKeepsItsLowerBoundAgainstAnEventWithoutPrev(t *testing.T) {
-	var w watch
-	ws, ids := uuid.New(), map[int]uuid.UUID{}
-	obs1(&w, t0, ws, ids, 1, 0)
-	obs1(&w, t0, ws, ids, 3, 2) // 2 is missing
-	if _, ok, _ := obs1(&w, t0, ws, ids, 4, 0); ok {
-		t.Fatal("inside the back-off")
+// Reviewer scenario A: 3 (prev 2) opens a gap, the first catch-up finds 2 unmarked; then 2 itself arrives with no prev. The late arrival raises a
+// catch-up at once, the phantom gap closes (no budget is burnt), and a later real gap (9 lost, 10 prev 9) is signalled.
+func TestWatchAReorderedPredecessorWithoutPrevClosesTheGap(t *testing.T) {
+	x := newWorld(t)
+	for n := 1; n <= 3; n++ {
+		x.add(n, "", n != 2)
 	}
-	s, ok, _ := obs1(&w, t0.Add(10*time.Second), ws, ids, 4, 0)
-	if !ok || s.From.SyncID != 1 || s.To.SyncID != 4 {
-		t.Fatalf("the retry must still start at 1: %+v %v", s, ok)
+	x.deliver(1, 0)
+	x.deliver(3, 2)
+	if len(x.sigs) != 1 || x.tip("") != 1 {
+		t.Fatalf("%+v tip %d", x.sigs, x.tip(""))
 	}
-	w.learn("q", ws, "", ids[2])
-	st := w.st[watchKey{"q", "", ws}]
-	if st.tip.SyncID != 4 || len(st.ahead) != 0 || len(st.learned) != 0 {
-		t.Fatalf("closing the gap takes 3 and then 4: %+v", st)
+	x.mark(2)
+	x.deliver(2, 0)
+	if len(x.sigs) != 2 || x.sigs[1].Reason != ReasonReorder || x.tip("") != 3 || len(x.stream("").handled) != 0 {
+		t.Fatalf("%+v tip %d", x.sigs, x.tip(""))
+	}
+	x.add(9, "", false)
+	x.add(10, "", true)
+	x.deliver(10, 9)
+	if len(x.sigs) != 3 || x.sigs[2].From.SyncID != 3 || x.lost != 0 {
+		t.Fatalf("a later real gap must be signalled: %+v lost %d", x.sigs, x.lost)
+	}
+	x.mark(9)
+	x.tick(3 * time.Second)
+	x.deliver(10, 9)
+	if x.tip("") != 10 || !x.done[pos(9)] || x.lost != 0 {
+		t.Fatalf("tip %d", x.tip(""))
 	}
 }
 
-func TestWatchLearnedIsBounded(t *testing.T) {
-	var w watch
-	ws, ids := uuid.New(), map[int]uuid.UUID{}
-	obs1(&w, t0, ws, ids, 1, 0)
-	obs1(&w, t0, ws, ids, 3, 2)
-	for i := 0; i < 1100; i++ {
-		w.learn("q", ws, "", uuid.New()) // nothing is waiting for these
+// Reviewer scenario B: 4 (prev 3) arrives after 1; the catch-up sees the marked 3 but 2 exists unmarked and has not arrived, so the tip cannot pass it;
+// once 2 is marked a retry starts at 1 and feeds it.
+func TestWatchBAnUnmarkedRowBelowAMarkedOneBlocksTheTip(t *testing.T) {
+	x := newWorld(t)
+	for n := 1; n <= 4; n++ {
+		x.add(n, "", n != 2)
 	}
-	if n := len(w.st[watchKey{"q", "", ws}].learned); n != 0 {
-		t.Fatalf("%d learned ids retained", n)
+	x.deliver(1, 0)
+	x.deliver(4, 3)
+	if x.tip("") != 1 || !x.done[pos(3)] || x.done[pos(2)] {
+		t.Fatalf("tip %d", x.tip(""))
 	}
-	// ids that are wanted are consumed by the absorb that they cause
-	var c watch
-	obs1(&c, t0, ws, ids, 1, 0)
-	prevs := make([]uuid.UUID, 0, 900)
-	for i := 0; i < 900; i++ {
-		p := uuid.New()
-		prevs = append(prevs, p)
-		c.observe(t0, "q", ws, uuid.New(), PosHint{Position: Position{SyncID: int64(10 + i)}, Prev: &PrevHint{Position: Position{SyncID: 5}, EventID: p}})
+	x.mark(2)
+	x.tick(3 * time.Second)
+	x.deliver(4, 3)
+	if x.sigs[len(x.sigs)-1].From.SyncID != 1 || !x.done[pos(2)] || x.tip("") != 4 {
+		t.Fatalf("%+v tip %d", x.sigs, x.tip(""))
 	}
-	for _, p := range prevs {
-		c.learn("q", ws, "", p)
+}
+
+// Reviewer scenario: deliveries 1, 3, 5, 7 open gaps at 2, 4, 6. Whatever order the missing rows are recovered in, the tip stays below the earliest one.
+func TestWatchOddDeliveriesRecoverInAnyOrderAndTheTipStaysAtTheEarliestGap(t *testing.T) {
+	for name, order := range map[string][]int{"ascending": {2, 4, 6}, "descending": {6, 4, 2}, "middle first": {4, 2, 6}} {
+		t.Run(name, func(t *testing.T) {
+			x := newWorld(t)
+			for n := 1; n <= 7; n++ {
+				x.add(n, "", n%2 == 1)
+			}
+			for n := 1; n <= 7; n += 2 {
+				x.deliver(n, n-1)
+			}
+			for i, n := range order {
+				x.mark(n)
+				x.tick(time.Minute)
+				x.deliver(7, 6) // a later delivery of the stream is the retry
+				if i < 2 && order[i] != 2 && !x.rows[2].marked && x.tip("") != 1 {
+					t.Fatalf("with 2 missing the tip is %d", x.tip(""))
+				}
+				if last := x.sigs[len(x.sigs)-1]; last.From.SyncID > 1 && !x.rows[2].marked {
+					t.Fatalf("the lower bound moved past the earliest gap: %+v", last)
+				}
+			}
+			if x.tip("") != 7 || len(x.stream("").handled) != 0 {
+				t.Fatalf("tip %d", x.tip(""))
+			}
+			for n := 1; n <= 7; n++ {
+				if !x.done[pos(n)] {
+					t.Fatalf("event %d never handled", n)
+				}
+			}
+		})
 	}
-	if n := len(c.st[watchKey{"q", "", ws}].learned); n > aheadCap {
-		t.Fatalf("%d learned ids retained", n)
+}
+
+// Retries back off 2 s doubling to 60 s and never run out; a gap older than an hour is given up and counted.
+func TestWatchRetriesBackOffWithoutABudgetAndAGapExpires(t *testing.T) {
+	x := newWorld(t)
+	x.add(1, "", true)
+	x.add(2, "", false)
+	x.add(3, "", true)
+	x.deliver(1, 0)
+	for i := 0; i < 3500; i++ {
+		x.deliver(3, 2)
+		x.tick(time.Second)
 	}
-	if n := len(c.st[watchKey{"q", "", ws}].ahead); n != 0 {
-		t.Fatalf("%d events still held", n)
+	want := []time.Duration{2, 4, 8, 16, 32, 60, 60, 60}
+	for i, w := range want {
+		if d := x.sigTime[i+1].Sub(x.sigTime[i]); d != w*time.Second {
+			t.Fatalf("retry %d after %v, want %vs", i, d, w)
+		}
+	}
+	if len(x.sigs) < 50 || x.lost != 0 {
+		t.Fatalf("%d signals, %d lost: retries must keep going", len(x.sigs), x.lost)
+	}
+	x.tick(10 * time.Minute)
+	x.deliver(3, 2)
+	if x.lost != 1 || x.tip("") != 3 || len(x.stream("").handled) != 0 {
+		t.Fatalf("a gap older than an hour is dropped and counted: lost %d tip %d", x.lost, x.tip(""))
+	}
+}
+
+// Groups are separate streams; duplicates change nothing; the handled set is bounded.
+func TestWatchGroupsDuplicatesAndBounds(t *testing.T) {
+	x := newWorld(t)
+	x.add(1, "a", true)
+	x.add(2, "b", true)
+	x.add(3, "a", false)
+	x.add(4, "a", true)
+	x.add(5, "b", true)
+	x.deliver(1, 0)
+	x.deliver(2, 0)
+	x.deliver(4, 3)
+	x.deliver(5, 2)
+	x.deliver(5, 2)
+	x.deliver(1, 0)
+	if x.tip("a") != 1 || x.tip("b") != 5 || len(x.stream("a").handled) != 1 {
+		t.Fatalf("a: %d b: %d", x.tip("a"), x.tip("b"))
+	}
+	y := newWorld(t)
+	y.add(1, "", true)
+	y.add(2, "", false) // in flight: it blocks the tip for good
+	y.deliver(1, 0)
+	for n := 3; n < 3+handledCap+50; n++ {
+		y.add(n, "", true)
+		y.deliver(n, 2)
+	}
+	if len(y.stream("").handled) > handledCap || y.lost == 0 {
+		t.Fatalf("%d positions kept, %d dropped", len(y.stream("").handled), y.lost)
 	}
 }

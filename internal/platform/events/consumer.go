@@ -95,7 +95,7 @@ func (d *Dispatcher) Deliver(ctx context.Context, queue string, ws uuid.UUID, ki
 	if len(transient) > 0 {
 		return errors.Join(transient...)
 	}
-	d.hint(ctx, queue, ws, r.OutboxID, r.Pos)
+	d.hint(ctx, queue, ws, r.Pos)
 	return errors.Join(final...)
 }
 

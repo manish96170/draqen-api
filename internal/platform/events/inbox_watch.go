@@ -8,17 +8,22 @@ import (
 )
 
 const (
-	watchCap     = 10000 // streams kept
-	aheadCap     = 1000  // events handled behind an open gap, per stream
-	gapRetries   = 6     // catch-up signals per gap (the first one included)
-	gapBackoff   = 2 * time.Second
-	gapBackoffTo = time.Minute
+	watchCap      = 10000 // streams kept
+	handledCap    = 1000  // positions known handled above the tip, per stream
+	gapBackoff    = 2 * time.Second
+	gapBackoffMax = time.Minute
+	gapMaxAge     = time.Hour
 )
 
-// watch keeps, per (queue, workspace, group), a chain tip in this process: the position of the newest event whose predecessor chain was seen. It is
-// a hint store: bounded, in memory, lost on a restart (the first sight of a stream raises nothing), never consulted to accept or refuse a delivery.
-// An event whose predecessor was not seen is kept in ahead and the tip does NOT move past it, so the gap stays open until the missing event arrives
-// (from the transport or from a catch-up, see learn) and is signalled again on later deliveries, with back-off, up to gapRetries times.
+// watch is the consumer's hint store, per (queue, workspace, group). The rule set is small on purpose:
+//   - tip is the highest position P such that every row of the stream with a position <= P is known handled;
+//   - handled holds the positions above the tip that this process knows were handled (bounded);
+//   - maxSeen is the highest position delivered;
+//   - the stream is open (a gap may exist) exactly while handled is not empty;
+//   - only the authoritative rows of Postgres (verify) move the tip over more than the one event that directly follows it by its prev hint. The relay's prev
+//     link and the first sight of a stream are hints: they raise a catch-up, never prove contiguity.
+//
+// It is in memory and lost on a restart (the first event seen becomes the tip), and it never decides whether a message is handled.
 type watch struct {
 	mu sync.Mutex
 	st map[watchKey]*stream
@@ -29,79 +34,130 @@ type watchKey struct {
 	ws           uuid.UUID
 }
 
-// observe records a handled delivery and says whether a catch-up is needed; unresolved is true once, when a gap used up its retries or overflowed.
-func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, id uuid.UUID, h PosHint) (sig CatchUpSignal, need, unresolved bool) {
+type stream struct {
+	tip, maxSeen Position
+	handled      map[Position]bool
+	next, since  time.Time
+	backoff      time.Duration
+}
+
+func (s *stream) reset() {
+	s.handled, s.next, s.since, s.backoff = map[Position]bool{}, time.Time{}, time.Time{}, gapBackoff
+}
+
+// catchRow is a row of the outbox that routes to the stream, as read by a catch-up. relayed rows were fed through Deliver, so they are handled; an
+// unrelayed row exists but has not arrived (in flight, waiting for a resend): it blocks the tip until its delivery is seen.
+type catchRow struct {
+	pos     Position
+	relayed bool
+}
+
+// observe records a delivery that was handled. It says whether a catch-up (From exclusive to To inclusive) is needed, and unresolved is true when a gap
+// was given up (older than gapMaxAge, or more than handledCap positions waiting behind it).
+func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (sig CatchUpSignal, need, unresolved bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.st == nil {
 		w.st = map[watchKey]*stream{}
 	}
 	k := watchKey{queue, h.Group, ws}
-	s, seen := w.st[k]
-	if !seen {
+	s := w.st[k]
+	if s == nil {
 		if len(w.st) >= watchCap {
 			for old := range w.st { // bounded: forget an arbitrary stream, it only costs one missed hint
 				delete(w.st, old)
 				break
 			}
 		}
-		w.st[k] = &stream{tip: h.Position, tipID: id, ahead: map[uuid.UUID]aheadEv{}}
+		s = &stream{tip: h.Position, maxSeen: h.Position}
+		s.reset()
+		w.st[k] = s
 		return CatchUpSignal{}, false, false
 	}
-	sig = CatchUpSignal{Queue: queue, Workspace: ws, Group: h.Group}
-	_, isAhead := s.ahead[id]
-	switch {
-	case id == s.tipID || isAhead:
-	case !s.tip.Less(h.Position): // at or below the tip: late
-		sig.Reason, sig.From, sig.To = ReasonReorder, h.Position, s.tip
-		return sig, true, false
-	case len(s.ahead) == 0 && (h.Prev == nil || s.linked(h.Prev.EventID, h.Prev.Position)),
-		len(s.ahead) > 0 && h.Prev != nil && h.Prev.EventID == s.tipID:
-		s.tip, s.tipID = h.Position, id
-		s.absorb()
-	default: // an open gap holds every later delivery: the tip is its lower bound and stays
-		a := aheadEv{pos: h.Position}
-		if h.Prev != nil {
-			a.prev, a.prevPos = h.Prev.EventID, h.Prev.Position
-		}
-		s.ahead[id] = a
-		if len(s.ahead) > aheadCap {
-			delete(w.st, k)
-			return CatchUpSignal{}, false, true
+	late := false
+	if s.tip.Less(h.Position) && !s.handled[h.Position] {
+		late = h.Less(s.maxSeen) // a hole is filled behind a newer event
+		if len(s.handled) == 0 && h.Prev != nil && h.Prev.Position == s.tip {
+			s.tip, s.maxSeen = h.Position, h.Position // the next event of the chain directly after the tip: nothing in between
+		} else {
+			s.handled[h.Position] = true
+			if s.maxSeen.Less(h.Position) {
+				s.maxSeen = h.Position
+			}
 		}
 	}
-	if len(s.ahead) == 0 || s.reported || now.Before(s.next) {
-		return CatchUpSignal{}, false, false
+	if len(s.handled) > handledCap { // the oldest gap is given up
+		s.tip = lowest(s.handled)
+		delete(s.handled, s.tip)
+		unresolved = true
 	}
-	if s.attempts >= gapRetries {
-		s.reported = true
+	if len(s.handled) == 0 {
+		return CatchUpSignal{}, false, unresolved
+	}
+	if s.since.IsZero() {
+		s.since = now
+	} else if now.Sub(s.since) > gapMaxAge {
+		s.tip = s.maxSeen
+		s.reset()
 		return CatchUpSignal{}, false, true
 	}
-	s.attempts++
-	s.next = now.Add(min(gapBackoff<<(s.attempts-1), gapBackoffTo))
-	sig.Reason, sig.From, sig.To = ReasonGap, s.tip, s.top()
-	return sig, true, false
+	if !late && now.Before(s.next) {
+		return CatchUpSignal{}, false, unresolved
+	}
+	s.next, s.backoff = now.Add(s.backoff), min(2*s.backoff, gapBackoffMax)
+	sig = CatchUpSignal{Queue: queue, Workspace: ws, Group: h.Group, Reason: ReasonGap, From: s.tip, To: s.maxSeen}
+	if late {
+		sig.Reason = ReasonReorder
+	}
+	return sig, true, unresolved
 }
 
-// learn tells the watch that a catch-up delivered the event, so a gap is closed when the event is the missing predecessor of an event handled behind it
-// (a catch-up feeds the rows of the range in position order, so what lies before the missing one was delivered first).
-func (w *watch) learn(queue string, ws uuid.UUID, group string, id uuid.UUID) {
+func lowest(m map[Position]bool) (low Position) {
+	first := true
+	for p := range m {
+		if first || p.Less(low) {
+			low, first = p, false
+		}
+	}
+	return low
+}
+
+// verify applies what a catch-up read: rows are the stream's rows in (From, To] in position order (relayed ones were just fed). The tip moves to the
+// last row such that every row up to it is handled; an unrelayed row that has not arrived stops it. Positions at or below the tip are forgotten. The
+// stream is closed again when nothing handled is left above the tip.
+func (w *watch) verify(queue string, ws uuid.UUID, group string, rows []catchRow) (dropped int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s := w.st[watchKey{queue, group, ws}]
-	if s == nil || len(s.ahead) == 0 {
-		return
+	if s == nil {
+		return 0
 	}
-	wanted := false // only the missing predecessor of an event handled behind the gap closes it; an event that is itself behind the gap proves nothing
-	for _, a := range s.ahead {
-		wanted = wanted || a.prev == id
+	for _, r := range rows {
+		if r.relayed && s.tip.Less(r.pos) {
+			s.handled[r.pos] = true
+		}
 	}
-	if _, behind := s.ahead[id]; !wanted || behind || id == s.tipID {
-		return
+	for _, r := range rows {
+		if !s.tip.Less(r.pos) {
+			continue
+		}
+		if !s.handled[r.pos] {
+			break
+		}
+		s.tip = r.pos
 	}
-	if s.learned == nil || len(s.learned) >= aheadCap {
-		s.learned = map[uuid.UUID]bool{}
+	for p := range s.handled {
+		if !s.tip.Less(p) {
+			delete(s.handled, p)
+		}
 	}
-	s.learned[id] = true
-	s.absorb()
+	for len(s.handled) > handledCap {
+		s.tip = lowest(s.handled)
+		delete(s.handled, s.tip)
+		dropped++
+	}
+	if len(s.handled) == 0 {
+		s.reset()
+	}
+	return dropped
 }

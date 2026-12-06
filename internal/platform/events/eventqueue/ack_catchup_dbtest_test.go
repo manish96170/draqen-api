@@ -48,7 +48,7 @@ func TestGapTriggersACatchUpFromPostgres(t *testing.T) {
 }
 
 // Reorder: the transport delivers 4 before 3. Nothing is dropped; the gap seen at 4 pulls 3 from Postgres, the late arrival of 3 is a duplicate
-// (inbox, by event id) and raises a reorder signal, whose pull finds nothing new. The handler sees each event once.
+// (inbox, by event id) and, being below the tip the catch-up verified, raises nothing. The handler sees each event once.
 func TestReorderTriggersACatchUpAndNothingIsDropped(t *testing.T) {
 	e := startPG(t)
 	ws := uuid.New()
@@ -70,7 +70,7 @@ func TestReorderTriggersACatchUpAndNothingIsDropped(t *testing.T) {
 		}
 	}, nil, c)
 	feed(t, d, out)
-	if len(reasons) != 2 || reasons[0] != events.ReasonGap || reasons[1] != events.ReasonReorder {
+	if len(reasons) != 1 || reasons[0] != events.ReasonGap {
 		t.Fatalf("%v", reasons)
 	}
 	for _, id := range ids {
