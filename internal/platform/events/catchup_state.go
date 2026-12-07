@@ -14,6 +14,7 @@ const (
 	catchupCall   = 40 * time.Second // one call, all rounds
 	leaseFor      = 60 * time.Second // longer than a call and its final write: a crashed or stuck holder frees the stream by itself
 	maxReruns     = 2
+	maxFeedFails  = 5 // consecutive handler failures that end a pass: the handler or the database is down, the rows are not bad
 	gapBackoff    = 2 * time.Second
 	gapBackoffMax = time.Minute
 	gapMaxAge     = time.Hour

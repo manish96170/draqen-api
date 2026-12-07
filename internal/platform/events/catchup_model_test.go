@@ -104,14 +104,14 @@ func (m *model) check(where string) {
 	w := m.w
 	s := w.state()
 	if s.Token != "" {
-		m.t.Fatalf("%s: lease leaked: %+v", where, s)
+		m.t.Fatalf("seed %d, %s: lease leaked: %+v", m.seed, where, s)
 	}
 	if s.Tip.Less(m.tip) {
-		m.t.Fatalf("%s: tip went back from %+v to %+v", where, m.tip, s.Tip)
+		m.t.Fatalf("seed %d, %s: tip went back from %+v to %+v", m.seed, where, m.tip, s.Tip)
 	}
 	m.tip = s.Tip
 	if !m.long && w.m.get("consumer_catchup_unresolved_total") > 0 {
-		m.t.Fatalf("%s: a gap was given up within the hour", where)
+		m.t.Fatalf("seed %d, %s: a gap was given up within the hour", m.seed, where)
 	}
 	if m.long && w.m.get("consumer_catchup_unresolved_total") > 0 {
 		return // a gap was given up after an hour: the tip may pass a row that never arrived
@@ -120,7 +120,7 @@ func (m *model) check(where string) {
 	defer w.mu.Unlock()
 	for _, r := range m.stream() {
 		if !s.Tip.Less(pos(r.n)) && w.effects[r.id] == 0 {
-			m.t.Fatalf("%s: tip %+v passed the unhandled row %d (relayed %v), state %+v", where, s.Tip, r.n, r.relayed, s)
+			m.t.Fatalf("seed %d, %s: tip %+v passed the unhandled row %d (relayed %v), state %+v", m.seed, where, s.Tip, r.n, r.relayed, s)
 		}
 	}
 }

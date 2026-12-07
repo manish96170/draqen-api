@@ -31,6 +31,7 @@ type catchRun struct {
 	st       catchState
 	n        atomic.Int64
 	state    atomic.Int32
+	fails    int   // consecutive handler failures of this pass
 	pendErr  error // a pending row whose handler failed in this pass: the pass fails after its scan
 	orphanID atomic.Uint64
 }

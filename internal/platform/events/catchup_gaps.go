@@ -35,7 +35,7 @@ func (d *Dispatcher) complete(ctx context.Context, r *catchRun) (outcome, error)
 	if st.Blocked {
 		out = outUnresolved
 		if st.GapSince != 0 && now.Sub(time.UnixMicro(st.GapSince)) > gapMaxAge {
-			out, st.Tip = outClean, st.Cursor
+			out, st.Tip, st.GapSince = outClean, st.Cursor, 0
 			d.abandonGap(ctx, r, now)
 		}
 	}

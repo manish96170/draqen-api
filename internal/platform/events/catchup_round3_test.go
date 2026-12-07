@@ -33,8 +33,8 @@ func TestAGapRowIsDeliveredWhileALaterRowKeepsFailing(t *testing.T) {
 	if _, err := w.d.CatchUpDue(context.Background(), 10); !errors.Is(err, errBoom) {
 		t.Fatalf("the later row still fails the pass: %v", err)
 	}
-	if w.effect(1) != 1 || w.effect(4) != 0 || w.gaps() != 0 {
-		t.Fatalf("the gap row must be delivered first: effect %d, gaps %d", w.effect(1), w.gaps())
+	if gs := w.state().Gaps; w.effect(1) != 1 || w.effect(4) != 0 || len(gs) != 1 || gs[0].Pos != pos(4) {
+		t.Fatalf("the gap row must be delivered first (row 4 is abandoned and retried): effect %d, gaps %+v", w.effect(1), gs)
 	}
 }
 
@@ -71,6 +71,10 @@ func TestARelayedGapRowWhoseHandlerFailsIsKept(t *testing.T) {
 			return errBoom
 		}
 		return nil
+	}
+	w.clk.Advance(gapRecheck)
+	if _, err := w.d.CatchUpDue(context.Background(), 10); err == nil || w.state().NextAt != w.clk.Now().Add(gapBackoff).UnixMicro() {
+		t.Fatalf("a failing gap handler fails the pass and starts the back-off: %v %+v", err, w.state())
 	}
 	for i := 0; i < 26; i++ {
 		w.clk.Advance(time.Hour)

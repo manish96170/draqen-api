@@ -108,6 +108,22 @@ func (d *Dispatcher) savePage(ctx context.Context, r *catchRun) (err error) {
 	return err
 }
 
+// poison treats a relayed row whose handler fails like an unrelayed one: it blocks the tip at itself (tip safety), it is remembered with the pending rows (so the
+// expiry records it as an abandoned position, and the clock that starts the expiry runs because the pass ends blocked), and the scan goes on, so the healthy rows behind
+// it are handled. The pass fails at its end (back-off). Only a call that is over, or several failures in a row (a handler or database that is down, not a bad row) stop it.
+func (d *Dispatcher) poison(ctx context.Context, r *catchRun, row outbound, err error) error {
+	if e := r.stopped(ctx); e != nil {
+		return e
+	}
+	if r.fails++; r.fails >= maxFeedFails {
+		return err
+	}
+	r.st.Blocked, r.st.Cursor, r.pendErr = true, row.pos, err
+	r.noteUnrelayed(row.pos)
+	d.count(ctx, "consumer_catchup_poison_total", 1, r.k)
+	return nil
+}
+
 // scanRow handles one row of a page: a relayed one is fed (and the tip moves over it while nothing blocks), an unrelayed one blocks the tip.
 func (d *Dispatcher) scanRow(ctx context.Context, r *catchRun, row outbound, replayed *int) error {
 	st := &r.st
@@ -121,8 +137,9 @@ func (d *Dispatcher) scanRow(ctx context.Context, r *catchRun, row outbound, rep
 		return err
 	}
 	if err := d.feed(ctx, r.k, row); err != nil {
-		return err
+		return d.poison(ctx, r, row, err)
 	}
+	r.fails = 0
 	r.n.Add(1)
 	if st.Boot {
 		*replayed++
