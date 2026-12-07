@@ -119,7 +119,7 @@ func mergeUsage(a, b UsageRow) UsageRow {
 	return a
 }
 
-func applyUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, batch string, rows map[pgUsageKey]UsageRow) error {
+func applyUsage(ctx context.Context, tx db.Querier, ws uuid.UUID, batch string, rows map[pgUsageKey]UsageRow) error {
 	if batch != "" {
 		if done, err := claimUsage(ctx, tx, ws, batch, rows); err != nil || done {
 			return err

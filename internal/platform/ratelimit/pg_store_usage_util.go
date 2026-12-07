@@ -31,7 +31,7 @@ func hashUsage(rows map[pgUsageKey]UsageRow) []byte {
 	return h.Sum(nil)
 }
 
-func scanOne(ctx context.Context, tx db.Tx, sql string, args []any, dest ...any) error {
+func scanOne(ctx context.Context, tx db.Querier, sql string, args []any, dest ...any) error {
 	b := &pgx.Batch{}
 	b.Queue(sql, args...)
 	br := tx.SendBatch(ctx, b)
@@ -43,7 +43,7 @@ func scanOne(ctx context.Context, tx db.Tx, sql string, args []any, dest ...any)
 }
 
 // claimUsage records the receipt of the batch; done means it was recorded before with the same rows (a replay).
-func claimUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, batch string, rows map[pgUsageKey]UsageRow) (bool, error) {
+func claimUsage(ctx context.Context, tx db.Querier, ws uuid.UUID, batch string, rows map[pgUsageKey]UsageRow) (bool, error) {
 	h := hashUsage(rows)
 	var stored []byte
 	err := scanOne(ctx, tx, `INSERT INTO idempotency_keys (workspace_id, credential_ref, scope, key, request_hash, state, applied, expires_at)
@@ -63,7 +63,7 @@ func claimUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, batch string, rows 
 	return true, nil
 }
 
-func upsertUsage(ctx context.Context, tx db.Tx, ws uuid.UUID, rows map[pgUsageKey]UsageRow) error {
+func upsertUsage(ctx context.Context, tx db.Querier, ws uuid.UUID, rows map[pgUsageKey]UsageRow) error {
 	b := &pgx.Batch{}
 	for _, k := range sortedUsage(rows) {
 		r := rows[k]
