@@ -1,45 +1,81 @@
 package events
 
-import "github.com/google/uuid"
+import (
+	"context"
 
-// pass identifies one catch-up pass over a stream. Only the pass that holds a stream's active token may read the cursor and blockers and write them back.
+	"github.com/google/uuid"
+)
+
+// A catch-up call owns its stream from begin to the end of verify: one call at a time reads and writes the cursor and the blockers. A call that finds the
+// stream busy waits for the guard (enter honours its context), then runs its own pass over its own range; nothing is refused, handed on or queued.
+
+// pass is what a call remembers of the stream at its begin.
 type pass struct {
-	_       byte // not zero-sized: every pass has its own address
-	pending bool // the pass began while a refused range was pending
-	gen     int  // the refusal count at its begin
+	epoch, gen int      // the stream's reset count and dirty count; a reset in between makes the call stale
+	start      Position // where the call reads from
 }
 
-// begin starts a catch-up call that was signalled for (from, to] and returns where and up to where it reads. It refuses (ok false) while another call of
-// the same stream is under way: two calls sharing one cursor and one blocker set could otherwise let the later one move the tip over a blocker only the
-// earlier one had seen. A refused range is not lost: it is kept on the stream (pending) as a high-water mark, and every call that begins while it is pending
-// reads up to it, the first one after each refusal from the tip (rows may have become relayed behind the cursor). Else the call resumes at the cursor of an
-// unfinished pass, or at from. The caller hands the token back to verify.
-func (w *watch) begin(queue string, ws uuid.UUID, group string, from, to Position) (start, upTo Position, p *pass, ok bool) {
+// join finds the stream of a call and counts the call as a user, so the stream is not forgotten while the call is waiting or reading. nil: no stream.
+func (w *watch) join(queue string, ws uuid.UUID, group string) *stream {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s := w.st[watchKey{queue, group, ws}]
+	if s != nil {
+		s.users++
+	}
+	return s
+}
+
+// enter waits for the guard of a joined stream; on an error the caller has not got it and calls drop.
+func (w *watch) enter(ctx context.Context, s *stream) error {
+	select {
+	case s.sem <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// leave gives the guard back and ends the use.
+func (w *watch) leave(s *stream) {
+	<-s.sem
+	w.drop(s)
+}
+
+// drop ends a use of the stream without the guard.
+func (w *watch) drop(s *stream) {
+	w.mu.Lock()
+	s.users--
+	w.mu.Unlock()
+}
+
+// evictOne forgets one stream that nobody uses: it only costs one missed hint. The caller holds the lock.
+func (w *watch) evictOne() {
+	for old, s := range w.st {
+		if s.users == 0 {
+			delete(w.st, old)
+			return
+		}
+	}
+}
+
+// begin returns where a call that was signalled for rows after from reads: the cursor of an unfinished pass, lowered to the lowest position a delivery
+// reached behind it since (rows there may have become relayed), else from. A nil stream has no state. The holder of the guard calls it.
+func (w *watch) begin(s *stream, from Position) (start Position, p *pass) {
 	if s == nil {
-		return from, to, nil, true
+		return from, nil
 	}
-	if s.active != nil {
-		if !s.pending || s.pendingTo.Less(to) {
-			s.pending, s.pendingTo = true, to
-		}
-		s.refusals++
-		return from, to, nil, false
-	}
-	if s.pending {
-		if s.rescanned != s.refusals {
-			s.restartPass()
-			s.rescanned, from = s.refusals, s.tip
-		}
-		if to.Less(s.pendingTo) {
-			to = s.pendingTo
-		}
-	}
-	s.active = &pass{pending: s.pending, gen: s.refusals}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	start = from
 	if s.scanning && from.Less(s.cursor) {
-		return s.cursor, to, s.active, true
+		start = s.cursor
+		if s.dirty && s.dirtyMin.Less(start) {
+			start = s.dirtyMin
+		}
+		if start.Less(from) {
+			start = from
+		}
 	}
-	return from, to, s.active, true
+	return start, &pass{epoch: s.epoch, gen: s.dirtyGen, start: start}
 }

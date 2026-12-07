@@ -75,8 +75,11 @@ func runModel(t *testing.T, seed int64) {
 	if rnd.Intn(2) == 0 {  // calls that stay open while the world moves on: overlapping passes
 		x.hold = func() bool { return rnd.Intn(2) == 0 }
 	}
-	if rnd.Intn(2) == 0 { // failed calls, retried later by the transport
+	if rnd.Intn(2) == 0 { // failed (or panicking) calls, retried later by the transport
 		x.failer = func() bool { return rnd.Intn(4) == 0 }
+	}
+	if rnd.Intn(2) == 0 { // waits that end on their context
+		x.cancel = func() bool { return rnd.Intn(3) == 0 }
 	}
 	steps := plan(rnd, x)
 	first, high := map[string]int{}, map[string]int{}
@@ -84,8 +87,9 @@ func runModel(t *testing.T, seed int64) {
 		x.now = t0.Add(s.at)
 		if rnd.Intn(3) == 0 {
 			x.flush()
-			requireRefusedHandled(t, seed, x)
+			requireIdle(t, seed, x)
 		}
+		x.tryEvict(t, seed)
 		if s.mark != 0 {
 			x.mark(s.mark)
 			continue

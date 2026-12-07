@@ -18,7 +18,8 @@ import (
 // and arrives by the transport) but it is known to exist, so it keeps the watch's tip below it until it has been seen. It never reads an envelope itself.
 const (
 	catchupLimit = 1000
-	catchupPages = 5 // stream rows per call (5000); an unfinished pass resumes at its cursor, not at the tip
+	catchWait    = 30 * time.Second // how long a call waits for the stream to be free
+	catchupPages = 5                // stream rows per call (5000); an unfinished pass resumes at its cursor, not at the tip
 	// The read is bounded by workspace and position range ONLY. created_at is not near the neighbouring positions of a row (a time-keyed event carries its
 	// occurrence time, a long transaction or a skewed clock the same), so no creation window may decide which positions the tip can pass.
 	posExpr    = `(coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint)`
@@ -54,41 +55,35 @@ func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *Po
 // the rows that are now all handled. It returns how many references it fed. An error is transient: call it again, it resumes safely because of the inbox.
 func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (n int, err error) {
 	ctx = context.WithValue(ctx, catchCtx{}, true)
-	for more := true; more && err == nil; {
-		var k int
-		k, more, err = d.catchOnce(ctx, s)
-		n += k
+	st := d.watch.join(s.Queue, s.Workspace, s.Group)
+	if st != nil {
+		wctx, cancel := context.WithTimeout(ctx, catchWait)
+		err = d.watch.enter(wctx, st)
+		cancel()
+		if err != nil {
+			d.watch.drop(st)
+			return 0, failure("catch-up wait", err)
+		}
+		defer d.watch.leave(st) // after verify, also on a panic: a stale or failed call still owns the stream until it has ended
 	}
-	return n, err
-}
-
-// catchOnce is one call. more is true when a range refused while a pass was under way is still pending: the watch widens the next call to it.
-func (d *Dispatcher) catchOnce(ctx context.Context, s CatchUpSignal) (n int, more bool, err error) {
 	var seen []catchRow
-	from, to, p, ok := d.watch.begin(s.Queue, s.Workspace, s.Group, s.From, s.To)
-	if !ok { // another call of this stream is reading: the watch keeps this range pending and that call ends by asking for another
-		return 0, false, nil
-	}
-	s.To = to
-	upTo, complete, finished := s.From, false, false
-	defer func() { // also on a panic or a cancelled context: the pending range stays until a call completes it
-		lost, again := d.watch.verify(s.Queue, s.Workspace, s.Group, p, seen, upTo, complete, !finished)
-		more = again
-		if lost > 0 && d.cfg.Metrics != nil {
+	from, p := d.watch.begin(st, s.From)
+	upTo, complete, finished := from, false, false
+	defer func() {
+		if lost := d.watch.verify(st, p, seen, upTo, complete, !finished); lost > 0 && d.cfg.Metrics != nil {
 			d.cfg.Metrics.Count(ctx, "consumer_catchup_unresolved_total", float64(lost), obs.Dim{Key: "queue", Value: s.Queue})
 		}
 	}()
-	upTo = from
 	for p := 0; p < catchupPages; p++ {
 		page, err := d.catchPage(ctx, s, from)
 		if err != nil {
-			return n, false, err
+			return n, err
 		}
 		for _, r := range page {
 			if r.relayed {
 				body, _ := json.Marshal(ref{V: 1, OutboxID: r.id, CreatedAt: r.created.UTC(), Type: r.typ})
 				if err := d.Deliver(ctx, s.Queue, s.Workspace, DispatchKind, body); err != nil {
-					return n, false, err
+					return n, err
 				}
 				n++
 			}
@@ -101,7 +96,7 @@ func (d *Dispatcher) catchOnce(ctx context.Context, s CatchUpSignal) (n int, mor
 		from = page[len(page)-1].pos
 	}
 	finished = true
-	return n, false, nil
+	return n, nil
 }
 
 type outbound struct {

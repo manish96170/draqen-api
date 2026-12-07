@@ -19,19 +19,17 @@ func memoryBounded(t *testing.T, seed int64, x *world) {
 	}
 }
 
-// requireRefusedHandled: once every call has ended and no budget cuts a pass short, the rows a refused call asked for are handled without any new delivery.
-func requireRefusedHandled(t *testing.T, seed int64, x *world) {
+// requireIdle: once every call has ended nobody waits and every stream is free.
+func requireIdle(t *testing.T, seed int64, x *world) {
 	t.Helper()
-	{
-		for _, ps := range x.refused {
-			for _, p := range ps {
-				if !x.done[p] {
-					t.Fatalf("seed %d: row %v of a refused catch-up range was never handled", seed, p)
-				}
-			}
+	if len(x.waiters) != 0 || len(x.pending) != 0 {
+		t.Fatalf("seed %d: %d waiters, %d open calls after the flush", seed, len(x.waiters), len(x.pending))
+	}
+	for k, s := range x.w.st {
+		if s.users != 0 || len(s.sem) != 0 {
+			t.Fatalf("seed %d: stream %v still used (%d users, guard %d)", seed, k, s.users, len(s.sem))
 		}
 	}
-	x.refused = nil
 }
 
 func requireHandled(t *testing.T, seed int64, x *world, first, high map[string]int, except int) {
@@ -40,5 +38,22 @@ func requireHandled(t *testing.T, seed int64, x *world, first, high map[string]i
 		if g := row.group; !row.other && e != except && high[g] != 0 && e > first[g] && e <= high[g] && !x.done[x.p(e)] {
 			t.Fatalf("seed %d: marked event %d of group %q never handled (first %d high %d)", seed, e, g, first[g], high[g])
 		}
+	}
+}
+
+// tryEvict asks the watch to forget a stream while every stream is used by a call: none may go.
+func (x *world) tryEvict(t *testing.T, seed int64) {
+	t.Helper()
+	for _, s := range x.w.st {
+		if s.users == 0 {
+			return
+		}
+	}
+	n := len(x.w.st)
+	x.w.mu.Lock()
+	x.w.evictOne()
+	x.w.mu.Unlock()
+	if len(x.w.st) != n {
+		t.Fatalf("seed %d: a stream in use was evicted", seed)
 	}
 }

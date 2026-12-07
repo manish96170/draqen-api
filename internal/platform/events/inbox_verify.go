@@ -1,10 +1,6 @@
 package events
 
-import (
-	"time"
-
-	"github.com/google/uuid"
-)
+import "time"
 
 func lowest(m map[Position]bool) (low Position) {
 	first := true
@@ -17,19 +13,25 @@ func lowest(m map[Position]bool) (low Position) {
 }
 
 // verify applies what one catch-up call read: rows are the stream's rows after the start position up to upTo (inclusive) in position order, the relayed
-// ones were just fed; complete is true when the call reached the end of the range; failed is true when it ended on an error. The unrelayed rows found are
-// kept as blockers (the lowest handledCap; a higher one is covered by capFrom). The tip moves to the highest position such that every row at or below it is
-// handled: just below the lowest blocker, or up to upTo when there is none. The cursor always moves to the end of what was read, however many blockers
-// there are. An unfinished pass keeps its cursor and blockers for the next call; a finished one is forgotten, so the next call starts again at the tip and
-// sees rows that were marked since. A call whose pass was invalidated meanwhile (a delivery below the cursor restarted it) changes nothing.
-func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int, more bool) {
+// ones were just fed; complete is true when the call reached the end of the range; failed is true when it ended on an error or a panic. The unrelayed rows
+// found are kept as blockers (the lowest blockerCap; a higher one is covered by capFrom). The tip moves to the highest position such that every row at or
+// below it is handled: just below the lowest blocker, or up to upTo when there is none. The cursor always moves to the end of what was read, however many
+// blockers there are, but not past the lowest position a delivery reached behind it during the call (dirty): that pass stays unfinished and the next one reads
+// there again. A finished pass is forgotten, so the next call starts again at the tip and sees rows that were marked since. A call that began before the
+// stream was reset (epoch) changes nothing. Only a call that began at or after the dirty position and did not fail clears it.
+func (w *watch) verify(s *stream, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int) {
+	if s == nil || p == nil {
+		return 0
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s := w.st[watchKey{queue, group, ws}]
-	if s == nil || p == nil || s.active != p {
-		return 0, s != nil && p != nil && s.active == nil && s.pending // a stale call changes nothing; a pending range still needs a call
+	if p.epoch != s.epoch {
+		return 0
 	}
-	s.active = nil
+	if upTo.Less(p.start) { // the range ends below where the scan stands: nothing was read
+		upTo, complete = p.start, false
+	}
+	tip := s.tip
 	for _, r := range rows {
 		if !s.tip.Less(r.pos) {
 			continue
@@ -53,21 +55,28 @@ func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows [
 			delete(s.handled, q)
 		}
 	}
+	if !failed && s.dirtyGen == p.gen {
+		s.dirty = false
+	}
+	if s.dirty && s.dirtyMin.Less(upTo) {
+		upTo, complete = s.dirtyMin, false
+	}
+	moved := tip != s.tip || s.reach.Less(upTo)
+	if s.reach.Less(upTo) {
+		s.reach = upTo
+	}
 	s.cursor, s.scanning = upTo, !complete
-	if !complete && !failed { // the pass made progress and is not finished: the next delivery continues it at once, without the back-off of a gap that does not move
+	if !complete && !failed && moved { // real progress, not finished: the next delivery continues at once, without the back-off of a gap that does not move
 		s.next, s.backoff = time.Time{}, gapBackoff
 	}
 	if complete {
-		s.cursor, s.blocked, s.capped = Position{}, map[Position]bool{}, false
+		s.cursor, s.blocked, s.capped, s.reach = Position{}, map[Position]bool{}, false, Position{}
 	}
 	dropped = s.trim()
 	if len(s.handled) == 0 {
 		s.reset()
 	}
-	if complete && !failed && p.pending && p.gen == s.refusals { // the call began after the last refusal and read all of its range
-		s.pending = false
-	}
-	return dropped, s.pending && !failed
+	return dropped
 }
 
 // advanceTip moves the tip to the highest position such that every row at or below it is handled: just below the lowest blocker, or up to upTo.

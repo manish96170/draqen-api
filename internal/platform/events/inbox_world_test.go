@@ -1,7 +1,6 @@
 package events
 
 import (
-	"sort"
 	"testing"
 	"time"
 
@@ -32,9 +31,11 @@ type world struct {
 	hold    func() bool // decides whether a catch-up call stays open (nil: never)
 	pending []func()
 	retries []CatchUpSignal
-	failer  func() bool  // decides whether a catch-up call fails (nil: never)
-	refused [][]Position // per refused call: the marked rows of its range
-	maxN    int          // highest event number the model planned (rows may be missing: holes)
+	failer  func() bool // decides whether a catch-up call fails (nil: never)
+	waiters []waiter
+	busy    map[*stream]bool
+	cancel  func() bool // decides whether a waiting call is cancelled (nil: never)
+	maxN    int         // highest event number the model planned (rows may be missing: holes)
 }
 
 type wRow struct {
@@ -53,7 +54,7 @@ func (x *world) p(n int) Position {
 }
 
 func newWorld(t *testing.T) *world {
-	return &world{t: t, ws: uuid.New(), now: t0, rows: map[int]*wRow{}, done: map[Position]bool{}}
+	return &world{t: t, ws: uuid.New(), now: t0, rows: map[int]*wRow{}, done: map[Position]bool{}, busy: map[*stream]bool{}}
 }
 
 // add creates the row of event n; marked rows are visible to a catch-up as relayed.
@@ -83,71 +84,7 @@ func (x *world) deliver(n, prev int) {
 	}
 }
 
-func (x *world) catchUp(s CatchUpSignal) {
-	from, to, p, ok := x.w.begin("q", x.ws, s.Group, s.From, s.To)
-	if !ok { // refused: remember which rows were marked in the range, a follow-up must have handled them once every call has ended
-		x.refused = append(x.refused, x.markedIn(s))
-		return
-	}
-	orig := s
-	s.To = to
-	if x.failer != nil && x.failer() { // a read error or a cancellation: the transport retries the original signal later
-		x.retries = append(x.retries, orig)
-		x.endCall(s, p, nil, from, false, true)
-		return
-	}
-	if x.fail {
-		x.endCall(s, p, nil, from, false, true)
-		return
-	}
-	var ns []int
-	for n, r := range x.rows {
-		if !r.other && (s.Group == "" || r.group == s.Group) && from.Less(x.p(n)) && !s.To.Less(x.p(n)) {
-			ns = append(ns, n)
-		}
-	}
-	sort.Ints(ns)
-	upTo, complete := s.To, true
-	if x.budget > 0 && len(ns) > x.budget {
-		ns, complete = ns[:x.budget], false
-		upTo = pos(ns[len(ns)-1])
-	}
-	var seen []catchRow
-	for _, n := range ns {
-		if x.rows[n].marked {
-			x.handle(x.p(n))
-		}
-		seen = append(seen, catchRow{x.p(n), x.rows[n].marked})
-	}
-	x.scanned += len(ns)
-	finish := func() { x.endCall(s, p, seen, upTo, complete, false) }
-	if x.hold != nil && x.hold() { // the call is still under way: the world moves on and it ends later
-		x.pending = append(x.pending, finish)
-		return
-	}
-	finish()
-}
-
-// markedIn lists the marked rows of the stream in the signal's range as of now.
-func (x *world) markedIn(s CatchUpSignal) (ps []Position) {
-	for n, r := range x.rows {
-		if !r.other && r.marked && (s.Group == "" || r.group == s.Group) && s.From.Less(x.p(n)) && !s.To.Less(x.p(n)) {
-			ps = append(ps, x.p(n))
-		}
-	}
-	return ps
-}
-
-// endCall tells the watch how the call ended and runs the follow-up it asks for.
-func (x *world) endCall(s CatchUpSignal, p *pass, seen []catchRow, upTo Position, complete, failed bool) {
-	lost, more := x.w.verify("q", x.ws, s.Group, p, seen, upTo, complete, failed)
-	x.lost += lost
-	if more {
-		x.catchUp(s)
-	}
-}
-
-// flush ends the held catch-up calls, in the order they were started.
+// flush ends the held calls in the order they were started, lets the waiters run and retries the failed ones (a retry succeeds).
 func (x *world) flush() {
 	for len(x.pending) > 0 || len(x.retries) > 0 {
 		if len(x.pending) > 0 {
@@ -156,10 +93,10 @@ func (x *world) flush() {
 			f()
 			continue
 		}
-		sig, failer := x.retries[0], x.failer
-		x.retries, x.failer = x.retries[1:], nil // a retry succeeds
+		sig, failer, cancel := x.retries[0], x.failer, x.cancel
+		x.retries, x.failer, x.cancel = x.retries[1:], nil, nil
 		x.catchUp(sig)
-		x.failer = failer
+		x.failer, x.cancel = failer, cancel
 	}
 }
 

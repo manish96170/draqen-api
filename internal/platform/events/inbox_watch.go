@@ -50,24 +50,26 @@ type stream struct {
 	// capped: more unrelayed rows than handledCap were found; capFrom is the lowest one not remembered, so the tip stays below it too.
 	capped  bool
 	capFrom Position
-	// active is the pass that is reading now (nil: none); restarting a pass invalidates it.
-	active *pass
-	// pending: a call was refused while active was reading; pendingTo is the widest range end it asked for. It ends only when a call that began after the
-	// last refusal (refusals counts them) completes; rescanned is the refusal count the pass restarted at the tip for.
-	pending             bool
-	pendingTo           Position
-	refusals, rescanned int
+	// guard: sem holds one token while a catch-up call owns the stream; users counts the calls waiting or reading (such a stream is not evicted); epoch
+	// counts the resets that make an older call stale. reach is the highest position the scan got to. dirty: a delivery landed behind the cursor, at
+	// dirtyMin at the lowest (dirtyGen counts them); rows there may have become relayed since they were read.
+	sem          chan struct{}
+	users, epoch int
+	reach        Position
+	dirty        bool
+	dirtyMin     Position
+	dirtyGen     int
 }
 
 func (s *stream) reset() {
-	s.pending = false
 	s.handled, s.next, s.since, s.backoff = map[Position]bool{}, time.Time{}, time.Time{}, gapBackoff
 	s.restartPass()
 }
 
-// restartPass makes the next catch-up start again at the tip.
+// restartPass makes the next catch-up start again at the tip; a call that is under way is stale.
 func (s *stream) restartPass() {
-	s.cursor, s.scanning, s.blocked, s.capped, s.active = Position{}, false, map[Position]bool{}, false, nil
+	s.cursor, s.scanning, s.blocked, s.capped, s.reach, s.dirty = Position{}, false, map[Position]bool{}, false, Position{}, false
+	s.epoch++
 }
 
 // catchRow is a row of the outbox that routes to the stream, as read by a catch-up. relayed rows were fed through Deliver, so they are handled; an
@@ -89,12 +91,9 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 	s := w.st[k]
 	if s == nil {
 		if len(w.st) >= watchCap {
-			for old := range w.st { // bounded: forget an arbitrary stream, it only costs one missed hint
-				delete(w.st, old)
-				break
-			}
+			w.evictOne() // bounded; a stream that a call uses stays
 		}
-		s = &stream{tip: h.Position, maxSeen: h.Position}
+		s = &stream{tip: h.Position, maxSeen: h.Position, sem: make(chan struct{}, 1)}
 		s.reset()
 		w.st[k] = s
 		return CatchUpSignal{}, false, false
@@ -103,8 +102,11 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 	if s.tip.Less(h.Position) && !s.handled[h.Position] {
 		late = h.Less(s.maxSeen) // a hole is filled behind a newer event
 		delete(s.blocked, h.Position)
-		if s.scanning && h.Less(s.cursor) { // a delivery lands below the scan cursor: scan again from the tip
-			s.restartPass()
+		if s.scanning && h.Position.Less(s.cursor) { // a delivery lands below the scan cursor: the scan goes back to it
+			if !s.dirty || h.Position.Less(s.dirtyMin) {
+				s.dirtyMin = h.Position
+			}
+			s.dirty, s.dirtyGen = true, s.dirtyGen+1
 		}
 		if len(s.handled) == 0 && h.Prev != nil && h.Prev.Position == s.tip {
 			s.tip, s.maxSeen = h.Position, h.Position // the next event of the chain directly after the tip: nothing in between
