@@ -92,7 +92,7 @@ func TestFinding5WaitersNeverDisturbALongPass(t *testing.T) {
 	}
 	wg.Wait()
 	after := w.state()
-	after.Rerun = false
+	after.Req = before.Req
 	if after != before {
 		t.Fatalf("waiters changed the state:\n%+v\n%+v", before, after)
 	}

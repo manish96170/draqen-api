@@ -24,12 +24,13 @@ func TestHolderReadsAgainForACallerThatFoundTheLeaseTaken(t *testing.T) {
 	if _, err := w.catchUp(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if s := w.state(); s.Tip != pos(3) || s.NextAt != 0 || w.effect(1) != 1 {
+	if s := w.state(); s.Tip != pos(3) || s.NextAt != 0 || w.effect(1) != 1 || s.Due || len(w.froms) != 2 {
 		t.Fatalf("%+v", s)
 	}
 }
 
-func TestFirstPassSkipsRelayedRowsOlderThanTheInboxButNotUnrelayedOnes(t *testing.T) {
+// Finding (round 1, 1): a row relayed more than the inbox window ago and never handled is handled by the first pass, never skipped, and the replay is counted.
+func TestFirstPassNeverSkipsARowHoweverOldItWasRelayed(t *testing.T) {
 	w := newWorld(t)
 	w.addMany(1, 3, true)
 	w.rows[1].relayedAt = t0.Add(-49 * time.Hour)
@@ -38,7 +39,7 @@ func TestFirstPassSkipsRelayedRowsOlderThanTheInboxButNotUnrelayedOnes(t *testin
 	if _, err := w.catchUp(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if w.effect(1) != 0 || w.effect(2) != 1 || w.effect(5) != 1 || w.state().Tip != pos(3) {
+	if w.effect(1) != 1 || w.effect(2) != 1 || w.effect(5) != 1 || w.state().Tip != pos(3) || w.m.get("consumer_catchup_bootstrap_replayed_total") != 4 {
 		t.Fatalf("%+v", w.state())
 	}
 }

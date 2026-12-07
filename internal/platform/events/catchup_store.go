@@ -23,7 +23,9 @@ type catchStore interface {
 	start(ctx context.Context, k catchKey) error // creates the state of a stream that has none
 	lease(ctx context.Context, k catchKey, token string, now time.Time, gated bool) (catchState, leaseResult, error)
 	save(ctx context.Context, k catchKey, token string, now time.Time, st catchState) (bool, error)
-	finish(ctx context.Context, k catchKey, token string, now time.Time, reruns int, end func(final bool) catchState) (again bool, err error)
-	// page reads up to limit rows of the stream above from, in position order. A non-zero since leaves out relayed rows relayed before it.
-	page(ctx context.Context, k catchKey, from Position, since time.Time, limit int) ([]outbound, error)
+	finish(ctx context.Context, k catchKey, token string, now time.Time, reruns int, end func(cur catchState, final bool) catchState) (again bool, err error)
+	// due lists up to limit streams that have work: due, past their back-off, and with no live lease.
+	due(ctx context.Context, now time.Time, limit int) ([]catchKey, error)
+	// page reads up to limit rows of the stream above from, in position order: all of them, relayed or not, however old.
+	page(ctx context.Context, k catchKey, from Position, limit int) ([]outbound, error)
 }

@@ -19,11 +19,14 @@ const (
 	posExpr    = `(coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint)`
 	catchupSQL = `SELECT id, created_at, type, coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint, relayed_at IS NOT NULL FROM outbox WHERE ` + pred +
 		` AND topics && $6::text[] AND ` + posExpr + ` > ($2::bigint, $3::int, $4::bigint)
- AND ($7::timestamptz IS NULL OR relayed_at IS NULL OR relayed_at > $7) ORDER BY coalesce(sync_id, 0), seq, created_at LIMIT $5`
+ ORDER BY coalesce(sync_id, 0), seq, created_at LIMIT $5`
 	stateInitSQL = `INSERT INTO outbox_relay_state (relay_name, topics, last_relayed_ref) VALUES ($1, '{}', $2::jsonb) ON CONFLICT (relay_name) DO NOTHING`
 	statePeekSQL = `SELECT last_relayed_ref FROM outbox_relay_state WHERE relay_name = $1`
 	stateLockSQL = statePeekSQL + ` FOR UPDATE`
-	stateSetSQL  = `UPDATE outbox_relay_state SET last_relayed_ref = $2::jsonb WHERE relay_name = $1`
+	stateDueSQL  = `SELECT relay_name FROM outbox_relay_state WHERE relay_name LIKE 'catchup:%' AND coalesce((last_relayed_ref->>'due')::boolean, false)
+ AND coalesce((last_relayed_ref->>'next_at')::bigint, 0) <= $1 AND (coalesce(last_relayed_ref->>'token', '') = '' OR coalesce((last_relayed_ref->>'until')::bigint, 0) <= $1)
+ ORDER BY coalesce((last_relayed_ref->>'next_at')::bigint, 0) LIMIT $2`
+	stateSetSQL = `UPDATE outbox_relay_state SET last_relayed_ref = $2::jsonb WHERE relay_name = $1`
 )
 
 // cfail is failure for an error that may be nil.
@@ -109,7 +112,7 @@ func (p pgCatchStore) save(ctx context.Context, k catchKey, token string, now ti
 	return ok, err
 }
 
-func (p pgCatchStore) finish(ctx context.Context, k catchKey, token string, now time.Time, reruns int, end func(bool) catchState) (again bool, err error) {
+func (p pgCatchStore) finish(ctx context.Context, k catchKey, token string, now time.Time, reruns int, end func(catchState, bool) catchState) (again bool, err error) {
 	ok := false
 	err = p.locked(ctx, k, false, func(st catchState) (next catchState, write bool) {
 		next, again, ok = st.finish(token, now, reruns, end)
@@ -121,14 +124,10 @@ func (p pgCatchStore) finish(ctx context.Context, k catchKey, token string, now 
 	return again, err
 }
 
-func (p pgCatchStore) page(ctx context.Context, k catchKey, from Position, since time.Time, limit int) (out []outbound, err error) {
-	var sinceArg any
-	if !since.IsZero() {
-		sinceArg = since
-	}
+func (p pgCatchStore) page(ctx context.Context, k catchKey, from Position, limit int) (out []outbound, err error) {
 	err = p.tx(ctx, true, func(ctx context.Context, tx db.Tx) error {
 		out = nil
-		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(k.ws), from.SyncID, from.Seq, from.Micros, limit, topicsOf(k.queue), sinceArg}, func(rows pgx.Rows) error {
+		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(k.ws), from.SyncID, from.Seq, from.Micros, limit, topicsOf(k.queue)}, func(rows pgx.Rows) error {
 			var c outbound
 			if e := rows.Scan(&c.id, &c.created, &c.typ, &c.pos.SyncID, &c.pos.Seq, &c.pos.Micros, &c.relayed); e != nil {
 				return e
@@ -138,4 +137,21 @@ func (p pgCatchStore) page(ctx context.Context, k catchKey, from Position, since
 		})
 	})
 	return out, cfail("catch-up read", err)
+}
+
+func (p pgCatchStore) due(ctx context.Context, now time.Time, limit int) (out []catchKey, err error) {
+	err = p.tx(ctx, true, func(ctx context.Context, tx db.Tx) error {
+		out = nil
+		return sqlRows(ctx, tx, stateDueSQL, []any{now.UnixMicro(), limit}, func(rows pgx.Rows) error {
+			var name string
+			if e := rows.Scan(&name); e != nil {
+				return e
+			}
+			if k, ok := parseCatchName(name); ok {
+				out = append(out, k)
+			}
+			return nil
+		})
+	})
+	return out, cfail("catch-up due", err)
 }

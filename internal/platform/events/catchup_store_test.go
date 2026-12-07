@@ -55,7 +55,7 @@ func (w *world) save(_ context.Context, k catchKey, token string, now time.Time,
 	*w.get(k) = next
 	return ok, nil
 }
-func (w *world) finish(_ context.Context, k catchKey, token string, now time.Time, reruns int, end func(bool) catchState) (bool, error) {
+func (w *world) finish(_ context.Context, k catchKey, token string, now time.Time, reruns int, end func(catchState, bool) catchState) (bool, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	next, again, ok := w.get(k).finish(token, now, reruns, end)
@@ -67,7 +67,7 @@ func (w *world) finish(_ context.Context, k catchKey, token string, now time.Tim
 	}
 	return again, nil
 }
-func (w *world) page(_ context.Context, k catchKey, from Position, since time.Time, limit int) ([]outbound, error) {
+func (w *world) page(_ context.Context, k catchKey, from Position, limit int) ([]outbound, error) {
 	w.mu.Lock()
 	w.froms = append(w.froms, from)
 	call := len(w.froms)
@@ -84,9 +84,6 @@ func (w *world) page(_ context.Context, k catchKey, from Position, since time.Ti
 		if r.other || !from.Less(pos(r.n)) {
 			continue
 		}
-		if !since.IsZero() && r.relayed && !r.relayedAt.After(since) {
-			continue
-		}
 		out = append(out, outbound{id: r.id, created: r.created, typ: "t", pos: pos(r.n), relayed: r.relayed})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].pos.Less(out[j].pos) })
@@ -95,6 +92,17 @@ func (w *world) page(_ context.Context, k catchKey, from Position, since time.Ti
 		w.mu.Unlock()
 		w.onRead(call)
 		w.mu.Lock()
+	}
+	return out, nil
+}
+
+func (w *world) due(_ context.Context, now time.Time, limit int) (out []catchKey, _ error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for k, s := range w.states {
+		if s.Due && now.UnixMicro() >= s.NextAt && (s.Token == "" || now.UnixMicro() >= s.Until) && len(out) < limit {
+			out = append(out, k)
+		}
 	}
 	return out, nil
 }

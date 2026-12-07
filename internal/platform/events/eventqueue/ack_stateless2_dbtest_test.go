@@ -123,7 +123,7 @@ func TestACrashedHoldersLeaseEndsByItself(t *testing.T) {
 		t.Fatalf("a live lease keeps the call out: %d %v", n, err)
 	}
 	var rerun bool
-	if err := e.admin.QueryRow(context.Background(), `SELECT coalesce((last_relayed_ref->>'rerun')::boolean, false) FROM outbox_relay_state WHERE relay_name = 'catchup:events-index:' || $1::text`, ws).Scan(&rerun); err != nil || !rerun {
+	if err := e.admin.QueryRow(context.Background(), `SELECT coalesce((last_relayed_ref->>'req')::bigint, 0) > 0 FROM outbox_relay_state WHERE relay_name = 'catchup:events-index:' || $1::text`, ws).Scan(&rerun); err != nil || !rerun {
 		t.Fatalf("the turned away caller must mark the stream: %v %v", rerun, err)
 	}
 	clk.Advance(31 * time.Second)

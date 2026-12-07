@@ -79,20 +79,29 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   eviction, no capacity, so a restart, a cold instance or any number of other streams change nothing.
 - **Hint.** After a delivery was handled (and only when `OnCatchUp` is set) the dispatcher reads the stream's state (one primary-key read, bounded by a timeout, an error is a missed
   hint). A position at or below the tip, or one whose predecessor is the tip, raises nothing; anything else raises a `gap` signal (`consumer_catchup_needed_total`) unless the
-  back-off runs. A stream seen for the first time starts at the zero tip and its first pass reads from the start, leaving out relayed rows older than the inbox window (48 h) that
-  the inbox could no longer dedupe; unrelayed rows are never left out.
-- **`Dispatcher.CatchUp`.** (1) Take the lease: a call inside the back-off, or one that finds a live lease, returns; the latter sets `rerun`. (2) Read the outbox rows above the
+  back-off runs. A stream seen for the first time starts at the zero tip and its first pass reads from the start of the retained outbox rows of the
+  stream. It never skips a row: a relayed row that is older than the inbox window (48 h) and was never handled is handled; one that was handled long ago is handled again
+  (the inbox no longer remembers it), which the handler idempotency contract must tolerate; the replay is counted (`consumer_catchup_bootstrap_replayed_total`).
+- **`Dispatcher.CatchUp`.** (1) Take the lease: a call inside the back-off, or one that finds a live lease, returns; the latter raises the request counter `req` (and marks the stream `due`). (2) Read the outbox rows above the
   cursor in pages of 1000, filtered in SQL (workspace or instance, `topics && <topics of the queue>`) before the limit, bounded by position only (`created_at` says nothing about
   a row's neighbours); feed every relayed row through `Deliver` (a handled event is a no-op) and move the tip over the rows handled before the first unrelayed one; save tip and
   cursor after every page. (3) At the end of the stream the pass is clean (back-off cleared) or blocked by an unrelayed row: then the cursor goes back to the tip, so rows relayed
   meanwhile below the cursor are seen by the next pass, and the back-off is raised (2 s, doubling to 60 s, no retry budget). A pass that resumes a pass an earlier call left behind
-  rereads from the tip before it judges. (4) If `rerun` was set while the lease was held, the holder reads once more (at most twice) before it lets go, so a row relayed after its
-  read is not missed because the caller that saw it gave up. An unfinished pass (20 s) keeps its cursor and sets no back-off. A failed pass keeps what it did and raises the
+  rereads from the tip before it judges. (4) The read under way started after the requests up to `obs`; if `req > obs` when it ends, a request arrived after the read started, so the holder
+  reads once more (at most twice) and the new read observes every request so far. A request still unserved after the allowed rereads stays pending (`due`): it is never
+  cleared unserved. An unfinished pass (20 s) keeps its cursor and sets no back-off. A failed pass keeps what it did and raises the
   back-off. A blocker older than one hour (from the first pass it blocked) is given up, the tip moves over it and `consumer_catchup_unresolved_total` counts it. A permanent
   `Deliver` failure does not hold the tip (`consumer_catchup_permanent_total`).
+- **`Dispatcher.CatchUpDue(ctx, limit)`.** A hint is raised only by a delivery, so when deliveries stop pending work needs a trigger of its own: `CatchUpDue` selects the streams
+  whose durable state is `due` (a failed, unfinished or blocked pass, an unserved request, a first sight nobody ran, a pass under way) whose back-off is over and whose lease is
+  free or expired, and runs them under the same lease rules (safe from several processes). It is meant to be called periodically (every ten seconds or so) by the worker or a
+  scheduler. It does not find a stream with no pending state: a delivery that was lost with nothing after it is still invisible (OPEN). The checked-in worker wires neither
+  `OnCatchUp` nor `CatchUpDue` yet (follow-up).
 - **Bounds.** Every database call and every handler call has its own 10 s timeout, a call lasts 40 s at most, and the lease (60 s, consumer clock) runs out by itself: a holder
-  that crashed or hangs frees the stream, and when it wakes its writes are refused (compare-and-set on the lease token, `ErrLeaseLost`). A panic or a cancel releases the lease
-  and starts the back-off. A caller that cannot get the lease does not read and does not disturb the holder. The read of one page costs the workspace's retained outbox rows
+  that crashed or hangs frees the stream, and when it wakes its writes are refused (compare-and-set on the lease token, `ErrLeaseLost`). The call itself returns by its deadline even when a handler ignores
+  its context: the pass runs in a goroutine, a pass given up (after a 500 ms grace) is released with the back-off started and `consumer_catchup_abandoned_total` counted, its
+  lease token is gone so every later write is refused, and it stops before its next `Deliver`; the hung `Deliver` itself may complete later, a duplicate the inbox absorbs. A
+  panic or a cancel releases the lease and starts the back-off. A caller that cannot get the lease does not read and does not disturb the holder. The read of one page costs the workspace's retained outbox rows
   (an index on `workspace_id` per partition; `TestCatchUpReadUsesTheWorkspaceIndex`).
 - **Contract check.** `CheckRoleContract` also refuses to start when `draqen_app` holds any privilege on `outbox_relay_state` (the fence rows).
 - **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).

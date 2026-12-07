@@ -4,11 +4,15 @@ import (
 	"context"
 	"math/rand"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 func runModel(t *testing.T, seed int64, long bool) {
+	old := abandonGrace
+	abandonGrace = 5 * time.Millisecond
+	t.Cleanup(func() { abandonGrace = old })
 	w := newWorld(t)
 	m := &model{seed: seed, t: t, w: w, r: rand.New(rand.NewSource(seed)), long: long, c: &chaos{r: rand.New(rand.NewSource(seed + 1)), on: true}}
 	m.install()
@@ -26,16 +30,23 @@ func runModel(t *testing.T, seed int64, long bool) {
 		}
 	}
 	w.clk.Advance(2 * gapBackoffMax)
-	if _, err := w.catchUp(context.Background()); err != nil {
+	// the traffic stopped: what is pending is served by CatchUpDue alone, and a stream that was due ends with every row handled
+	wasDue := w.state().Due
+	if n, err := w.d.CatchUpDue(context.Background(), 10); err != nil || n > 1 {
+		t.Fatalf("seed %d: %d %v", seed, n, err)
+	}
+	if s := w.state(); wasDue && (s.Due || s.Token != "") {
+		t.Fatalf("seed %d: CatchUpDue left work pending: %+v", seed, s)
+	}
+	m.check("drained")
+	if wasDue {
+		m.allHandled()
+	}
+	if _, err := w.catchUp(context.Background()); err != nil { // a delivery after the quiet: one clean call
 		t.Fatal(err)
 	}
 	m.check("settled")
-	s := w.state()
-	for _, r := range m.stream() {
-		if w.effects[r.id] == 0 && !(long && w.m.get("consumer_catchup_unresolved_total") > 0) {
-			t.Fatalf("seed %d: relayed row %d was never handled, state %+v", seed, r.n, s)
-		}
-	}
+	m.allHandled()
 	if w.maxHold > 1 && !long {
 		t.Fatalf("seed %d: %d readers overlapped", seed, w.maxHold)
 	}
@@ -88,9 +99,26 @@ func (m *model) install() {
 			m.c.mu.Unlock()
 			f()
 			return context.Canceled
+		case m.c.roll(0.015): // a handler that ignores its context: the call must return by its deadline anyway
+			m.c.mu.Lock()
+			rel, f := m.c.rel, m.c.cancel
+			m.c.mu.Unlock()
+			time.AfterFunc(10*time.Millisecond, f)
+			<-rel
 		case m.c.roll(0.04):
 			return errBoom
 		}
 		return nil
+	}
+}
+
+func (m *model) allHandled() {
+	w := m.w
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range m.stream() {
+		if w.effects[r.id] == 0 && !(m.long && w.m.get("consumer_catchup_unresolved_total") > 0) {
+			m.t.Fatalf("seed %d: relayed row %d was never handled", m.seed, r.n)
+		}
 	}
 }

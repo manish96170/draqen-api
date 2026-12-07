@@ -14,6 +14,7 @@ type chaos struct {
 	r      *rand.Rand
 	on     bool
 	cancel context.CancelFunc
+	rel    chan struct{} // released at the end of a round: handlers that ignore their context wait on it
 }
 
 func (c *chaos) roll(p float64) bool {
@@ -56,8 +57,9 @@ func (m *model) round() {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	rel := make(chan struct{})
 	m.c.mu.Lock()
-	m.c.cancel = cancel
+	m.c.cancel, m.c.rel = cancel, rel
 	m.c.mu.Unlock()
 	var wg sync.WaitGroup
 	for i := 1 + m.r.Intn(4); i > 0; i-- {
@@ -67,19 +69,24 @@ func (m *model) round() {
 				h = &PosHint{Position: pos(r.n), Prev: &PrevHint{Position: pos(r.n - 1 - m.r.Intn(2))}}
 			}
 		}
+		kind := m.r.Intn(4)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { _ = recover() }()
-			if h != nil {
+			switch {
+			case h != nil:
 				w.d.hint(ctx, "q", w.ws, h)
-				return
+			case kind == 0:
+				_, _ = w.d.CatchUpDue(ctx, 10)
+			default:
+				_, _ = w.catchUp(ctx)
 			}
-			_, _ = w.catchUp(ctx)
 		}()
 	}
 	wg.Wait()
 	cancel()
+	close(rel)
 	step := time.Duration(m.r.Intn(90)) * time.Second
 	if m.long {
 		step *= 20
@@ -103,6 +110,8 @@ func (m *model) check(where string) {
 	if m.long && w.m.get("consumer_catchup_unresolved_total") > 0 {
 		return // a gap was given up after an hour: the tip may pass a row that never arrived
 	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	for _, r := range m.stream() {
 		if !s.Tip.Less(pos(r.n)) && w.effects[r.id] == 0 {
 			m.t.Fatalf("%s: tip %+v passed the unhandled row %d (relayed %v), state %+v", where, s.Tip, r.n, r.relayed, s)

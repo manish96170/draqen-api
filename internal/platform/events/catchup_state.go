@@ -1,6 +1,7 @@
 package events
 
 import (
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,11 +18,13 @@ const (
 	gapBackoff    = 2 * time.Second
 	gapBackoffMax = time.Minute
 	gapMaxAge     = time.Hour
-	bootWindow    = 48 * time.Hour // the inbox window: a stream's first pass does not replay relayed rows older than the inbox remembers
 )
 
 // passBudget: after it a pass stops between pages and resumes at its durable cursor on the next call (a variable so a test can shrink it).
 var passBudget = 20 * time.Second
+
+// abandonGrace: how long a call that ran out of time waits for a pass that honours its context before it gives the pass up (a handler that ignores its context).
+var abandonGrace = 500 * time.Millisecond
 
 // catchKey is one stream: the outbox rows of a workspace (or the instance) that route to a queue, whatever their ordering key. A stream per ordering key would
 // be one durable row per entity and could never be forgotten.
@@ -44,13 +47,33 @@ type catchState struct {
 	Tip      Position `json:"tip"`
 	Cursor   Position `json:"cursor"`
 	Blocked  bool     `json:"blocked,omitempty"`
-	Boot     bool     `json:"boot,omitempty"`      // no pass has finished yet: read only rows the inbox can still dedupe
+	Boot     bool     `json:"boot,omitempty"`      // no pass has finished yet (its replayed rows are counted)
+	Due      bool     `json:"due,omitempty"`       // work remains (a failed, unfinished or blocked pass, a pass under way, an unserved request): CatchUpDue picks the stream up
 	GapSince int64    `json:"gap_since,omitempty"` // unix micros of the first pass that ended behind an unrelayed row
 	NextAt   int64    `json:"next_at,omitempty"`   // no pass starts before it (back-off)
 	Backoff  int64    `json:"backoff,omitempty"`   // nanoseconds, the next back-off
 	Token    string   `json:"token,omitempty"`     // lease holder
 	Until    int64    `json:"until,omitempty"`     // lease end, unix micros
-	Rerun    bool     `json:"rerun,omitempty"`     // a caller found the lease taken: the holder reads once more before it lets go
+	Req      int64    `json:"req,omitempty"`       // requests: raised by every caller that found the lease taken
+	Obs      int64    `json:"obs,omitempty"`       // the requests the read under way started after; Req > Obs is a request it may have missed
+}
+
+// parseCatchName is name() read back: catchup:<queue>:<workspace|instance>.
+func parseCatchName(n string) (k catchKey, ok bool) {
+	rest, found := strings.CutPrefix(n, "catchup:")
+	i := strings.LastIndex(rest, ":")
+	if !found || i < 0 {
+		return k, false
+	}
+	k.queue = rest[:i]
+	if w := rest[i+1:]; w != "instance" {
+		id, err := uuid.Parse(w)
+		if err != nil {
+			return k, false
+		}
+		k.ws = id
+	}
+	return k, true
 }
 
 type leaseResult int
@@ -70,7 +93,7 @@ const (
 	outFailed                    // an error: the progress made is kept
 )
 
-func bootState() catchState { return catchState{Boot: true} }
+func bootState() catchState { return catchState{Boot: true, Due: true} }
 
 // acquire is the lease rule. A call inside the back-off does nothing; a live lease of another holder is not taken, it is told to read once more.
 func (s catchState) acquire(now time.Time, token string, gated bool) (catchState, leaseResult) {
@@ -78,10 +101,10 @@ func (s catchState) acquire(now time.Time, token string, gated bool) (catchState
 		return s, leaseBackoff
 	}
 	if s.Token != "" && s.Token != token && now.UnixMicro() < s.Until {
-		s.Rerun = true
+		s.Req, s.Due = s.Req+1, true
 		return s, leaseBusy
 	}
-	s.Token, s.Until, s.Rerun = token, now.Add(leaseFor).UnixMicro(), false
+	s.Token, s.Until, s.Obs, s.Due = token, now.Add(leaseFor).UnixMicro(), s.Req, true
 	return s, leaseOK
 }
 
@@ -95,22 +118,27 @@ func (s catchState) progress(token string, now time.Time, from catchState) (catc
 	return s, true
 }
 
-// finish ends a pass. When a caller asked for another read (and the budget allows) the lease is kept and again is true; else the lease is released.
-func (s catchState) finish(token string, now time.Time, reruns int, end func(final bool) catchState) (next catchState, again, ok bool) {
+// finish ends a read. A request that arrived after the read started (Req > Obs) may have been missed: with reruns left the holder keeps the lease and reads
+// again (the new read observes every request so far); without, the request stays pending (Due) for the next call or CatchUpDue. end gets the stored state.
+func (s catchState) finish(token string, now time.Time, reruns int, end func(cur catchState, final bool) catchState) (next catchState, again, ok bool) {
 	if s.Token != token {
 		return s, false, false
 	}
-	again = s.Rerun && reruns > 0
-	next = end(!again)
-	next.Rerun, next.Token, next.Until = false, "", 0
+	pending := s.Req > s.Obs
+	again = pending && reruns > 0
+	next = end(s, !again)
+	next.Req, next.Obs, next.Token, next.Until = s.Req, s.Obs, "", 0
 	if again {
-		next.Token, next.Until = token, now.Add(leaseFor).UnixMicro()
+		next.Token, next.Until, next.Obs, next.Due = token, now.Add(leaseFor).UnixMicro(), s.Req, true
+	} else if pending {
+		next.Due = true
 	}
 	return next, again, true
 }
 
 // ended is the state a pass leaves behind: a clean pass clears the back-off, an unresolved or failed one raises it (2 s, doubling to 60 s), once per call.
 func (s catchState) ended(now time.Time, out outcome, final bool) catchState {
+	s.Due = out != outClean
 	switch {
 	case out == outClean:
 		s.GapSince, s.NextAt, s.Backoff = 0, 0, 0
