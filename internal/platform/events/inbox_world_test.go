@@ -31,7 +31,8 @@ type world struct {
 	fail    bool        // the next catch-up reads fail before any progress
 	hold    func() bool // decides whether a catch-up call stays open (nil: never)
 	pending []func()
-	maxN    int // highest event number the model planned (rows may be missing: holes)
+	refused [][]Position // per refused call: the marked rows of its range
+	maxN    int          // highest event number the model planned (rows may be missing: holes)
 }
 
 type wRow struct {
@@ -81,12 +82,13 @@ func (x *world) deliver(n, prev int) {
 }
 
 func (x *world) catchUp(s CatchUpSignal) {
-	from, p, ok := x.w.begin("q", x.ws, s.Group, s.From)
-	if !ok {
+	from, p, ok := x.w.begin("q", x.ws, s.Group, s.From, s.To)
+	if !ok { // refused: remember which rows were marked in the range, a follow-up must have handled them once every call has ended
+		x.refused = append(x.refused, x.markedIn(s))
 		return
 	}
 	if x.fail {
-		x.lost += x.w.verify("q", x.ws, s.Group, p, nil, from, false, true)
+		x.endCall(s, p, nil, from, false, true)
 		return
 	}
 	var ns []int
@@ -109,12 +111,32 @@ func (x *world) catchUp(s CatchUpSignal) {
 		seen = append(seen, catchRow{x.p(n), x.rows[n].marked})
 	}
 	x.scanned += len(ns)
-	finish := func() { x.lost += x.w.verify("q", x.ws, s.Group, p, seen, upTo, complete, false) }
+	finish := func() { x.endCall(s, p, seen, upTo, complete, false) }
 	if x.hold != nil && x.hold() { // the call is still under way: the world moves on and it ends later
 		x.pending = append(x.pending, finish)
 		return
 	}
 	finish()
+}
+
+// markedIn lists the marked rows of the stream in the signal's range as of now.
+func (x *world) markedIn(s CatchUpSignal) (ps []Position) {
+	for n, r := range x.rows {
+		if !r.other && r.marked && (s.Group == "" || r.group == s.Group) && s.From.Less(x.p(n)) && !s.To.Less(x.p(n)) {
+			ps = append(ps, x.p(n))
+		}
+	}
+	return ps
+}
+
+// endCall tells the watch how the call ended and runs the follow-up it asks for.
+func (x *world) endCall(s CatchUpSignal, p *pass, seen []catchRow, upTo Position, complete, failed bool) {
+	lost, f := x.w.verify("q", x.ws, s.Group, p, seen, upTo, complete, failed)
+	x.lost += lost
+	if f.ok {
+		s.From, s.To = f.from, f.to
+		x.catchUp(s)
+	}
 }
 
 // flush ends the held catch-up calls, in the order they were started.

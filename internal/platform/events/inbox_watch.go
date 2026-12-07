@@ -52,9 +52,13 @@ type stream struct {
 	capFrom Position
 	// active is the pass that is reading now (nil: none); restarting a pass invalidates it.
 	active *pass
+	// rerun: a call was refused while active was reading; rerunTo is the widest range end it asked for.
+	rerun   bool
+	rerunTo Position
 }
 
 func (s *stream) reset() {
+	s.rerun = false
 	s.handled, s.next, s.since, s.backoff = map[Position]bool{}, time.Time{}, time.Time{}, gapBackoff
 	s.restartPass()
 }

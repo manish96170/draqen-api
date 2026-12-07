@@ -63,23 +63,6 @@ func plan(r *rand.Rand, x *world) []step {
 	return steps
 }
 
-func memoryBounded(t *testing.T, seed int64, x *world) {
-	t.Helper()
-	if len(x.w.st) > watchCap {
-		t.Fatalf("seed %d: %d streams", seed, len(x.w.st))
-	}
-	for g, s := range x.w.st {
-		if len(s.handled) > handledCap {
-			t.Fatalf("seed %d: memory %d", seed, len(s.handled))
-		}
-		for p := range s.handled {
-			if !s.tip.Less(p) {
-				t.Fatalf("seed %d %v: handled %v not above the tip %v", seed, g, p, s.tip)
-			}
-		}
-	}
-}
-
 func runModel(t *testing.T, seed int64) {
 	t.Helper()
 	x := newWorld(t)
@@ -98,6 +81,7 @@ func runModel(t *testing.T, seed int64) {
 		x.now = t0.Add(s.at)
 		if rnd.Intn(3) == 0 {
 			x.flush()
+			requireRefusedHandled(t, seed, x)
 		}
 		if s.mark != 0 {
 			x.mark(s.mark)
@@ -155,14 +139,5 @@ func settle(t *testing.T, seed int64, x *world, first, high map[string]int) {
 	requireHandled(t, seed, x, first, high, 0)
 	if x.lost != 0 {
 		t.Fatalf("seed %d: %d gaps given up", seed, x.lost)
-	}
-}
-
-func requireHandled(t *testing.T, seed int64, x *world, first, high map[string]int, except int) {
-	t.Helper()
-	for e, row := range x.rows {
-		if g := row.group; !row.other && e != except && high[g] != 0 && e > first[g] && e <= high[g] && !x.done[x.p(e)] {
-			t.Fatalf("seed %d: marked event %d of group %q never handled (first %d high %d)", seed, e, g, first[g], high[g])
-		}
 	}
 }

@@ -16,41 +16,21 @@ func lowest(m map[Position]bool) (low Position) {
 	return low
 }
 
-// pass identifies one catch-up pass over a stream. Only the pass that holds a stream's active token may read the cursor and blockers and write them back.
-type pass struct{ _ byte } // not zero-sized: every pass has its own address
-
-// begin starts a catch-up that was signalled for (tip) from and returns where it reads: the cursor of an unfinished pass, else the tip. It refuses (ok false)
-// while another call of the same stream is under way: two calls sharing one cursor and one blocker set could otherwise let the later one move the tip over a
-// blocker that only the earlier one had seen. The caller hands the token back to verify.
-func (w *watch) begin(queue string, ws uuid.UUID, group string, from Position) (start Position, p *pass, ok bool) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	s := w.st[watchKey{queue, group, ws}]
-	if s == nil {
-		return from, nil, true
-	}
-	if s.active != nil {
-		return from, nil, false
-	}
-	s.active = &pass{}
-	if s.scanning && from.Less(s.cursor) {
-		return s.cursor, s.active, true
-	}
-	return from, s.active, true
-}
-
 // verify applies what one catch-up call read: rows are the stream's rows after the start position up to upTo (inclusive) in position order, the relayed
 // ones were just fed; complete is true when the call reached the end of the range; failed is true when it ended on an error. The unrelayed rows found are
 // kept as blockers (the lowest handledCap; a higher one is covered by capFrom). The tip moves to the highest position such that every row at or below it is
 // handled: just below the lowest blocker, or up to upTo when there is none. The cursor always moves to the end of what was read, however many blockers
 // there are. An unfinished pass keeps its cursor and blockers for the next call; a finished one is forgotten, so the next call starts again at the tip and
 // sees rows that were marked since. A call whose pass was invalidated meanwhile (a delivery below the cursor restarted it) changes nothing.
-func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int) {
+func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int, f follow) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s := w.st[watchKey{queue, group, ws}]
 	if s == nil || p == nil || s.active != p {
-		return 0
+		if s != nil && p != nil && s.active == nil { // a stale call: nobody else is reading, so it hands on the refused range
+			return 0, s.takeRerun(Position{})
+		}
+		return 0, follow{}
 	}
 	s.active = nil
 	for _, r := range rows {
@@ -87,7 +67,10 @@ func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows [
 	if len(s.handled) == 0 {
 		s.reset()
 	}
-	return dropped
+	if failed {
+		return dropped, follow{}
+	}
+	return dropped, s.takeRerun(p.to)
 }
 
 // advanceTip moves the tip to the highest position such that every row at or below it is handled: just below the lowest blocker, or up to upTo.

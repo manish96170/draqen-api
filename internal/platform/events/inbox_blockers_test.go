@@ -21,14 +21,14 @@ func TestWatchOverlappingPassesDoNotSkipABlocker(t *testing.T) {
 		t.Fatalf("setup: cursor %v scanning %v tip %v", s.cursor, s.scanning, s.tip)
 	}
 	sig := CatchUpSignal{Queue: "q", Workspace: x.ws, From: pos(1), To: pos(10)}
-	fromA, a, okA := x.w.begin("q", x.ws, "", sig.From)
-	_, b, okB := x.w.begin("q", x.ws, "", sig.From)
+	fromA, a, okA := x.w.begin("q", x.ws, "", sig.From, sig.To)
+	_, b, okB := x.w.begin("q", x.ws, "", sig.From, sig.To)
 	if !okA || fromA != pos(4) || okB {
 		t.Fatalf("a second call must be refused while the first is under way: A %v from %v, B %v", okA, fromA, okB)
 	}
 	rows := []catchRow{{pos(5), true}, {pos(6), true}, {pos(7), true}, {pos(8), true}, {pos(9), true}, {pos(10), true}}
-	x.w.verify("q", x.ws, "", a, rows, pos(10), true, false)
-	x.w.verify("q", x.ws, "", b, rows, pos(10), true, false) // a refused call has no token: it changes nothing
+	_, _ = x.w.verify("q", x.ws, "", a, rows, pos(10), true, false)
+	_, _ = x.w.verify("q", x.ws, "", b, rows, pos(10), true, false) // a refused call has no token: it changes nothing
 	if x.tip("") != 1 {
 		t.Fatalf("tip %d moved over the unhandled row 2", x.tip(""))
 	}
@@ -45,14 +45,14 @@ func TestWatchRestartedPassDiscardsTheStaleCall(t *testing.T) {
 	}
 	x.deliver(1, 0)
 	x.deliver(10, 9)
-	_, a, _ := x.w.begin("q", x.ws, "", pos(1))
+	_, a, _ := x.w.begin("q", x.ws, "", pos(1), pos(10))
 	x.rows[2].marked = true
 	x.tick(time.Minute)
 	x.w.observe(x.now, "q", x.ws, PosHint{Position: pos(2)}) // below the cursor: the pass restarts
 	if s := x.stream(""); s.active != nil || s.scanning {
 		t.Fatalf("the pass must restart: %+v", s)
 	}
-	x.w.verify("q", x.ws, "", a, []catchRow{{pos(5), true}}, pos(10), true, false)
+	_, _ = x.w.verify("q", x.ws, "", a, []catchRow{{pos(5), true}}, pos(10), true, false)
 	if s := x.stream(""); s.tip != pos(1) || s.cursor != (Position{}) || s.scanning {
 		t.Fatalf("the stale call changed the stream: tip %v cursor %v", s.tip, s.cursor)
 	}
