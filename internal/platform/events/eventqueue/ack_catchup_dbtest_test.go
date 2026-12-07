@@ -34,7 +34,7 @@ func TestGapTriggersACatchUpFromPostgres(t *testing.T) {
 		}
 	}, m, c)
 	feed(t, d, f.delivered())
-	if len(signals) != 1 || signals[0].Reason != events.ReasonGap || signals[0].From.SyncID != 2 || signals[0].To.SyncID != 4 {
+	if len(signals) != 1 || signals[0].Reason != events.ReasonGap || signals[0].Queue != "events-index" || signals[0].Workspace != ws {
 		t.Fatalf("%+v", signals)
 	}
 	for _, id := range ids {
@@ -47,8 +47,8 @@ func TestGapTriggersACatchUpFromPostgres(t *testing.T) {
 	}
 }
 
-// Reorder: the transport delivers 4 before 3. Nothing is dropped; the gap seen at 4 pulls 3 from Postgres, the late arrival of 3 is a duplicate
-// (inbox, by event id) and, being below the tip the catch-up verified, raises nothing. The handler sees each event once.
+// Reorder: the transport delivers 4 before 3. Nothing is dropped; the first delivery of the stream reads the stream from Postgres (tip and cursor are
+// durable), which hands 3 and 4 to the handler; their deliveries are duplicates (inbox, by event id) below the verified tip and raise nothing.
 func TestReorderTriggersACatchUpAndNothingIsDropped(t *testing.T) {
 	e := startPG(t)
 	ws := uuid.New()
@@ -77,9 +77,6 @@ func TestReorderTriggersACatchUpAndNothingIsDropped(t *testing.T) {
 		if c.seen[id.String()] != 1 {
 			t.Fatalf("event %s handled %d times", id, c.seen[id.String()])
 		}
-	}
-	if got := c.order(); len(got) != 5 || got[2] != ids[3] || got[3] != ids[2] {
-		t.Fatalf("handled order %v (3 was handled by the catch-up right after 4)", got)
 	}
 }
 

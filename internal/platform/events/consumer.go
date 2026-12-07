@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -32,20 +34,29 @@ type DispatcherConfig struct {
 	Placement *tenancy.Placement
 	Registry  *ConsumerRegistry
 	Resolve   PayloadResolver
-	// OnCatchUp is told, after the delivery was handled and never instead of it, that a position hint shows a gap or a reorder; it may call Dispatcher.CatchUp.
-	// A catch-up cannot restore strict handler order: it runs after the newer event was handled and only guarantees that no event is missed. A gap that
-	// a catch-up could not fill (the missing event is still in flight) stays open and is signalled again on later deliveries of the stream, with back-off.
+	// OnCatchUp is told, after the delivery was handled and never instead of it, that the stream may have a gap; it may call Dispatcher.CatchUp (stateless: it
+	// re-reads the durable state of the stream, so a signal is only a request to look). A catch-up cannot restore strict handler order (it runs after the newer
+	// event was handled) and only guarantees that no relayed event is missed.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
-	Clock     clock.Clock // default clock.System(): paces the gap retries
+	// Limiter bounds the catch-up passes that run at once against one database pool, abandoned ones included. The composition root builds ONE per pool
+	// (NewCatchUpLimiter) and injects it into every Dispatcher on that pool; dispatchers do not find each other. MaxCatchUps sizes the private limiter (default 2) that a
+	// Dispatcher without an injected one creates for itself, which bounds only that dispatcher. Keep the limit well below the pool size: a hung handler holds a connection.
+	Limiter     *CatchUpLimiter
+	MaxCatchUps int
+	// PassBudget is how long one pass reads before it stops between pages and resumes at its durable cursor on the next call (default 20 s). A pass always reads one page.
+	PassBudget time.Duration
+	Clock      clock.Clock // default clock.System(): paces the gap retries
 }
 
 // Dispatcher runs the consumers of a queue for one relayed event: per consumer one transaction that claims the inbox, loads the envelope as
 // the tenant role and calls Handle, so a failing handler rolls the claim back and the redelivery runs it again. Handlers run inside that
 // transaction (ctx carries it, db.TxInfoFrom): keep them short, and enqueue a job for slow external work.
 type Dispatcher struct {
-	cfg   DispatcherConfig
-	gate  roleGate
-	watch watch
+	cfg     DispatcherConfig
+	gate    roleGate
+	store   catchStore
+	lim     atomic.Pointer[CatchUpLimiter]
+	deliver func(ctx context.Context, queue string, ws uuid.UUID, kind string, payload []byte) error // Deliver; a seam for the catch-up tests
 }
 
 func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
@@ -58,7 +69,9 @@ func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
 	if c.Clock == nil {
 		c.Clock = clock.System()
 	}
-	return &Dispatcher{cfg: c}, nil
+	d := &Dispatcher{cfg: c, store: pgCatchStore{db: c.DB, placement: c.Placement}}
+	d.deliver = d.Deliver
+	return d, nil
 }
 
 func permanent(format string, a ...any) error {

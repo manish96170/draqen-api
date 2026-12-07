@@ -35,7 +35,7 @@ func TestCatchUpReadUsesTheWorkspaceIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	mid := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC).UnixMicro()
-	rows, err := admin.Query(ctx, "EXPLAIN (COSTS OFF) "+catchupSQL, ws, 10, 0, mid, 200, 0, mid+60_000_000, 200, "", []string{"events-index"})
+	rows, err := admin.Query(ctx, "EXPLAIN (COSTS OFF) "+catchupSQL, ws, 10, 0, mid, 200, []string{"events-index"})
 	if err != nil {
 		t.Fatal(err)
 	}

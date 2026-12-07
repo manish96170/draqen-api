@@ -58,16 +58,14 @@ func TestStaleSendAfterLeaseLossNeverAdvancesTheFence(t *testing.T) {
 			if scalar[int](t, e.admin, "SELECT count(*) FROM outbox WHERE relayed_at IS NULL") != 0 || len(f.delivered()) != want {
 				t.Fatalf("deliveries %d, want %d", len(f.delivered()), want)
 			}
-			c, signals := &qprobe{probe{name: "c"}, "events-index"}, 0
-			d := ackDispatcher(t, e, func(context.Context, events.CatchUpSignal) { signals++ }, nil, c)
+			c := &qprobe{probe{name: "c"}, "events-index"}
+			d := selfCatching(t, e, nil, nil, c)
 			feed(t, d, f.delivered())
+			feed(t, d, f.delivered()) // a duplicate at or below the verified tip
 			for _, id := range e.ids(t, ws) {
 				if c.seen[id.String()] != 1 {
 					t.Fatalf("event %s handled %d times", id, c.seen[id.String()])
 				}
-			}
-			if signals != 0 {
-				t.Fatalf("a duplicate at or below the verified tip raises nothing (%d signals)", signals)
 			}
 		})
 	}
