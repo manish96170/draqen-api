@@ -13,10 +13,8 @@ import (
 )
 
 type outcome struct {
-	ok        bool  // finished: acked, or dead-lettered and recorded
-	cause     error // why it goes back to the queue
-	attempted bool  // OnDead already ran for this record
-	recErr    error // its error
+	ok    bool  // finished: acked
+	cause error // why it goes back to the queue
 }
 
 // delivery builds the Delivery of a record. ID is the SQS message id (stable across redeliveries of one message): it is NOT a jobs row
@@ -59,13 +57,8 @@ func (o SQSOptions) run(ctx context.Context, h queue.Handler, d queue.Delivery, 
 	if err == nil {
 		err = errors.New("adapters: handler nacked")
 	}
-	if queue.IsPermanent(err) || errors.Is(err, queue.ErrBadMessage) {
-		if o.OnDead == nil {
-			return outcome{cause: err}
-		}
-		rerr := o.OnDead(ctx, d, err)
-		return outcome{ok: rerr == nil, cause: err, attempted: true, recErr: rerr}
-	}
+	// A permanent failure or a malformed body is not acked either: the message goes back to the queue and follows the redrive policy, so the
+	// DLQ keeps it; it is recorded at its last receive (lastReceive), at-least-once: SQS duplicates can give several rows, and a lost final delivery or a recorder failure can leave none.
 	return outcome{cause: err}
 }
 
@@ -75,9 +68,9 @@ func (o SQSOptions) lastReceive(ctx context.Context, d queue.Delivery, oc outcom
 	if o.MaxReceive <= 0 || d.Attempt < o.MaxReceive || o.OnDead == nil {
 		return nil
 	}
-	err := oc.recErr
-	if !oc.attempted {
-		err = o.OnDead(ctx, d, oc.cause)
+	err := o.OnDead(ctx, d, oc.cause)
+	if errors.Is(err, ErrDeadUnrecorded) {
+		return nil // stays a batch item failure: SQS redrives it unrecorded, the batch is not retried for it
 	}
 	if err != nil {
 		return fmt.Errorf("adapters: DLQ record of %s failed at the last receive: %w", d.ID, err)
@@ -88,7 +81,7 @@ func (o SQSOptions) lastReceive(ctx context.Context, d queue.Delivery, oc outcom
 func call(ctx context.Context, h queue.Handler, d queue.Delivery) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("adapters: handler panicked (%T)", r)
+			err = fmt.Errorf("%w (%T)", errPanicked, r)
 		}
 	}()
 	return h(ctx, d)

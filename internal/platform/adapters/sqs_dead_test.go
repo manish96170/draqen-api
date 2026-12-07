@@ -21,21 +21,25 @@ func (r *deadRec) onDead(_ context.Context, d queue.Delivery, _ error) error {
 	return r.err
 }
 
-func TestDeadLettering(t *testing.T) {
+// A permanent failure and a malformed body are never acked: they go back to the queue (SQS redrives them) and are recorded at the last receive.
+func TestPermanentAndMalformedAreRedrivenNotAcked(t *testing.T) {
 	r := &deadRec{}
 	h := newH(t, func(_ context.Context, d queue.Delivery) error {
 		if d.Kind == "perm" {
 			return queue.Permanent(errors.New("no"))
 		}
-		return errors.New("flaky")
+		return nil
 	}, SQSOptions{Queue: "q", MaxReceive: 3, OnDead: r.onDead})
-	bad := SQSMessage{MessageID: "sqs-d", Body: "{", Attributes: map[string]string{}}
-	resp, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "perm", "1"), rec("b", "", "x", "2"), rec("c", "", "x", "3"), bad}})
-	if err != nil || failures(resp) != `{"batchItemFailures":[{"itemIdentifier":"sqs-b"},{"itemIdentifier":"sqs-c"}]}` {
-		t.Fatalf("%s %v", failures(resp), err)
+	bad := func(recv string) SQSMessage {
+		return SQSMessage{MessageID: "sqs-d", Body: "{", Attributes: map[string]string{"ApproximateReceiveCount": recv}}
 	}
-	if len(r.ids) != 3 || r.ids[0] != "sqs-a" || r.ids[1] != "sqs-c" || r.ids[2] != "sqs-d" {
-		t.Fatalf("dead %v", r.ids)
+	resp, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "perm", "1"), rec("b", "", "ok", "1"), bad("1")}})
+	if err != nil || failures(resp) != `{"batchItemFailures":[{"itemIdentifier":"sqs-a"},{"itemIdentifier":"sqs-d"}]}` || len(r.ids) != 0 {
+		t.Fatalf("first receive: %s %v %v", failures(resp), err, r.ids)
+	}
+	resp, err = h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "perm", "3"), bad("3")}})
+	if err != nil || len(resp.BatchItemFailures) != 2 || len(r.ids) != 2 || r.ids[0] != "sqs-a" || r.ids[1] != "sqs-d" {
+		t.Fatalf("last receive: %s %v %v", failures(resp), err, r.ids)
 	}
 }
 
