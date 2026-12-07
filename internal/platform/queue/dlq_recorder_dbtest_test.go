@@ -27,11 +27,12 @@ func TestDeadRecorderWritesTheEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk := func(w uuid.UUID, id, kind string) queue.Delivery {
-		return queue.Delivery{Message: queue.Message{Queue: "jobs-bulk", Kind: kind, WorkspaceID: w}, ID: id, Attempt: 5}
+	mkq := func(q string, w uuid.UUID, id, kind string) queue.Delivery {
+		return queue.Delivery{Message: queue.Message{Queue: q, Kind: kind, WorkspaceID: w}, ID: id, Attempt: 5}
 	}
+	mk := func(w uuid.UUID, id, kind string) queue.Delivery { return mkq("jobs-bulk", w, id, kind) }
 	ctx := context.Background()
-	for _, m := range []queue.Delivery{mk(ws, "sqs-1", "k"), mk(ws, "sqs-1", "k"), mk(ws, "sqs-2", "k"), mk(uuid.Nil, "sqs-3", "k")} {
+	for _, m := range []queue.Delivery{mk(ws, "sqs-1", "k"), mk(ws, "sqs-1", "k"), mk(ws, "sqs-2", "k"), mkq("jobs-import", ws, "sqs-1", "k"), mk(uuid.Nil, "sqs-3", "k")} {
 		if err := rec(ctx, m, queue.ErrBadMessage); err != nil {
 			t.Fatal(err)
 		}
@@ -42,14 +43,18 @@ func TestDeadRecorderWritesTheEvent(t *testing.T) {
 		}
 	}
 	var n, keys int
-	if err := admin.QueryRow(ctx, `SELECT count(*), count(DISTINCT idempotency_key) FROM outbox WHERE type = $1 AND workspace_id = $2`, adapters.DeadEventType, ws).Scan(&n, &keys); err != nil || n != 3 || keys != 2 {
+	if err := admin.QueryRow(ctx, `SELECT count(*), count(DISTINCT idempotency_key) FROM outbox WHERE type = $1 AND workspace_id = $2`, adapters.DeadEventType, ws).Scan(&n, &keys); err != nil || n != 4 || keys != 3 {
 		t.Fatalf("%d events, %d keys, %v", n, keys, err)
+	}
+	var entities int
+	if err := admin.QueryRow(ctx, `SELECT count(DISTINCT entity_id) FROM outbox WHERE type = $1 AND workspace_id = $2`, adapters.DeadEventType, ws).Scan(&entities); err != nil || entities != 3 {
+		t.Fatalf("%d entities (the same message id on two queues is two messages), %v", entities, err)
 	}
 	var class string
 	if err := admin.QueryRow(ctx, `SELECT envelope->'payload'->>'error' FROM outbox WHERE type = $1 LIMIT 1`, adapters.DeadEventType).Scan(&class); err != nil || class != "bad_message" {
 		t.Fatalf("error class %q %v", class, err)
 	}
-	if outboxCount(t, admin, adapters.DeadEventType) != 3 {
+	if outboxCount(t, admin, adapters.DeadEventType) != 4 {
 		t.Fatal("a system message, a malformed body or a forged workspace was recorded")
 	}
 }

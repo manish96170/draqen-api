@@ -114,3 +114,20 @@ func TestDeadRecorderWriteFailureIsReturned(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+// Equal SQS message ids on two queues are two messages: the key and the entity id carry the queue; a replay of one queue and id is stable.
+func TestDeadEventKeyAndEntityCarryTheQueue(t *testing.T) {
+	ws := uuid.New()
+	mk := func(q, id string) queue.Delivery {
+		d := deadDelivery(ws, id)
+		d.Queue = q
+		return d
+	}
+	a, b, again := DeadEvent(mk("jobs-bulk", "m"), nil), DeadEvent(mk("jobs-import", "m"), nil), DeadEvent(mk("jobs-bulk", "m"), nil)
+	if a.IdempotencyKey == b.IdempotencyKey || a.Entity.ID == b.Entity.ID {
+		t.Fatalf("two queues collide: %v %v", a.IdempotencyKey, b.IdempotencyKey)
+	}
+	if a.IdempotencyKey != again.IdempotencyKey || a.Entity.ID != again.Entity.ID {
+		t.Fatal("a replay must give the same key and entity id")
+	}
+}

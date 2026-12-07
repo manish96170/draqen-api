@@ -58,7 +58,7 @@ func (o SQSOptions) run(ctx context.Context, h queue.Handler, d queue.Delivery, 
 		err = errors.New("adapters: handler nacked")
 	}
 	// A permanent failure or a malformed body is not acked either: the message goes back to the queue and follows the redrive policy, so the
-	// DLQ keeps it; it is recorded once, at its last receive (lastReceive).
+	// DLQ keeps it; it is recorded at its last receive (lastReceive), at-least-once: SQS duplicates can give several rows, and a lost final delivery or a recorder failure can leave none.
 	return outcome{cause: err}
 }
 
