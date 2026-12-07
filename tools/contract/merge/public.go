@@ -27,6 +27,7 @@ func Public(doc map[string]any) (map[string]any, error) {
 	comps, _ := out["components"].(map[string]any)
 	p.components(comps)
 	checkSchemaKeywords(doc, &p.c)
+	checkLocalURIs(doc, &p.c)
 	if ps := p.c.list(); len(ps) > 0 {
 		return nil, ps
 	}

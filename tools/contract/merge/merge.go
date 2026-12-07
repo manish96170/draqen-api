@@ -44,6 +44,7 @@ func Merge(frags []Fragment) (*Result, error) {
 	aliasCycles(comps, c)
 	checkOverrides(doc, c)
 	checkSchemaKeywords(doc, c)
+	checkLocalURIs(doc, c)
 	for _, p := range Validate(doc, "merged") {
 		c.add(p.Code, "%s", p.Detail)
 	}

@@ -27,6 +27,11 @@ const (
 	kCallback
 	kComponents
 	kDiscriminator
+	kInfo
+	kContact
+	kLicense
+	kTag
+	kExternalDocs
 )
 
 // edge is the child at one key. A named edge is a map from any name to children of that pos; a list value is read element by element.
@@ -47,13 +52,16 @@ func one(k pos) edge   { return edge{k: k} }
 func named(k pos) edge { return edge{k: k, named: true} }
 
 var specs = map[pos]spec{
-	kRoot:        {keys: map[string]edge{"paths": one(kPaths), "webhooks": one(kWebhooks), "components": one(kComponents)}},
+	kRoot: {keys: map[string]edge{"paths": one(kPaths), "webhooks": one(kWebhooks), "components": one(kComponents),
+		"info": one(kInfo), "externalDocs": one(kExternalDocs), "tags": one(kTag)}},
+	kInfo:        {keys: map[string]edge{"contact": one(kContact), "license": one(kLicense)}},
+	kTag:         {keys: map[string]edge{"externalDocs": one(kExternalDocs)}},
 	kPaths:       {rest: kPathItem, ext: true},
 	kWebhooks:    {rest: kPathItem},
 	kCallback:    {rest: kPathItem, ext: true},
 	kResponses:   {rest: kResponse, ext: true},
 	kPathItem:    {keys: operationEdges()},
-	kOperation:   {keys: map[string]edge{"parameters": one(kParameter), "requestBody": one(kRequestBody), "responses": one(kResponses), "callbacks": named(kCallback)}},
+	kOperation:   {keys: map[string]edge{"parameters": one(kParameter), "requestBody": one(kRequestBody), "responses": one(kResponses), "callbacks": named(kCallback), "externalDocs": one(kExternalDocs)}},
 	kParameter:   {keys: map[string]edge{"schema": one(kSchema), "content": named(kMediaType), "examples": named(kExample)}},
 	kRequestBody: {keys: map[string]edge{"content": named(kMediaType)}},
 	kResponse:    {keys: map[string]edge{"headers": named(kHeader), "content": named(kMediaType), "links": named(kLink)}},
@@ -75,7 +83,7 @@ func operationEdges() map[string]edge {
 }
 
 func schemaEdges() map[string]edge {
-	m := map[string]edge{"discriminator": one(kDiscriminator)}
+	m := map[string]edge{"discriminator": one(kDiscriminator), "externalDocs": one(kExternalDocs)}
 	for _, k := range []string{"allOf", "anyOf", "oneOf", "prefixItems", "not", "if", "then", "else", "items", "contains", "propertyNames",
 		"additionalProperties", "unevaluatedItems", "unevaluatedProperties", "contentSchema"} {
 		m[k] = one(kSchema)
