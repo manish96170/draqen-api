@@ -25,7 +25,10 @@ func Render(dir string) (map[string][]byte, error) {
 	if out[FileOpenAPIJSON], err = JSON(res.Doc); err != nil {
 		return nil, err
 	}
-	pub := Public(res.Doc)
+	pub, err := Public(res.Doc)
+	if err != nil {
+		return nil, err
+	}
 	if ps := Validate(pub, "public"); len(ps) > 0 {
 		return nil, ps
 	}

@@ -74,7 +74,7 @@ func TestNestedParameterRefs(t *testing.T) {
 
 func TestPublicReachabilityDecodesPointerSegments(t *testing.T) {
 	a := mod("/x", "get", "getA", "  schemas:\n    Foo: {type: object}\n    A/B: {type: object}\n    Orphan: {type: object}\n")
-	a = strings.Replace(a, "      responses:", "      x-a: {$ref: '#/components/schemas/%46oo'}\n      x-b: {$ref: '#/components/schemas/A~1B'}\n      responses:", 1)
+	a = strings.Replace(a, "      responses:\n", "      responses:\n        \"200\": {description: ok, content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/%46oo'}, {$ref: '#/components/schemas/A~1B'}]}}}}\n", 1)
 	out, err := render(t, map[string]string{"a.yaml": a})
 	if err != nil {
 		t.Fatal(err)

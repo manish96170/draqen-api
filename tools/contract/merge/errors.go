@@ -22,6 +22,9 @@ const (
 	CodeBaseMissing        = "E_BASE_MISSING"
 	CodeParse              = "E_PARSE"
 	CodeYAMLTooComplex     = "E_YAML_TOO_COMPLEX"
+	CodeYAMLMergeKey       = "E_YAML_MERGE_KEY"
+	CodeYAMLKeyNotPlain    = "E_YAML_KEY_NOT_PLAIN"
+	CodeInternalNotBool    = "E_INTERNAL_NOT_BOOL"
 	CodeInputTooLarge      = "E_INPUT_TOO_LARGE"
 	CodeInputRejected      = "E_INPUT_REJECTED"
 )

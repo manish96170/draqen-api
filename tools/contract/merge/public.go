@@ -1,25 +1,38 @@
 package merge
 
+import "strings"
+
 // Public is the public view (RULE-5): operations with x-internal: true are dropped from paths, webhooks, callbacks (any depth)
-// and reusable path items; emptied callbacks and path items go with them. Then every component no remaining operation reaches
-// is dropped. Security schemes stay. The input is not changed.
-func Public(doc map[string]any) map[string]any {
+// and reusable path items; emptied callbacks and path items go with them. A path item that is a $ref to components.pathItems is
+// replaced by a pruned copy of its target (siblings of the $ref win), so an internal operation never survives through a reference
+// and the shared target stays as it is for other users. A reference that cannot be followed fails closed with E_PUBLIC_UNPRUNABLE.
+// Then every component no remaining operation reaches is dropped. Security schemes stay. The input is not changed.
+func Public(doc map[string]any) (map[string]any, error) {
 	out, _ := deepCopy(doc).(map[string]any)
+	p := newPruner(doc)
 	for _, section := range []string{"paths", "webhooks"} {
 		items, ok := out[section].(map[string]any)
 		if !ok {
 			continue
 		}
 		for name, v := range items {
-			if item, isMap := v.(map[string]any); isMap && !pruneItem(item) {
+			if section == "paths" && strings.HasPrefix(name, "x-") {
+				continue
+			}
+			if item, isMap := v.(map[string]any); isMap && !p.item(item) {
 				delete(items, name)
 			}
 		}
 	}
 	comps, _ := out["components"].(map[string]any)
-	pruneComponents(comps)
+	p.components(comps)
+	checkSchemaKeywords(doc, &p.c)
+	checkLocalURIs(doc, &p.c)
+	if ps := p.c.list(); len(ps) > 0 {
+		return nil, ps
+	}
 	out["components"] = reachable(comps, out)
-	return out
+	return out, nil
 }
 
 func deepCopy(v any) any {
@@ -40,96 +53,37 @@ func deepCopy(v any) any {
 	return v
 }
 
-// pruneItem removes internal operations from one path item and reports whether it still has an operation (or is a $ref).
-func pruneItem(item map[string]any) bool {
-	if _, ok := item["$ref"]; ok {
-		return true
-	}
-	ops := 0
-	for _, k := range methodOrder {
-		op, ok := item[k].(map[string]any)
-		if !ok {
-			continue
-		}
-		if op["x-internal"] == true {
-			delete(item, k)
-			continue
-		}
-		pruneCallbacks(op)
-		ops++
-	}
-	return ops > 0
-}
-
-func pruneCallbacks(op map[string]any) {
-	cbs, ok := op["callbacks"].(map[string]any)
-	if !ok {
-		return
-	}
-	for name, v := range cbs {
-		if cb, isMap := v.(map[string]any); isMap && !pruneCallback(cb) {
-			delete(cbs, name)
-		}
-	}
-	if len(cbs) == 0 {
-		delete(op, "callbacks")
-	}
-}
-
-// pruneCallback prunes every path item of a callback object and reports whether any is left.
-func pruneCallback(cb map[string]any) bool {
-	if _, ok := cb["$ref"]; ok {
-		return true
-	}
-	for expr, v := range cb {
-		if item, isMap := v.(map[string]any); isMap && !pruneItem(item) {
-			delete(cb, expr)
-		}
-	}
-	return len(cb) > 0
-}
-
-// pruneComponents applies the same rule to reusable callbacks and path items. A component that empties stays, so references to it hold.
-func pruneComponents(comps map[string]any) {
-	cbs, _ := comps["callbacks"].(map[string]any)
-	for _, v := range cbs {
-		if cb, ok := v.(map[string]any); ok {
-			pruneCallback(cb)
-		}
-	}
-	items, _ := comps["pathItems"].(map[string]any)
-	for _, v := range items {
-		if item, ok := v.(map[string]any); ok {
-			pruneItem(item)
-		}
-	}
-}
-
 func reachable(comps map[string]any, doc map[string]any) map[string]any {
-	type key struct{ kind, name string }
-	keep := map[key]bool{}
-	var queue []key
+	keep := map[compKey]bool{}
+	var queue []compKey
 	visit := func(ref string) {
 		kind, name, ok := componentKey(ref)
-		if k := (key{kind, name}); ok && !keep[k] {
+		if k := (compKey{kind, name}); ok && !keep[k] {
 			keep[k] = true
 			queue = append(queue, k)
 		}
 	}
-	refsIn(doc["paths"], visit)
-	refsIn(doc["webhooks"], visit)
+	owners := operationOwners(comps)
+	onID := func(id string) {
+		for _, k := range owners[id] {
+			visit("#/components/" + escape(k.kind) + "/" + escape(k.name))
+		}
+	}
+	into := func(ref, _ string) { visit(ref) }
+	walkEdges(doc["paths"], kPaths, into, onID)
+	walkEdges(doc["webhooks"], kWebhooks, into, onID)
 	for len(queue) > 0 {
 		k := queue[0]
 		queue = queue[1:]
 		items, _ := comps[k.kind].(map[string]any)
-		refsIn(items[k.name], visit)
+		walkEdges(items[k.name], componentKind(k.kind), into, onID)
 	}
 	out := map[string]any{}
 	for kind, v := range comps {
 		items, _ := v.(map[string]any)
 		sub := map[string]any{}
 		for name, c := range items {
-			if keep[key{kind, name}] || kind == "securitySchemes" {
+			if keep[compKey{kind, name}] || kind == "securitySchemes" {
 				sub[name] = c
 			}
 		}
