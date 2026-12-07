@@ -85,13 +85,10 @@ func has(ps []Param, name string) bool {
 	return false
 }
 
-// permissions reads x-permissions, and the alias x-permission that F28 8.2 and the routes generator both accept.
+// permissions reads x-permissions (the singular alias was rewritten out of the fragments by F00-U74).
 func permissions(op map[string]any) []string {
 	if v, ok := op["x-permissions"]; ok {
 		return strs(v)
-	}
-	if s, ok := op["x-permission"].(string); ok {
-		return []string{s}
 	}
 	return []string{}
 }

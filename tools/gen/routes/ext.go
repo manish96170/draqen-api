@@ -55,9 +55,6 @@ func cost(op map[string]any, loc string, p *Problems) router.CostSpec {
 	var err error
 	if v, ok := op["x-cost"]; ok {
 		c, err = parseCost(v)
-	} else if v, ok := op["x-rate-cost"]; ok {
-		p.warnf(loc, "x-rate-cost is an alias, use x-cost")
-		c, err = parseRateCost(v)
 	}
 	if err != nil {
 		p.errf(loc, "%v", err)
@@ -108,14 +105,6 @@ func visibility(op map[string]any, m *Meta, loc string, p *Problems) {
 	m.VisibilityAtom, _ = d["atom"].(string)
 	if m.VisibilityEntity == "" || m.VisibilityAtom == "" {
 		p.errf(loc, "x-visibility needs entity and atom")
-	}
-}
-
-func unknownExt(op map[string]any, loc string, p *Problems) {
-	for k := range op {
-		if strings.HasPrefix(k, "x-") && !knownExt[k] {
-			p.errf(loc, "unknown extension %s (add it to the generator or remove it)", k)
-		}
 	}
 }
 

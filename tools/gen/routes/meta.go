@@ -31,11 +31,3 @@ const (
 )
 
 var methods = []string{"get", "put", "post", "delete", "patch"}
-
-var knownExt = map[string]bool{
-	"x-permissions": true, "x-permission": true, "x-entitlement": true, "x-cost": true,
-	"x-rate-cost": true, "x-idempotent": true, "x-module": true, "x-auth": true,
-	"x-body-limit": true, "x-timeout-ms": true, "x-pin": true, "x-visibility": true,
-	"x-audit": true, "x-write-envelope": true, "x-slice": true, "x-mints-secret": true,
-	"x-reveal-once": true, "x-escalation-check": true, "x-draqen-deprecated": true,
-}
