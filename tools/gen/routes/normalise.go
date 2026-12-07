@@ -2,6 +2,11 @@ package main
 
 import "strings"
 
+// sink receives extension problems; the location is built only when a problem is kept.
+type sink interface {
+	report(at func() string, format string, a ...any)
+}
+
 func isExt(k string) bool {
 	return len(k) > 1 && (k[0] == 'x' || k[0] == 'X') && k[1] == '-'
 }
@@ -33,48 +38,48 @@ var rejected = map[string]string{
 var textExt = []string{"x-draqen-stability", "x-draqen-module", "x-alias-of", "x-age", "x-draqen-filter"}
 
 // normalise rejects renamed, unknown and mis-typed extensions on one object and checks the deprecation pairing.
-func normalise(m map[string]any, at func() string, p *Problems) {
+func normalise(m map[string]any, at func() string, p sink) {
 	for k := range m {
 		if !isExt(k) {
 			continue
 		}
 		if k != strings.ToLower(k) {
-			p.errf(at(), "extension %s must be lower case (%s)", k, strings.ToLower(k))
+			p.report(at, "extension %s must be lower case (%s)", k, strings.ToLower(k))
 			continue
 		}
 		if hint, ok := renamed[k]; ok {
-			p.errf(at(), "%s was renamed: %s", k, hint)
+			p.report(at, "%s was renamed: %s", k, hint)
 		} else if why, ok := rejected[k]; ok {
-			p.errf(at(), "unknown extension %s (%s)", k, why)
+			p.report(at, "unknown extension %s (%s)", k, why)
 		} else if !knownExt[k] {
-			p.errf(at(), "unknown extension %s (add it to the generator or remove it)", k)
+			p.report(at, "unknown extension %s (add it to the generator or remove it)", k)
 		}
 	}
 	for _, k := range []string{"x-internal", "x-draqen-paginated"} {
 		if v, ok := m[k]; ok {
 			if _, isBool := v.(bool); !isBool {
-				p.errf(at(), "%s must be a boolean", k)
+				p.report(at, "%s must be a boolean", k)
 			}
 		}
 	}
 	for _, k := range textExt {
 		if v, ok := m[k]; ok {
 			if s, isStr := v.(string); !isStr || strings.TrimSpace(s) == "" {
-				p.errf(at(), "%s must be a non-empty string", k)
+				p.report(at, "%s must be a non-empty string", k)
 			}
 		}
 	}
 	if v, ok := m["x-error-codes"]; ok {
 		if _, isMap := v.(map[string]any); !isMap {
-			p.errf(at(), "x-error-codes must be a map of code to status")
+			p.report(at, "x-error-codes must be a map of code to status")
 		}
 	}
 	d, _ := m["deprecated"].(bool)
 	_, hasMeta := m["x-draqen-deprecated"]
 	if _, isOp := m["responses"]; isOp && d && !hasMeta {
-		p.errf(at(), "deprecated: true needs x-draqen-deprecated {since, sunset, replacement}")
+		p.report(at, "deprecated: true needs x-draqen-deprecated {since, sunset, replacement}")
 	}
 	if hasMeta && !d {
-		p.errf(at(), "x-draqen-deprecated needs deprecated: true")
+		p.report(at, "x-draqen-deprecated needs deprecated: true")
 	}
 }

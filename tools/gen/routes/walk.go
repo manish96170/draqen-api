@@ -1,123 +1,164 @@
 package main
 
 import (
+	"fmt"
+	"sort"
 	"strings"
 )
 
 const (
 	maxWalkDepth = 100
 	maxWalkNodes = 500000
+	maxWalkErrs  = 100
 )
 
-// nameMaps are the keys whose value maps names (not keywords) to objects, so their direct keys are not extension candidates.
-var nameMaps = map[string]bool{
-	"properties": true, "patternProperties": true, "$defs": true, "definitions": true, "schemas": true,
-	"responses": true, "parameters": true, "requestBodies": true, "headers": true,
-	"securitySchemes": true, "links": true, "callbacks": true, "pathItems": true,
-	"webhooks": true, "content": true, "encoding": true, "mapping": true, "variables": true, "scopes": true,
-	"dependentSchemas": true,
+type seg struct {
+	key string
+	idx int // >= 0 for a list element
 }
-
-// payloadKeys hold example payloads and defaults, never contract extensions.
-var payloadKeys = map[string]bool{"example": true, "default": true, "const": true, "enum": true}
-
-type kind int
-
-const (
-	kObject   kind = iota // an ordinary keyword object
-	kNames                // a map of names to objects
-	kExample              // an Example Object: its value is a payload
-	kPaths                // the Paths Object
-	kExamples             // a map of names to Example Objects
-)
 
 type walker struct {
-	p     *Problems
-	path  []string
-	nodes int
-	over  bool
+	path   []seg
+	nodes  int
+	over   string // "", "depth" or "nodes"
+	overAt string
+	sorted bool
+	msgs   []string
+	more   int
+	file   string
+	at     func() string
 }
 
-func (w *walker) loc() string { return strings.Join(w.path, " ") }
+func newWalker(file string, sorted bool) *walker {
+	w := &walker{file: file, sorted: sorted}
+	w.at = w.loc
+	return w
+}
+
+func (w *walker) loc() string {
+	var b strings.Builder
+	b.WriteString(w.file)
+	for _, s := range w.path {
+		if s.idx >= 0 {
+			fmt.Fprintf(&b, "[%d]", s.idx)
+		} else {
+			b.WriteString(" " + s.key)
+		}
+	}
+	return b.String()
+}
+
+func (w *walker) report(at func() string, format string, a ...any) {
+	if len(w.msgs) >= maxWalkErrs {
+		w.more++
+		return
+	}
+	w.msgs = append(w.msgs, at()+": "+fmt.Sprintf(format, a...))
+}
+
+// visit counts one node and stops the walk at the depth or node cap.
+func (w *walker) visit() bool {
+	if w.over != "" {
+		return false
+	}
+	w.nodes++
+	if len(w.path) > maxWalkDepth {
+		w.over, w.overAt = "depth", w.loc()
+	} else if w.nodes > maxWalkNodes {
+		w.over = "nodes"
+	}
+	return w.over == ""
+}
 
 // normaliseDoc validates every extension key of a document: operations, nested callbacks and webhooks, and components.
 func normaliseDoc(file string, doc map[string]any, p *Problems) {
-	w := &walker{p: p, path: []string{file}}
-	w.walk(doc, kObject)
-}
-
-func (w *walker) tooBig() bool {
-	if w.over {
-		return true
+	w := newWalker(file, false)
+	w.walk(doc, kRoot)
+	if w.over != "" {
+		w = newWalker(file, true) // a sorted second pass makes the reported location deterministic
+		w.walk(doc, kRoot)
+		if w.over == "depth" {
+			p.errf(w.overAt, "document is nested deeper than %d levels", maxWalkDepth)
+		} else {
+			p.errf(file, "document has more than %d objects", maxWalkNodes)
+		}
+		return
 	}
-	w.nodes++
-	if len(w.path) > maxWalkDepth || w.nodes > maxWalkNodes {
-		w.over = true
-		w.p.errf(w.loc(), "document is nested deeper than %d levels or has more than %d objects", maxWalkDepth, maxWalkNodes)
+	p.Errors = append(p.Errors, w.msgs...)
+	if w.more > 0 {
+		p.errf(file, "%d more extension problems not shown", w.more)
 	}
-	return w.over
 }
 
 func (w *walker) walk(node any, k kind) {
 	switch t := node.(type) {
 	case map[string]any:
-		if w.tooBig() {
-			return
-		}
 		w.object(t, k)
 	case []any:
-		for _, v := range t {
-			w.walk(v, kObject)
+		child := k
+		if sp := specs[k]; sp != nil && sp.array {
+			child = sp.child
+		}
+		for i, v := range t {
+			if !w.visit() {
+				return
+			}
+			w.path = append(w.path, seg{idx: i})
+			w.walk(v, child)
+			w.path = w.path[:len(w.path)-1]
 		}
 	}
 }
 
 func (w *walker) object(t map[string]any, k kind) {
-	if k == kPaths {
-		for key, v := range t {
-			w.path = append(w.path, key)
-			switch {
-			case strings.HasPrefix(key, "/"):
-				w.walk(v, kObject)
-			case isExt(key):
-				w.p.errf(w.loc(), "extensions are not allowed on the paths object")
-			default:
-				w.p.errf(w.loc(), "paths key must start with / or x-")
-			}
-			w.path = w.path[:len(w.path)-1]
+	sp := specs[k]
+	if sp == nil || sp.array {
+		return
+	}
+	if !sp.names {
+		normalise(t, w.at, w)
+	}
+	if w.sorted {
+		keys := make([]string, 0, len(t))
+		for key := range t {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			w.entry(sp, key, t[key])
 		}
 		return
 	}
-	if k == kNames || k == kExamples {
-		child := kObject
-		if k == kExamples {
-			child = kExample
-		}
-		for key, v := range t {
-			w.path = append(w.path, key)
-			w.walk(v, child)
-			w.path = w.path[:len(w.path)-1]
-		}
-		return
-	}
-	normalise(t, w.loc, w.p)
 	for key, v := range t {
-		child := kObject
-		switch {
-		case isExt(key), payloadKeys[key], k == kExample && (key == "value" || key == "externalValue"):
-			continue
-		case key == "paths":
-			child = kPaths
-		case key == "examples":
-			if _, isMap := v.(map[string]any); !isMap {
-				continue
-			}
-			child = kExamples
-		case nameMaps[key]:
-			child = kNames
+		w.entry(sp, key, v)
+		if w.over != "" {
+			return
 		}
-		w.path = append(w.path, key)
-		w.walk(v, child)
-		w.path = w.path[:len(w.path)-1]
+	}
+}
+
+func (w *walker) entry(sp *spec, key string, v any) {
+	if !w.visit() {
+		return
+	}
+	w.path = append(w.path, seg{key: key, idx: -1})
+	defer func() { w.path = w.path[:len(w.path)-1] }()
+	switch {
+	case sp.names:
+		w.walk(v, sp.child)
+	case sp.ext && isExt(key):
+		if sp.noExt {
+			w.report(w.at, "extensions are not allowed on the paths object")
+		}
+	case sp.ext:
+		if sp.prefix != "" && !strings.HasPrefix(key, sp.prefix) {
+			w.report(w.at, "paths key must start with / or x-")
+			return
+		}
+		w.walk(v, sp.child)
+	default:
+		if child, ok := sp.fields[key]; ok {
+			w.walk(v, child)
+		}
 	}
 }

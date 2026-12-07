@@ -15,6 +15,10 @@ func (p *Problems) errf(loc, format string, a ...any) {
 	p.Errors = append(p.Errors, loc+": "+fmt.Sprintf(format, a...))
 }
 
+func (p *Problems) report(at func() string, format string, a ...any) {
+	p.errf(at(), format, a...)
+}
+
 func (p *Problems) sorted() {
 	sort.Strings(p.Errors)
 	sort.Strings(p.Warnings)
