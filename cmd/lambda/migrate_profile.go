@@ -9,22 +9,9 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// physicalID is the stable id of the migrate custom resource: an Update never replaces it, so a Delete never has anything to undo.
+// physicalID is the stable id a Create gives the migrate custom resource. Update and Delete answer with the id they were sent, which the CDK
+// Provider requires.
 const physicalID = "draqen-migrate"
-
-// customResourceEvent is the part of a CloudFormation custom-resource event (CDK Provider onEvent) the profile reads.
-type customResourceEvent struct {
-	RequestType        string `json:"RequestType"` // Create, Update or Delete
-	PhysicalResourceID string `json:"PhysicalResourceId"`
-	Properties         struct {
-		Contract bool `json:"Contract"` // also run contract files behind their gate; never set by the expand deploy
-	} `json:"ResourceProperties"`
-}
-
-type customResourceResult struct {
-	PhysicalResourceID string         `json:"PhysicalResourceId"`
-	Data               map[string]any `json:"Data"`
-}
 
 // isMigrateProfile: DB_PROFILE=migrate selects this profile instead of the HTTP adapter (the function holds the migration DSN only).
 func isMigrateProfile(getenv func(string) string) bool {
@@ -47,17 +34,37 @@ func runMigrateProfile(ctx context.Context, in boot.Inputs, hc *http.Client, run
 		return 2
 	}
 	h := boot.Typed(func(ctx context.Context, ev customResourceEvent) (customResourceResult, error) {
-		res := customResourceResult{PhysicalResourceID: physicalID, Data: map[string]any{}}
-		if ev.RequestType == "Delete" {
-			return res, nil
-		}
-		recs, err := boot.MigrateUp(ctx, in, run, ev.Properties.Contract)
-		res.Data["Applied"] = len(recs)
-		return res, err
+		return handleEvent(ctx, in, run, ev)
 	})
 	if err := boot.RunLambda(ctx, rt, h); err != nil {
 		boot.Report(in.Out, "lambda: runtime loop failed", err)
 		return 1
 	}
 	return 0
+}
+
+// handleEvent: only Create and Update reach the database, and only after the properties parsed. Delete is a no-op that answers with the
+// incoming physical id and never reads the properties. Any other or missing RequestType is an error that touches nothing.
+func handleEvent(ctx context.Context, in boot.Inputs, run boot.MigrateRun, ev customResourceEvent) (customResourceResult, error) {
+	id := ev.PhysicalResourceID
+	if id == "" {
+		id = physicalID
+	}
+	res := customResourceResult{PhysicalResourceID: id, Data: map[string]any{}}
+	switch ev.RequestType {
+	case "Delete":
+		return res, nil
+	case "Create":
+		res.PhysicalResourceID = physicalID
+	case "Update":
+	default:
+		return customResourceResult{}, badEvent("RequestType must be Create, Update or Delete")
+	}
+	props, err := parseProperties(ev.Properties)
+	if err != nil {
+		return customResourceResult{}, err
+	}
+	recs, err := boot.MigrateUp(ctx, in, run, bool(props.Contract))
+	res.Data["Applied"] = len(recs)
+	return res, err
 }

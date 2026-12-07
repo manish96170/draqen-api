@@ -25,7 +25,7 @@ func main() {
 	events.Configure(plan.EventsDeps())
 	obs.Configure(plan.ObsConfig())
 
-	code = run(ctx, plan, r, os.Getenv, hc)
+	code = run(ctx, plan, r, boot.RuntimeGetenv(os.Getenv, plan.Profile), hc)
 	stop()
 	os.Exit(code)
 }

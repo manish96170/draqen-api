@@ -16,7 +16,7 @@ import (
 func main() {
 	ctx, stop := boot.SignalContext(context.Background())
 	in := boot.OS()
-	if code := bootMigrate(ctx, &in, nil); code != 0 {
+	if code := bootMigrate(ctx, in, nil); code != 0 {
 		stop()
 		os.Exit(code)
 	}
@@ -29,7 +29,7 @@ func main() {
 	events.Configure(plan.EventsDeps())
 	obs.Configure(plan.ObsConfig())
 
-	code = run(ctx, plan, os.Getenv)
+	code = run(ctx, plan, boot.RuntimeGetenv(os.Getenv, plan.Profile))
 	stop()
 	os.Exit(code)
 }

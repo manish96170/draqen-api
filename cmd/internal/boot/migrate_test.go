@@ -3,6 +3,7 @@ package boot
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -22,34 +23,43 @@ func (r *recorder) run(_ context.Context, p migrate.UpParams) ([]migrate.Record,
 
 func in(kv ...string) Inputs { return Inputs{Lookup: bootest.Env(kv...)} }
 
-func TestMigrateOnBootIsOffByDefaultAndHidesTheDSN(t *testing.T) {
+func osIn(t *testing.T, kv ...string) Inputs {
+	t.Helper()
+	for i := 0; i+1 < len(kv); i += 2 {
+		t.Setenv(kv[i], kv[i+1])
+	}
+	return Inputs{Lookup: os.LookupEnv}
+}
+
+func TestMigrateOnBootIsOffByDefaultAndLeavesTheVariablesForThePlanToRefuse(t *testing.T) {
 	for _, kv := range [][]string{{"DB_MIGRATE_DSN", "d"}, {"MIGRATE_ON_BOOT", "false", "DB_MIGRATE_DSN", "d"}} {
 		r := &recorder{}
-		lk, err := MigrateOnBoot(context.Background(), in(kv...), r.run)
-		if err != nil || len(r.got) != 0 {
+		if err := MigrateOnBoot(context.Background(), osIn(t, kv...), r.run); err != nil || len(r.got) != 0 {
 			t.Fatalf("%v %v", err, r.got)
 		}
-		if _, ok := lk("DB_MIGRATE_DSN"); ok {
-			t.Fatal("the plan must not see the migration DSN")
+		if os.Getenv("DB_MIGRATE_DSN") != "d" {
+			t.Fatal("an off boot step must not touch the environment")
 		}
 	}
 }
 
-func TestMigrateOnBootRunsExpandOnlyWithTheEnvironment(t *testing.T) {
+func TestMigrateOnBootRunsExpandOnlyThenDropsTheOwnerDSN(t *testing.T) {
 	r := &recorder{}
-	lk, err := MigrateOnBoot(context.Background(), in("MIGRATE_ON_BOOT", "true", "STAGE", "dev", "DB_MIGRATE_DSN", "dsn", "APP_RELEASE", "1.2.3", "DB_APP_DSN", "a"), r.run)
-	if err != nil || len(r.got) != 1 || r.got[0].DSN != "dsn" || r.got[0].Release != "1.2.3" || r.got[0].Contract {
+	in := osIn(t, "MIGRATE_ON_BOOT", "true", "STAGE", "dev", "DB_MIGRATE_DSN", "dsn", "DB_MIGRATE_DSN_SSM", "", "APP_RELEASE", "1.2.3")
+	if err := MigrateOnBoot(context.Background(), in, r.run); err != nil || len(r.got) != 1 || r.got[0].DSN != "dsn" || r.got[0].Release != "1.2.3" || r.got[0].Contract {
 		t.Fatalf("%v %+v", err, r.got)
 	}
-	if v, _ := lk("DB_APP_DSN"); v != "a" {
-		t.Fatal("other settings must pass through")
+	for _, k := range ownerVars {
+		if _, ok := os.LookupEnv(k); ok {
+			t.Errorf("%s is still in the process environment", k)
+		}
 	}
-	if _, ok := lk("DB_MIGRATE_DSN_SSM"); ok {
-		t.Fatal("the SSM reference must be hidden too")
+	if os.Getenv("APP_RELEASE") != "1.2.3" {
+		t.Error("other variables must stay")
 	}
 }
 
-func TestMigrateOnBootFailsClosed(t *testing.T) {
+func TestMigrateOnBootFailsClosedAndStillDropsTheDSN(t *testing.T) {
 	cases := map[string][]string{
 		"bad value":  {"MIGRATE_ON_BOOT", "maybe", "DB_MIGRATE_DSN", "d"},
 		"prod stage": {"MIGRATE_ON_BOOT", "true", "STAGE", "prod", "DB_MIGRATE_DSN", "d", "APP_RELEASE", "1.0.0"},
@@ -57,17 +67,27 @@ func TestMigrateOnBootFailsClosed(t *testing.T) {
 		"both dsns":  {"MIGRATE_ON_BOOT", "true", "DB_MIGRATE_DSN", "d", "DB_MIGRATE_DSN_SSM", "/p"},
 	}
 	for name, kv := range cases {
-		r := &recorder{}
-		if lk, err := MigrateOnBoot(context.Background(), in(kv...), r.run); err == nil || lk != nil || len(r.got) != 0 {
-			t.Errorf("%s: err=%v ran=%d", name, err, len(r.got))
+		t.Run(name, func(t *testing.T) {
+			r := &recorder{}
+			if err := MigrateOnBoot(context.Background(), osIn(t, kv...), r.run); err == nil || len(r.got) != 0 {
+				t.Errorf("err=%v ran=%d", err, len(r.got))
+			}
+			if name != "bad value" && os.Getenv("DB_MIGRATE_DSN") != "" {
+				t.Error("the owner DSN stayed in the environment")
+			}
+		})
+	}
+	t.Run("run failure", func(t *testing.T) {
+		r := &recorder{err: &migrate.StepError{Module: "m", Version: 1, Name: "n", Code: "42601"}}
+		err := MigrateOnBoot(context.Background(), osIn(t, "MIGRATE_ON_BOOT", "true", "DB_MIGRATE_DSN", "secret-dsn"), r.run)
+		var se *SafeError
+		if !errors.As(err, &se) || se.Class != "migrate" || strings.Contains(se.Msg, "secret-dsn") || !strings.Contains(se.Msg, "42601") {
+			t.Fatalf("%v", err)
 		}
-	}
-	r := &recorder{err: &migrate.StepError{Module: "m", Version: 1, Name: "n", Code: "42601"}}
-	_, err := MigrateOnBoot(context.Background(), in("MIGRATE_ON_BOOT", "true", "DB_MIGRATE_DSN", "secret-dsn"), r.run)
-	var se *SafeError
-	if !errors.As(err, &se) || se.Class != "migrate" || strings.Contains(se.Msg, "secret-dsn") || !strings.Contains(se.Msg, "42601") {
-		t.Fatalf("%v", err)
-	}
+		if os.Getenv("DB_MIGRATE_DSN") != "" {
+			t.Fatal("a failed step must drop the DSN too")
+		}
+	})
 }
 
 func TestMigrateDSNFromSSMReadsOnce(t *testing.T) {
