@@ -26,7 +26,7 @@ func TestFinding1UnrelayedRowBelowAFirstDeliveryAndARestartIsNotSkipped(t *testi
 	if _, err := w.catchUp(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	wantState(t, w, Position{}, pos(3))
+	wantState(t, w, Position{}, Position{}) // a blocked pass ends at the tip: the next one reads everything again
 	if w.effect(1) != 0 || w.effect(2) != 1 || w.effect(3) != 1 {
 		t.Fatal("rows 2 and 3 are handled, 1 has not arrived")
 	}
@@ -72,7 +72,7 @@ func TestFinding2AnAbandonedRangeResumesAtTheDurableCursorAndRescansFromTheTip(t
 	if w.froms[0] != pos(2000) || w.effect(2500) != 1 || w.effect(1500) != 1 {
 		t.Fatalf("the call must resume at the cursor: %+v", w.froms)
 	}
-	wantState(t, w, Position{}, pos(2500)) // the pass ended behind row 1, which is remembered: the next call goes on from the end, it does not read the rows again
+	wantState(t, w, Position{}, Position{}) // the pass ended behind row 1: the next pass starts again at the tip
 	w.mark(1)
 	w.clk.Advance(2 * gapBackoff)
 	w.froms = nil

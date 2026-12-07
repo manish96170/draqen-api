@@ -19,7 +19,6 @@ func (m *model) settle() {
 			w.mark(r.n)
 		}
 	}
-	w.clk.Advance(fullEvery + time.Minute)                            // the late commits are looked for within this bound
 	for i := 0; i < 1000 && w.d.limiter().inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back
 		time.Sleep(time.Millisecond)
 	}

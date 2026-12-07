@@ -28,30 +28,41 @@ func TestAFailureStreakStartsTheClock(t *testing.T) {
 	}
 }
 
-// Round 6, finding 3: the healthy rows behind a blocker are not delivered again on every pass: six passes feed each of the 100 rows once; the blocker, relayed later, is
-// found by position and the tip moves to the end.
-func TestRowsBehindABlockerAreNotDeliveredAgainOnEveryPass(t *testing.T) {
+// Every blocked pass ends at the tip, so the next one reads the healthy rows behind the blocker again: six passes deliver each of the 100 rows six times (the inbox makes the
+// effect once). This is the cost of not trusting a kept cursor (a row may commit below it), documented in the PR.
+func TestEveryBlockedPassStartsAgainAtTheTip(t *testing.T) {
 	w := newWorld(t)
 	w.add(1, false)
 	w.addMany(2, 101, true)
-	for i := 0; i < 6; i++ { // a minute of back-offs: well within the five minutes between two full passes
+	for i := 0; i < 6; i++ {
 		_, _ = w.catchUp(context.Background())
+		if s := w.state(); s.Cursor != s.Tip || s.Blocked || len(s.Pend) != 0 {
+			t.Fatalf("pass %d: %+v", i, s)
+		}
 		w.clk.Set(time.UnixMicro(w.state().NextAt))
 	}
-	if w.feeds != 100 {
-		t.Fatalf("%d Deliver calls for 100 rows", w.feeds)
+	if w.feeds != 600 {
+		t.Fatalf("%d Deliver calls", w.feeds)
+	}
+	for n := 2; n <= 101; n++ {
+		if w.effect(n) != 1 {
+			t.Fatalf("row %d", n)
+		}
 	}
 	w.mark(1)
-	if _, err := w.catchUp(context.Background()); err != nil || w.feeds > 202 || w.state().Tip != pos(101) || w.effect(1) != 1 { // the end of the episode reads from the tip once more
-		t.Fatalf("%v feeds %d %+v", err, w.feeds, w.state())
+	if _, err := w.catchUp(context.Background()); err != nil || w.state().Tip != pos(101) || w.effect(1) != 1 {
+		t.Fatalf("%v %+v", err, w.state())
 	}
 }
 
-// Pending rows are attempted at most maxRecheckFeeds times a pass and each gets its turn.
 func TestPendingRowsAreAttemptedWithinTheBudgetAndInTurn(t *testing.T) {
+	old := catchupLimit
+	catchupLimit = 26
+	t.Cleanup(func() { catchupLimit = old })
 	w := newWorld(t)
+	w.d.cfg.PassBudget = time.Nanosecond // one page per call
 	w.addMany(1, 25, false)
-	w.add(26, true)
+	w.addMany(26, 226, true) // eight pages: the pass spans eight calls
 	if _, err := w.catchUp(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -59,24 +70,24 @@ func TestPendingRowsAreAttemptedWithinTheBudgetAndInTurn(t *testing.T) {
 		w.mark(n)
 	}
 	var mu sync.Mutex
-	attempts := map[uuid.UUID]int{}
+	attempts, pend := map[uuid.UUID]int{}, map[uuid.UUID]bool{}
+	for n := 1; n <= 25; n++ {
+		pend[w.rows[n].id] = true
+	}
 	w.onFeed = func(id uuid.UUID) error {
 		mu.Lock()
 		attempts[id]++
 		mu.Unlock()
-		return errBoom
-	}
-	for pass := 1; pass <= 3; pass++ {
-		w.clk.Advance(2 * time.Minute)
-		_, _ = w.catchUp(context.Background())
-		mu.Lock()
-		total := 0
-		for _, n := range attempts {
-			total += n
+		if pend[id] {
+			return errBoom
 		}
-		mu.Unlock()
-		if total > pass*maxRecheckFeeds {
-			t.Fatalf("pass %d: %d attempts", pass, total)
+		return nil
+	}
+	for call := 1; call <= 5; call++ {
+		before := total(&mu, attempts, w, 25)
+		_, _ = w.catchUp(context.Background())
+		if got := total(&mu, attempts, w, 25) - before; got > maxRecheckFeeds/2 {
+			t.Fatalf("call %d: %d attempts on pending rows, at most %d", call, got, maxRecheckFeeds/2)
 		}
 	}
 	mu.Lock()
@@ -86,4 +97,13 @@ func TestPendingRowsAreAttemptedWithinTheBudgetAndInTurn(t *testing.T) {
 			t.Fatalf("pending row %d never had its turn", n)
 		}
 	}
+}
+
+func total(mu *sync.Mutex, attempts map[uuid.UUID]int, w *world, rows int) (n int) {
+	mu.Lock()
+	defer mu.Unlock()
+	for i := 1; i <= rows; i++ {
+		n += attempts[w.rows[i].id]
+	}
+	return n
 }

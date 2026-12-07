@@ -77,8 +77,8 @@ func TestSlowFailingGapHandlersLeaveTheCallToTheMainScan(t *testing.T) {
 	}
 }
 
-// Every abandoned position gets its turn: 25 failing positions, ten attempts per pass, the start rotates, and the one whose handler works (the last) is delivered by the
-// third pass.
+// Every abandoned position gets its turn: 25 failing positions, five attempts per pass, the start rotates, and the one whose handler works (the last) is delivered by the
+// fifth pass.
 func TestEveryAbandonedPositionGetsItsTurn(t *testing.T) {
 	w := newWorld(t)
 	w.addMany(1, 25, false)
@@ -98,7 +98,7 @@ func TestEveryAbandonedPositionGetsItsTurn(t *testing.T) {
 		}
 		return errBoom
 	}
-	for pass := 1; pass <= 3; pass++ {
+	for pass := 1; pass <= 5; pass++ {
 		w.clk.Advance(2 * time.Minute)
 		_, _ = w.d.CatchUpDue(context.Background(), 10)
 		mu.Lock()
@@ -107,8 +107,8 @@ func TestEveryAbandonedPositionGetsItsTurn(t *testing.T) {
 			total += n
 		}
 		mu.Unlock()
-		if total > pass*maxRecheckFeeds {
-			t.Fatalf("pass %d: %d attempts, at most %d a pass", pass, total, maxRecheckFeeds)
+		if total > pass*maxRecheckFeeds/2 {
+			t.Fatalf("pass %d: %d attempts, at most %d a pass", pass, total, maxRecheckFeeds/2)
 		}
 	}
 	mu.Lock()
@@ -123,12 +123,15 @@ func TestEveryAbandonedPositionGetsItsTurn(t *testing.T) {
 	}
 }
 
-// The pending rows (unrelayed rows below the cursor, relayed since) have the same budget: four slow failing ones do not starve the rows behind them either.
 func TestSlowFailingPendingRowsLeaveTheCallToTheMainScan(t *testing.T) {
 	withTimeouts(t, 800*time.Millisecond, 200*time.Millisecond)
+	old := catchupLimit
+	catchupLimit = 4
+	t.Cleanup(func() { catchupLimit = old })
 	w := newWorld(t)
+	w.d.cfg.PassBudget = time.Nanosecond // one page per call: the pass spans calls, and the unrelayed rows of its first page stay pending
 	w.addMany(1, 4, false)
-	w.addMany(5, 6, true)
+	w.addMany(5, 16, true)
 	if _, err := w.catchUp(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -144,10 +147,8 @@ func TestSlowFailingPendingRowsLeaveTheCallToTheMainScan(t *testing.T) {
 		}
 		return nil
 	}
-	w.addMany(7, 16, true)
-	w.clk.Advance(gapBackoff)
 	_, _ = w.catchUp(context.Background())
-	for n := 7; n <= 16; n++ {
+	for n := 5; n <= 8; n++ {
 		if w.effect(n) != 1 {
 			t.Fatalf("row %d behind the slow failing pending rows was starved", n)
 		}

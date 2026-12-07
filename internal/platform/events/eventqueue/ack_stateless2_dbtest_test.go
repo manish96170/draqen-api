@@ -27,7 +27,7 @@ func TestAnUnrelayedRowBelowTheTipSurvivesARestartAndTheBackoff(t *testing.T) {
 	out := f.delivered() // the transport has all four; only the mark of 2 is missing
 	c := &qprobe{probe{name: "c"}, "events-index"}
 	feed(t, selfCatching(t, e, clk, nil, c), []delivery{out[0], out[3]})
-	if tip, cur, tok, next := e.catchState(t, ws); tip != 1 || cur != 4 || tok != "" || next != clk.Now().Add(2*time.Second).UnixMicro() {
+	if tip, cur, tok, next := e.catchState(t, ws); tip != 1 || cur != 1 || tok != "" || next != clk.Now().Add(2*time.Second).UnixMicro() {
 		t.Fatalf("tip %d cursor %d token %q next %d", tip, cur, tok, next)
 	}
 	e.seenOnce(t, c, ws, 1, 3, 4)

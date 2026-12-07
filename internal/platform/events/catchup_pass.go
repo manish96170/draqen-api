@@ -15,15 +15,17 @@ func (d *Dispatcher) bounded(ctx context.Context, fn func(context.Context) error
 
 // pass rechecks the abandoned positions, then scan reads from the durable cursor until the end of the stream or the pass budget. Before every Deliver and every page it stops if the call was given up.
 func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
-	r.pendErr, r.attempts = nil, 0
-	var cancel context.CancelFunc
-	r.scope, cancel = recheckScope(ctx) // one budget, in time and in attempts, for the abandoned positions and the pending rows together
+	r.pendErr = nil
+	cancel := r.budget(ctx) // ONE parent budget for the abandoned positions and the pending rows, at the start of the pass and at its end
 	defer cancel()
 	gapErr := d.recheck(ctx, r) // the abandoned positions first, whatever the scan below does: a failing later row must not keep an earlier one from being delivered
 	if err := r.stopped(ctx); err != nil {
 		return outFailed, err
 	}
 	out, err := d.scan(ctx, r)
+	if r.probeOK { // a probe query ran: the other family is next
+		r.st.ProbeGap = r.probe == probePend
+	}
 	if err == nil {
 		if err = gapErr; err == nil {
 			err = r.pendErr
@@ -43,10 +45,7 @@ func (d *Dispatcher) scan(ctx context.Context, r *catchRun) (outcome, error) {
 	pctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	st, k := &r.st, r.k
-	if !st.Blocked { // a pass that starts at the tip reads every row above it
-		st.FullAt, st.Fresh = d.cfg.Clock.Now().UnixMicro(), true
-	}
-	if err := d.settlePend(ctx, r, r.scope); err != nil {
+	if _, err := d.settlePend(ctx, r, false); err != nil { // if that settles the last blocker the pass goes on from the tip
 		return outFailed, err
 	}
 	replayed := 0

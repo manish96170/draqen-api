@@ -35,8 +35,9 @@ type model struct {
 	next   int
 	long   bool // the clock may pass the one hour expiry: a tip may then pass a row that never arrived
 	tip    Position
-	run    int         // failing rows still to come in the streak under way
-	healed atomic.Bool // the persistently failing handlers work again
+	run    int                // failing rows still to come in the streak under way
+	gaps   map[Position]int64 // the abandoned positions of the last check, with the time they were abandoned
+	healed atomic.Bool        // the persistently failing handlers work again
 }
 
 func (m *model) stream() (out []*wRow) {
@@ -48,37 +49,19 @@ func (m *model) stream() (out []*wRow) {
 	return out
 }
 
-// lateCommit makes a row commit below the cursor of a pass that ended behind blockers, which the commit order says cannot happen in a workspace; the catch-up must still
-// find it within fullEvery (and the check of the tip waives it, since it may pass it inside that bound).
-func (m *model) lateCommit() {
+// rebuild replaces both dispatchers by new ones (a restart, or another process): everything the catch-up needs is in the durable state.
+func (m *model) rebuild() {
 	w := m.w
-	st := w.state()
-	if !st.Blocked || st.Fresh || m.r.Intn(3) != 0 { // (while a pass from the tip is under way a late commit is the pass's own race, not the kept cursor's)
-		return
-	}
-	for _, r := range m.stream() {
-		n := r.n - 1 - m.r.Intn(3)
-		if w.rows[n] == nil && st.Tip.Less(pos(n)) && !st.Cursor.Less(pos(n)) {
-			row := w.add(n, true)
-			row.late = true
-			return
-		}
-	}
+	d, d2 := &Dispatcher{cfg: w.d.cfg, store: w, deliver: w.handle}, &Dispatcher{cfg: w.d2.cfg, store: w, deliver: w.handle}
+	w.d, w.d2 = d, d2
 }
 
 func (m *model) round() {
 	w := m.w
-	for i := m.r.Intn(6); i >= 0; i-- {
-		m.next += 4 * (1 + m.r.Intn(3)) // (spaced out so that late commits fit between rows)
-		_ = 0                           // holes in the position counter; positions are allocated in commit order, so a row never appears below an older one
-		row := w.add(m.next, m.r.Intn(3) > 0)
-		row.other, row.bad = m.r.Intn(4) == 0, m.r.Intn(12) == 0
-		if m.run > 0 { // a long failing streak: more consecutive failures than the five that end a pass
-			row.bad, m.run = true, m.run-1
-		} else if m.r.Intn(15) == 0 {
-			m.run = 6
-		}
+	if m.r.Intn(3) == 0 {
+		m.rebuild()
 	}
+	m.addRows()
 	m.lateCommit()
 	for _, r := range m.stream() {
 		if !r.relayed && m.r.Intn(4) == 0 {
@@ -136,6 +119,10 @@ func (m *model) check(where string) {
 		m.t.Fatalf("seed %d, %s: tip went back from %+v to %+v", m.seed, where, m.tip, s.Tip)
 	}
 	m.tip = s.Tip
+	if len(s.Pend) > 0 && s.Cursor == s.Tip {
+		m.t.Fatalf("seed %d, %s: a pass that ended behind blockers must end at the tip: %+v", m.seed, where, s)
+	}
+	m.checkGaps(s)
 	if !m.long && w.clk.Now().Sub(t0) <= gapMaxAge && w.m.get("consumer_catchup_unresolved_total") > 0 { // nothing is given up before an hour has passed
 		m.t.Fatalf("seed %d, %s: a gap was given up within the hour", m.seed, where)
 	}

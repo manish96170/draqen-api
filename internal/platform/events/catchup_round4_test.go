@@ -78,20 +78,46 @@ func TestAFailingPendingRowDoesNotStopTheMainScan(t *testing.T) {
 	}
 }
 
-// A blocker that is relayed while the pass reads is not judged stale or abandoned at the end of the pass: it is reread by position first, handled, and the pass ends clean.
-func TestABlockerRelayedDuringThePassIsSettledAtItsEnd(t *testing.T) {
+// A blocker that is relayed while the pass reads is settled at the end of the pass, by position. That does not move the tip (a row may have committed below the cursor in the
+// meantime): the pass reports "tip rescan required" (still due, no back-off), and the rescan, which CatchUpDue runs, reads from the tip and delivers a late lower row.
+func TestALastBlockerSettledAtTheEndOfAPassAsksForATipRescan(t *testing.T) {
 	w := newWorld(t)
-	w.add(1, false)
-	w.addMany(2, 3, true)
+	w.add(10, false)
+	w.addMany(20, 30, true)
 	w.onRead = func(call int) {
 		if call == 1 {
-			w.mark(1)
+			w.mark(10)
 		}
 	}
 	if _, err := w.catchUp(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if s := w.state(); s.Tip != pos(3) || s.GapSince != 0 || s.NextAt != 0 || w.effect(1) != 1 {
-		t.Fatalf("%+v", s)
+	if s := w.state(); s.Tip != (Position{}) || s.Cursor != (Position{}) || s.Blocked || !s.Due || s.NextAt != 0 || s.GapSince != 0 || w.effect(10) != 1 {
+		t.Fatalf("tip rescan required: %+v", s)
+	}
+	w.onRead = nil
+	w.add(15, true) // committed below the cursor of the pass that just ended
+	if n, err := w.d.CatchUpDue(context.Background(), 10); err != nil || n != 1 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if s := w.state(); s.Tip != pos(30) || s.Due || w.effect(15) != 1 {
+		t.Fatalf("the rescan delivers the late row and moves the tip: %+v", s)
+	}
+}
+
+// A late lower-position commit after a blocked pass is handled by the very next pass (every blocked pass ends at the tip): rows are delivered again, the effect is once.
+func TestALateCommitAfterABlockedPassIsHandledByTheNextPass(t *testing.T) {
+	w := newWorld(t)
+	w.add(10, false)
+	w.addMany(20, 40, true)
+	_, _ = w.catchUp(context.Background())
+	if s := w.state(); s.Cursor != s.Tip || s.Blocked || len(s.Pend) != 0 {
+		t.Fatalf("a blocked pass ends at the tip: %+v", s)
+	}
+	w.add(15, true)
+	w.clk.Set(time.UnixMicro(w.state().NextAt))
+	_, _ = w.catchUp(context.Background())
+	if w.effect(15) != 1 || w.effect(25) != 1 || w.feeds != 2*21+1 {
+		t.Fatalf("late row effect %d, %d Deliver calls (21 rows twice and the late one)", w.effect(15), w.feeds)
 	}
 }

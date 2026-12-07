@@ -25,17 +25,21 @@ const (
 
 // catchRun is the pass of one call. It is owned by its goroutine; the caller only reads n and decides the state.
 type catchRun struct {
-	d        *Dispatcher
-	k        catchKey
-	token    string
-	st       catchState
-	n        atomic.Int64
-	state    atomic.Int32
-	fails    int             // consecutive handler failures of this pass
-	scope    context.Context // the time the rechecks of this pass may use (nil: none)
-	attempts int             // Deliver attempts made on abandoned and pending positions in this pass
-	pendErr  error           // a pending row whose handler failed in this pass: the pass fails after its scan
-	orphanID atomic.Uint64
+	d         *Dispatcher
+	k         catchKey
+	token     string
+	st        catchState
+	n         atomic.Int64
+	state     atomic.Int32
+	fails     int             // consecutive handler failures of this pass
+	parent    context.Context // the time the rechecks of this pass may use, one budget for all of them (nil: almost no time, probe mode)
+	share     time.Duration   // its length
+	gapFeeds  int             // Deliver attempts left to the abandoned positions in this pass
+	pendFeeds int             // and to the pending rows (their settlements at the start and at the end of the pass)
+	probe     int             // probe mode: which family is probed (probeGaps, probePend, none = 0)
+	probeOK   bool            // the probe query ran
+	pendErr   error           // a pending row whose handler failed in this pass: the pass fails after its scan
+	orphanID  atomic.Uint64
 }
 
 func (d *Dispatcher) catchStream(ctx context.Context, k catchKey) (int, error) {
