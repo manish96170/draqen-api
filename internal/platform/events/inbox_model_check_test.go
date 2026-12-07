@@ -57,3 +57,13 @@ func (x *world) tryEvict(t *testing.T, seed int64) {
 		t.Fatalf("seed %d: a stream in use was evicted", seed)
 	}
 }
+
+// requireClean: after the settle every range that was marked for a rescan (a delivery behind the cursor, a call that gave up) has been read.
+func requireClean(t *testing.T, seed int64, x *world) {
+	t.Helper()
+	for k, s := range x.w.st {
+		if s.dirty {
+			t.Fatalf("seed %d: stream %v still waits to rescan from %v", seed, k, s.dirtyMin)
+		}
+	}
+}

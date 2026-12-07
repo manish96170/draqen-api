@@ -122,7 +122,7 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 		if s.scanning && h.Position.Less(s.cursor) { // a delivery lands below the scan cursor: the scan goes back to it
 			s.markDirty(h.Position)
 		}
-		if len(s.handled) == 0 && h.Prev != nil && h.Prev.Position == s.tip {
+		if len(s.handled) == 0 && !s.dirty && h.Prev != nil && h.Prev.Position == s.tip {
 			s.tip, s.maxSeen = h.Position, h.Position // the next event of the chain directly after the tip: nothing in between
 		} else {
 			s.handled[h.Position] = true
@@ -132,7 +132,7 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 		}
 	}
 	unresolved = s.trim() > 0 // the oldest gap is given up
-	if len(s.handled) == 0 {
+	if len(s.handled) == 0 && !s.dirty {
 		return CatchUpSignal{}, false, unresolved
 	}
 	if s.since.IsZero() {

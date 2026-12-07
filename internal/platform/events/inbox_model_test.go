@@ -144,6 +144,7 @@ func settle(t *testing.T, seed int64, x *world, first, high map[string]int) {
 		}
 	}
 	requireHandled(t, seed, x, first, high, 0)
+	requireClean(t, seed, x)
 	if x.lost != 0 {
 		t.Fatalf("seed %d: %d gaps given up", seed, x.lost)
 	}

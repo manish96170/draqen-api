@@ -27,6 +27,12 @@ const (
  ORDER BY coalesce(sync_id, 0), seq, created_at LIMIT $8`
 )
 
+// A call waits at most catchWait for the stream and one read of a page takes at most catchRead, so a stuck reader cannot hold the stream or the callers for ever.
+var (
+	catchWait = 30 * time.Second
+	catchRead = 30 * time.Second
+)
+
 type catchCtx struct{}
 
 // hint records the position of a handled delivery and, on a gap or a reorder, counts it and calls OnCatchUp. A delivery made by CatchUp itself
@@ -55,7 +61,10 @@ func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *Po
 func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (n int, err error) {
 	ctx = context.WithValue(ctx, catchCtx{}, true)
 	st := d.watch.join(s.Queue, s.Workspace, s.Group, s.From, s.To)
-	if err = d.watch.enter(ctx, st); err != nil { // only the caller's context bounds the wait
+	wctx, cancel := context.WithTimeout(ctx, catchWait)
+	err = d.watch.enter(wctx, st)
+	cancel()
+	if err != nil { // the caller's context or the limit ended the wait: the range is kept for the next call
 		d.watch.abandon(st, s.From)
 		return 0, failure("catch-up wait", err)
 	}
@@ -103,6 +112,8 @@ type outbound struct {
 }
 
 func (d *Dispatcher) catchPage(ctx context.Context, s CatchUpSignal, from Position) (out []outbound, err error) {
+	ctx, cancel := context.WithTimeout(ctx, catchRead)
+	defer cancel()
 	err = d.cfg.DB.WithTx(ctx, db.TxOptions{System: true, ReadOnly: true, Placement: d.cfg.Placement}, func(ctx context.Context, tx db.Tx) error {
 		out = nil
 		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(s.Workspace), from.SyncID, from.Seq, from.Micros, s.To.SyncID, s.To.Seq, s.To.Micros, catchupLimit, s.Group, topicsOf(s.Queue)}, func(rows pgx.Rows) error {

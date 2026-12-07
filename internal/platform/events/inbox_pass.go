@@ -46,16 +46,14 @@ func (w *watch) leave(s *stream) {
 	w.drop(s)
 }
 
-// abandon ends the use of a call that never got the guard (its context ended while it waited). Its range is not lost: where the scan stands beyond the
-// call's start, the scan goes back to it for the next call (dirty), which the stream's next signal makes. Nothing else retries: the delivery that raised the
-// signal was handled, and the gap stays open until a later delivery signals again.
+// abandon ends the use of a call that did not run: its wait ended on its context or on the wait limit. Its range is kept whatever the stream looks like (even
+// a scan that has not started, even a stream that was recreated since the signal): the next call starts reading at from at the latest (dirty), and the tip
+// cannot pass it before. Nothing else retries: the delivery that raised the signal was handled, and the gap stays open until a later delivery signals again.
 func (w *watch) abandon(s *stream, from Position) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s.users--
-	if s.scanning && from.Less(s.cursor) {
-		s.markDirty(from)
-	}
+	s.markDirty(from)
 }
 
 // drop ends a use of the stream.
@@ -76,19 +74,16 @@ func (w *watch) evictOne() {
 }
 
 // begin returns where a call that was signalled for rows after from reads: the cursor of an unfinished pass, lowered to the lowest position a delivery
-// reached behind it since (rows there may have become relayed), else from. The holder of the guard calls it.
+// reached behind it since (rows there may have become relayed) or to the start of an abandoned call, else from. The holder of the guard calls it.
 func (w *watch) begin(s *stream, from Position) (start Position, p *pass) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	start = from
 	if s.scanning && from.Less(s.cursor) {
 		start = s.cursor
-		if s.dirty && s.dirtyMin.Less(start) {
-			start = s.dirtyMin
-		}
-		if start.Less(from) {
-			start = from
-		}
+	}
+	if s.dirty && s.dirtyMin.Less(start) {
+		start = s.dirtyMin
 	}
 	return start, &pass{epoch: s.epoch, gen: s.dirtyGen, start: start}
 }

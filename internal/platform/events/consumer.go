@@ -37,7 +37,7 @@ type DispatcherConfig struct {
 	// a catch-up could not fill (the missing event is still in flight) stays open and is signalled again on later deliveries of the stream, with back-off.
 	// An error from CatchUp (a failed read, a wait that ended on the context) handled nothing and does not undo the delivery, which was already handled; it
 	// is not retried by anything else: the gap stays open and the next delivery of the stream after the back-off signals it again (an operator replay or the
-	// sweep finds what no further delivery brings). Calls of one stream run one at a time, a later one waits for the earlier one or for its context.
+	// sweep finds what no further delivery brings). Calls of one stream run one at a time: a later one waits for the earlier one at most 30 s (or until its context ends), and one read of a page takes at most 30 s, so a stuck reader releases the stream. A call that does not run keeps its range: the next call of the stream reads from it and the tip does not pass it before.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
 	Clock     clock.Clock // default clock.System(): paces the gap retries
 }

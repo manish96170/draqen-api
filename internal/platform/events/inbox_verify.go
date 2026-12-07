@@ -18,7 +18,7 @@ func lowest(m map[Position]bool) (low Position) {
 // below it is handled: just below the lowest blocker, or up to upTo when there is none. The cursor always moves to the end of what was read, however many
 // blockers there are, but not past the lowest position a delivery reached behind it during the call (dirty): that pass stays unfinished and the next one reads
 // there again. A finished pass is forgotten, so the next call starts again at the tip and sees rows that were marked since. A call that began before the
-// stream was reset (epoch) changes nothing. Only a call that began at or after the dirty position and did not fail clears it.
+// stream was reset (epoch) changes nothing. Only a call that began after the dirty mark was set, at or below it, and did not fail clears it; until then the tip stays below it and the stream stays open.
 func (w *watch) verify(s *stream, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -46,14 +46,14 @@ func (w *watch) verify(s *stream, p *pass, rows []catchRow, upTo Position, compl
 			s.blocked[r.pos] = true
 		}
 	}
+	if !failed && s.dirtyGen == p.gen && !s.dirtyMin.Less(p.start) { // the call began after the mark, at or below it, and read on from there
+		s.dirty = false
+	}
 	s.advanceTip(upTo)
 	for q := range s.handled {
 		if !s.tip.Less(q) {
 			delete(s.handled, q)
 		}
-	}
-	if !failed && s.dirtyGen == p.gen {
-		s.dirty = false
 	}
 	if s.dirty && s.dirtyMin.Less(upTo) {
 		upTo, complete = s.dirtyMin, false
@@ -70,25 +70,29 @@ func (w *watch) verify(s *stream, p *pass, rows []catchRow, upTo Position, compl
 		s.cursor, s.blocked, s.capped, s.reach = Position{}, map[Position]bool{}, false, Position{}
 	}
 	dropped = s.trim()
-	if len(s.handled) == 0 {
+	if len(s.handled) == 0 && !s.dirty { // closed: no gap and no range waiting to be read
 		s.reset()
 	}
 	return dropped
 }
 
-// advanceTip moves the tip to the highest position such that every row at or below it is handled: just below the lowest blocker, or up to upTo.
+// advanceTip moves the tip to the highest position such that every row at or below it is handled: just below the lowest blocker or the dirty position, or
+// up to upTo.
 func (s *stream) advanceTip(upTo Position) {
 	if !s.tip.Less(upTo) {
 		return
 	}
 	next := upTo
-	if len(s.blocked) > 0 || s.capped {
+	if len(s.blocked) > 0 || s.capped || s.dirty {
 		next = Position{}
-		low := s.capFrom
+		low, set := s.capFrom, s.capped
 		if len(s.blocked) > 0 {
-			if l := lowest(s.blocked); !s.capped || l.Less(low) {
-				low = l
+			if l := lowest(s.blocked); !set || l.Less(low) {
+				low, set = l, true
 			}
+		}
+		if s.dirty && (!set || s.dirtyMin.Less(low)) { // rows from the dirty position on are not verified yet
+			low = s.dirtyMin
 		}
 		for p := range s.handled {
 			if p.Less(low) && next.Less(p) {
