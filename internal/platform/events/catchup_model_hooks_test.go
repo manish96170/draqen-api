@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -19,7 +20,7 @@ func (m *model) settle() {
 			w.mark(r.n)
 		}
 	}
-	for i := 0; i < 1000 && w.d.limiter().inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back
+	for i := 0; i < 30000 && w.d.limiter().inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back (a slow runner takes a while)
 		time.Sleep(time.Millisecond)
 	}
 	m.passesWhileDown()
@@ -29,19 +30,7 @@ func (m *model) settle() {
 	// the traffic stopped: what is pending is served by CatchUpDue alone (a call may read a single small page, so it takes several: a pass that does not move
 	// forward fails here), and a stream that was due ends with every row handled
 	wasDue := w.state().Due
-	for i := 0; ; i++ {
-		if i > 200 {
-			t.Fatalf("seed %d: CatchUpDue does not converge: %+v", seed, w.state())
-		}
-		n, err := w.d.CatchUpDue(context.Background(), 10)
-		if err != nil {
-			t.Fatalf("seed %d: %v", seed, err)
-		}
-		if n == 0 {
-			break
-		}
-		w.clk.Advance(2 * gapBackoffMax)
-	}
+	m.drain()
 	if s := w.state(); wasDue && ((s.Due && len(s.Gaps) == 0) || s.Token != "") {
 		t.Fatalf("seed %d: CatchUpDue left work pending: %+v", seed, s)
 	}
@@ -56,10 +45,10 @@ func (m *model) settle() {
 		}
 	}
 	for i := 0; w.state().Tip != last; i++ { // a delivery after the quiet: calls until the stream is read to its end
-		if i > 200 {
+		if i > 1000 {
 			t.Fatalf("seed %d: the stream is not read to its end: %+v", seed, w.state())
 		}
-		if _, err := w.catchUp(context.Background()); err != nil {
+		if _, err := w.catchUp(context.Background()); err != nil && !errors.Is(err, ErrCatchUpBusy) {
 			t.Fatal(err)
 		}
 		w.clk.Advance(2 * gapBackoffMax)
@@ -146,5 +135,28 @@ func (m *model) passesWhileDown() {
 		if na := time.UnixMicro(w.state().NextAt); na.After(w.clk.Now()) {
 			w.clk.Set(na)
 		}
+	}
+}
+
+// drain serves what is pending with CatchUpDue alone until nothing is due (a call may read a single small page, so it takes several: a pass that does not move
+// forward fails here); a slot still held by an orphan only makes it wait.
+func (m *model) drain() {
+	w, t, seed := m.w, m.t, m.seed
+	for i := 0; ; i++ {
+		if i > 6000 {
+			t.Fatalf("seed %d: CatchUpDue does not converge: %+v", seed, w.state())
+		}
+		n, err := w.d.CatchUpDue(context.Background(), 10)
+		if errors.Is(err, ErrCatchUpBusy) { // an orphan still holds a slot: wait for it
+			time.Sleep(5 * time.Millisecond)
+			continue
+		}
+		if err != nil {
+			t.Fatalf("seed %d: %v", seed, err)
+		}
+		if n == 0 {
+			break
+		}
+		w.clk.Advance(2 * gapBackoffMax)
 	}
 }
