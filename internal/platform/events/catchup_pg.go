@@ -55,9 +55,13 @@ func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *Po
 func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (n int, err error) {
 	ctx = context.WithValue(ctx, catchCtx{}, true)
 	var seen []catchRow
-	from, upTo, complete := d.watch.resumeFrom(s.Queue, s.Workspace, s.Group, s.From), s.From, false
+	from, p, ok := d.watch.begin(s.Queue, s.Workspace, s.Group, s.From)
+	if !ok { // another call of this stream is reading: it covers the range, a later delivery signals again
+		return 0, nil
+	}
+	upTo, complete := s.From, false
 	defer func() {
-		if lost := d.watch.verify(s.Queue, s.Workspace, s.Group, seen, upTo, complete); lost > 0 && d.cfg.Metrics != nil {
+		if lost := d.watch.verify(s.Queue, s.Workspace, s.Group, p, seen, upTo, complete, err != nil); lost > 0 && d.cfg.Metrics != nil {
 			d.cfg.Metrics.Count(ctx, "consumer_catchup_unresolved_total", float64(lost), obs.Dim{Key: "queue", Value: s.Queue})
 		}
 	}()

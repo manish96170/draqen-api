@@ -84,11 +84,21 @@ func runModel(t *testing.T, seed int64) {
 	t.Helper()
 	x := newWorld(t)
 	rnd := rand.New(rand.NewSource(seed))
+	if rnd.Intn(3) == 0 {
+		defer func(old int) { blockerCap = old }(blockerCap)
+		blockerCap = 1 + rnd.Intn(3) // blocker runs longer than what is remembered
+	}
 	x.budget = rnd.Intn(4) // 0: unlimited, else a few rows per call: passes span several calls
+	if rnd.Intn(2) == 0 {  // calls that stay open while the world moves on: overlapping passes
+		x.hold = func() bool { return rnd.Intn(2) == 0 }
+	}
 	steps := plan(rnd, x)
 	first, high := map[string]int{}, map[string]int{}
 	for _, s := range steps {
 		x.now = t0.Add(s.at)
+		if rnd.Intn(3) == 0 {
+			x.flush()
+		}
 		if s.mark != 0 {
 			x.mark(s.mark)
 			continue
@@ -109,8 +119,14 @@ func runModel(t *testing.T, seed int64) {
 			}
 		}
 	}
-	// settle: everything is marked except the lowest unhandled row above the first position seen of its stream, which stays in flight for 40 rounds. It
-	// blocks the tip, so the rest must still be recovered by the scan cursor (a restart at the tip would re-read the blocker for ever with a small budget).
+	x.flush()
+	settle(t, seed, x, first, high)
+}
+
+// settle marks everything except the lowest unhandled row above the first position seen of its stream, which stays in flight for 40 rounds. It blocks
+// the tip, so the rest must still be recovered by the scan cursor (a restart at the tip would re-read the blocker for ever with a small budget).
+func settle(t *testing.T, seed int64, x *world, first, high map[string]int) {
+	t.Helper()
 	held := 0
 	for e := 1; e <= x.maxN && held == 0; e++ {
 		if row := x.rows[e]; row != nil && !row.other && first[row.group] != 0 && e > first[row.group] && e <= high[row.group] && !x.done[x.p(e)] {
@@ -131,6 +147,9 @@ func runModel(t *testing.T, seed int64) {
 		for _, h := range high {
 			x.deliver(h, 0)
 			memoryBounded(t, seed, x)
+		}
+		if round%2 == 1 {
+			x.flush()
 		}
 	}
 	requireHandled(t, seed, x, first, high, 0)

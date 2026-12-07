@@ -7,6 +7,9 @@ import (
 	"github.com/google/uuid"
 )
 
+// blockerCap is how many unrelayed rows of a pass are remembered (a variable so a test can reduce it).
+var blockerCap = handledCap
+
 const (
 	watchCap      = 10000 // streams kept
 	handledCap    = 1000  // positions known handled above the tip, per stream
@@ -44,6 +47,11 @@ type stream struct {
 	cursor   Position
 	scanning bool
 	blocked  map[Position]bool
+	// capped: more unrelayed rows than handledCap were found; capFrom is the lowest one not remembered, so the tip stays below it too.
+	capped  bool
+	capFrom Position
+	// active is the pass that is reading now (nil: none); restarting a pass invalidates it.
+	active *pass
 }
 
 func (s *stream) reset() {
@@ -53,7 +61,7 @@ func (s *stream) reset() {
 
 // restartPass makes the next catch-up start again at the tip.
 func (s *stream) restartPass() {
-	s.cursor, s.scanning, s.blocked = Position{}, false, map[Position]bool{}
+	s.cursor, s.scanning, s.blocked, s.capped, s.active = Position{}, false, map[Position]bool{}, false, nil
 }
 
 // catchRow is a row of the outbox that routes to the stream, as read by a catch-up. relayed rows were fed through Deliver, so they are handled; an

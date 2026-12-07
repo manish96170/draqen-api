@@ -26,8 +26,11 @@ type world struct {
 	sigs    []CatchUpSignal
 	sigTime []time.Time
 	lost    int
-	budget  int // stream rows one catch-up call reads (0: unlimited)
-	scanned int // rows read by all catch-up calls
+	budget  int         // stream rows one catch-up call reads (0: unlimited)
+	scanned int         // rows read by all catch-up calls
+	fail    bool        // the next catch-up reads fail before any progress
+	hold    func() bool // decides whether a catch-up call stays open (nil: never)
+	pending []func()
 	maxN    int // highest event number the model planned (rows may be missing: holes)
 }
 
@@ -78,7 +81,14 @@ func (x *world) deliver(n, prev int) {
 }
 
 func (x *world) catchUp(s CatchUpSignal) {
-	from := x.w.resumeFrom("q", x.ws, s.Group, s.From)
+	from, p, ok := x.w.begin("q", x.ws, s.Group, s.From)
+	if !ok {
+		return
+	}
+	if x.fail {
+		x.lost += x.w.verify("q", x.ws, s.Group, p, nil, from, false, true)
+		return
+	}
 	var ns []int
 	for n, r := range x.rows {
 		if !r.other && (s.Group == "" || r.group == s.Group) && from.Less(x.p(n)) && !s.To.Less(x.p(n)) {
@@ -99,7 +109,21 @@ func (x *world) catchUp(s CatchUpSignal) {
 		seen = append(seen, catchRow{x.p(n), x.rows[n].marked})
 	}
 	x.scanned += len(ns)
-	x.lost += x.w.verify("q", x.ws, s.Group, seen, upTo, complete)
+	finish := func() { x.lost += x.w.verify("q", x.ws, s.Group, p, seen, upTo, complete, false) }
+	if x.hold != nil && x.hold() { // the call is still under way: the world moves on and it ends later
+		x.pending = append(x.pending, finish)
+		return
+	}
+	finish()
+}
+
+// flush ends the held catch-up calls, in the order they were started.
+func (x *world) flush() {
+	for len(x.pending) > 0 {
+		f := x.pending[0]
+		x.pending = x.pending[1:]
+		f()
+	}
 }
 
 func (x *world) stream(group string) *stream { return x.w.st[watchKey{"q", group, x.ws}] }
