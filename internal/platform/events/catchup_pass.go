@@ -15,11 +15,14 @@ func (d *Dispatcher) bounded(ctx context.Context, fn func(context.Context) error
 
 // pass rechecks the abandoned positions, then scan reads from the durable cursor until the end of the stream or the pass budget. Before every Deliver and every page it stops if the call was given up.
 func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
+	r.pendErr, r.attempts = nil, 0
+	var cancel context.CancelFunc
+	r.scope, cancel = recheckScope(ctx) // one budget, in time and in attempts, for the abandoned positions and the pending rows together
+	defer cancel()
 	gapErr := d.recheck(ctx, r) // the abandoned positions first, whatever the scan below does: a failing later row must not keep an earlier one from being delivered
 	if err := r.stopped(ctx); err != nil {
 		return outFailed, err
 	}
-	r.pendErr, r.attempts = nil, 0
 	out, err := d.scan(ctx, r)
 	if err == nil {
 		if err = gapErr; err == nil {
@@ -40,7 +43,10 @@ func (d *Dispatcher) scan(ctx context.Context, r *catchRun) (outcome, error) {
 	pctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	st, k := &r.st, r.k
-	if err := d.settlePend(ctx, r); err != nil {
+	if !st.Blocked { // a pass that starts at the tip reads every row above it
+		st.FullAt, st.Fresh = d.cfg.Clock.Now().UnixMicro(), true
+	}
+	if err := d.settlePend(ctx, r, r.scope); err != nil {
 		return outFailed, err
 	}
 	replayed := 0

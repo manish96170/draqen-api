@@ -22,6 +22,7 @@ type wRow struct {
 	id        uuid.UUID
 	other     bool // routed to another queue: SQL never returns it
 	relayed   bool
+	late      bool // committed below the cursor of a pass under way (the documented exposure of the commit-order assumption, bounded by fullEvery)
 	bad       bool // its handler fails persistently until healed
 	relayedAt time.Time
 	created   time.Time
@@ -136,4 +137,15 @@ func (w *world) handle(ctx context.Context, _ string, _ uuid.UUID, _ string, pay
 	w.feeds++
 	w.effects[r.OutboxID] = 1
 	return nil
+}
+
+// ageOut runs minute-spaced passes until the stream has given up its blockers: an hour after the first blocked pass, at the end of a pass that read from the tip.
+func (w *world) ageOut() {
+	for i := 0; i < 400; i++ {
+		_, _ = w.catchUp(context.Background())
+		if w.clk.Now().Sub(t0) > gapMaxAge && w.gaps() > 0 {
+			return
+		}
+		w.clk.Advance(time.Minute)
+	}
 }

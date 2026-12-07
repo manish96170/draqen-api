@@ -48,10 +48,29 @@ func (m *model) stream() (out []*wRow) {
 	return out
 }
 
+// lateCommit makes a row commit below the cursor of a pass that ended behind blockers, which the commit order says cannot happen in a workspace; the catch-up must still
+// find it within fullEvery (and the check of the tip waives it, since it may pass it inside that bound).
+func (m *model) lateCommit() {
+	w := m.w
+	st := w.state()
+	if !st.Blocked || st.Fresh || m.r.Intn(3) != 0 { // (while a pass from the tip is under way a late commit is the pass's own race, not the kept cursor's)
+		return
+	}
+	for _, r := range m.stream() {
+		n := r.n - 1 - m.r.Intn(3)
+		if w.rows[n] == nil && st.Tip.Less(pos(n)) && !st.Cursor.Less(pos(n)) {
+			row := w.add(n, true)
+			row.late = true
+			return
+		}
+	}
+}
+
 func (m *model) round() {
 	w := m.w
 	for i := m.r.Intn(6); i >= 0; i-- {
-		m.next += 1 + m.r.Intn(3) // holes in the position counter; positions are allocated in commit order, so a row never appears below an older one
+		m.next += 4 * (1 + m.r.Intn(3)) // (spaced out so that late commits fit between rows)
+		_ = 0                           // holes in the position counter; positions are allocated in commit order, so a row never appears below an older one
 		row := w.add(m.next, m.r.Intn(3) > 0)
 		row.other, row.bad = m.r.Intn(4) == 0, m.r.Intn(12) == 0
 		if m.run > 0 { // a long failing streak: more consecutive failures than the five that end a pass
@@ -60,6 +79,7 @@ func (m *model) round() {
 			m.run = 6
 		}
 	}
+	m.lateCommit()
 	for _, r := range m.stream() {
 		if !r.relayed && m.r.Intn(4) == 0 {
 			w.mark(r.n)
@@ -125,7 +145,7 @@ func (m *model) check(where string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, r := range m.stream() {
-		if !s.Tip.Less(pos(r.n)) && w.effects[r.id] == 0 {
+		if !s.Tip.Less(pos(r.n)) && w.effects[r.id] == 0 && !r.late {
 			m.t.Fatalf("seed %d, %s: tip %+v passed the unhandled row %d (relayed %v), state %+v", m.seed, where, s.Tip, r.n, r.relayed, s)
 		}
 	}

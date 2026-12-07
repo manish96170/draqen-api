@@ -7,14 +7,19 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
-// recheckScope is the time the rechecks of abandoned and pending positions may use in one pass: a quarter of what is left of the call, at most a quarter of a whole call.
-// Whatever they do, three quarters stay for the main scan. (Context deadlines are real time, hence the system clock.)
+// minRecheck is the least time worth giving the rechecks: below it they are skipped for this pass (nobody was attempted, so nobody loses a turn).
+const minRecheck = 5 * time.Millisecond
+
+// recheckScope is the time the rechecks of abandoned and pending positions may use in one pass: a quarter of what is left of the call, at most a quarter of a whole
+// call, and nothing when that is less than minRecheck (the scope is then nil and the pass rechecks nothing). So three quarters of what is left always remain for the main
+// scan, however short the caller's deadline is. (Context deadlines are real time, hence the system clock.)
 func recheckScope(ctx context.Context) (context.Context, context.CancelFunc) {
 	share := catchupCall / 4
 	if dl, ok := ctx.Deadline(); ok {
-		if q := dl.Sub(clock.System().Now()) / 4; q < share {
-			share = max(q, time.Millisecond)
-		}
+		share = min(share, dl.Sub(clock.System().Now())/4)
+	}
+	if share < minRecheck {
+		return nil, func() {}
 	}
 	return context.WithTimeout(ctx, share)
 }
@@ -28,7 +33,7 @@ func (r *catchRun) startClock(now time.Time) {
 
 // spend takes one of the Deliver attempts a pass may make on abandoned and pending positions.
 func (r *catchRun) spend(scope context.Context) bool {
-	if r.attempts >= maxRecheckFeeds || scope.Err() != nil {
+	if scope == nil || r.attempts >= maxRecheckFeeds || scope.Err() != nil {
 		return false
 	}
 	r.attempts++

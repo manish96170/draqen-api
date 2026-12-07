@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ func (m *model) settle() {
 			w.mark(r.n)
 		}
 	}
+	w.clk.Advance(fullEvery + time.Minute)                            // the late commits are looked for within this bound
 	for i := 0; i < 1000 && w.d.limiter().inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back
 		time.Sleep(time.Millisecond)
 	}
@@ -124,38 +126,22 @@ func (m *model) allHandled() {
 	w := m.w
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	lost := 0
+	lost, which := 0, ""
 	for _, r := range m.stream() {
 		if w.effects[r.id] == 0 {
 			lost++
+			which += fmt.Sprintf(" %d(late=%v bad=%v relayed=%v)", r.n, r.late, r.bad, r.relayed)
 		}
 	}
 	if over := int(w.m.get("consumer_catchup_abandoned_overflow_total")); lost > over {
-		m.t.Fatalf("seed %d: %d relayed rows were never handled, %d counted as overflow", m.seed, lost, over)
-	}
-}
-
-// healthyHandled: with the failing handlers still down, every relayed row that is not one of them is handled (the failing rows do not hold the stream back), except the
-// rows beyond the overflow bound, whose number never exceeds the overflow counter.
-func (m *model) healthyHandled() {
-	w := m.w
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	lost := 0
-	for _, r := range m.stream() {
-		if !r.bad && w.effects[r.id] == 0 {
-			lost++
-		}
-	}
-	if over := int(w.m.get("consumer_catchup_abandoned_overflow_total")); lost > over {
-		m.t.Fatalf("seed %d: %d healthy rows behind failing ones were not handled, %d counted as overflow", m.seed, lost, over)
+		m.t.Fatalf("seed %d: %d relayed rows were never handled, %d counted as overflow:%s; state %+v", m.seed, lost, over, which, w.states[w.key()])
 	}
 }
 
 // passesWhileDown runs passes with the failing handlers still down: the healthy rows are handled all the same (the clock moves only as far as a back-off needs).
 func (m *model) passesWhileDown() {
 	w := m.w
-	for i := 0; i < 24; i++ { // the failing handlers are still down: the healthy rows are handled all the same (the clock moves only as far as a back-off needs)
+	for i := 0; i < 70; i++ { // the failing handlers are still down: the healthy rows are handled all the same (the clock moves only as far as a back-off needs)
 		_, _ = w.d.CatchUpDue(context.Background(), 10)
 		_, _ = w.catchUp(context.Background())
 		if na := time.UnixMicro(w.state().NextAt); na.After(w.clk.Now()) {

@@ -76,10 +76,10 @@ func TestFinding2AnAbandonedRangeResumesAtTheDurableCursorAndRescansFromTheTip(t
 	w.mark(1)
 	w.clk.Advance(2 * gapBackoff)
 	w.froms = nil
-	if _, err := w.catchUp(context.Background()); err != nil || w.froms[0] != pos(2500) {
+	if _, err := w.catchUp(context.Background()); err != nil || w.froms[0] != (Position{}) { // the end of the episode reads from the tip once more
 		t.Fatalf("%v %+v", err, w.froms)
 	}
-	wantState(t, w, pos(2500), pos(2500)) // row 1, relayed since, was found by position
+	wantState(t, w, pos(2500), pos(2500))
 	if w.effect(1) != 1 {
 		t.Fatal("row 1 missed")
 	}

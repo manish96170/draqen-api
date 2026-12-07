@@ -17,9 +17,10 @@ const (
 	gapBackoff      = 2 * time.Second
 	gapBackoffMax   = time.Minute
 	gapMaxAge       = time.Hour
-	gapKeep         = 24 * time.Hour // an abandoned position is rechecked this long, then forgotten
-	gapRecheck      = time.Minute    // between two rechecks of a stream whose only work is abandoned positions
-	maxGaps         = 200            // abandoned positions kept per stream
+	gapKeep         = 24 * time.Hour  // an abandoned position is rechecked this long, then forgotten
+	gapRecheck      = time.Minute     // between two rechecks of a stream whose only work is abandoned positions
+	maxGaps         = 200             // abandoned positions kept per stream
+	fullEvery       = 5 * time.Minute // a pass that ends behind remembered blockers reads from the tip again at least this often
 )
 
 // catchupLimit (stream rows per page) and maxGapRows (unrelayed positions a pass remembers, abandoned positions recorded per expiry) are variables so a test can shrink them.
@@ -71,6 +72,8 @@ type catchState struct {
 	Gaps     []Gap      `json:"gaps,omitempty"`      // positions given up after the one hour expiry: durable evidence, rechecked until relayed or gapKeep
 	GapOff   int        `json:"gap_off,omitempty"`   // where the next recheck of the abandoned positions starts: every position gets its turn
 	PendOff  int        `json:"pend_off,omitempty"`  // the same for the pending rows
+	FullAt   int64      `json:"full_at,omitempty"`   // unix micros: when the pass that last read from the tip ended behind blockers (a late commit below the cursor is found by the next full one)
+	Fresh    bool       `json:"fresh,omitempty"`     // the pass under way started at the tip: only then may the tip jump to the cursor (late commits below it were looked for)
 	Obs      int64      `json:"obs,omitempty"`       // the requests the read under way started after; Req > Obs is a request it may have missed
 }
 
@@ -136,7 +139,7 @@ func (s catchState) progress(token string, now time.Time, from catchState) (catc
 		return s, false
 	}
 	s.Tip, s.Cursor, s.Blocked, s.Boot, s.Gaps, s.Pend, s.PendMore = from.Tip, from.Cursor, from.Blocked, from.Boot, from.Gaps, from.Pend, from.PendMore
-	s.GapOff, s.PendOff = from.GapOff, from.PendOff
+	s.GapOff, s.PendOff, s.FullAt, s.Fresh = from.GapOff, from.PendOff, from.FullAt, from.Fresh
 	s.Until = now.Add(leaseFor).UnixMicro()
 	return s, true
 }

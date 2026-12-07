@@ -28,21 +28,30 @@ func (d *Dispatcher) count(ctx context.Context, name string, v int, k catchKey) 
 // rereads them by position; when there were more than are remembered it starts again at the tip, so rows relayed meanwhile below the cursor are seen.
 func (d *Dispatcher) complete(ctx context.Context, r *catchRun) (outcome, error) {
 	st := &r.st
-	if err := d.settlePend(ctx, r); err != nil { // the blockers may be relayed by now, whichever call saw them
+	end, cancel := recheckScope(ctx) // what is left of the pass's attempts, a quarter of what is left of the call
+	err := d.settlePend(ctx, r, end)
+	cancel()
+	if err != nil { // the blockers may be relayed by now, whichever call saw them
 		return outFailed, err
 	}
 	out, now := outClean, d.cfg.Clock.Now()
 	st.Boot = false
 	if st.Blocked {
 		out = outUnresolved
-		if st.GapSince != 0 && now.Sub(time.UnixMicro(st.GapSince)) > gapMaxAge {
+		// The tip jumps over the blockers (the expiry) only if this pass read the rows from the tip. A pass that went on from a kept cursor did not look for a row that
+		// committed below it since (the commit order forbids it, the instance stream does not prove it): the expiry waits for a pass from the tip.
+		switch {
+		case st.Fresh && st.GapSince != 0 && now.Sub(time.UnixMicro(st.GapSince)) > gapMaxAge:
 			out, st.Tip, st.GapSince = outClean, st.Cursor, 0
 			d.abandonGap(ctx, r, now)
-		} else if st.PendMore == 0 { // every blocker is in Pend: the next pass goes on from the cursor, it does not read the healthy rows behind them again
+		case st.PendMore == 0 && now.Sub(time.UnixMicro(st.FullAt)) < fullEvery:
+			// every blocker is in Pend: the next pass goes on from the cursor, it does not read the healthy rows behind them again. At least every fullEvery a pass starts
+			// again at the tip.
+			st.Fresh = false
 			return out, nil
 		}
 	}
-	st.Cursor, st.Blocked = st.Tip, false
+	st.Cursor, st.Blocked, st.FullAt, st.Fresh = st.Tip, false, 0, false // the pass that starts from the tip next is a full one
 	st.Pend, st.PendMore = nil, 0
 	return out, nil
 }
@@ -78,8 +87,10 @@ func (d *Dispatcher) recheck(ctx context.Context, r *catchRun) (first error) {
 	if n == 0 {
 		return nil
 	}
-	scope, cancel := recheckScope(ctx)
-	defer cancel()
+	scope := r.scope
+	if scope == nil {
+		return nil
+	}
 	ps := make([]Position, n)
 	for i, g := range st.Gaps {
 		ps[i] = g.Pos

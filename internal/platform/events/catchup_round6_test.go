@@ -21,11 +21,7 @@ func gapsWithSlowFailingHandlers(t *testing.T, w *world, n int) (attempts map[uu
 	t.Helper()
 	w.addMany(1, n, false)
 	w.addMany(n+1, n+2, true)
-	for w.clk.Now().Sub(t0) <= gapMaxAge+time.Minute {
-		_, _ = w.catchUp(context.Background())
-		w.clk.Advance(time.Minute)
-	}
-	_, _ = w.catchUp(context.Background())
+	w.ageOut()
 	if w.gaps() != n {
 		t.Fatalf("%d gaps", w.gaps())
 	}
@@ -87,11 +83,7 @@ func TestEveryAbandonedPositionGetsItsTurn(t *testing.T) {
 	w := newWorld(t)
 	w.addMany(1, 25, false)
 	w.addMany(26, 27, true)
-	for w.clk.Now().Sub(t0) <= gapMaxAge+time.Minute {
-		_, _ = w.catchUp(context.Background())
-		w.clk.Advance(time.Minute)
-	}
-	_, _ = w.catchUp(context.Background())
+	w.ageOut()
 	for i := 1; i <= 25; i++ {
 		w.mark(i)
 	}

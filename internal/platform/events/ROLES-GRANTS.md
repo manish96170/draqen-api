@@ -98,11 +98,15 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   the same pass: it is gone, or still unrelayed after 24 h (`consumer_catchup_abandoned_forgotten_total`); a failed query forgets nothing and time alone never does. A pass
   that sees unrelayed rows remembers the first 100 of them (`pend`, `pend_more` counts the rest) and rereads them by position at the start of every later call and at the
   end of the pass, before the blockers are judged: a row relayed since is handled; when none is left (and none was beyond the 100) every row up to the cursor is handled and the
-  tip moves there. While every blocker is remembered a pass that ends behind them keeps its cursor and pend list: the next pass goes on from the cursor and does not read or
-  deliver the healthy rows behind the blockers again; with more blockers than are remembered it starts again at the tip (rows are then read again, idempotently, once per pass:
+  tip moves there, **but only if the pass read the rows from the tip** (`fresh`): a pass that went on from a kept cursor starts again at the tip instead. While every blocker is
+  remembered a pass that ends behind them keeps its cursor and pend list: the next pass goes on from the cursor and does not read or deliver the healthy rows behind the blockers
+  again, for at most five minutes (`full_at`), after which a pass starts again at the tip (idempotent redelivery). This keeps the commit-order assumption (a row never commits below a position the
+  stream has passed: workspace sync-id allocation serialises commits; the instance stream is not proven) from widening: a row that commits below the kept cursor is looked for
+  within five minutes and whenever the blockers are settled or expire (those jumps need a pass from the tip), and is missed only if it commits during the pass that reads past it; with more blockers than are remembered it starts again at the tip (rows are then read again, idempotently, once per pass:
   OPEN). A pass is never restarted at the tip otherwise and always reads at least one page, so every call moves the cursor forward whatever the budget; a pass that ends behind unrelayed rows
   starts the one hour clock, and the expiry records the first 100 of them as abandoned positions and counts the rest (`consumer_catchup_abandoned_overflow_total`): rows beyond that
-  bound are the documented loss. **Budget of the rechecks:** the abandoned positions and the pending rows together get a quarter of the call and `maxRecheckFeeds` (10) Deliver
+  bound are the documented loss. **Budget of the rechecks:** the abandoned positions and the pending rows share ONE scope, in time and in attempts: a quarter of what is left of the call (nothing, and the
+  rechecks are skipped for the pass, when that is below 5 ms, so a short deadline is never taken by them) and `maxRecheckFeeds` (10) Deliver
   attempts per pass, starting where the previous pass stopped (`gap_off`, `pend_off`), so slow or failing handlers neither starve the main scan nor each other; three quarters
   of the call always remain for the main scan, whose progress does not depend on the rechecks. A relayed row whose handler fails in the main scan is treated like an unrelayed one (poison, `consumer_catchup_poison_total`): it blocks
   the tip at itself, it is remembered with the pending rows, the scan goes on so the healthy rows behind it are handled, the pass fails at its end (back-off) and ends blocked, so

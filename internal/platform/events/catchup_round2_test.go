@@ -15,15 +15,7 @@ func expire(t *testing.T, w *world) {
 	t.Helper()
 	w.add(1, false)
 	w.addMany(2, 3, true)
-	for w.clk.Now().Sub(t0) <= gapMaxAge+time.Minute {
-		if _, err := w.catchUp(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		w.clk.Advance(time.Minute)
-	}
-	if _, err := w.catchUp(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	w.ageOut()
 }
 
 // Round 2, finding 1: the expiry stays, but it is explicit and recoverable. The abandoned position is recorded in the durable state and counted; the stream stays
@@ -51,7 +43,7 @@ func TestAnAbandonedRowRelayedLaterIsStillHandled(t *testing.T) {
 func TestAnAbandonedPositionIsForgottenAfterTheKeepLimit(t *testing.T) {
 	w := newWorld(t)
 	expire(t, w)
-	w.clk.Advance(gapKeep)
+	w.clk.Advance(gapKeep + time.Minute)
 	if _, err := w.d.CatchUpDue(context.Background(), 10); err != nil {
 		t.Fatal(err)
 	}
@@ -64,11 +56,7 @@ func TestAbandonedPositionsAreBounded(t *testing.T) {
 	w := newWorld(t)
 	w.addMany(1, 150, false)
 	w.addMany(151, 152, true)
-	for w.clk.Now().Sub(t0) <= gapMaxAge+time.Minute {
-		_, _ = w.catchUp(context.Background())
-		w.clk.Advance(time.Minute)
-	}
-	_, _ = w.catchUp(context.Background())
+	w.ageOut()
 	if s := w.state(); len(s.Gaps) != maxGapRows || w.m.get("consumer_catchup_abandoned_overflow_total") != 50 {
 		t.Fatalf("%d gaps, overflow %v", len(s.Gaps), w.m.get("consumer_catchup_abandoned_overflow_total"))
 	}

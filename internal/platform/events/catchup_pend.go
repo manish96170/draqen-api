@@ -8,14 +8,12 @@ import "context"
 // the scan. Like the abandoned positions it has a budget of its own (a quarter of the call, maxRecheckFeeds attempts per pass, a rotating start): a pending row that
 // is not reached stays pending. A pass that saw more than the limit is never restarted: it keeps moving forward, ends behind them, and the expiry (one hour) records
 // the first ones as abandoned positions and counts the rest as overflow.
-func (d *Dispatcher) settlePend(ctx context.Context, r *catchRun) error {
+func (d *Dispatcher) settlePend(ctx context.Context, r *catchRun, scope context.Context) error {
 	st := &r.st
 	n := len(st.Pend)
-	if !st.Blocked || n == 0 {
+	if !st.Blocked || n == 0 || scope == nil {
 		return nil
 	}
-	scope, cancel := recheckScope(ctx)
-	defer cancel()
 	var rows []outbound
 	if err := d.bounded(scope, func(c context.Context) (e error) { rows, e = d.store.recheck(c, r.k, st.Pend); return e }); err != nil {
 		r.pendErr = err
@@ -55,8 +53,12 @@ func (d *Dispatcher) settlePend(ctx context.Context, r *catchRun) error {
 		}
 	}
 	st.Pend, st.PendOff = kept, after(keptIdx, last, off, n)
-	if len(kept) == 0 && st.PendMore == 0 { // every row below the cursor is handled
-		st.Tip, st.Blocked = st.Cursor, false
+	if len(kept) == 0 && st.PendMore == 0 { // every row below the cursor is handled, if they were read from the tip recently enough
+		if st.Fresh {
+			st.Tip, st.Blocked = st.Cursor, false
+		} else { // this pass went on from a kept cursor: a row may have committed below it since, so start again at the tip
+			st.Cursor, st.Blocked, st.FullAt, st.Pend = st.Tip, false, 0, nil
+		}
 	}
 	return nil
 }

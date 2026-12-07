@@ -28,14 +28,14 @@ func TestAnAbandonedRowRelayedLaterIsHandledOnPostgres(t *testing.T) {
 	c := &qprobe{probe{name: "c"}, "events-index"}
 	d := selfCatching(t, e, clk, m, c)
 	sig := events.CatchUpSignal{Queue: "events-index", Workspace: ws}
-	for clk.Now().Sub(start) <= time.Hour+time.Minute {
+	for i := 0; i < 200 && !(clk.Now().Sub(start) > time.Hour && e.gapCount(t, ws) > 0); i++ { // the expiry applies at the end of a pass that read from the tip
 		if _, err := d.CatchUp(context.Background(), sig); err != nil {
 			t.Fatal(err)
 		}
+		if clk.Now().Sub(start) > time.Hour && e.gapCount(t, ws) > 0 {
+			break
+		}
 		clk.Advance(time.Minute)
-	}
-	if _, err := d.CatchUp(context.Background(), sig); err != nil {
-		t.Fatal(err)
 	}
 	var gaps int
 	if err := e.admin.QueryRow(context.Background(), `SELECT coalesce(jsonb_array_length(last_relayed_ref->'gaps'), 0) FROM outbox_relay_state WHERE relay_name = 'catchup:events-index:' || $1::text`, ws).Scan(&gaps); err != nil || gaps != 1 || m.get("consumer_catchup_unresolved_total") != 1 {
