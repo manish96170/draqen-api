@@ -35,7 +35,7 @@ func TestSiblingFalseCannotShowAnInternalTarget(t *testing.T) {
 func TestSiblingFalseOnAPublicTargetIsANoOp(t *testing.T) {
 	plain := publicText(t, overrideDoc("", okOp))
 	out := publicText(t, overrideDoc("    x-internal: false\n", okOp))
-	if !strings.Contains(out, "operationId: g") || strings.ReplaceAll(out, "    x-internal: false\n", "") != plain {
+	if !strings.Contains(out, "operationId: g") || out != plain {
 		t.Fatalf("a sibling false on a public target must change nothing:\n%s\nversus\n%s", out, plain)
 	}
 }
