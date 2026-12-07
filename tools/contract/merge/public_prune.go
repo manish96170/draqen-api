@@ -7,6 +7,7 @@ const CodePublicUnprunable = "E_PUBLIC_UNPRUNABLE"
 // expand to (a multiple of the input, with a hard cap).
 const (
 	maxChain       = 32
+	maxBuilding    = 2000
 	maxPruneDepth  = 32
 	expandFactor   = 50
 	maxExpandNodes = 2_000_000
@@ -20,11 +21,13 @@ type pruner struct {
 	acc      int // nodes added by inlined references since the enclosing build started
 	deep     int // deepest callback nesting through references since the enclosing build started
 	limit    int
+	failed   map[string]bool
+	depthHit bool
 }
 
 func newPruner(doc map[string]any) *pruner {
 	limit := min(expandFactor*countNodes(doc), maxExpandNodes)
-	return &pruner{doc: doc, cache: map[string]*target{}, building: map[string]bool{}, limit: limit}
+	return &pruner{doc: doc, cache: map[string]*target{}, building: map[string]bool{}, failed: map[string]bool{}, limit: limit}
 }
 
 // item removes internal operations from one path item (inlining a $ref first) and reports whether it still has an operation.
@@ -38,6 +41,17 @@ func (p *pruner) item(item map[string]any) bool {
 // ops drops the internal operations of a path item, prunes the callbacks of the others and counts what is left.
 func (p *pruner) ops(item map[string]any) int {
 	n := 0
+	if v, has := item["x-internal"]; has {
+		b, isBool := v.(bool)
+		if !isBool {
+			p.c.add(CodeInternalNotBool, "x-internal of a path item must be true or false, got %v", v)
+			return 1
+		}
+		if b {
+			dropInternalItem(item)
+			return 0
+		}
+	}
 	for _, k := range methodOrder {
 		op, ok := item[k].(map[string]any)
 		if !ok {

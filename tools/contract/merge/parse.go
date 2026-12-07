@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 
 	"gopkg.in/yaml.v3"
 )
@@ -11,6 +12,7 @@ import (
 var (
 	errComplex  = errors.New("YAML too complex")
 	errMergeKey = errors.New("YAML merge key")
+	errKeyPlain = errors.New("YAML key not plain")
 )
 
 // Limits of one document: nodes reached through aliases, nesting depth.
@@ -23,8 +25,13 @@ const (
 // A YAML merge key (<<) is an error, so the document parsed here is the one a later reader sees. Aliases are expanded within a budget; an alias that contains itself or expands to too many nodes fails with errComplex.
 func Parse(raw []byte) (map[string]any, error) {
 	var n yaml.Node
-	if err := yaml.NewDecoder(bytes.NewReader(raw)).Decode(&n); err != nil {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	if err := dec.Decode(&n); err != nil {
 		return nil, err
+	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("the file holds more than one YAML document")
 	}
 	w := &walker{open: map[*yaml.Node]bool{}}
 	v, err := w.toAny(&n, 0, false)
@@ -68,12 +75,16 @@ func (w *walker) toAny(n *yaml.Node, depth int, viaAlias bool) (any, error) {
 	case yaml.MappingNode:
 		m := make(map[string]any, len(n.Content)/2)
 		for i := 0; i+1 < len(n.Content); i += 2 {
-			k := n.Content[i].Value
-			if n.Content[i].Tag == "!!merge" || k == "<<" {
-				return nil, fmt.Errorf("%w: line %d: the key << is not allowed (it would change the effective document)", errMergeKey, n.Content[i].Line)
+			kn := n.Content[i]
+			if kn.Kind != yaml.ScalarNode || kn.Style&yaml.TaggedStyle != 0 || kn.Anchor != "" {
+				return nil, fmt.Errorf("%w: line %d: a mapping key must be a plain scalar without a tag or anchor", errKeyPlain, kn.Line)
+			}
+			k := kn.Value
+			if kn.Tag == "!!merge" || k == "<<" {
+				return nil, fmt.Errorf("%w: line %d: the key << is not allowed, quoted or not (it would change the effective document)", errMergeKey, kn.Line)
 			}
 			if _, dup := m[k]; dup {
-				return nil, fmt.Errorf("line %d: duplicate key %q", n.Content[i].Line, k)
+				return nil, fmt.Errorf("line %d: duplicate key %q", kn.Line, k)
 			}
 			v, err := w.toAny(n.Content[i+1], depth+1, viaAlias)
 			if err != nil {
