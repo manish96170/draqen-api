@@ -57,6 +57,8 @@ func Load(dir string) ([]Fragment, error) {
 			code := CodeParse
 			if errors.Is(err, errComplex) {
 				code = CodeYAMLTooComplex
+			} else if errors.Is(err, errMergeKey) {
+				code = CodeYAMLMergeKey
 			}
 			return nil, Problems{{code, f + ": " + err.Error()}}
 		}

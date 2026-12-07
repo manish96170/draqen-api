@@ -8,7 +8,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var errComplex = errors.New("YAML too complex")
+var (
+	errComplex  = errors.New("YAML too complex")
+	errMergeKey = errors.New("YAML merge key")
+)
 
 // Limits of one document: nodes reached through aliases, nesting depth.
 const (
@@ -17,7 +20,7 @@ const (
 )
 
 // Parse decodes one YAML document into maps, slices and scalars. Duplicate mapping keys are an error and timestamps stay strings.
-// Aliases are expanded within a budget; an alias that contains itself or expands to too many nodes fails with errComplex.
+// A YAML merge key (<<) is an error, so the document parsed here is the one a later reader sees. Aliases are expanded within a budget; an alias that contains itself or expands to too many nodes fails with errComplex.
 func Parse(raw []byte) (map[string]any, error) {
 	var n yaml.Node
 	if err := yaml.NewDecoder(bytes.NewReader(raw)).Decode(&n); err != nil {
@@ -66,6 +69,9 @@ func (w *walker) toAny(n *yaml.Node, depth int, viaAlias bool) (any, error) {
 		m := make(map[string]any, len(n.Content)/2)
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			k := n.Content[i].Value
+			if n.Content[i].Tag == "!!merge" || k == "<<" {
+				return nil, fmt.Errorf("%w: line %d: the key << is not allowed (it would change the effective document)", errMergeKey, n.Content[i].Line)
+			}
 			if _, dup := m[k]; dup {
 				return nil, fmt.Errorf("line %d: duplicate key %q", n.Content[i].Line, k)
 			}

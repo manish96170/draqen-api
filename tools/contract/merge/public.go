@@ -7,14 +7,14 @@ package merge
 // Then every component no remaining operation reaches is dropped. Security schemes stay. The input is not changed.
 func Public(doc map[string]any) (map[string]any, error) {
 	out, _ := deepCopy(doc).(map[string]any)
-	p := &pruner{doc: doc}
+	p := newPruner(doc)
 	for _, section := range []string{"paths", "webhooks"} {
 		items, ok := out[section].(map[string]any)
 		if !ok {
 			continue
 		}
 		for name, v := range items {
-			if item, isMap := v.(map[string]any); isMap && !p.item(item, 0) {
+			if item, isMap := v.(map[string]any); isMap && !p.item(item) {
 				delete(items, name)
 			}
 		}
