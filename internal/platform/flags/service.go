@@ -25,7 +25,9 @@ type Flag struct {
 	ExpiresAt *time.Time
 }
 
-// Source returns the instance rows plus the rows of ws (all instance rows when ws is uuid.Nil), under the RLS of the feature_flags table.
+// Source returns the effective rows of ws under the RLS of the feature_flags table: the instance rows and the rows of ws (all instance rows
+// when ws is uuid.Nil). A source may return only the winning row per key (a workspace row replaces the instance row, as the Engine
+// resolves it); the Engine accepts both shapes.
 type Source interface {
 	Load(ctx context.Context, ws uuid.UUID) ([]Flag, error)
 }
