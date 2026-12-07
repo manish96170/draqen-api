@@ -22,15 +22,14 @@ type walker struct {
 	nodes  int
 	over   string // "", "depth" or "nodes"
 	overAt string
-	sorted bool
 	msgs   []string
 	more   int
 	file   string
 	at     func() string
 }
 
-func newWalker(file string, sorted bool) *walker {
-	w := &walker{file: file, sorted: sorted}
+func newWalker(file string) *walker {
+	w := &walker{file: file}
 	w.at = w.loc
 	return w
 }
@@ -71,23 +70,24 @@ func (w *walker) visit() bool {
 }
 
 // normaliseDoc validates every extension key of a document: operations, nested callbacks and webhooks, and components.
-func normaliseDoc(file string, doc map[string]any, p *Problems) {
-	w := newWalker(file, false)
+// Maps are walked in sorted key order, so the first maxWalkErrs problems are the same on every run. It reports whether a cap stopped the walk;
+// then only the cap error is added.
+func normaliseDoc(file string, doc map[string]any, p *Problems) bool {
+	w := newWalker(file)
 	w.walk(doc, kRoot)
-	if w.over != "" {
-		w = newWalker(file, true) // a sorted second pass makes the reported location deterministic
-		w.walk(doc, kRoot)
-		if w.over == "depth" {
-			p.errf(w.overAt, "document is nested deeper than %d levels", maxWalkDepth)
-		} else {
-			p.errf(file, "document has more than %d objects", maxWalkNodes)
-		}
-		return
+	switch w.over {
+	case "depth":
+		p.errf(w.overAt, "document is nested deeper than %d levels", maxWalkDepth)
+		return true
+	case "nodes":
+		p.errf(file, "document has more than %d objects", maxWalkNodes)
+		return true
 	}
 	p.Errors = append(p.Errors, w.msgs...)
 	if w.more > 0 {
 		p.errf(file, "%d more extension problems not shown", w.more)
 	}
+	return false
 }
 
 func (w *walker) walk(node any, k kind) {
@@ -115,22 +115,20 @@ func (w *walker) object(t map[string]any, k kind) {
 	if sp == nil || sp.array {
 		return
 	}
+	if w.nodes+len(t) > maxWalkNodes { // every entry counts, so the cap will trip: stop before copying or sorting any key
+		w.over = "nodes"
+		return
+	}
 	if !sp.names {
 		normalise(t, w.at, w)
 	}
-	if w.sorted {
-		keys := make([]string, 0, len(t))
-		for key := range t {
-			keys = append(keys, key)
-		}
-		sort.Strings(keys)
-		for _, key := range keys {
-			w.entry(sp, key, t[key])
-		}
-		return
+	keys := make([]string, 0, len(t))
+	for key := range t {
+		keys = append(keys, key)
 	}
-	for key, v := range t {
-		w.entry(sp, key, v)
+	sort.Strings(keys)
+	for _, key := range keys {
+		w.entry(sp, key, t[key])
 		if w.over != "" {
 			return
 		}

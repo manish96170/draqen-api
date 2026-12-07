@@ -6,8 +6,10 @@ type kind int
 // which keys are names and which x- keys are extensions that normalise must validate.
 const (
 	kRoot kind = iota + 1
-	kLeaf      // fixed fields, extensions allowed, no walked children (Info, Contact, License, ExternalDocs, Tag, XML, ServerVariable, OAuthFlow, Discriminator, Example)
+	kLeaf      // fixed fields, extensions allowed, no walked children (Info, Contact, License, XML, ServerVariable, OAuthFlow, Discriminator, Example)
 	kInfo
+	kTag
+	kExtDocs
 	kServer
 	kComponents
 	kPaths
@@ -39,7 +41,7 @@ const (
 	arSchema // arrays
 	arParam
 	arServer
-	arLeaf
+	arTag
 )
 
 type spec struct {
@@ -56,16 +58,18 @@ type spec struct {
 // Link.parameters and requestBody, security requirement objects, Server.variables enum, and the schema payload keywords
 // example, default, const, enum, a list-valued examples, and Example.value and externalValue.
 var specs = map[kind]*spec{
-	kRoot:   {fields: map[string]kind{"paths": kPaths, "webhooks": nmPathItem, "components": kComponents, "servers": arServer, "info": kInfo, "tags": arLeaf, "externalDocs": kLeaf}},
-	kLeaf:   {},
-	kInfo:   {fields: map[string]kind{"contact": kLeaf, "license": kLeaf}},
-	kServer: {fields: map[string]kind{"variables": nmServerVar}},
+	kRoot:    {fields: map[string]kind{"paths": kPaths, "webhooks": nmPathItem, "components": kComponents, "servers": arServer, "info": kInfo, "tags": arTag, "externalDocs": kExtDocs}},
+	kLeaf:    {},
+	kTag:     {fields: map[string]kind{"externalDocs": kExtDocs}},
+	kExtDocs: {},
+	kInfo:    {fields: map[string]kind{"contact": kLeaf, "license": kLeaf}},
+	kServer:  {fields: map[string]kind{"variables": nmServerVar}},
 	kComponents: {fields: map[string]kind{"schemas": nmSchema, "responses": nmResponse, "parameters": nmParam, "examples": nmExample,
 		"requestBodies": nmReqBody, "headers": nmParam, "securitySchemes": nmSecScheme, "links": nmLink, "callbacks": nmCallback, "pathItems": nmPathItem}},
 	kPaths: {ext: true, child: kPathItem, prefix: "/", noExt: true},
 	kPathItem: {fields: map[string]kind{"get": kOperation, "put": kOperation, "post": kOperation, "delete": kOperation, "options": kOperation,
 		"head": kOperation, "patch": kOperation, "trace": kOperation, "parameters": arParam, "servers": arServer}},
-	kOperation: {fields: map[string]kind{"parameters": arParam, "requestBody": kReqBody, "responses": kResponses, "callbacks": nmCallback, "servers": arServer}},
+	kOperation: {fields: map[string]kind{"parameters": arParam, "requestBody": kReqBody, "responses": kResponses, "callbacks": nmCallback, "servers": arServer, "externalDocs": kExtDocs}},
 	kParam:     {fields: map[string]kind{"schema": kSchema, "content": nmMedia, "examples": nmExample}},
 	kReqBody:   {fields: map[string]kind{"content": nmMedia}},
 	kMedia:     {fields: map[string]kind{"schema": kSchema, "examples": nmExample, "encoding": nmEncoding}},
@@ -80,10 +84,10 @@ var specs = map[kind]*spec{
 		"dependentSchemas": nmSchema, "items": kSchema, "additionalProperties": kSchema, "not": kSchema, "if": kSchema, "then": kSchema,
 		"else": kSchema, "contains": kSchema, "propertyNames": kSchema, "unevaluatedItems": kSchema, "unevaluatedProperties": kSchema,
 		"contentSchema": kSchema, "allOf": arSchema, "anyOf": arSchema, "oneOf": arSchema, "prefixItems": arSchema,
-		"discriminator": kLeaf, "xml": kLeaf, "externalDocs": kLeaf}},
+		"discriminator": kLeaf, "xml": kLeaf, "externalDocs": kExtDocs}},
 	nmSchema: {names: true, child: kSchema}, nmMedia: {names: true, child: kMedia}, nmParam: {names: true, child: kParam},
 	nmLink: {names: true, child: kLink}, nmExample: {names: true, child: kLeaf}, nmEncoding: {names: true, child: kEncoding},
 	nmReqBody: {names: true, child: kReqBody}, nmSecScheme: {names: true, child: kSecScheme}, nmCallback: {names: true, child: kCallback},
 	nmPathItem: {names: true, child: kPathItem}, nmResponse: {names: true, child: kResponse}, nmServerVar: {names: true, child: kLeaf},
-	arSchema: {array: true, child: kSchema}, arParam: {array: true, child: kParam}, arServer: {array: true, child: kServer}, arLeaf: {array: true, child: kLeaf},
+	arSchema: {array: true, child: kSchema}, arParam: {array: true, child: kParam}, arServer: {array: true, child: kServer}, arTag: {array: true, child: kTag},
 }

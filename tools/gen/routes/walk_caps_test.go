@@ -37,8 +37,8 @@ func TestManyInvalidKeysStopAtNodeCap(t *testing.T) {
 	if len(p.Errors) != 1 || !strings.Contains(p.Errors[0], "more than") {
 		t.Errorf("%d errors, first %v", len(p.Errors), p.Errors[:1])
 	}
-	if got > 48<<20 {
-		t.Errorf("allocated %d bytes", got)
+	if got > 1<<20 {
+		t.Errorf("allocated %d bytes before the cap error", got)
 	}
 }
 

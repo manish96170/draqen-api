@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // sink receives extension problems; the location is built only when a problem is kept.
 type sink interface {
@@ -39,10 +42,14 @@ var textExt = []string{"x-draqen-stability", "x-draqen-module", "x-alias-of", "x
 
 // normalise rejects renamed, unknown and mis-typed extensions on one object and checks the deprecation pairing.
 func normalise(m map[string]any, at func() string, p sink) {
+	var exts []string
 	for k := range m {
-		if !isExt(k) {
-			continue
+		if isExt(k) {
+			exts = append(exts, k)
 		}
+	}
+	sort.Strings(exts)
+	for _, k := range exts {
 		if k != strings.ToLower(k) {
 			p.report(at, "extension %s must be lower case (%s)", k, strings.ToLower(k))
 			continue

@@ -16,7 +16,7 @@ servers:
       v: {default: a, EXT1}
 info: {title: t, version: "1", EXT2, contact: {EXT3}, license: {name: l, EXT4}}
 tags:
-  - {name: t, EXT5}
+  - {name: t, EXT5, externalDocs: {url: 'http://x', EXT46}}
 externalDocs: {url: 'http://x', EXT6}
 paths:
   /a:
@@ -25,6 +25,7 @@ paths:
       - {name: q, in: query, EXT8, schema: {type: string, EXT9}}
     get:
       operationId: a
+      externalDocs: {url: 'http://x', EXT45}
       x-permissions: [a.read]
       x-entitlement: null
       EXT10
@@ -69,6 +70,7 @@ components:
       $defs: {d: {EXT31}}
       discriminator: {propertyName: p, mapping: {x-a: b}, EXT32}
       xml: {name: n, EXT33}
+      externalDocs: {url: 'http://x', EXT47}
   securitySchemes:
     O:
       type: oauth2
@@ -86,7 +88,7 @@ components:
   links: {L: {EXT44}}
 `
 
-const spotCount = 45
+const spotCount = 48
 
 var markerRe = regexp.MustCompile(`EXT\d+`)
 

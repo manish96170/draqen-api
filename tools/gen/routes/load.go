@@ -38,7 +38,9 @@ func parseDocWith(ds *docSet, file string, data []byte, defPrefix string, p *Pro
 		p.errf(file, "invalid YAML: %v", err)
 		return nil
 	}
-	normaliseDoc(file, doc, p)
+	if normaliseDoc(file, doc, p) {
+		return nil
+	}
 	prefix := prefixOf(doc, defPrefix)
 	paths, _ := doc["paths"].(map[string]any)
 	var out []Entry
