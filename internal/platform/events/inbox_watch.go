@@ -61,6 +61,28 @@ type stream struct {
 	dirtyGen     int
 }
 
+// markDirty makes the scan go back to p for the next call.
+func (s *stream) markDirty(p Position) {
+	if !s.dirty || p.Less(s.dirtyMin) {
+		s.dirtyMin = p
+	}
+	s.dirty, s.dirtyGen = true, s.dirtyGen+1
+}
+
+// create makes the stream of k; the caller holds the lock. The watch is bounded: it forgets an unused stream first, which only costs one missed hint.
+func (w *watch) create(k watchKey, tip, maxSeen Position) *stream {
+	if w.st == nil {
+		w.st = map[watchKey]*stream{}
+	}
+	if len(w.st) >= watchCap {
+		w.evictOne()
+	}
+	s := &stream{tip: tip, maxSeen: maxSeen, sem: make(chan struct{}, 1)}
+	s.reset()
+	w.st[k] = s
+	return s
+}
+
 func (s *stream) reset() {
 	s.handled, s.next, s.since, s.backoff = map[Position]bool{}, time.Time{}, time.Time{}, gapBackoff
 	s.restartPass()
@@ -90,12 +112,7 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 	k := watchKey{queue, h.Group, ws}
 	s := w.st[k]
 	if s == nil {
-		if len(w.st) >= watchCap {
-			w.evictOne() // bounded; a stream that a call uses stays
-		}
-		s = &stream{tip: h.Position, maxSeen: h.Position, sem: make(chan struct{}, 1)}
-		s.reset()
-		w.st[k] = s
+		w.create(k, h.Position, h.Position)
 		return CatchUpSignal{}, false, false
 	}
 	late := false
@@ -103,10 +120,7 @@ func (w *watch) observe(now time.Time, queue string, ws uuid.UUID, h PosHint) (s
 		late = h.Less(s.maxSeen) // a hole is filled behind a newer event
 		delete(s.blocked, h.Position)
 		if s.scanning && h.Position.Less(s.cursor) { // a delivery lands below the scan cursor: the scan goes back to it
-			if !s.dirty || h.Position.Less(s.dirtyMin) {
-				s.dirtyMin = h.Position
-			}
-			s.dirty, s.dirtyGen = true, s.dirtyGen+1
+			s.markDirty(h.Position)
 		}
 		if len(s.handled) == 0 && h.Prev != nil && h.Prev.Position == s.tip {
 			s.tip, s.maxSeen = h.Position, h.Position // the next event of the chain directly after the tip: nothing in between

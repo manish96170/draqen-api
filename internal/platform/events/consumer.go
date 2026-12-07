@@ -35,6 +35,9 @@ type DispatcherConfig struct {
 	// OnCatchUp is told, after the delivery was handled and never instead of it, that a position hint shows a gap or a reorder; it may call Dispatcher.CatchUp.
 	// A catch-up cannot restore strict handler order: it runs after the newer event was handled and only guarantees that no event is missed. A gap that
 	// a catch-up could not fill (the missing event is still in flight) stays open and is signalled again on later deliveries of the stream, with back-off.
+	// An error from CatchUp (a failed read, a wait that ended on the context) handled nothing and does not undo the delivery, which was already handled; it
+	// is not retried by anything else: the gap stays open and the next delivery of the stream after the back-off signals it again (an operator replay or the
+	// sweep finds what no further delivery brings). Calls of one stream run one at a time, a later one waits for the earlier one or for its context.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
 	Clock     clock.Clock // default clock.System(): paces the gap retries
 }

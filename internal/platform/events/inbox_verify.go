@@ -20,9 +20,6 @@ func lowest(m map[Position]bool) (low Position) {
 // there again. A finished pass is forgotten, so the next call starts again at the tip and sees rows that were marked since. A call that began before the
 // stream was reset (epoch) changes nothing. Only a call that began at or after the dirty position and did not fail clears it.
 func (w *watch) verify(s *stream, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int) {
-	if s == nil || p == nil {
-		return 0
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if p.epoch != s.epoch {

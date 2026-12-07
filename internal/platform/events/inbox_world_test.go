@@ -30,7 +30,6 @@ type world struct {
 	fail    bool        // the next catch-up reads fail before any progress
 	hold    func() bool // decides whether a catch-up call stays open (nil: never)
 	pending []func()
-	retries []CatchUpSignal
 	failer  func() bool // decides whether a catch-up call fails (nil: never)
 	waiters []waiter
 	busy    map[*stream]bool
@@ -84,19 +83,12 @@ func (x *world) deliver(n, prev int) {
 	}
 }
 
-// flush ends the held calls in the order they were started, lets the waiters run and retries the failed ones (a retry succeeds).
+// flush ends the held calls in the order they were started; the waiters run as the calls end.
 func (x *world) flush() {
-	for len(x.pending) > 0 || len(x.retries) > 0 {
-		if len(x.pending) > 0 {
-			f := x.pending[0]
-			x.pending = x.pending[1:]
-			f()
-			continue
-		}
-		sig, failer, cancel := x.retries[0], x.failer, x.cancel
-		x.retries, x.failer, x.cancel = x.retries[1:], nil, nil
-		x.catchUp(sig)
-		x.failer, x.cancel = failer, cancel
+	for len(x.pending) > 0 {
+		f := x.pending[0]
+		x.pending = x.pending[1:]
+		f()
 	}
 }
 

@@ -13,7 +13,7 @@ type waiter struct {
 
 // catchUp is the call of a signal: it takes the guard of its stream or waits for it.
 func (x *world) catchUp(s CatchUpSignal) {
-	st := x.w.join("q", x.ws, s.Group)
+	st := x.w.join("q", x.ws, s.Group, s.From, s.To)
 	select {
 	case st.sem <- struct{}{}:
 		x.run(st, s)
@@ -29,10 +29,7 @@ func (x *world) run(st *stream, s CatchUpSignal) {
 	}
 	x.busy[st] = true
 	from, p := x.w.begin(st, s.From)
-	if x.failer != nil && x.failer() || x.fail { // a read error, a cancellation or a panic: the transport retries the signal later
-		if !x.fail {
-			x.retries = append(x.retries, s)
-		}
+	if x.failer != nil && x.failer() || x.fail { // a read error or a panic: nothing retries it, a later delivery signals again
 		x.endCall(st, p, nil, from, false, true)
 		return
 	}
@@ -79,9 +76,8 @@ func (x *world) endCall(st *stream, p *pass, seen []catchRow, upTo Position, com
 		}
 		w := x.waiters[i]
 		x.waiters = append(x.waiters[:i:i], x.waiters[i+1:]...)
-		if x.cancel != nil && x.cancel() { // the wait ended on its context: the call fails and the transport retries it
-			x.w.drop(st)
-			x.retries = append(x.retries, w.s)
+		if x.cancel != nil && x.cancel() { // the wait ended on its context: the call fails, nothing retries it
+			x.w.abandon(st, w.s.From)
 			continue
 		}
 		_ = x.w.enter(context.Background(), st)

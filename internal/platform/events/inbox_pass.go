@@ -15,14 +15,18 @@ type pass struct {
 	start      Position // where the call reads from
 }
 
-// join finds the stream of a call and counts the call as a user, so the stream is not forgotten while the call is waiting or reading. nil: no stream.
-func (w *watch) join(queue string, ws uuid.UUID, group string) *stream {
+// join registers a call as a user of its stream, so the stream is not forgotten while the call is waiting or reading, and creates the stream when the
+// watch has forgotten it (evicted since the signal was made), all in one critical section: every call of a stream shares one stream and one guard. A created
+// stream knows nothing but the signal: its tip is from and nothing is handled above it, so the call reads the range as a plain catch-up.
+func (w *watch) join(queue string, ws uuid.UUID, group string, from, to Position) *stream {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s := w.st[watchKey{queue, group, ws}]
-	if s != nil {
-		s.users++
+	k := watchKey{queue, group, ws}
+	s := w.st[k]
+	if s == nil {
+		s = w.create(k, from, to)
 	}
+	s.users++
 	return s
 }
 
@@ -42,7 +46,19 @@ func (w *watch) leave(s *stream) {
 	w.drop(s)
 }
 
-// drop ends a use of the stream without the guard.
+// abandon ends the use of a call that never got the guard (its context ended while it waited). Its range is not lost: where the scan stands beyond the
+// call's start, the scan goes back to it for the next call (dirty), which the stream's next signal makes. Nothing else retries: the delivery that raised the
+// signal was handled, and the gap stays open until a later delivery signals again.
+func (w *watch) abandon(s *stream, from Position) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	s.users--
+	if s.scanning && from.Less(s.cursor) {
+		s.markDirty(from)
+	}
+}
+
+// drop ends a use of the stream.
 func (w *watch) drop(s *stream) {
 	w.mu.Lock()
 	s.users--
@@ -60,11 +76,8 @@ func (w *watch) evictOne() {
 }
 
 // begin returns where a call that was signalled for rows after from reads: the cursor of an unfinished pass, lowered to the lowest position a delivery
-// reached behind it since (rows there may have become relayed), else from. A nil stream has no state. The holder of the guard calls it.
+// reached behind it since (rows there may have become relayed), else from. The holder of the guard calls it.
 func (w *watch) begin(s *stream, from Position) (start Position, p *pass) {
-	if s == nil {
-		return from, nil
-	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	start = from

@@ -40,7 +40,7 @@ func TestWatchCallsOfOneStreamAreSerialized(t *testing.T) {
 // back to the delivery, not to the tip.
 func TestWatchDeliveryBehindTheCursorKeepsTheGuard(t *testing.T) {
 	x := guardWorld(t)
-	st := x.w.join("q", x.ws, "")
+	st := x.w.join("q", x.ws, "", pos(1), pos(10))
 	if err := x.w.enter(context.Background(), st); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestWatchDeliveryBehindTheCursorKeepsTheGuard(t *testing.T) {
 	x.w.observe(x.now, "q", x.ws, PosHint{Position: pos(5)}) // maxSeen 5, handled 5
 	st.cursor, st.scanning = pos(5), true
 	x.w.observe(x.now, "q", x.ws, PosHint{Position: pos(3)}) // behind the cursor
-	other := x.w.join("q", x.ws, "")
+	other := x.w.join("q", x.ws, "", pos(1), pos(10))
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	if err := x.w.enter(ctx, other); !errors.Is(err, context.DeadlineExceeded) {
@@ -108,7 +108,7 @@ func TestWatchBackoffResetsOnlyOnProgress(t *testing.T) {
 // A stream that a call uses is not forgotten.
 func TestWatchStreamInUseIsNotEvicted(t *testing.T) {
 	x := guardWorld(t)
-	st := x.w.join("q", x.ws, "")
+	st := x.w.join("q", x.ws, "", pos(1), pos(10))
 	x.w.mu.Lock()
 	x.w.evictOne()
 	_, there := x.w.st[watchKey{"q", "", x.ws}]
