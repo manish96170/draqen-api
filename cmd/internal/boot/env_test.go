@@ -12,14 +12,14 @@ var ownerVars = []string{"DB_MIGRATE_DSN", "DB_MIGRATE_DSN_SSM", "DB_MIGRATE_DSN
 
 func TestRuntimeViewsNeverReturnTheOwnerDSNExceptForMigrate(t *testing.T) {
 	kv := []string{"HTTP_ADDR", ":1"}
-	for _, k := range ownerVars {
+	for _, k := range bootest.DeniedKeys() {
 		kv = append(kv, k, "secret")
 	}
 	l := bootest.Env(kv...)
 	get := func(k string) string { v, _ := l(k); return v }
 	for _, p := range []db.Profile{db.ProfileAPI, db.ProfileWorker, db.ProfileScheduler, db.ProfileTest} {
 		rl, rg := RuntimeLookup(l, p), RuntimeGetenv(get, p)
-		for _, k := range ownerVars {
+		for _, k := range bootest.DeniedKeys() {
 			if v, ok := rl(k); ok || v != "" || rg(k) != "" {
 				t.Errorf("%s: %s leaks", p, k)
 			}
@@ -48,13 +48,21 @@ func TestPlanRefusesAStrayOwnerDSNEvenWithMigrateOnBootFalse(t *testing.T) {
 	}
 }
 
-func TestPlanOptionsLookupHidesTheOwnerDSN(t *testing.T) {
-	p, err := NewPlan(fake("DB_APP_DSN", bootest.DSN, "QUEUE_MODE", "postgres"), db.ProfileAPI)
-	if err != nil {
-		t.Fatal(err)
-	}
-	in := fake("DB_APP_DSN", bootest.DSN, "QUEUE_MODE", "postgres", "DB_MIGRATE_DSN", "x")
-	if _, ok := RuntimeLookup(in.Lookup, db.ProfileAPI)("DB_MIGRATE_DSN"); ok || p.Options.Lookup == nil {
-		t.Fatal("owner DSN visible")
+func TestPlanOptionsLookupIsTheFilteredOne(t *testing.T) {
+	for _, p := range []db.Profile{db.ProfileAPI, db.ProfileWorker, db.ProfileScheduler} {
+		kv := []string{"DB_APP_DSN", bootest.DSN, "QUEUE_MODE", "postgres"}
+		if p != db.ProfileAPI {
+			kv = append(kv, "DB_SYSTEM_DSN", bootest.DSN)
+		}
+		base, leak := bootest.Env(kv...), false
+		bootest.AssertPlanLookupDenies(t, func(l func(string) (string, bool)) func(string) (string, bool) {
+			in := fake(kv...)
+			in.Lookup = l
+			plan, err := NewPlan(in, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return plan.Options.Lookup
+		}, &leak, base)
 	}
 }

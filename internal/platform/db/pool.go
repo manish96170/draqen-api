@@ -117,11 +117,21 @@ var sessionParams = []string{"statement_timeout", "lock_timeout", "idle_in_trans
 
 // buildPoolConfig applies the mode table to one DSN. It parses but never dials; errors name the role, never the DSN.
 func buildPoolConfig(c Config, dsn string, r Role) (*pgxpool.Config, error) {
+	if r != RoleMigrate { // before the parse: pgx would read the libpq environment while parsing
+		if err := CheckLibpqEnv(envLookup); err != nil {
+			return nil, err
+		}
+	}
 	pc, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("db: %s DSN is invalid (details withheld)", r)
 	}
 	cc := pc.ConnConfig
+	if r != RoleMigrate {
+		if err := checkOwnCredentials(dsn, &cc.Config, r); err != nil {
+			return nil, err
+		}
+	}
 	for _, k := range sessionParams {
 		if _, bad := cc.RuntimeParams[k]; bad {
 			return nil, fmt.Errorf("db: %s DSN sets session state %q; context and timeouts travel per transaction only", r, k)

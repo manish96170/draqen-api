@@ -1,6 +1,7 @@
 package boot
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
@@ -14,16 +15,19 @@ const ownerDSNPrefix = "DB_MIGRATE_DSN"
 // ownerKeys are the process variables MigrateOnBoot reads once and then removes.
 var ownerKeys = []string{ownerDSNPrefix, ownerDSNPrefix + "_SSM", ownerDSNPrefix + "_SECRET_ARN"}
 
-func ownerDSN(k string) bool { return strings.HasPrefix(k, ownerDSNPrefix) }
+// Denied reports whether a runtime must never read k: the owner DSN and the libpq credential variables.
+func Denied(k string) bool {
+	return strings.HasPrefix(k, ownerDSNPrefix) || slices.Contains(db.LibpqCredentialKeys, k)
+}
 
-// RuntimeLookup is the one environment view a runtime sees: every profile except migrate gets a lookup that never returns the owner DSN.
+// RuntimeLookup is the one environment view a runtime sees: every profile except migrate gets a lookup that never returns the owner DSN or a libpq credential.
 // (Config loading rejects the variables outright; this is the second layer for code that reads the environment directly.)
 func RuntimeLookup(l bootstrap.Lookup, p bootstrap.Profile) bootstrap.Lookup {
 	if p == db.ProfileMigrate || l == nil {
 		return l
 	}
 	return func(k string) (string, bool) {
-		if ownerDSN(k) {
+		if Denied(k) {
 			return "", false
 		}
 		return l(k)
@@ -36,7 +40,7 @@ func RuntimeGetenv(getenv func(string) string, p bootstrap.Profile) func(string)
 		return getenv
 	}
 	return func(k string) string {
-		if ownerDSN(k) {
+		if Denied(k) {
 			return ""
 		}
 		return getenv(k)
