@@ -16,7 +16,7 @@ func TestPublicKeepsDiscriminatorMappingTargets(t *testing.T) {
     Bird: {type: object}
     Orphan: {type: object}
 `
-	a := strings.Replace(mod("/pets", "get", "listPets", comps), "      responses:", "      x-ref: {$ref: '#/components/schemas/Pet'}\n      responses:", 1)
+	a := strings.Replace(mod("/pets", "get", "listPets", comps), "      responses:\n", "      responses:\n        \"200\": {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/Pet'}}}}\n", 1)
 	out, err := render(t, map[string]string{"a.yaml": a, "b.yaml": mod("/dogs", "get", "listDogs", "  schemas:\n    Dog: {type: object}\n")})
 	if err != nil {
 		t.Fatal(err)

@@ -89,13 +89,11 @@ func (p *pruner) callbacks(op map[string]any) {
 	}
 }
 
-// callback prunes every path item of a callback object and reports whether any is left.
+// callback prunes every path item of a callback object (extensions are payload and stay as they are) and reports whether any is
+// left. A callback that is a $ref stays, and its path items next to the $ref are pruned like any other.
 func (p *pruner) callback(cb map[string]any) bool {
-	if _, ok := cb["$ref"]; ok {
-		return true
-	}
-	for expr, v := range cb {
-		if item, isMap := v.(map[string]any); isMap && !p.item(item) {
+	for _, expr := range callbackItems(cb) {
+		if item, isMap := cb[expr].(map[string]any); isMap && !p.item(item) {
 			delete(cb, expr)
 		}
 	}

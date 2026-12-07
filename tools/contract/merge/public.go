@@ -1,5 +1,7 @@
 package merge
 
+import "strings"
+
 // Public is the public view (RULE-5): operations with x-internal: true are dropped from paths, webhooks, callbacks (any depth)
 // and reusable path items; emptied callbacks and path items go with them. A path item that is a $ref to components.pathItems is
 // replaced by a pruned copy of its target (siblings of the $ref win), so an internal operation never survives through a reference
@@ -14,6 +16,9 @@ func Public(doc map[string]any) (map[string]any, error) {
 			continue
 		}
 		for name, v := range items {
+			if section == "paths" && strings.HasPrefix(name, "x-") {
+				continue
+			}
 			if item, isMap := v.(map[string]any); isMap && !p.item(item) {
 				delete(items, name)
 			}
@@ -57,13 +62,14 @@ func reachable(comps map[string]any, doc map[string]any) map[string]any {
 			queue = append(queue, k)
 		}
 	}
-	refsIn(doc["paths"], visit)
-	refsIn(doc["webhooks"], visit)
+	into := func(ref, _ string) { visit(ref) }
+	walkRefs(doc["paths"], kPaths, "", into)
+	walkRefs(doc["webhooks"], kWebhooks, "", into)
 	for len(queue) > 0 {
 		k := queue[0]
 		queue = queue[1:]
 		items, _ := comps[k.kind].(map[string]any)
-		refsIn(items[k.name], visit)
+		walkRefs(items[k.name], componentKind(k.kind), "", into)
 	}
 	out := map[string]any{}
 	for kind, v := range comps {

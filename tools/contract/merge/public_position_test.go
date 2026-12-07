@@ -14,6 +14,10 @@ func verdicts(t *testing.T, src string) (merge, public bool) {
 	if err := yaml.Unmarshal([]byte(src), &doc); err != nil {
 		t.Fatal(err)
 	}
+	return docVerdicts(doc)
+}
+
+func docVerdicts(doc map[string]any) (merge, public bool) {
 	var c collector
 	checkOverrides(doc, &c)
 	for _, p := range c.list() {

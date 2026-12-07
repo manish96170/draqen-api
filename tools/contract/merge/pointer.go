@@ -69,31 +69,8 @@ func pointerExists(doc any, ptr string) bool {
 	return ok
 }
 
-// refsIn calls into for every reference below v: each $ref string and each discriminator.mapping value (a bare name is the schema
-// of that name).
-func refsIn(v any, into func(string)) {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, x := range t {
-			switch s, isStr := x.(string); {
-			case isStr && k == "$ref":
-				into(s)
-			case k == "discriminator":
-				mappingRefs(x, into)
-				refsIn(x, into)
-			default:
-				refsIn(x, into)
-			}
-		}
-	case []any:
-		for _, x := range t {
-			refsIn(x, into)
-		}
-	}
-}
-
-func mappingRefs(d any, into func(string)) {
-	dm, _ := d.(map[string]any)
+// mappingRefs calls into for every value of a discriminator's mapping that names a schema: a reference, or a bare schema name.
+func mappingRefs(dm map[string]any, into func(string)) {
 	mapping, _ := dm["mapping"].(map[string]any)
 	for _, v := range mapping {
 		s, ok := v.(string)
