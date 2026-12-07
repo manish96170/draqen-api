@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,14 +27,15 @@ func (c *chaos) roll(p float64) bool {
 // model drives random outbox rows (holes, sparse queues, rows relayed late), deliveries, concurrent callers with injected faults and clock movement
 // against the real CatchUp, and compares the durable state with a plain oracle after every round.
 type model struct {
-	t    *testing.T
-	seed int64
-	w    *world
-	c    *chaos
-	r    *rand.Rand
-	next int
-	long bool // the clock may pass the one hour expiry: a tip may then pass a row that never arrived
-	tip  Position
+	t      *testing.T
+	seed   int64
+	w      *world
+	c      *chaos
+	r      *rand.Rand
+	next   int
+	long   bool // the clock may pass the one hour expiry: a tip may then pass a row that never arrived
+	tip    Position
+	healed atomic.Bool // the persistently failing handlers work again
 }
 
 func (m *model) stream() (out []*wRow) {
@@ -49,7 +51,8 @@ func (m *model) round() {
 	w := m.w
 	for i := m.r.Intn(6); i >= 0; i-- {
 		m.next += 1 + m.r.Intn(3) // holes in the position counter; positions are allocated in commit order, so a row never appears below an older one
-		w.add(m.next, m.r.Intn(3) > 0).other = m.r.Intn(4) == 0
+		row := w.add(m.next, m.r.Intn(3) > 0)
+		row.other, row.bad = m.r.Intn(4) == 0, m.r.Intn(12) == 0
 	}
 	for _, r := range m.stream() {
 		if !r.relayed && m.r.Intn(4) == 0 {
@@ -69,18 +72,21 @@ func (m *model) round() {
 				h = &PosHint{Position: pos(r.n), Prev: &PrevHint{Position: pos(r.n - 1 - m.r.Intn(2))}}
 			}
 		}
-		kind := m.r.Intn(4)
+		kind, dd := m.r.Intn(4), w.d
+		if m.r.Intn(2) == 0 {
+			dd = w.d2
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			defer func() { _ = recover() }()
 			switch {
 			case h != nil:
-				w.d.hint(ctx, "q", w.ws, h)
+				dd.hint(ctx, "q", w.ws, h)
 			case kind == 0:
-				_, _ = w.d.CatchUpDue(ctx, 10)
+				_, _ = dd.CatchUpDue(ctx, 10)
 			default:
-				_, _ = w.catchUp(ctx)
+				_, _ = dd.CatchUp(ctx, CatchUpSignal{Queue: "q", Workspace: w.ws})
 			}
 		}()
 	}

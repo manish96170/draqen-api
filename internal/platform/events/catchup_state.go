@@ -48,20 +48,22 @@ func (k catchKey) name() string {
 // catchState is the durable state of one stream. Tip: every outbox row of the stream at or below it is handled (verified by a read of Postgres, never by a
 // hint). Cursor: where the pass under way resumes; Blocked: this pass found an unrelayed row above Tip, so Tip stays where it is until the pass ends.
 type catchState struct {
-	Tip      Position `json:"tip"`
-	Cursor   Position `json:"cursor"`
-	Blocked  bool     `json:"blocked,omitempty"`
-	Boot     bool     `json:"boot,omitempty"`      // no pass has finished yet (its replayed rows are counted)
-	Due      bool     `json:"due,omitempty"`       // work remains (a failed, unfinished or blocked pass, a pass under way, an unserved request): CatchUpDue picks the stream up
-	GapSince int64    `json:"gap_since,omitempty"` // unix micros of the first pass that ended behind an unrelayed row
-	NextAt   int64    `json:"next_at,omitempty"`   // no pass starts before it (back-off)
-	Backoff  int64    `json:"backoff,omitempty"`   // nanoseconds, the next back-off
-	Token    string   `json:"token,omitempty"`     // lease holder
-	Until    int64    `json:"until,omitempty"`     // lease end, unix micros
-	Req      int64    `json:"req,omitempty"`       // requests: raised by every caller that found the lease taken
-	Last     int64    `json:"last,omitempty"`      // unix micros of the last pass that took the lease: CatchUpDue serves the stream that has waited longest first
-	Gaps     []Gap    `json:"gaps,omitempty"`      // positions given up after the one hour expiry: durable evidence, rechecked until relayed or gapKeep
-	Obs      int64    `json:"obs,omitempty"`       // the requests the read under way started after; Req > Obs is a request it may have missed
+	Tip      Position   `json:"tip"`
+	Cursor   Position   `json:"cursor"`
+	Blocked  bool       `json:"blocked,omitempty"`
+	Pend     []Position `json:"pend,omitempty"`      // the unrelayed rows (at most maxGapRows) this pass found above the tip
+	PendMore int        `json:"pend_more,omitempty"` // how many more: the pass cannot be settled by looking at them
+	Boot     bool       `json:"boot,omitempty"`      // no pass has finished yet (its replayed rows are counted)
+	Due      bool       `json:"due,omitempty"`       // work remains (a failed, unfinished or blocked pass, a pass under way, an unserved request): CatchUpDue picks the stream up
+	GapSince int64      `json:"gap_since,omitempty"` // unix micros of the first pass that ended behind an unrelayed row
+	NextAt   int64      `json:"next_at,omitempty"`   // no pass starts before it (back-off)
+	Backoff  int64      `json:"backoff,omitempty"`   // nanoseconds, the next back-off
+	Token    string     `json:"token,omitempty"`     // lease holder
+	Until    int64      `json:"until,omitempty"`     // lease end, unix micros
+	Req      int64      `json:"req,omitempty"`       // requests: raised by every caller that found the lease taken
+	Last     int64      `json:"last,omitempty"`      // unix micros of the last pass that took the lease: CatchUpDue serves the stream that has waited longest first
+	Gaps     []Gap      `json:"gaps,omitempty"`      // positions given up after the one hour expiry: durable evidence, rechecked until relayed or gapKeep
+	Obs      int64      `json:"obs,omitempty"`       // the requests the read under way started after; Req > Obs is a request it may have missed
 }
 
 // parseCatchName is name() read back: catchup:<queue>:<workspace|instance>.
@@ -125,7 +127,7 @@ func (s catchState) progress(token string, now time.Time, from catchState) (catc
 	if s.Token != token {
 		return s, false
 	}
-	s.Tip, s.Cursor, s.Blocked, s.Boot = from.Tip, from.Cursor, from.Blocked, from.Boot
+	s.Tip, s.Cursor, s.Blocked, s.Boot, s.Gaps, s.Pend, s.PendMore = from.Tip, from.Cursor, from.Blocked, from.Boot, from.Gaps, from.Pend, from.PendMore
 	s.Until = now.Add(leaseFor).UnixMicro()
 	return s, true
 }

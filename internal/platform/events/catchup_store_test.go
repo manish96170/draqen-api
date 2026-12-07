@@ -99,6 +99,9 @@ func (w *world) page(_ context.Context, k catchKey, from Position, limit int) ([
 func (w *world) recheck(_ context.Context, _ catchKey, ps []Position) (out []outbound, _ error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.recheckErr != nil {
+		return nil, w.recheckErr
+	}
 	for _, r := range w.rows {
 		for _, p := range ps {
 			if !r.other && pos(r.n) == p {

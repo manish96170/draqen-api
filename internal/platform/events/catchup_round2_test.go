@@ -131,10 +131,10 @@ func TestHungHandlersAreBulkheaded(t *testing.T) {
 		t.Fatalf("a refused pass is released with its back-off: %+v", s)
 	}
 	close(hang)
-	for i := 0; i < 500 && (w.d.CatchUpOrphans() != 0 || w.d.inflight.Load() != 0); i++ {
+	for i := 0; i < 500 && (w.d.CatchUpOrphans() != 0 || w.d.limiter().inflight.Load() != 0); i++ {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if w.d.CatchUpOrphans() != 0 || w.d.inflight.Load() != 0 {
+	if w.d.CatchUpOrphans() != 0 || w.d.limiter().inflight.Load() != 0 {
 		t.Fatal("slots must be freed when the handler returns")
 	}
 	w.clk.Advance(gapBackoff)

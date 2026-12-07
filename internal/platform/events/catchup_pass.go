@@ -13,11 +13,26 @@ func (d *Dispatcher) bounded(ctx context.Context, fn func(context.Context) error
 	return fn(c)
 }
 
-// pass reads from the durable cursor until the end of the stream or the pass budget. Before every Deliver and every page it stops if the call was given up.
+// pass rechecks the abandoned positions, then scan reads from the durable cursor until the end of the stream or the pass budget. Before every Deliver and every page it stops if the call was given up.
 func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
+	gapErr := d.recheck(ctx, r) // the abandoned positions first, whatever the scan below does: a failing later row must not keep an earlier one from being delivered
+	if err := r.stopped(ctx); err != nil {
+		return outFailed, err
+	}
+	out, err := d.scan(ctx, r)
+	if err == nil && gapErr != nil {
+		return outFailed, gapErr
+	}
+	return out, err
+}
+
+func (d *Dispatcher) scan(ctx context.Context, r *catchRun) (outcome, error) {
 	pctx, cancel := context.WithTimeout(ctx, passBudget)
 	defer cancel()
 	st, k := &r.st, r.k
+	if err := d.settlePend(ctx, r); err != nil {
+		return outFailed, err
+	}
 	replayed := 0
 	defer func() {
 		if replayed > 0 && d.cfg.Metrics != nil {
@@ -40,25 +55,9 @@ func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
 			return outFailed, err
 		}
 		for _, row := range page {
-			if row.relayed {
-				if err := r.stopped(ctx); err != nil {
-					return outFailed, err
-				}
-				if err := d.feed(ctx, k, row); err != nil {
-					return outFailed, err
-				}
-				r.n.Add(1)
-				if st.Boot {
-					replayed++
-				}
-				if !st.Blocked {
-					st.Tip = row.pos
-				}
-			} else {
-				st.Blocked = true
-				r.noteUnrelayed(row.pos)
+			if err := d.scanRow(ctx, r, row, &replayed); err != nil {
+				return outFailed, err
 			}
-			st.Cursor = row.pos
 		}
 		if len(page) > 0 {
 			if err := d.savePage(ctx, r); err != nil {
@@ -67,16 +66,16 @@ func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
 		}
 		if len(page) < catchupLimit {
 			if resumed && st.Blocked {
-				st.Cursor, st.Blocked, resumed, r.unrel = st.Tip, false, false, nil // the blocker is stale: read again from the tip before judging
+				st.Cursor, st.Blocked, resumed, st.Pend, st.PendMore = st.Tip, false, false, nil, 0 // the blocker is stale: read again from the tip before judging
 				continue
 			}
-			return d.complete(ctx, r)
+			return d.complete(ctx, r), nil
 		}
 	}
 }
 
 func (r *catchRun) stopped(ctx context.Context) error {
-	if r.abandoned.Load() {
+	if r.state.Load() == runAbandoned {
 		return errAbandoned
 	}
 	return ctx.Err()
@@ -102,4 +101,30 @@ func (d *Dispatcher) savePage(ctx context.Context, r *catchRun) (err error) {
 		err = errLeaseLost
 	}
 	return err
+}
+
+// scanRow handles one row of a page: a relayed one is fed (and the tip moves over it while nothing blocks), an unrelayed one blocks the tip.
+func (d *Dispatcher) scanRow(ctx context.Context, r *catchRun, row outbound, replayed *int) error {
+	st := &r.st
+	if !row.relayed {
+		st.Blocked = true
+		r.noteUnrelayed(row.pos)
+		st.Cursor = row.pos
+		return nil
+	}
+	if err := r.stopped(ctx); err != nil {
+		return err
+	}
+	if err := d.feed(ctx, r.k, row); err != nil {
+		return err
+	}
+	r.n.Add(1)
+	if st.Boot {
+		*replayed++
+	}
+	if !st.Blocked {
+		st.Tip = row.pos
+	}
+	st.Cursor = row.pos
+	return nil
 }

@@ -22,6 +22,7 @@ type wRow struct {
 	id        uuid.UUID
 	other     bool // routed to another queue: SQL never returns it
 	relayed   bool
+	bad       bool // its handler fails persistently until healed
 	relayedAt time.Time
 	created   time.Time
 }
@@ -46,23 +47,24 @@ func (m *cmetrics) get(name string) float64 {
 // world is Postgres and the handler in memory: the outbox rows of one workspace, the state rows of the catch-up (the same pure lease rules as the real
 // store, one mutex as the row lock), and an inbox (a row has its effect once however often it is fed). It is a catchStore, so the real CatchUp and hint run.
 type world struct {
-	t       *testing.T
-	mu      sync.Mutex
-	clk     *clock.FakeClock
-	ws      uuid.UUID
-	rows    map[int]*wRow
-	states  map[catchKey]*catchState
-	effects map[uuid.UUID]int
-	feeds   int
-	froms   []Position // the `from` of every page read
-	holders int
-	maxHold int
-	d       *Dispatcher
-	m       *cmetrics
-	onPage  func(from Position, call int) error // runs outside the lock; may block, fail or sleep
-	onRead  func(call int)                      // runs after a page was read (outside the lock): rows may change under the reader
-	onFeed  func(id uuid.UUID) error
-	sigs    []CatchUpSignal
+	t          *testing.T
+	mu         sync.Mutex
+	clk        *clock.FakeClock
+	ws         uuid.UUID
+	rows       map[int]*wRow
+	states     map[catchKey]*catchState
+	effects    map[uuid.UUID]int
+	feeds      int
+	froms      []Position // the `from` of every page read
+	holders    int
+	maxHold    int
+	d, d2      *Dispatcher // two dispatchers of one pool: they share a limiter
+	recheckErr error
+	m          *cmetrics
+	onPage     func(from Position, call int) error // runs outside the lock; may block, fail or sleep
+	onRead     func(call int)                      // runs after a page was read (outside the lock): rows may change under the reader
+	onFeed     func(id uuid.UUID) error
+	sigs       []CatchUpSignal
 }
 
 func newWorld(t *testing.T) *world {

@@ -92,9 +92,12 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   cleared unserved. An unfinished pass (20 s) keeps its cursor and sets no back-off. A failed pass keeps what it did and raises the
   back-off. A blocker older than one hour (from the first pass it blocked) is given up (the approved expiry, B46-1): the tip moves over it,
   `consumer_catchup_unresolved_total` counts it, and the abandoned positions (at most 100 per expiry, 200 per stream, `consumer_catchup_abandoned_rows_total` and
-  `..._overflow_total`) are recorded with their time in `gaps` of the state row: the durable evidence. The stream stays `due` at a slow pace (a minute) and every pass and
-  `CatchUpDue` rechecks exactly those positions with one query: a row relayed later is handled (`consumer_catchup_recovered_total`); a position still unrelayed after 24 h,
-  or gone, is forgotten (`consumer_catchup_abandoned_forgotten_total`). A permanent
+  `..._overflow_total`) are recorded with their time in `gaps` of the state row: the durable evidence. The stream stays `due` at a slow pace (a minute) and the first thing every lease-taking
+  pass does (before the main scan, so a later row whose handler keeps failing, or a scan that never completes, cannot hold it back) is one query for exactly those positions:
+  a row relayed since is handled (`consumer_catchup_recovered_total`) and a failing handler keeps its position. A position is forgotten only because that query checked it in
+  the same pass: it is gone, or still unrelayed after 24 h (`consumer_catchup_abandoned_forgotten_total`); a failed query forgets nothing and time alone never does. A pass
+  that resumes one an earlier call left behind, with an unrelayed row under its cursor, rereads those unrelayed rows (`pend`, at most 100) by position first; when none is left
+  the tip moves to the cursor, and a pass that saw more of them restarts at the tip, so a pass that keeps failing further on cannot hide a row relayed below its cursor. A permanent
   `Deliver` failure does not hold the tip (`consumer_catchup_permanent_total`).
 - **`Dispatcher.CatchUpDue(ctx, limit)`.** A hint is raised only by a delivery, so when deliveries stop pending work needs a trigger of its own: `CatchUpDue` selects the streams
   whose durable state is `due` (a failed, unfinished or blocked pass, an unserved request, a first sight nobody ran, a pass under way) whose back-off is over and whose lease is
@@ -106,9 +109,12 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   that crashed or hangs frees the stream, and when it wakes its writes are refused (compare-and-set on the lease token, `ErrLeaseLost`). The call itself returns by its deadline even when a handler ignores
   its context: the pass runs in a goroutine, a pass given up (after a 500 ms grace) is released with the back-off started and `consumer_catchup_abandoned_total` counted, its
   lease token is gone so every later write is refused, and it stops before its next `Deliver`; the hung `Deliver` itself may complete later, a duplicate the inbox absorbs. A
-  panic or a cancel releases the lease and starts the back-off. **Bulkhead:** at most `DispatcherConfig.MaxCatchUps` passes (default 2) run in a process, abandoned
-  ones included until their handler has really returned (`Dispatcher.CatchUpOrphans`); a pass that finds no slot is released with its back-off at once and returns
-  `ErrCatchUpBusy` (`consumer_catchup_rejected_total`), it never waits for a pool connection. Keep the limit well below the database pool size: a hung handler holds one connection. A caller that cannot get the lease does not read and does not disturb the holder. The read of one page costs the workspace's retained outbox rows
+  panic or a cancel releases the lease and starts the back-off. **Bulkhead (per pool):** a `CatchUpLimiter` bounds the passes that run at once against one database pool, across every dispatcher that shares it
+  (dispatchers on one `db.DB` handle share one automatically, sized by the first `DispatcherConfig.MaxCatchUps`, default 2; the composition root may build one with
+  `NewCatchUpLimiter` and inject it as `DispatcherConfig.Limiter`). Abandoned passes keep their slot until the handler has really returned; a pass that finds no slot is
+  released with its back-off at once and returns `ErrCatchUpBusy` (`consumer_catchup_rejected_total`), it never waits for a pool connection. A call and its goroutine decide
+  by one compare-and-swap who accounts for an abandoned pass, so nothing stays counted as an orphan. A handler that ignores its context for ten minutes cannot be killed
+  by Go: its slot is reported as leaked (`Dispatcher.CatchUpHealth().Leaked`, `consumer_catchup_orphans_leaked_total`, once per orphan) as the health signal to alert on and restart the process. Keep the limit well below the database pool size: a hung handler holds one connection. A caller that cannot get the lease does not read and does not disturb the holder. The read of one page costs the workspace's retained outbox rows
   (an index on `workspace_id` per partition; `TestCatchUpReadUsesTheWorkspaceIndex`).
 - **Contract check.** `CheckRoleContract` also refuses to start when `draqen_app` holds any privilege on `outbox_relay_state` (the fence rows).
 - **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).

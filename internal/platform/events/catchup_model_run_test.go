@@ -29,9 +29,10 @@ func runModel(t *testing.T, seed int64, long bool) {
 			w.mark(r.n)
 		}
 	}
-	for i := 0; i < 1000 && w.d.inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back
+	for i := 0; i < 1000 && w.d.limiter().inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back
 		time.Sleep(time.Millisecond)
 	}
+	m.healed.Store(true)
 	w.clk.Advance(2 * gapBackoffMax)
 	// the traffic stopped: what is pending is served by CatchUpDue alone, and a stream that was due ends with every row handled
 	wasDue := w.state().Due
@@ -50,6 +51,9 @@ func runModel(t *testing.T, seed int64, long bool) {
 	}
 	m.check("settled")
 	m.allHandled()
+	if lim := w.d.limiter(); lim.peak.Load() > lim.limit {
+		t.Fatalf("seed %d: %d passes at once on one pool, limit %d", seed, lim.peak.Load(), lim.limit)
+	}
 	if w.maxHold > 1 && !long {
 		t.Fatalf("seed %d: %d readers overlapped", seed, w.maxHold)
 	}
@@ -73,8 +77,10 @@ func TestCatchUpModelWithGapsThatExpire(t *testing.T) {
 
 func (m *model) install() {
 	w, t, seed := m.w, m.t, m.seed
-	w.d.cfg.MaxCatchUps = 1 + int(seed%3)
+	w.d.cfg.Limiter = NewCatchUpLimiter(1 + int(seed%3))
+	w.d2 = &Dispatcher{cfg: w.d.cfg, store: w, deliver: w.handle}
 	w.d.cfg.OnCatchUp = func(ctx context.Context, s CatchUpSignal) { _, _ = w.d.CatchUp(ctx, s) }
+	w.d2.cfg.OnCatchUp = func(ctx context.Context, s CatchUpSignal) { _, _ = w.d2.CatchUp(ctx, s) }
 	w.onPage = func(Position, int) error {
 		if m.c.roll(0.04) {
 			return context.DeadlineExceeded
@@ -90,11 +96,14 @@ func (m *model) install() {
 			}
 		}
 		bad := row == nil || row.other || !row.relayed
+		failing := row != nil && row.bad && !m.healed.Load()
 		w.mu.Unlock()
 		if bad {
 			t.Errorf("seed %d: fed a row that is not a relayed row of the stream", seed)
 		}
 		switch {
+		case failing:
+			return errBoom
 		case m.c.roll(0.02):
 			panic("handler")
 		case m.c.roll(0.02):
