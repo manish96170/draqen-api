@@ -14,6 +14,10 @@ func (c fakeConsumer) Name() string                                { return c.na
 func (c fakeConsumer) Queue() string                               { return c.queue }
 func (fakeConsumer) Handle(context.Context, events.Envelope) error { return nil }
 
+type ptrConsumer struct{ fakeConsumer }
+
+func (c *ptrConsumer) Name() string { return c.fakeConsumer.name }
+
 type consumerMod struct{ c events.Consumer }
 
 func (consumerMod) Name() string              { return "mod" }
@@ -48,7 +52,7 @@ func TestRegisterConsumerRefusesBadConsumersAndAppsWithoutARegistry(t *testing.T
 		t.Errorf("nil app: %v", err)
 	}
 	a := &App{Consumers: events.NewConsumerRegistry()}
-	for name, c := range map[string]events.Consumer{"nil": nil, "no name": fakeConsumer{"", "events-sla"}, "unrouted queue": fakeConsumer{"x", "nope"}} {
+	for name, c := range map[string]events.Consumer{"nil": nil, "typed nil": (*ptrConsumer)(nil), "no name": fakeConsumer{"", "events-sla"}, "unrouted queue": fakeConsumer{"x", "nope"}} {
 		if err := a.RegisterConsumer(c); err == nil {
 			t.Errorf("%s accepted", name)
 		}

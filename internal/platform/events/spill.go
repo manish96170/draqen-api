@@ -95,6 +95,9 @@ func (u *Unit) spill(ctx context.Context, id uuid.UUID, raw json.RawMessage, at 
 	if u.deps.Store == nil {
 		return nil, "", ErrSpillUnavailable
 	}
+	if len(raw) > MaxSpillBytes {
+		return nil, "", bad("payload over the %d byte spill limit", MaxSpillBytes)
+	}
 	var head struct{ V json.RawMessage }
 	_ = json.Unmarshal(raw, &head)
 	key := fmt.Sprintf("%s%s/%s.json", SpillPrefix(u.ws), at.UTC().Format("2006-01-02"), id)

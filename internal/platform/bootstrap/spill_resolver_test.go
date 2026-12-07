@@ -1,8 +1,10 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -55,5 +57,52 @@ func TestSpillResolverRefusesForeignOrMissingReferencesAsPermanent(t *testing.T)
 func TestSpillResolverIsNilWithoutAStore(t *testing.T) {
 	if NewSpillResolver(nil) != nil {
 		t.Fatal("a nil store must leave the dispatcher without a resolver (spilled deliveries are retried)")
+	}
+}
+
+func putSpill(t *testing.T, st *objectstore.Fake, ws uuid.UUID, name string, body []byte) string {
+	t.Helper()
+	key := events.SpillPrefix(ws) + "2026-01-02/" + name + ".json"
+	if _, err := st.Put(context.Background(), objectstore.Files, key, bytes.NewReader(body), objectstore.PutOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+func sized(n int) []byte {
+	head, tail := `{"v":1,"p":"`, `"}`
+	return []byte(head + strings.Repeat("a", n-len(head)-len(tail)) + tail)
+}
+
+// bodyStore serves one body for any Get: the Fake store caps an object at 16 MiB, below the spill limit.
+type bodyStore struct {
+	objectstore.Store
+	body []byte
+}
+
+func (b bodyStore) Get(context.Context, objectstore.Bucket, string, objectstore.GetOpts) (io.ReadCloser, objectstore.Info, error) {
+	return io.NopCloser(bytes.NewReader(b.body)), objectstore.Info{}, nil
+}
+
+func TestSpillResolverAcceptsTheEmitterMaximumAndRefusesMoreAsPermanent(t *testing.T) {
+	ws := uuid.New()
+	key := events.SpillPrefix(ws) + "2026-01-02/e.json"
+	got, err := NewSpillResolver(bodyStore{body: sized(events.MaxSpillBytes)})(context.Background(), ws, key)
+	if err != nil || len(got) != events.MaxSpillBytes {
+		t.Fatalf("exactly the maximum: %d %v", len(got), err)
+	}
+	_, err = NewSpillResolver(bodyStore{body: sized(events.MaxSpillBytes + 1)})(context.Background(), ws, key)
+	if !errors.Is(err, events.ErrPayloadTooLarge) || !errors.Is(err, events.ErrPayloadGone) {
+		t.Fatalf("above the maximum: %v", err)
+	}
+}
+
+func TestSpillResolverRefusesInvalidJSONAsPermanent(t *testing.T) {
+	st, ws := spillStore(t), uuid.New()
+	for name, body := range map[string]string{"truncated": `{"v":1,"p":`, "text": "not json", "trailing": `{"v":1} x`} {
+		k := putSpill(t, st, ws, name, []byte(body))
+		if _, err := NewSpillResolver(st)(context.Background(), ws, k); !errors.Is(err, events.ErrPayloadCorrupt) || !errors.Is(err, events.ErrPayloadGone) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

@@ -60,7 +60,7 @@ func TestModuleConsumersFeedTheSealedRegistryOfTheEventsWorker(t *testing.T) {
 	if err := hs["events-rules"](ctx, dispatchMsg(t, "events-rules")); !queue.IsPermanent(err) {
 		t.Errorf("a queue without a consumer must be a permanent failure: %v", err)
 	}
-	if err := hs["events-sla"](ctx, dispatchMsg(t, "events-sla")); queue.IsPermanent(err) {
-		t.Errorf("a queue with a consumer must reach the consumer path (here only the unreachable database stops it): %v", err)
+	if hs["events-sla"] == nil {
+		t.Error("the events worker serves the queue of the registered consumer (delivery to it is proven by the eventqueue dbtest)")
 	}
 }
