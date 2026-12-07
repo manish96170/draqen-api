@@ -8,14 +8,20 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 // PgSource is the read-only Postgres Source. It reads the feature_flags_effective view (the only feature_flags access draqen_app has):
-// per key, the workspace row when one exists, else the instance default, under the RLS of the tenant transaction. For uuid.Nil only the
-// instance defaults are returned, and the transaction then needs a user actor in ctx (no tenant is named).
+// per key, the workspace row when one exists, else the instance default, under the RLS of the tenant transaction: at most one row per
+// key, which is all the Engine needs (it prefers the workspace row, then the instance row). Expired rows are returned as they are.
+// For uuid.Nil only the instance defaults are returned: the transaction needs a user actor without a workspace in ctx, and an actor
+// bound to a workspace fails with ErrWorkspaceActor (the view would show that workspace's override, never the default beneath it).
 type PgSource struct{ r db.DB }
 
 var _ Source = (*PgSource)(nil)
+
+// ErrWorkspaceActor: Load(uuid.Nil) was called in the context of a workspace actor.
+var ErrWorkspaceActor = errors.New("flags: instance defaults cannot be read in a workspace context")
 
 func NewPgSource(r db.DB) (*PgSource, error) {
 	if r == nil {
@@ -27,6 +33,9 @@ func NewPgSource(r db.DB) (*PgSource, error) {
 const effectiveSQL = `SELECT key, instance_default, is_enabled, rollout_percent, payload, expires_at FROM feature_flags_effective ORDER BY key`
 
 func (s *PgSource) Load(ctx context.Context, ws uuid.UUID) ([]Flag, error) {
+	if a, ok := reqctx.ActorFrom(ctx); ok && ws == uuid.Nil && a.WorkspaceID != uuid.Nil {
+		return nil, ErrWorkspaceActor
+	}
 	var out []Flag
 	err := s.r.WithTx(ctx, db.TxOptions{Workspace: ws, ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
 		out = nil
