@@ -2,8 +2,21 @@ package events
 
 import (
 	"errors"
+	"reflect"
 	"sync"
 )
+
+// isNil reports a nil interface or a nil pointer, map, slice, func or chan inside one: calling Name on it could panic.
+func isNil(c Consumer) bool {
+	if c == nil {
+		return true
+	}
+	switch v := reflect.ValueOf(c); v.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface:
+		return v.IsNil()
+	}
+	return false
+}
 
 // ErrRegistrySealed: a consumer was registered after boot sealed the registry.
 var ErrRegistrySealed = errors.New("events: consumer registry is sealed")
@@ -18,9 +31,9 @@ type ConsumerRegistry struct {
 
 func NewConsumerRegistry() *ConsumerRegistry { return &ConsumerRegistry{} }
 
-// Register adds a consumer. It refuses a nil consumer, an empty or duplicate name, a queue that is not in the route table, and any call after Seal.
+// Register adds a consumer. It refuses a nil or typed-nil consumer, an empty or duplicate name, a queue that is not in the route table, and any call after Seal.
 func (r *ConsumerRegistry) Register(c Consumer) error {
-	if c == nil || c.Name() == "" || !knownQueue(c.Queue()) {
+	if isNil(c) || c.Name() == "" || !knownQueue(c.Queue()) {
 		return errors.New("events: Register needs a consumer with a name and a routed queue")
 	}
 	r.mu.Lock()
