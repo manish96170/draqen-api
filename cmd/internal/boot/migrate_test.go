@@ -21,8 +21,6 @@ func (r *recorder) run(_ context.Context, p migrate.UpParams) ([]migrate.Record,
 	return []migrate.Record{{}}, r.err
 }
 
-func in(kv ...string) Inputs { return Inputs{Lookup: bootest.Env(kv...)} }
-
 func osIn(t *testing.T, kv ...string) Inputs {
 	t.Helper()
 	for i := 0; i+1 < len(kv); i += 2 {
