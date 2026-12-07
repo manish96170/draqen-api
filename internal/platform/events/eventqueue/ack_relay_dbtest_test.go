@@ -126,7 +126,7 @@ func TestPartialBatchFailureAdvancesOnlyToTheAckedPrefix(t *testing.T) {
 		t.Fatalf("retry relayed %d, err %v", n, err)
 	}
 	c := &qprobe{probe{name: "c"}, "events-rules"}
-	feed(t, ackDispatcher(t, e, func(context.Context, events.CatchUpSignal) { t.Error("distinct groups promise no order between them") }, nil, c), f.delivered())
+	feed(t, selfCatching(t, e, nil, nil, c), f.delivered())
 	for _, id := range ids {
 		if c.seen[id.String()] != 1 {
 			t.Fatalf("event %s handled %d times", id, c.seen[id.String()])

@@ -1,0 +1,96 @@
+package events
+
+import (
+	"context"
+	"math/rand"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func runModel(t *testing.T, seed int64, long bool) {
+	w := newWorld(t)
+	m := &model{seed: seed, t: t, w: w, r: rand.New(rand.NewSource(seed)), long: long, c: &chaos{r: rand.New(rand.NewSource(seed + 1)), on: true}}
+	m.install()
+	for i := 0; i < 25; i++ {
+		m.round()
+		m.check("round")
+	}
+	// settle: every row is relayed, no more faults, the back-off is over: one clean call must leave nothing unhandled
+	m.c.mu.Lock()
+	m.c.on = false
+	m.c.mu.Unlock()
+	for _, r := range m.stream() {
+		if !r.relayed {
+			w.mark(r.n)
+		}
+	}
+	w.clk.Advance(2 * gapBackoffMax)
+	if _, err := w.catchUp(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	m.check("settled")
+	s := w.state()
+	for _, r := range m.stream() {
+		if w.effects[r.id] == 0 && !(long && w.m.get("consumer_catchup_unresolved_total") > 0) {
+			t.Fatalf("seed %d: relayed row %d was never handled, state %+v", seed, r.n, s)
+		}
+	}
+	if w.maxHold > 1 && !long {
+		t.Fatalf("seed %d: %d readers overlapped", seed, w.maxHold)
+	}
+}
+
+func TestCatchUpModelAgainstTheOracle(t *testing.T) {
+	seeds := 150
+	if testing.Short() {
+		seeds = 30
+	}
+	for seed := int64(0); seed < int64(seeds); seed++ {
+		runModel(t, seed, false)
+	}
+}
+
+func TestCatchUpModelWithGapsThatExpire(t *testing.T) {
+	for seed := int64(1000); seed < 1040; seed++ {
+		runModel(t, seed, true)
+	}
+}
+
+func (m *model) install() {
+	w, t, seed := m.w, m.t, m.seed
+	w.d.cfg.OnCatchUp = func(ctx context.Context, s CatchUpSignal) { _, _ = w.d.CatchUp(ctx, s) }
+	w.onPage = func(Position, int) error {
+		if m.c.roll(0.04) {
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
+	w.onFeed = func(id uuid.UUID) error {
+		w.mu.Lock()
+		var row *wRow
+		for _, r := range w.rows {
+			if r.id == id {
+				row = r
+			}
+		}
+		bad := row == nil || row.other || !row.relayed
+		w.mu.Unlock()
+		if bad {
+			t.Errorf("seed %d: fed a row that is not a relayed row of the stream", seed)
+		}
+		switch {
+		case m.c.roll(0.02):
+			panic("handler")
+		case m.c.roll(0.02):
+			m.c.mu.Lock()
+			f := m.c.cancel
+			m.c.mu.Unlock()
+			f()
+			return context.Canceled
+		case m.c.roll(0.04):
+			return errBoom
+		}
+		return nil
+	}
+}

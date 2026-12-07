@@ -48,6 +48,9 @@ func TestSparseQueueBehindManyOtherQueueRowsIsCaughtUp(t *testing.T) {
 		}
 	}, m, c)
 	feed(t, d, index)
+	if len(c.seen) != 3 || m.get("consumer_catchup_permanent_total") != 0 {
+		t.Fatalf("rows of other queues must never be read or fed: %d events handled", len(c.seen))
+	}
 	if calls != 1 || c.seen[ids[5001].String()] != 1 || c.seen[ids[5002].String()] != 1 || c.seen[ids[0].String()] != 1 {
 		t.Fatalf("calls %d, seen %v", calls, c.seen)
 	}

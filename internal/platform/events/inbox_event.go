@@ -34,17 +34,14 @@ type PrevHint struct {
 	EventID uuid.UUID `json:"event_id"`
 }
 
-// Catch-up reasons. They are signals, never a reason to drop a delivery.
-const (
-	ReasonGap     = "gap"     // the predecessor named by the relay has not been seen by this process
-	ReasonReorder = "reorder" // the position is below the highest position this process saw for the (queue, workspace)
-)
+// ReasonGap is the one reason a delivery raises a catch-up: its position is above the verified tip of the stream and its predecessor is not the tip. It is a
+// signal, never a reason to drop a delivery. A late arrival below the tip needs none: the catch-up that moved the tip handled it.
+const ReasonGap = "gap"
 
-// CatchUpSignal says that the stream of (Queue, Workspace) must be re-read from Postgres between From (exclusive) and To (inclusive).
+// CatchUpSignal says that the stream of (Queue, Workspace) must be re-read from Postgres, starting at its durable tip. The stream is all rows that route to the
+// queue, whatever their ordering key, so the tip is one position per (queue, workspace).
 type CatchUpSignal struct {
 	Queue     string
 	Workspace uuid.UUID
-	Group     string // ordering key of a grouped queue, "" otherwise: the re-read is limited to it
 	Reason    string
-	From, To  Position
 }

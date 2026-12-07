@@ -32,9 +32,9 @@ type DispatcherConfig struct {
 	Placement *tenancy.Placement
 	Registry  *ConsumerRegistry
 	Resolve   PayloadResolver
-	// OnCatchUp is told, after the delivery was handled and never instead of it, that a position hint shows a gap or a reorder; it may call Dispatcher.CatchUp.
-	// A catch-up cannot restore strict handler order: it runs after the newer event was handled and only guarantees that no event is missed. A gap that
-	// a catch-up could not fill (the missing event is still in flight) stays open and is signalled again on later deliveries of the stream, with back-off.
+	// OnCatchUp is told, after the delivery was handled and never instead of it, that the stream may have a gap; it may call Dispatcher.CatchUp (stateless: it
+	// re-reads the durable state of the stream, so a signal is only a request to look). A catch-up cannot restore strict handler order (it runs after the newer
+	// event was handled) and only guarantees that no relayed event is missed.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
 	Clock     clock.Clock // default clock.System(): paces the gap retries
 }
@@ -43,9 +43,10 @@ type DispatcherConfig struct {
 // the tenant role and calls Handle, so a failing handler rolls the claim back and the redelivery runs it again. Handlers run inside that
 // transaction (ctx carries it, db.TxInfoFrom): keep them short, and enqueue a job for slow external work.
 type Dispatcher struct {
-	cfg   DispatcherConfig
-	gate  roleGate
-	watch watch
+	cfg     DispatcherConfig
+	gate    roleGate
+	store   catchStore
+	deliver func(ctx context.Context, queue string, ws uuid.UUID, kind string, payload []byte) error // Deliver; a seam for the catch-up tests
 }
 
 func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
@@ -58,7 +59,9 @@ func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {
 	if c.Clock == nil {
 		c.Clock = clock.System()
 	}
-	return &Dispatcher{cfg: c}, nil
+	d := &Dispatcher{cfg: c, store: pgCatchStore{db: c.DB, placement: c.Placement}}
+	d.deliver = d.Deliver
+	return d, nil
 }
 
 func permanent(format string, a ...any) error {

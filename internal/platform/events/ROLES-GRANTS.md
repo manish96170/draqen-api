@@ -71,24 +71,28 @@ No new role, grant or migration: the position fence reuses `outbox_relay_state` 
   epoch, and treats an already marked row as `ErrFenced` too (nothing changes, at most a duplicate send that the dedupe id or the inbox absorbs). A relay of another mode counts rows
   that a stale settle marked between its load and its mark as relayed.
 - **Consumer.** The inbox (`ops.claim_consumer_inbox`) dedupes by (consumer, event id) and never looks at a position. The position in the reference (`pos`, with the
-  predecessor the relay sent before) is a hint. Per (queue, workspace, group) the consumer's watch keeps: the **tip** (the highest position such that every outbox row of the stream
-  at or below it is known handled), the handled positions above it (at most 1000) and the highest position delivered. The stream is open while handled positions wait above the tip.
-  The prev link only raises a catch-up early (and moves the tip over the one event that directly follows it); the tip passes more than that only on what Postgres says.
-- **Catch-up.** A signal (`gap`, or `reorder` for a late arrival, counted by `consumer_catchup_needed_total`) makes `Dispatcher.CatchUp` read the stream's outbox rows in
-  (tip, highest delivered] as the system role (metadata columns only), the unrelayed ones too. Relayed rows are fed through `Deliver` (the inbox makes a handled event a no-op); an
-  unrelayed row exists but has not arrived (in flight or waiting for a resend), so it keeps the tip below it. The tip then moves to the last row such that all rows up to it are
-  handled. The lower bound of every catch-up is the tip, never above the smallest unhandled row. A catch-up cannot restore strict handler order (it runs after the newer event was
-  handled); it guarantees that nothing is missed.
-- **Scan cursor.** The read filters in SQL, before its page limit, on the workspace (or instance), the topics that route to the queue (`topics && ...`) and the group, so rows of
-  other queues are never read. A call reads at most 5000 stream rows; the watch keeps a scan cursor independent of the tip: an unfinished pass resumes at the cursor (the unrelayed
-  rows it found are remembered as blockers), a finished pass starts again at the tip so rows marked since are seen, and a delivery that lands below the cursor restarts the pass.
-  An unfinished pass continues on the next delivery without back-off. The tip still moves only over verified contiguity (just below the lowest blocker). The read is bounded by workspace and
-  position range only: `created_at` is not near the neighbouring positions of a row (a time-keyed event carries its occurrence time, a long transaction or a skewed clock the same),
-  so no creation window may decide which positions the tip can pass. PostgreSQL reads the workspace through an index that starts with `workspace_id` in every partition; there is no
-  index on the sync id range (OPEN: migrationlint refuses the only online way to build one on a partitioned table). The cost of one page is the workspace's retained outbox rows,
-  paid only while a gap is open and rate limited by the back-off (`TestCatchUpReadUsesTheWorkspaceIndex`).
-- **Retries.** No signal budget: while the stream sees deliveries and a gap persists, the catch-up repeats with back-off 2 s doubling to 60 s (a late arrival repeats it at once).
-  A gap older than one hour, or more than 1000 positions waiting behind it, is given up (the oldest first) and counted by `consumer_catchup_unresolved_total`. There is no
-  timer (a silent stream is not retried), events newer than the highest delivered position are invisible to the watch, and a restart loses it (the first event seen becomes the tip).
+  predecessor the relay sent before) is a hint: it only decides whether to ask for a catch-up.
+- **Catch-up state (durable, stateless process).** One row of `outbox_relay_state` per stream, named `catchup:<queue>:<workspace|instance>` (a stream is the rows that route to
+  the queue, whatever their ordering key; no migration, system role only, `draqen_app` has no privilege on the table). `last_relayed_ref` holds `tip` (every outbox row of the
+  stream at or below it is handled, proved by a read of Postgres, never by a hint), `cursor` (where the pass under way resumes), `blocked` (this pass found an unrelayed row above
+  the tip), `gap_since`, `next_at` and `backoff` (back-off and expiry), `token` and `until` (the lease) and `rerun`. The process keeps nothing: no per-stream memory, no
+  eviction, no capacity, so a restart, a cold instance or any number of other streams change nothing.
+- **Hint.** After a delivery was handled (and only when `OnCatchUp` is set) the dispatcher reads the stream's state (one primary-key read, bounded by a timeout, an error is a missed
+  hint). A position at or below the tip, or one whose predecessor is the tip, raises nothing; anything else raises a `gap` signal (`consumer_catchup_needed_total`) unless the
+  back-off runs. A stream seen for the first time starts at the zero tip and its first pass reads from the start, leaving out relayed rows older than the inbox window (48 h) that
+  the inbox could no longer dedupe; unrelayed rows are never left out.
+- **`Dispatcher.CatchUp`.** (1) Take the lease: a call inside the back-off, or one that finds a live lease, returns; the latter sets `rerun`. (2) Read the outbox rows above the
+  cursor in pages of 1000, filtered in SQL (workspace or instance, `topics && <topics of the queue>`) before the limit, bounded by position only (`created_at` says nothing about
+  a row's neighbours); feed every relayed row through `Deliver` (a handled event is a no-op) and move the tip over the rows handled before the first unrelayed one; save tip and
+  cursor after every page. (3) At the end of the stream the pass is clean (back-off cleared) or blocked by an unrelayed row: then the cursor goes back to the tip, so rows relayed
+  meanwhile below the cursor are seen by the next pass, and the back-off is raised (2 s, doubling to 60 s, no retry budget). A pass that resumes a pass an earlier call left behind
+  rereads from the tip before it judges. (4) If `rerun` was set while the lease was held, the holder reads once more (at most twice) before it lets go, so a row relayed after its
+  read is not missed because the caller that saw it gave up. An unfinished pass (20 s) keeps its cursor and sets no back-off. A failed pass keeps what it did and raises the
+  back-off. A blocker older than one hour (from the first pass it blocked) is given up, the tip moves over it and `consumer_catchup_unresolved_total` counts it. A permanent
+  `Deliver` failure does not hold the tip (`consumer_catchup_permanent_total`).
+- **Bounds.** Every database call and every handler call has its own 10 s timeout, a call lasts 40 s at most, and the lease (60 s, consumer clock) runs out by itself: a holder
+  that crashed or hangs frees the stream, and when it wakes its writes are refused (compare-and-set on the lease token, `ErrLeaseLost`). A panic or a cancel releases the lease
+  and starts the back-off. A caller that cannot get the lease does not read and does not disturb the holder. The read of one page costs the workspace's retained outbox rows
+  (an index on `workspace_id` per partition; `TestCatchUpReadUsesTheWorkspaceIndex`).
 - **Contract check.** `CheckRoleContract` also refuses to start when `draqen_app` holds any privilege on `outbox_relay_state` (the fence rows).
 - **Not claimed.** Strict order across a lease loss: a delayed send of the previous holder can arrive behind newer events (a consumer needing strict order catches up from Postgres).
