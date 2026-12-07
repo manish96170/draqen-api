@@ -3,12 +3,17 @@ package adapters
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
+	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
 type deadRec struct {
@@ -117,5 +122,36 @@ func TestConcurrentNack(t *testing.T) {
 	resp, _ := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "1")}})
 	if len(resp.BatchItemFailures) != 1 {
 		t.Fatal("a nack from another goroutine was lost")
+	}
+}
+
+func deadDelivery(ws uuid.UUID, id string) queue.Delivery {
+	return queue.Delivery{Message: queue.Message{Queue: "jobs-bulk", WorkspaceID: ws}, ID: id, Attempt: 5}
+}
+
+func TestDeadEventIsStableAndBounded(t *testing.T) {
+	a := DeadEvent(deadDelivery(uuid.New(), "m1"), errors.New(strings.Repeat("é", 400)))
+	b := DeadEvent(deadDelivery(uuid.New(), "m1"), errors.New("x"))
+	if a.Type != DeadEventType || a.Entity.ID != b.Entity.ID || a.Entity.ID == DeadEvent(deadDelivery(uuid.Nil, "m2"), nil).Entity.ID {
+		t.Fatalf("entity id must follow queue and message id: %v %v", a.Entity, b.Entity)
+	}
+	p := a.Payload.(map[string]any)
+	if e := p["error"].(string); len(e) > maxDeadError || !utf8.ValidString(e) || p["queue"] != "jobs-bulk" || p["attempts"] != 5 || p["adapter"] != "sqs" {
+		t.Fatalf("payload %v", p)
+	}
+}
+
+func TestDeadRecorderFailureAndSystemMessage(t *testing.T) {
+	dr := DeadRecorder(&testkit.DB{}, nil)
+	if err := dr(context.Background(), deadDelivery(uuid.Nil, "m"), errors.New("x")); err != nil {
+		t.Fatalf("a system message has no tenant stream: %v", err)
+	}
+	err := dr(context.Background(), deadDelivery(uuid.New(), "m"), errors.New("x"))
+	if err == nil || !strings.Contains(err.Error(), DeadEventType) {
+		t.Fatalf("a failing write must be returned so the batch is retried (B46-4): %v", err)
+	}
+	h := newH(t, func(context.Context, queue.Delivery) error { return errors.New("x") }, SQSOptions{Queue: "q", MaxReceive: 2, OnDead: dr})
+	if _, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "2")}}); err == nil {
+		t.Fatal("the recorder failure must surface as an invocation error")
 	}
 }
