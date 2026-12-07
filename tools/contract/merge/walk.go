@@ -112,7 +112,7 @@ func walk(v any, k pos, loc string, visit func(k pos, m map[string]any, loc stri
 				}
 			case listed:
 				walk(t[key], e.k, loc+"/"+key, visit)
-			case sp.rest != kNone && key != "$ref" && !(sp.ext && strings.HasPrefix(key, "x-")):
+			case sp.rest != kNone && key != "$ref" && (!sp.ext || !strings.HasPrefix(key, "x-")):
 				walk(t[key], sp.rest, loc+"/"+key, visit)
 			}
 		}
