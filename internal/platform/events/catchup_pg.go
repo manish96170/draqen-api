@@ -29,12 +29,6 @@ const (
 
 type catchCtx struct{}
 
-// followUp is the signal of a further call, when ok.
-type followUp struct {
-	ok  bool
-	sig CatchUpSignal
-}
-
 // hint records the position of a handled delivery and, on a gap or a reorder, counts it and calls OnCatchUp. A delivery made by CatchUp itself
 // raises nothing. The hint never decides whether a message is handled.
 func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *PosHint) {
@@ -60,45 +54,41 @@ func (d *Dispatcher) hint(ctx context.Context, queue string, ws uuid.UUID, h *Po
 // the rows that are now all handled. It returns how many references it fed. An error is transient: call it again, it resumes safely because of the inbox.
 func (d *Dispatcher) CatchUp(ctx context.Context, s CatchUpSignal) (n int, err error) {
 	ctx = context.WithValue(ctx, catchCtx{}, true)
-	for {
-		k, again, err := d.catchOnce(ctx, s)
+	for more := true; more && err == nil; {
+		var k int
+		k, more, err = d.catchOnce(ctx, s)
 		n += k
-		if err != nil || !again.ok {
-			return n, err
-		}
-		s = again.sig
 	}
+	return n, err
 }
 
-// catchOnce is one pass call. When signals for a wider range were refused while it was under way, again carries the follow-up for what it did not cover.
-func (d *Dispatcher) catchOnce(ctx context.Context, s CatchUpSignal) (n int, again followUp, err error) {
+// catchOnce is one call. more is true when a range refused while a pass was under way is still pending: the watch widens the next call to it.
+func (d *Dispatcher) catchOnce(ctx context.Context, s CatchUpSignal) (n int, more bool, err error) {
 	var seen []catchRow
-	from, p, ok := d.watch.begin(s.Queue, s.Workspace, s.Group, s.From, s.To)
-	if !ok { // another call of this stream is reading: the watch remembers this range and that call ends with a follow-up for it
-		return 0, followUp{}, nil
+	from, to, p, ok := d.watch.begin(s.Queue, s.Workspace, s.Group, s.From, s.To)
+	if !ok { // another call of this stream is reading: the watch keeps this range pending and that call ends by asking for another
+		return 0, false, nil
 	}
-	upTo, complete := s.From, false
-	defer func() {
-		lost, f := d.watch.verify(s.Queue, s.Workspace, s.Group, p, seen, upTo, complete, err != nil)
+	s.To = to
+	upTo, complete, finished := s.From, false, false
+	defer func() { // also on a panic or a cancelled context: the pending range stays until a call completes it
+		lost, again := d.watch.verify(s.Queue, s.Workspace, s.Group, p, seen, upTo, complete, !finished)
+		more = again
 		if lost > 0 && d.cfg.Metrics != nil {
 			d.cfg.Metrics.Count(ctx, "consumer_catchup_unresolved_total", float64(lost), obs.Dim{Key: "queue", Value: s.Queue})
-		}
-		if f.ok {
-			s.From, s.To = f.from, f.to
-			again = followUp{true, s}
 		}
 	}()
 	upTo = from
 	for p := 0; p < catchupPages; p++ {
 		page, err := d.catchPage(ctx, s, from)
 		if err != nil {
-			return n, followUp{}, err
+			return n, false, err
 		}
 		for _, r := range page {
 			if r.relayed {
 				body, _ := json.Marshal(ref{V: 1, OutboxID: r.id, CreatedAt: r.created.UTC(), Type: r.typ})
 				if err := d.Deliver(ctx, s.Queue, s.Workspace, DispatchKind, body); err != nil {
-					return n, followUp{}, err
+					return n, false, err
 				}
 				n++
 			}
@@ -110,7 +100,8 @@ func (d *Dispatcher) catchOnce(ctx context.Context, s CatchUpSignal) (n int, aga
 		}
 		from = page[len(page)-1].pos
 	}
-	return n, followUp{}, nil
+	finished = true
+	return n, false, nil
 }
 
 type outbound struct {

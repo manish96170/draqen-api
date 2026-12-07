@@ -21,8 +21,8 @@ func TestWatchOverlappingPassesDoNotSkipABlocker(t *testing.T) {
 		t.Fatalf("setup: cursor %v scanning %v tip %v", s.cursor, s.scanning, s.tip)
 	}
 	sig := CatchUpSignal{Queue: "q", Workspace: x.ws, From: pos(1), To: pos(10)}
-	fromA, a, okA := x.w.begin("q", x.ws, "", sig.From, sig.To)
-	_, b, okB := x.w.begin("q", x.ws, "", sig.From, sig.To)
+	fromA, _, a, okA := x.w.begin("q", x.ws, "", sig.From, sig.To)
+	_, _, b, okB := x.w.begin("q", x.ws, "", sig.From, sig.To)
 	if !okA || fromA != pos(4) || okB {
 		t.Fatalf("a second call must be refused while the first is under way: A %v from %v, B %v", okA, fromA, okB)
 	}
@@ -45,7 +45,7 @@ func TestWatchRestartedPassDiscardsTheStaleCall(t *testing.T) {
 	}
 	x.deliver(1, 0)
 	x.deliver(10, 9)
-	_, a, _ := x.w.begin("q", x.ws, "", pos(1), pos(10))
+	_, _, a, _ := x.w.begin("q", x.ws, "", pos(1), pos(10))
 	x.rows[2].marked = true
 	x.tick(time.Minute)
 	x.w.observe(x.now, "q", x.ws, PosHint{Position: pos(2)}) // below the cursor: the pass restarts

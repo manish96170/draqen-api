@@ -75,6 +75,9 @@ func runModel(t *testing.T, seed int64) {
 	if rnd.Intn(2) == 0 {  // calls that stay open while the world moves on: overlapping passes
 		x.hold = func() bool { return rnd.Intn(2) == 0 }
 	}
+	if rnd.Intn(2) == 0 { // failed calls, retried later by the transport
+		x.failer = func() bool { return rnd.Intn(4) == 0 }
+	}
 	steps := plan(rnd, x)
 	first, high := map[string]int{}, map[string]int{}
 	for _, s := range steps {

@@ -22,7 +22,7 @@ func memoryBounded(t *testing.T, seed int64, x *world) {
 // requireRefusedHandled: once every call has ended and no budget cuts a pass short, the rows a refused call asked for are handled without any new delivery.
 func requireRefusedHandled(t *testing.T, seed int64, x *world) {
 	t.Helper()
-	if x.budget == 0 {
+	{
 		for _, ps := range x.refused {
 			for _, p := range ps {
 				if !x.done[p] {

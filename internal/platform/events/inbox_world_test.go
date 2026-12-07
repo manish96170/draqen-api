@@ -31,6 +31,8 @@ type world struct {
 	fail    bool        // the next catch-up reads fail before any progress
 	hold    func() bool // decides whether a catch-up call stays open (nil: never)
 	pending []func()
+	retries []CatchUpSignal
+	failer  func() bool  // decides whether a catch-up call fails (nil: never)
 	refused [][]Position // per refused call: the marked rows of its range
 	maxN    int          // highest event number the model planned (rows may be missing: holes)
 }
@@ -82,9 +84,16 @@ func (x *world) deliver(n, prev int) {
 }
 
 func (x *world) catchUp(s CatchUpSignal) {
-	from, p, ok := x.w.begin("q", x.ws, s.Group, s.From, s.To)
+	from, to, p, ok := x.w.begin("q", x.ws, s.Group, s.From, s.To)
 	if !ok { // refused: remember which rows were marked in the range, a follow-up must have handled them once every call has ended
 		x.refused = append(x.refused, x.markedIn(s))
+		return
+	}
+	orig := s
+	s.To = to
+	if x.failer != nil && x.failer() { // a read error or a cancellation: the transport retries the original signal later
+		x.retries = append(x.retries, orig)
+		x.endCall(s, p, nil, from, false, true)
 		return
 	}
 	if x.fail {
@@ -131,20 +140,26 @@ func (x *world) markedIn(s CatchUpSignal) (ps []Position) {
 
 // endCall tells the watch how the call ended and runs the follow-up it asks for.
 func (x *world) endCall(s CatchUpSignal, p *pass, seen []catchRow, upTo Position, complete, failed bool) {
-	lost, f := x.w.verify("q", x.ws, s.Group, p, seen, upTo, complete, failed)
+	lost, more := x.w.verify("q", x.ws, s.Group, p, seen, upTo, complete, failed)
 	x.lost += lost
-	if f.ok {
-		s.From, s.To = f.from, f.to
+	if more {
 		x.catchUp(s)
 	}
 }
 
 // flush ends the held catch-up calls, in the order they were started.
 func (x *world) flush() {
-	for len(x.pending) > 0 {
-		f := x.pending[0]
-		x.pending = x.pending[1:]
-		f()
+	for len(x.pending) > 0 || len(x.retries) > 0 {
+		if len(x.pending) > 0 {
+			f := x.pending[0]
+			x.pending = x.pending[1:]
+			f()
+			continue
+		}
+		sig, failer := x.retries[0], x.failer
+		x.retries, x.failer = x.retries[1:], nil // a retry succeeds
+		x.catchUp(sig)
+		x.failer = failer
 	}
 }
 

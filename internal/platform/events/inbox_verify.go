@@ -22,15 +22,12 @@ func lowest(m map[Position]bool) (low Position) {
 // handled: just below the lowest blocker, or up to upTo when there is none. The cursor always moves to the end of what was read, however many blockers
 // there are. An unfinished pass keeps its cursor and blockers for the next call; a finished one is forgotten, so the next call starts again at the tip and
 // sees rows that were marked since. A call whose pass was invalidated meanwhile (a delivery below the cursor restarted it) changes nothing.
-func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int, f follow) {
+func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows []catchRow, upTo Position, complete, failed bool) (dropped int, more bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	s := w.st[watchKey{queue, group, ws}]
 	if s == nil || p == nil || s.active != p {
-		if s != nil && p != nil && s.active == nil { // a stale call: nobody else is reading, so it hands on the refused range
-			return 0, s.takeRerun(Position{})
-		}
-		return 0, follow{}
+		return 0, s != nil && p != nil && s.active == nil && s.pending // a stale call changes nothing; a pending range still needs a call
 	}
 	s.active = nil
 	for _, r := range rows {
@@ -67,10 +64,10 @@ func (w *watch) verify(queue string, ws uuid.UUID, group string, p *pass, rows [
 	if len(s.handled) == 0 {
 		s.reset()
 	}
-	if failed {
-		return dropped, follow{}
+	if complete && !failed && p.pending && p.gen == s.refusals { // the call began after the last refusal and read all of its range
+		s.pending = false
 	}
-	return dropped, s.takeRerun(p.to)
+	return dropped, s.pending && !failed
 }
 
 // advanceTip moves the tip to the highest position such that every row at or below it is handled: just below the lowest blocker, or up to upTo.

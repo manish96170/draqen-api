@@ -38,14 +38,14 @@ func TestWatchStaleCallHandsOnTheRefusedRange(t *testing.T) {
 	}
 	x.deliver(1, 0)
 	x.deliver(10, 9)
-	_, a, _ := x.w.begin("q", x.ws, "", pos(1), pos(10))
-	if _, _, ok := x.w.begin("q", x.ws, "", pos(1), pos(10)); ok {
+	_, _, a, _ := x.w.begin("q", x.ws, "", pos(1), pos(10))
+	if _, _, _, ok := x.w.begin("q", x.ws, "", pos(1), pos(10)); ok {
 		t.Fatal("a second call must be refused")
 	}
 	x.tick(time.Minute)
 	x.w.observe(x.now, "q", x.ws, PosHint{Position: pos(2)}) // below the cursor: the pass restarts
-	_, f := x.w.verify("q", x.ws, "", a, nil, pos(10), true, false)
-	if !f.ok || f.to != pos(10) || f.from != pos(1) {
-		t.Fatalf("follow-up %+v", f)
+	_, more := x.w.verify("q", x.ws, "", a, nil, pos(10), true, false)
+	if !more {
+		t.Fatal("a stale call must ask for the pending range")
 	}
 }
