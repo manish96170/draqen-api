@@ -19,7 +19,7 @@ func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
 	if err := r.stopped(ctx); err != nil {
 		return outFailed, err
 	}
-	r.pendErr = nil
+	r.pendErr, r.attempts = nil, 0
 	out, err := d.scan(ctx, r)
 	if err == nil {
 		if err = gapErr; err == nil {
@@ -115,6 +115,7 @@ func (d *Dispatcher) poison(ctx context.Context, r *catchRun, row outbound, err 
 	if e := r.stopped(ctx); e != nil {
 		return e
 	}
+	r.startClock(d.cfg.Clock.Now()) // the expiry applies to failures as it does to unrelayed rows, also when the pass is cut short below
 	if r.fails++; r.fails >= maxFeedFails {
 		return err
 	}

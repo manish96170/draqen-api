@@ -10,23 +10,24 @@ import (
 // The catch-up keeps no state in the process. Everything it needs is one row of outbox_relay_state per stream (queue, group, workspace), read and
 // rewritten under that row's lock, so any consumer process can run a call and a restart or a cold instance loses nothing.
 const (
-	opTimeout     = 10 * time.Second
-	catchupCall   = 40 * time.Second // one call, all rounds
-	leaseFor      = 60 * time.Second // longer than a call and its final write: a crashed or stuck holder frees the stream by itself
-	maxReruns     = 2
-	maxFeedFails  = 5 // consecutive handler failures that end a pass: the handler or the database is down, the rows are not bad
-	gapBackoff    = 2 * time.Second
-	gapBackoffMax = time.Minute
-	gapMaxAge     = time.Hour
-	gapKeep       = 24 * time.Hour // an abandoned position is rechecked this long, then forgotten
-	gapRecheck    = time.Minute    // between two rechecks of a stream whose only work is abandoned positions
-	maxGaps       = 200            // abandoned positions kept per stream
+	leaseFor        = 60 * time.Second // longer than a call and its final write: a crashed or stuck holder frees the stream by itself
+	maxReruns       = 2
+	maxRecheckFeeds = 10 // Deliver attempts per pass on abandoned and pending positions: the main scan never waits behind them
+	maxFeedFails    = 5  // consecutive handler failures that end a pass: the handler or the database is down, the rows are not bad
+	gapBackoff      = 2 * time.Second
+	gapBackoffMax   = time.Minute
+	gapMaxAge       = time.Hour
+	gapKeep         = 24 * time.Hour // an abandoned position is rechecked this long, then forgotten
+	gapRecheck      = time.Minute    // between two rechecks of a stream whose only work is abandoned positions
+	maxGaps         = 200            // abandoned positions kept per stream
 )
 
 // catchupLimit (stream rows per page) and maxGapRows (unrelayed positions a pass remembers, abandoned positions recorded per expiry) are variables so a test can shrink them.
 var (
 	catchupLimit = 1000
 	maxGapRows   = 100
+	opTimeout    = 10 * time.Second // every database call and every handler call
+	catchupCall  = 40 * time.Second // one call, all rounds
 )
 
 // passBudget: after it a pass stops between pages and resumes at its durable cursor on the next call (a variable so a test can shrink it).
@@ -68,6 +69,8 @@ type catchState struct {
 	Req      int64      `json:"req,omitempty"`       // requests: raised by every caller that found the lease taken
 	Last     int64      `json:"last,omitempty"`      // unix micros of the last pass that took the lease: CatchUpDue serves the stream that has waited longest first
 	Gaps     []Gap      `json:"gaps,omitempty"`      // positions given up after the one hour expiry: durable evidence, rechecked until relayed or gapKeep
+	GapOff   int        `json:"gap_off,omitempty"`   // where the next recheck of the abandoned positions starts: every position gets its turn
+	PendOff  int        `json:"pend_off,omitempty"`  // the same for the pending rows
 	Obs      int64      `json:"obs,omitempty"`       // the requests the read under way started after; Req > Obs is a request it may have missed
 }
 
@@ -133,6 +136,7 @@ func (s catchState) progress(token string, now time.Time, from catchState) (catc
 		return s, false
 	}
 	s.Tip, s.Cursor, s.Blocked, s.Boot, s.Gaps, s.Pend, s.PendMore = from.Tip, from.Cursor, from.Blocked, from.Boot, from.Gaps, from.Pend, from.PendMore
+	s.GapOff, s.PendOff = from.GapOff, from.PendOff
 	s.Until = now.Add(leaseFor).UnixMicro()
 	return s, true
 }

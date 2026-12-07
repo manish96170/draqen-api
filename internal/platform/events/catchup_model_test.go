@@ -35,6 +35,7 @@ type model struct {
 	next   int
 	long   bool // the clock may pass the one hour expiry: a tip may then pass a row that never arrived
 	tip    Position
+	run    int         // failing rows still to come in the streak under way
 	healed atomic.Bool // the persistently failing handlers work again
 }
 
@@ -53,6 +54,11 @@ func (m *model) round() {
 		m.next += 1 + m.r.Intn(3) // holes in the position counter; positions are allocated in commit order, so a row never appears below an older one
 		row := w.add(m.next, m.r.Intn(3) > 0)
 		row.other, row.bad = m.r.Intn(4) == 0, m.r.Intn(12) == 0
+		if m.run > 0 { // a long failing streak: more consecutive failures than the five that end a pass
+			row.bad, m.run = true, m.run-1
+		} else if m.r.Intn(15) == 0 {
+			m.run = 6
+		}
 	}
 	for _, r := range m.stream() {
 		if !r.relayed && m.r.Intn(4) == 0 {
@@ -110,11 +116,11 @@ func (m *model) check(where string) {
 		m.t.Fatalf("seed %d, %s: tip went back from %+v to %+v", m.seed, where, m.tip, s.Tip)
 	}
 	m.tip = s.Tip
-	if !m.long && w.m.get("consumer_catchup_unresolved_total") > 0 {
+	if !m.long && w.clk.Now().Sub(t0) <= gapMaxAge && w.m.get("consumer_catchup_unresolved_total") > 0 { // nothing is given up before an hour has passed
 		m.t.Fatalf("seed %d, %s: a gap was given up within the hour", m.seed, where)
 	}
-	if m.long && w.m.get("consumer_catchup_unresolved_total") > 0 {
-		return // a gap was given up after an hour: the tip may pass a row that never arrived
+	if w.m.get("consumer_catchup_unresolved_total") > 0 {
+		return // a gap was given up after an hour (the settle phase of any seed may pass it): the tip may pass a row that never arrived
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

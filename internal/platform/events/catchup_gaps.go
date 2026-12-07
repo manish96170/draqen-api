@@ -24,22 +24,25 @@ func (d *Dispatcher) count(ctx context.Context, name string, v int, k catchKey) 
 
 // complete closes a pass that read the stream to its end. An unrelayed row blocks the tip until it is relayed, up to one hour from the first pass that was
 // blocked by one. Then it is given up, explicitly: its position is recorded in the stream's durable state (Gaps, kept gapKeep), counted, and rechecked by
-// later passes and CatchUpDue until it is relayed (and handled) or forgotten. The next pass starts again at the tip, so rows relayed meanwhile below the
-// cursor are seen.
+// later passes and CatchUpDue until it is relayed (and handled) or forgotten. While the blockers are all remembered (Pend) the next pass goes on from the cursor and
+// rereads them by position; when there were more than are remembered it starts again at the tip, so rows relayed meanwhile below the cursor are seen.
 func (d *Dispatcher) complete(ctx context.Context, r *catchRun) (outcome, error) {
 	st := &r.st
 	if err := d.settlePend(ctx, r); err != nil { // the blockers may be relayed by now, whichever call saw them
 		return outFailed, err
 	}
 	out, now := outClean, d.cfg.Clock.Now()
+	st.Boot = false
 	if st.Blocked {
 		out = outUnresolved
 		if st.GapSince != 0 && now.Sub(time.UnixMicro(st.GapSince)) > gapMaxAge {
 			out, st.Tip, st.GapSince = outClean, st.Cursor, 0
 			d.abandonGap(ctx, r, now)
+		} else if st.PendMore == 0 { // every blocker is in Pend: the next pass goes on from the cursor, it does not read the healthy rows behind them again
+			return out, nil
 		}
 	}
-	st.Cursor, st.Blocked, st.Boot = st.Tip, false, false
+	st.Cursor, st.Blocked = st.Tip, false
 	st.Pend, st.PendMore = nil, 0
 	return out, nil
 }
@@ -65,47 +68,61 @@ func (d *Dispatcher) abandonGap(ctx context.Context, r *catchRun, now time.Time)
 }
 
 // recheck is the first thing every lease-taking pass does with the abandoned positions of the stream: one query for at most maxGaps rows, whatever the main scan
-// does later. A row found relayed is handled now and forgotten only after its handler succeeded (a failing handler keeps it, and fails the pass after the scan).
-// A position is forgotten only because this very query checked it: it is gone, or it is still unrelayed and older than gapKeep. A query that fails forgets nothing.
+// does later. A row found relayed is handled now and its position dropped only after its handler succeeded (a failing handler keeps it). A position is forgotten only
+// because this very query checked it: it is gone, or it is still unrelayed and older than gapKeep; a failed query forgets nothing. The rechecks have their own budget:
+// a quarter of the call and maxRecheckFeeds Deliver attempts per pass, starting where the last pass stopped, so slow or failing handlers neither starve the main scan nor
+// each other.
 func (d *Dispatcher) recheck(ctx context.Context, r *catchRun) (first error) {
 	st := &r.st
-	if len(st.Gaps) == 0 {
+	n := len(st.Gaps)
+	if n == 0 {
 		return nil
 	}
-	ps := make([]Position, len(st.Gaps))
+	scope, cancel := recheckScope(ctx)
+	defer cancel()
+	ps := make([]Position, n)
 	for i, g := range st.Gaps {
 		ps[i] = g.Pos
 	}
 	var rows []outbound
-	if err := d.bounded(ctx, func(c context.Context) (e error) { rows, e = d.store.recheck(c, r.k, ps); return e }); err != nil {
+	if err := d.bounded(scope, func(c context.Context) (e error) { rows, e = d.store.recheck(c, r.k, ps); return e }); err != nil {
 		return err
 	}
 	seen := map[Position]outbound{}
 	for _, row := range rows {
 		seen[row.pos] = row
 	}
-	now, kept, forgotten := d.cfg.Clock.Now(), st.Gaps[:0:0], 0
-	for i, g := range st.Gaps {
+	now, off, last, forgotten := d.cfg.Clock.Now(), st.GapOff%n, -1, 0
+	gone := make([]bool, n)
+	for i := 0; i < n; i++ {
+		idx := (off + i) % n
+		g := st.Gaps[idx]
 		row, found := seen[g.Pos]
 		switch {
 		case !found || (!row.relayed && now.Sub(time.UnixMicro(g.At)) > gapKeep):
-			forgotten++
-		case !row.relayed:
-			kept = append(kept, g)
-		default:
+			gone[idx], forgotten = true, forgotten+1
+		case row.relayed && r.spend(scope):
 			if err := r.stopped(ctx); err != nil {
-				st.Gaps = append(kept, st.Gaps[i:]...)
 				return err
 			}
-			if err := d.feed(ctx, r.k, row); err != nil {
-				kept, first = append(kept, g), err
+			last = idx
+			if err := d.feed(scope, r.k, row); err != nil {
+				first = err
 				continue
 			}
+			gone[idx] = true
 			r.n.Add(1)
 			d.count(ctx, "consumer_catchup_recovered_total", 1, r.k)
 		}
 	}
+	var kept []Gap
+	var keptIdx []int
+	for i, g := range st.Gaps {
+		if !gone[i] {
+			kept, keptIdx = append(kept, g), append(keptIdx, i)
+		}
+	}
 	d.count(ctx, "consumer_catchup_abandoned_forgotten_total", forgotten, r.k)
-	st.Gaps = kept
+	st.Gaps, st.GapOff = kept, after(keptIdx, last, off, n)
 	return first
 }

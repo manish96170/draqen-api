@@ -64,6 +64,7 @@ type world struct {
 	onPage     func(from Position, call int) error // runs outside the lock; may block, fail or sleep
 	onRead     func(call int)                      // runs after a page was read (outside the lock): rows may change under the reader
 	onFeed     func(id uuid.UUID) error
+	onFeedC    func(ctx context.Context, id uuid.UUID) error // the same with the handler context (slow handlers that honour it)
 	sigs       []CatchUpSignal
 }
 
@@ -115,10 +116,15 @@ func (w *world) catchUp(ctx context.Context) (int, error) {
 }
 
 // handle is Deliver: the inbox gives the event its effect once.
-func (w *world) handle(_ context.Context, _ string, _ uuid.UUID, _ string, payload []byte) error {
+func (w *world) handle(ctx context.Context, _ string, _ uuid.UUID, _ string, payload []byte) error {
 	var r ref
 	if err := json.Unmarshal(payload, &r); err != nil {
 		return err
+	}
+	if w.onFeedC != nil {
+		if err := w.onFeedC(ctx, r.OutboxID); err != nil {
+			return err
+		}
 	}
 	if w.onFeed != nil {
 		if err := w.onFeed(r.OutboxID); err != nil {
