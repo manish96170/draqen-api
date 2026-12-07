@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -37,11 +38,14 @@ type DispatcherConfig struct {
 	// re-reads the durable state of the stream, so a signal is only a request to look). A catch-up cannot restore strict handler order (it runs after the newer
 	// event was handled) and only guarantees that no relayed event is missed.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
-	// MaxCatchUps sizes the CatchUpLimiter of this DB handle when none is injected (default 2; the first dispatcher on the handle decides). Limiter is that limiter, built once
-	// by the composition root and shared by every dispatcher on the pool. Keep the limit well below the pool size: a hung handler holds a connection.
-	MaxCatchUps int
+	// Limiter bounds the catch-up passes that run at once against one database pool, abandoned ones included. The composition root builds ONE per pool
+	// (NewCatchUpLimiter) and injects it into every Dispatcher on that pool; dispatchers do not find each other. MaxCatchUps sizes the private limiter (default 2) that a
+	// Dispatcher without an injected one creates for itself, which bounds only that dispatcher. Keep the limit well below the pool size: a hung handler holds a connection.
 	Limiter     *CatchUpLimiter
-	Clock       clock.Clock // default clock.System(): paces the gap retries
+	MaxCatchUps int
+	// PassBudget is how long one pass reads before it stops between pages and resumes at its durable cursor on the next call (default 20 s). A pass always reads one page.
+	PassBudget time.Duration
+	Clock      clock.Clock // default clock.System(): paces the gap retries
 }
 
 // Dispatcher runs the consumers of a queue for one relayed event: per consumer one transaction that claims the inbox, loads the envelope as

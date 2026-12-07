@@ -19,15 +19,25 @@ func (d *Dispatcher) pass(ctx context.Context, r *catchRun) (outcome, error) {
 	if err := r.stopped(ctx); err != nil {
 		return outFailed, err
 	}
+	r.pendErr = nil
 	out, err := d.scan(ctx, r)
-	if err == nil && gapErr != nil {
-		return outFailed, gapErr
+	if err == nil {
+		if err = gapErr; err == nil {
+			err = r.pendErr
+		}
+		if err != nil && out == outClean {
+			out = outFailed // a handler that keeps failing: back off. A blocked pass stays blocked, so its expiry clock runs
+		}
 	}
 	return out, err
 }
 
 func (d *Dispatcher) scan(ctx context.Context, r *catchRun) (outcome, error) {
-	pctx, cancel := context.WithTimeout(ctx, passBudget)
+	budget := passBudget
+	if d.cfg.PassBudget > 0 {
+		budget = d.cfg.PassBudget
+	}
+	pctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	st, k := &r.st, r.k
 	if err := d.settlePend(ctx, r); err != nil {
@@ -42,12 +52,11 @@ func (d *Dispatcher) scan(ctx context.Context, r *catchRun) (outcome, error) {
 	if st.Cursor.Less(st.Tip) {
 		st.Cursor = st.Tip
 	}
-	resumed := st.Tip.Less(st.Cursor) // continues a pass an earlier call left behind: what it saw blocked may be relayed by now
-	for {
+	for pages := 0; ; pages++ {
 		if err := r.stopped(ctx); err != nil {
 			return outFailed, err
 		}
-		if pctx.Err() != nil {
+		if pages > 0 && pctx.Err() != nil { // a pass always reads one page: out of budget it still moves forward
 			return outUnfinished, nil
 		}
 		var page []outbound
@@ -65,11 +74,7 @@ func (d *Dispatcher) scan(ctx context.Context, r *catchRun) (outcome, error) {
 			}
 		}
 		if len(page) < catchupLimit {
-			if resumed && st.Blocked {
-				st.Cursor, st.Blocked, resumed, st.Pend, st.PendMore = st.Tip, false, false, nil, 0 // the blocker is stale: read again from the tip before judging
-				continue
-			}
-			return d.complete(ctx, r), nil
+			return d.complete(ctx, r)
 		}
 	}
 }

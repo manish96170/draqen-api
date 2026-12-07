@@ -126,10 +126,9 @@ func TestAnOrphanOfOneDispatcherRefusesTheOthersAndALongOneIsReported(t *testing
 }
 
 // A pass that keeps failing further on never reaches its end, so the reread at the end would never come: the unrelayed rows it saw under its cursor are read
-// again by position at the start of the next pass, delivered when relayed, and the tip moves up to the cursor. With more of them than are remembered the pass
-// restarts at the tip instead.
+// again by position at the start of the next pass, delivered when relayed, and the tip moves up to the cursor (up to maxGapRows of them; more are the overflow, see round 4).
 func TestAPassThatKeepsFailingStillSeesRowsRelayedBelowItsCursor(t *testing.T) {
-	for _, unrelayed := range []int{1, 150} {
+	for _, unrelayed := range []int{1, 100} {
 		w := newWorld(t)
 		w.addMany(1, unrelayed, false)
 		w.addMany(unrelayed+1, unrelayed+2, true)

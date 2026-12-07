@@ -10,7 +10,6 @@ import (
 // The catch-up keeps no state in the process. Everything it needs is one row of outbox_relay_state per stream (queue, group, workspace), read and
 // rewritten under that row's lock, so any consumer process can run a call and a restart or a cold instance loses nothing.
 const (
-	catchupLimit  = 1000 // stream rows per page
 	opTimeout     = 10 * time.Second
 	catchupCall   = 40 * time.Second // one call, all rounds
 	leaseFor      = 60 * time.Second // longer than a call and its final write: a crashed or stuck holder frees the stream by itself
@@ -20,8 +19,13 @@ const (
 	gapMaxAge     = time.Hour
 	gapKeep       = 24 * time.Hour // an abandoned position is rechecked this long, then forgotten
 	gapRecheck    = time.Minute    // between two rechecks of a stream whose only work is abandoned positions
-	maxGapRows    = 100            // abandoned positions recorded per expiry
 	maxGaps       = 200            // abandoned positions kept per stream
+)
+
+// catchupLimit (stream rows per page) and maxGapRows (unrelayed positions a pass remembers, abandoned positions recorded per expiry) are variables so a test can shrink them.
+var (
+	catchupLimit = 1000
+	maxGapRows   = 100
 )
 
 // passBudget: after it a pass stops between pages and resumes at its durable cursor on the next call (a variable so a test can shrink it).

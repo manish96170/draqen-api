@@ -26,8 +26,11 @@ func (d *Dispatcher) count(ctx context.Context, name string, v int, k catchKey) 
 // blocked by one. Then it is given up, explicitly: its position is recorded in the stream's durable state (Gaps, kept gapKeep), counted, and rechecked by
 // later passes and CatchUpDue until it is relayed (and handled) or forgotten. The next pass starts again at the tip, so rows relayed meanwhile below the
 // cursor are seen.
-func (d *Dispatcher) complete(ctx context.Context, r *catchRun) outcome {
+func (d *Dispatcher) complete(ctx context.Context, r *catchRun) (outcome, error) {
 	st := &r.st
+	if err := d.settlePend(ctx, r); err != nil { // the blockers may be relayed by now, whichever call saw them
+		return outFailed, err
+	}
 	out, now := outClean, d.cfg.Clock.Now()
 	if st.Blocked {
 		out = outUnresolved
@@ -38,7 +41,7 @@ func (d *Dispatcher) complete(ctx context.Context, r *catchRun) outcome {
 	}
 	st.Cursor, st.Blocked, st.Boot = st.Tip, false, false
 	st.Pend, st.PendMore = nil, 0
-	return out
+	return out, nil
 }
 
 func (d *Dispatcher) abandonGap(ctx context.Context, r *catchRun, now time.Time) {
