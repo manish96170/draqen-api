@@ -10,7 +10,7 @@ import (
 
 func TestCanonicalExtensionsAccepted(t *testing.T) {
 	for _, body := range []string{
-		`x-internal: true`, `x-draqen-paginated: {style: cursor}`, `x-draqen-filter: {fields: [a]}`,
+		`x-internal: true`, `x-draqen-paginated: true`, `x-draqen-filter: IssueFilter`,
 		`x-draqen-stability: beta`, `x-draqen-module: m`, `x-alias-of: otherOp`, `x-age: v1`,
 		`x-cost: {base: 2, per_item: 1, item_param: first}`,
 		"deprecated: true\n      x-draqen-deprecated: {since: v1}",
@@ -37,7 +37,7 @@ func TestRenamedAndRejectedExtensionsFail(t *testing.T) {
 }
 
 func TestNewExtensionShapes(t *testing.T) {
-	for _, body := range []string{`x-internal: "yes"`, `x-age: 3`, `x-alias-of: ""`, `x-draqen-stability: [a]`, `deprecated: true`} {
+	for _, body := range []string{`x-internal: "yes"`, `x-age: 3`, `x-draqen-paginated: {style: cursor}`, `x-draqen-paginated: "true"`, `x-draqen-filter: {fields: [a]}`, `x-draqen-filter: true`, `x-alias-of: ""`, `x-draqen-stability: [a]`, `deprecated: true`, `x-draqen-deprecated: {since: v1}`} {
 		if _, p := parseOne(t, body); len(p.Errors) == 0 {
 			t.Errorf("%s accepted", body)
 		}
@@ -59,7 +59,7 @@ func TestFragmentsUseOnlyCanonicalNames(t *testing.T) {
 		t.Fatal("no fragments found")
 	}
 	re := regexp.MustCompile(`\bx-[a-z][a-z0-9-]*`)
-	extra := map[string]bool{"x-error-codes": true}
+	extra := map[string]bool{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -72,5 +72,12 @@ func TestFragmentsUseOnlyCanonicalNames(t *testing.T) {
 				t.Errorf("%s uses unlisted %s", filepath.Base(f), name)
 			}
 		}
+	}
+}
+
+func TestDeprecatedOperationNeedsMetadata(t *testing.T) {
+	_, p := parseOne(t, "deprecated: true")
+	if !hasMsg(p.Errors, "needs x-draqen-deprecated") {
+		t.Errorf("%v", p.Errors)
 	}
 }

@@ -17,6 +17,7 @@ func TestExtensionsParsed(t *testing.T) {
       x-reveal-once: true
       x-escalation-check: true
       x-visibility: {entity: thing, atom: thing.read}
+      deprecated: true
       x-draqen-deprecated: {since: "1.2", sunset: "2027-06-01", replacement: otherOp}`)
 	if len(p.Errors) > 0 || len(p.Warnings) > 0 {
 		t.Fatalf("unexpected problems: %+v", p)

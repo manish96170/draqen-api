@@ -56,7 +56,6 @@ func parseOp(file, method, path, pattern string, op, doc map[string]any, ds *doc
 	m.EscalationCheck = boolean(op, "x-escalation-check", loc, p)
 	visibility(op, &m, loc, p)
 	deprecated(op, &m, loc, p)
-	normalise(op, loc, p)
 	e.Route, e.Meta = r, m
 	return e, len(p.Errors) == before
 }
