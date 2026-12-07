@@ -46,6 +46,9 @@ func (d *Dispatcher) CatchUpDue(ctx context.Context, limit int) (streams int, er
 		streams++
 		if _, e := d.catchStream(ctx, k); e != nil {
 			errs = append(errs, e)
+			if errors.Is(e, ErrCatchUpBusy) {
+				break // the process is full of passes: the rest waits for the next call
+			}
 		}
 	}
 	return streams, errors.Join(errs...)
@@ -63,6 +66,8 @@ type catchRun struct {
 	st        catchState
 	n         atomic.Int64
 	abandoned atomic.Bool
+	unrel     []Position // unrelayed rows the read under way found (bounded)
+	unrelMore int
 }
 
 func (d *Dispatcher) catchStream(ctx context.Context, k catchKey) (int, error) {
@@ -76,8 +81,19 @@ func (d *Dispatcher) catchStream(ctx context.Context, k catchKey) (int, error) {
 	}); err != nil || res != leaseOK {
 		return 0, err
 	}
+	if !d.takeSlot() { // too many passes (orphans included) in this process: fail fast, back off, never wait for a connection
+		_, _ = d.finishRound(ctx, k, r.token, &r.st, outFailed, 0)
+		d.count(ctx, "consumer_catchup_rejected_total", 1, k)
+		return 0, ErrCatchUpBusy
+	}
 	done := make(chan error, 1)
 	go func() {
+		defer d.inflight.Add(-1) // the slot is held until the pass has really finished, an abandoned one included
+		defer func() {
+			if r.abandoned.Load() {
+				d.orphans.Add(-1)
+			}
+		}()
 		defer func() {
 			if p := recover(); p != nil { // a panic leaves the lease released and the back-off started
 				_, _ = d.finishRound(ctx, k, r.token, &r.st, outFailed, 0)
@@ -95,6 +111,7 @@ func (d *Dispatcher) catchStream(ctx context.Context, k catchKey) (int, error) {
 		select {
 		case err = <-done:
 		case <-t.C:
+			d.orphans.Add(1)
 			r.abandoned.Store(true)
 			err = d.abandon(ctx, k, r.token)
 		}

@@ -58,7 +58,7 @@ func TestAGapIsGivenUpAfterOneHourAndNotBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := w.state()
-	if s.Tip != pos(3) || s.GapSince != 0 || s.NextAt != 0 || w.m.get("consumer_catchup_unresolved_total") != 1 {
+	if s.Tip != pos(3) || s.GapSince != 0 || len(s.Gaps) != 1 || w.m.get("consumer_catchup_unresolved_total") != 1 {
 		t.Fatalf("%+v", s)
 	}
 }

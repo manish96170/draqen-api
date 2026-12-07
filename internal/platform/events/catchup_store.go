@@ -26,6 +26,8 @@ type catchStore interface {
 	finish(ctx context.Context, k catchKey, token string, now time.Time, reruns int, end func(cur catchState, final bool) catchState) (again bool, err error)
 	// due lists up to limit streams that have work: due, past their back-off, and with no live lease.
 	due(ctx context.Context, now time.Time, limit int) ([]catchKey, error)
+	// recheck reads the rows at exactly these positions (relayed or not): the abandoned ones.
+	recheck(ctx context.Context, k catchKey, ps []Position) ([]outbound, error)
 	// page reads up to limit rows of the stream above from, in position order: all of them, relayed or not, however old.
 	page(ctx context.Context, k catchKey, from Position, limit int) ([]outbound, error)
 }

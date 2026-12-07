@@ -96,15 +96,32 @@ func (w *world) page(_ context.Context, k catchKey, from Position, limit int) ([
 	return out, nil
 }
 
+func (w *world) recheck(_ context.Context, _ catchKey, ps []Position) (out []outbound, _ error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, r := range w.rows {
+		for _, p := range ps {
+			if !r.other && pos(r.n) == p {
+				out = append(out, outbound{id: r.id, created: r.created, typ: "t", pos: p, relayed: r.relayed})
+			}
+		}
+	}
+	return out, nil
+}
+
 func (w *world) due(_ context.Context, now time.Time, limit int) (out []catchKey, _ error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for k, s := range w.states {
-		if s.Due && now.UnixMicro() >= s.NextAt && (s.Token == "" || now.UnixMicro() >= s.Until) && len(out) < limit {
+		if s.Due && now.UnixMicro() >= s.NextAt && (s.Token == "" || now.UnixMicro() >= s.Until) {
 			out = append(out, k)
 		}
 	}
-	return out, nil
+	sort.Slice(out, func(i, j int) bool {
+		a, b := w.states[out[i]], w.states[out[j]]
+		return a.Last < b.Last || a.Last == b.Last && out[i].queue < out[j].queue
+	})
+	return out[:min(limit, len(out))], nil
 }
 
 var errBoom = errors.New("boom")

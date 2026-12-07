@@ -25,7 +25,9 @@ const (
 	stateLockSQL = statePeekSQL + ` FOR UPDATE`
 	stateDueSQL  = `SELECT relay_name FROM outbox_relay_state WHERE relay_name LIKE 'catchup:%' AND coalesce((last_relayed_ref->>'due')::boolean, false)
  AND coalesce((last_relayed_ref->>'next_at')::bigint, 0) <= $1 AND (coalesce(last_relayed_ref->>'token', '') = '' OR coalesce((last_relayed_ref->>'until')::bigint, 0) <= $1)
- ORDER BY coalesce((last_relayed_ref->>'next_at')::bigint, 0) LIMIT $2`
+ ORDER BY coalesce((last_relayed_ref->>'last')::bigint, 0), relay_name LIMIT $2`
+	recheckSQL = `SELECT id, created_at, type, coalesce(sync_id, 0), seq, (extract(epoch from created_at) * 1000000)::bigint, relayed_at IS NOT NULL FROM outbox WHERE ` + pred +
+		` AND topics && $2::text[] AND ` + posExpr + ` IN (SELECT * FROM unnest($3::bigint[], $4::bigint[], $5::bigint[]))`
 	stateSetSQL = `UPDATE outbox_relay_state SET last_relayed_ref = $2::jsonb WHERE relay_name = $1`
 )
 
@@ -124,17 +126,31 @@ func (p pgCatchStore) finish(ctx context.Context, k catchKey, token string, now 
 	return again, err
 }
 
+func (p pgCatchStore) recheck(ctx context.Context, k catchKey, ps []Position) (out []outbound, err error) {
+	sy, sq, mi := make([]int64, len(ps)), make([]int64, len(ps)), make([]int64, len(ps))
+	for i, q := range ps {
+		sy[i], sq[i], mi[i] = q.SyncID, int64(q.Seq), q.Micros
+	}
+	err = p.tx(ctx, true, func(ctx context.Context, tx db.Tx) error {
+		out = nil
+		return sqlRows(ctx, tx, recheckSQL, []any{nilUUID(k.ws), topicsOf(k.queue), sy, sq, mi}, func(rows pgx.Rows) error { return scanOutbound(rows, &out) })
+	})
+	return out, cfail("catch-up recheck", err)
+}
+
+func scanOutbound(rows pgx.Rows, out *[]outbound) error {
+	var c outbound
+	if e := rows.Scan(&c.id, &c.created, &c.typ, &c.pos.SyncID, &c.pos.Seq, &c.pos.Micros, &c.relayed); e != nil {
+		return e
+	}
+	*out = append(*out, c)
+	return nil
+}
+
 func (p pgCatchStore) page(ctx context.Context, k catchKey, from Position, limit int) (out []outbound, err error) {
 	err = p.tx(ctx, true, func(ctx context.Context, tx db.Tx) error {
 		out = nil
-		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(k.ws), from.SyncID, from.Seq, from.Micros, limit, topicsOf(k.queue)}, func(rows pgx.Rows) error {
-			var c outbound
-			if e := rows.Scan(&c.id, &c.created, &c.typ, &c.pos.SyncID, &c.pos.Seq, &c.pos.Micros, &c.relayed); e != nil {
-				return e
-			}
-			out = append(out, c)
-			return nil
-		})
+		return sqlRows(ctx, tx, catchupSQL, []any{nilUUID(k.ws), from.SyncID, from.Seq, from.Micros, limit, topicsOf(k.queue)}, func(rows pgx.Rows) error { return scanOutbound(rows, &out) })
 	})
 	return out, cfail("catch-up read", err)
 }

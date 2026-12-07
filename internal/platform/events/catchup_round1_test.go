@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"errors"
+	"reflect"
 	"runtime"
 	"sync"
 	"testing"
@@ -78,7 +79,7 @@ func TestAHandlerThatIgnoresItsContextCannotHangTheCall(t *testing.T) {
 	if runtime.NumGoroutine() > base {
 		t.Fatalf("a goroutine outlived the handler: %d > %d", runtime.NumGoroutine(), base)
 	}
-	if w.state() != s || w.effect(2) != 0 || w.effect(5) != 0 {
+	if !reflect.DeepEqual(w.state(), s) || w.effect(2) != 0 || w.effect(5) != 0 {
 		t.Fatalf("the abandoned pass must write and feed nothing more: %+v", w.state())
 	}
 }

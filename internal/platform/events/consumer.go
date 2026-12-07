@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 
@@ -36,17 +37,22 @@ type DispatcherConfig struct {
 	// re-reads the durable state of the stream, so a signal is only a request to look). A catch-up cannot restore strict handler order (it runs after the newer
 	// event was handled) and only guarantees that no relayed event is missed.
 	OnCatchUp func(ctx context.Context, s CatchUpSignal)
-	Clock     clock.Clock // default clock.System(): paces the gap retries
+	// MaxCatchUps bounds the catch-up passes running at once in this process, abandoned ones still inside a handler included (default 2). Keep it well below
+	// the size of the database pool: a hung handler holds a connection until it returns.
+	MaxCatchUps int
+	Clock       clock.Clock // default clock.System(): paces the gap retries
 }
 
 // Dispatcher runs the consumers of a queue for one relayed event: per consumer one transaction that claims the inbox, loads the envelope as
 // the tenant role and calls Handle, so a failing handler rolls the claim back and the redelivery runs it again. Handlers run inside that
 // transaction (ctx carries it, db.TxInfoFrom): keep them short, and enqueue a job for slow external work.
 type Dispatcher struct {
-	cfg     DispatcherConfig
-	gate    roleGate
-	store   catchStore
-	deliver func(ctx context.Context, queue string, ws uuid.UUID, kind string, payload []byte) error // Deliver; a seam for the catch-up tests
+	cfg   DispatcherConfig
+	gate  roleGate
+	store catchStore
+	// inflight counts the catch-up passes in this process, orphans (given up, handler still running) included; orphans counts only those.
+	inflight, orphans atomic.Int64
+	deliver           func(ctx context.Context, queue string, ws uuid.UUID, kind string, payload []byte) error // Deliver; a seam for the catch-up tests
 }
 
 func NewDispatcher(c DispatcherConfig) (*Dispatcher, error) {

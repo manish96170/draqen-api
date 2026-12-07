@@ -3,6 +3,7 @@ package events
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -23,7 +24,7 @@ func TestFinding3AnIdleStreamKeepsItsPendingStateWhateverElseHappens(t *testing.
 		_ = w.start(context.Background(), catchKey{queue: "q", ws: uuid.New()})
 	}
 	w.d = &Dispatcher{cfg: w.d.cfg, store: w, deliver: w.handle}
-	if w.state() != before {
+	if !reflect.DeepEqual(w.state(), before) {
 		t.Fatal("state changed")
 	}
 	w.mark(1)
@@ -93,7 +94,7 @@ func TestFinding5WaitersNeverDisturbALongPass(t *testing.T) {
 	wg.Wait()
 	after := w.state()
 	after.Req = before.Req
-	if after != before {
+	if !reflect.DeepEqual(after, before) {
 		t.Fatalf("waiters changed the state:\n%+v\n%+v", before, after)
 	}
 	w.onPage = nil
@@ -142,7 +143,7 @@ func TestFinding6AStuckHandlerLosesTheLeaseAndCannotWriteWhenItWakes(t *testing.
 	if err := <-done; !errors.Is(err, errLeaseLost) {
 		t.Fatalf("the stuck caller must be refused: %v", err)
 	}
-	if w.state() != want || want.Token != "" {
+	if !reflect.DeepEqual(w.state(), want) || want.Token != "" {
 		t.Fatalf("the stuck caller wrote: %+v", w.state())
 	}
 }

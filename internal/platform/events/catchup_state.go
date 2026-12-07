@@ -18,6 +18,10 @@ const (
 	gapBackoff    = 2 * time.Second
 	gapBackoffMax = time.Minute
 	gapMaxAge     = time.Hour
+	gapKeep       = 24 * time.Hour // an abandoned position is rechecked this long, then forgotten
+	gapRecheck    = time.Minute    // between two rechecks of a stream whose only work is abandoned positions
+	maxGapRows    = 100            // abandoned positions recorded per expiry
+	maxGaps       = 200            // abandoned positions kept per stream
 )
 
 // passBudget: after it a pass stops between pages and resumes at its durable cursor on the next call (a variable so a test can shrink it).
@@ -55,6 +59,8 @@ type catchState struct {
 	Token    string   `json:"token,omitempty"`     // lease holder
 	Until    int64    `json:"until,omitempty"`     // lease end, unix micros
 	Req      int64    `json:"req,omitempty"`       // requests: raised by every caller that found the lease taken
+	Last     int64    `json:"last,omitempty"`      // unix micros of the last pass that took the lease: CatchUpDue serves the stream that has waited longest first
+	Gaps     []Gap    `json:"gaps,omitempty"`      // positions given up after the one hour expiry: durable evidence, rechecked until relayed or gapKeep
 	Obs      int64    `json:"obs,omitempty"`       // the requests the read under way started after; Req > Obs is a request it may have missed
 }
 
@@ -74,6 +80,12 @@ func parseCatchName(n string) (k catchKey, ok bool) {
 		k.ws = id
 	}
 	return k, true
+}
+
+// Gap is a position the stream gave up on after the expiry: an unrelayed row the tip was moved over. At is when.
+type Gap struct {
+	Pos Position `json:"p"`
+	At  int64    `json:"at"`
 }
 
 type leaseResult int
@@ -104,7 +116,7 @@ func (s catchState) acquire(now time.Time, token string, gated bool) (catchState
 		s.Req, s.Due = s.Req+1, true
 		return s, leaseBusy
 	}
-	s.Token, s.Until, s.Obs, s.Due = token, now.Add(leaseFor).UnixMicro(), s.Req, true
+	s.Token, s.Until, s.Obs, s.Due, s.Last = token, now.Add(leaseFor).UnixMicro(), s.Req, true, now.UnixMicro()
 	return s, leaseOK
 }
 
@@ -142,6 +154,9 @@ func (s catchState) ended(now time.Time, out outcome, final bool) catchState {
 	switch {
 	case out == outClean:
 		s.GapSince, s.NextAt, s.Backoff = 0, 0, 0
+		if len(s.Gaps) > 0 { // abandoned positions are rechecked at a slow pace, by CatchUpDue too
+			s.Due, s.NextAt = true, now.Add(gapRecheck).UnixMicro()
+		}
 	case out == outUnfinished || !final:
 	default:
 		if out == outUnresolved && s.GapSince == 0 {

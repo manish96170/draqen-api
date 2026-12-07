@@ -29,13 +29,16 @@ func runModel(t *testing.T, seed int64, long bool) {
 			w.mark(r.n)
 		}
 	}
+	for i := 0; i < 1000 && w.d.inflight.Load() != 0; i++ { // the orphans of the last round (their handlers were released) give their slots back
+		time.Sleep(time.Millisecond)
+	}
 	w.clk.Advance(2 * gapBackoffMax)
 	// the traffic stopped: what is pending is served by CatchUpDue alone, and a stream that was due ends with every row handled
 	wasDue := w.state().Due
 	if n, err := w.d.CatchUpDue(context.Background(), 10); err != nil || n > 1 {
 		t.Fatalf("seed %d: %d %v", seed, n, err)
 	}
-	if s := w.state(); wasDue && (s.Due || s.Token != "") {
+	if s := w.state(); wasDue && ((s.Due && len(s.Gaps) == 0) || s.Token != "") {
 		t.Fatalf("seed %d: CatchUpDue left work pending: %+v", seed, s)
 	}
 	m.check("drained")
@@ -70,6 +73,7 @@ func TestCatchUpModelWithGapsThatExpire(t *testing.T) {
 
 func (m *model) install() {
 	w, t, seed := m.w, m.t, m.seed
+	w.d.cfg.MaxCatchUps = 1 + int(seed%3)
 	w.d.cfg.OnCatchUp = func(ctx context.Context, s CatchUpSignal) { _, _ = w.d.CatchUp(ctx, s) }
 	w.onPage = func(Position, int) error {
 		if m.c.roll(0.04) {
@@ -117,7 +121,7 @@ func (m *model) allHandled() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for _, r := range m.stream() {
-		if w.effects[r.id] == 0 && !(m.long && w.m.get("consumer_catchup_unresolved_total") > 0) {
+		if w.effects[r.id] == 0 {
 			m.t.Fatalf("seed %d: relayed row %d was never handled", m.seed, r.n)
 		}
 	}
