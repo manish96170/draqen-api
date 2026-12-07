@@ -34,7 +34,7 @@ func assemble(ctx context.Context, o Options, st Settings, pools Pools) (*App, e
 		return a, nil
 	}
 	w := &wiring{o: o, st: st, a: a, core: core, hasSys: systemPool(st, pools)}
-	for _, step := range []func(context.Context) error{w.entitlements, w.settings, w.authz, w.queue, w.events, w.usage, w.flags, w.limiter, w.idem, w.router, w.config} {
+	for _, step := range []func(context.Context) error{w.entitlements, w.settings, w.authz, w.queue, w.consumers, w.events, w.usage, w.flags, w.limiter, w.idem, w.router, w.config} {
 		if err := step(ctx); err != nil {
 			return a, err
 		}

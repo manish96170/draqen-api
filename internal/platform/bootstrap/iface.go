@@ -31,6 +31,7 @@ type App struct {
 	Authz        authz.Authorizer
 	Visibility   visibility.Composer
 	Events       events.Relay
+	Consumers    *events.ConsumerRegistry // modules register on it in Register; the worker seals it (RegisterConsumer)
 	Queue        queue.Queue
 	Jobs         jobs.Registry
 	Settings     settings.Service

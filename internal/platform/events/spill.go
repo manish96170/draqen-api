@@ -23,6 +23,9 @@ const (
 
 var ErrSpillUnavailable = errors.New("events: payload over 200 KB and no object store configured")
 
+// SpillPrefix is the key prefix of every spilled payload of workspace ws; a resolver refuses a reference outside it.
+func SpillPrefix(ws uuid.UUID) string { return "_system/outbox/" + ws.String() + "/" }
+
 func encode(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
@@ -94,7 +97,7 @@ func (u *Unit) spill(ctx context.Context, id uuid.UUID, raw json.RawMessage, at 
 	}
 	var head struct{ V json.RawMessage }
 	_ = json.Unmarshal(raw, &head)
-	key := fmt.Sprintf("_system/outbox/%s/%s/%s.json", u.ws, at.UTC().Format("2006-01-02"), id)
+	key := fmt.Sprintf("%s%s/%s.json", SpillPrefix(u.ws), at.UTC().Format("2006-01-02"), id)
 	ctx, cancel := context.WithTimeout(ctx, spillTimeout)
 	defer cancel()
 	if _, err := u.deps.Store.Put(ctx, objectstore.Files, key, bytes.NewReader(raw), objectstore.PutOpts{ContentType: "application/json"}); err != nil {
