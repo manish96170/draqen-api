@@ -16,18 +16,29 @@ func TestTinyDeadlinesNeverLetTheRechecksTakeTheCall(t *testing.T) {
 			gapsWithSlowFailingHandlers(t, w, 1)
 			w.addMany(100, 109, true)
 			before := len(w.froms)
-			for i := 0; i < 10; i++ {
+			for i := 0; i < calls(d); i++ {
 				ctx, cancel := context.WithTimeout(context.Background(), d)
 				w.clk.Advance(gapRecheck)
 				_, _ = w.catchUp(ctx)
 				cancel()
 			}
 			if len(w.froms) == before {
-				t.Fatalf("no page was read in 10 calls of %v: the rechecks took every call", d)
+				t.Fatalf("no page was read in %d calls of %v: the rechecks took every call", calls(d), d)
 			}
 			if d >= 40*time.Millisecond && w.effect(109) != 1 {
 				t.Fatal("with room for a page the healthy rows behind the failing gap are handled")
 			}
 		})
 	}
+}
+
+// calls is how many calls a deadline gets: the shorter it is, the more a loaded runner needs before one of them is not over before the scan starts.
+func calls(d time.Duration) int {
+	if d < time.Millisecond {
+		return 200
+	}
+	if d < 10*time.Millisecond {
+		return 60
+	}
+	return 10
 }

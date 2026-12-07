@@ -61,21 +61,7 @@ func (d *Dispatcher) catchStream(ctx context.Context, k catchKey) (int, error) {
 		return 0, ErrCatchUpBusy
 	}
 	done := make(chan error, 1)
-	go func() {
-		defer lim.release() // the slot is held until the pass has really finished, an abandoned one included
-		defer func() {
-			if !r.state.CompareAndSwap(runRunning, runDone) {
-				lim.removeOrphan(r.orphanID.Load())
-			}
-		}()
-		defer func() {
-			if p := recover(); p != nil { // a panic leaves the lease released and the back-off started
-				_, _ = d.finishRound(ctx, k, r.token, &r.st, outFailed, 0)
-				done <- panicked{p}
-			}
-		}()
-		done <- r.rounds(ctx)
-	}()
+	go r.run(ctx, lim, done)
 	var err error
 	select {
 	case err = <-done:
@@ -142,4 +128,24 @@ func (d *Dispatcher) finishRound(ctx context.Context, k catchKey, token string, 
 		return e
 	})
 	return again, err
+}
+
+// run is the goroutine of a call: the rounds, then the end of the run. The run is decided and the slot given back BEFORE the caller hears of the result (an abandoned
+// pass keeps its slot until here): a call that follows one that has returned never finds the slot of the first still taken.
+func (r *catchRun) run(ctx context.Context, lim *CatchUpLimiter, done chan<- error) {
+	var res error
+	func() {
+		defer func() {
+			if p := recover(); p != nil { // a panic leaves the lease released and the back-off started
+				_, _ = r.d.finishRound(ctx, r.k, r.token, &r.st, outFailed, 0)
+				res = panicked{p}
+			}
+		}()
+		res = r.rounds(ctx)
+	}()
+	if !r.state.CompareAndSwap(runRunning, runDone) {
+		lim.removeOrphan(r.orphanID.Load())
+	}
+	lim.release()
+	done <- res
 }
