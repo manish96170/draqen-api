@@ -16,6 +16,11 @@ import (
 func main() {
 	ctx, stop := boot.SignalContext(context.Background())
 	hc := &http.Client{}
+	if isMigrateProfile(os.Getenv) {
+		code := runMigrateProfile(ctx, boot.OS(), hc, nil)
+		stop()
+		os.Exit(code)
+	}
 	plan, code := boot.StartPlan(ctx, boot.OS(), db.ProfileAPI, "lambda", hc)
 	if plan == nil {
 		stop()

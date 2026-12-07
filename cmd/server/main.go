@@ -15,7 +15,12 @@ import (
 
 func main() {
 	ctx, stop := boot.SignalContext(context.Background())
-	plan, code := boot.StartPlan(ctx, boot.OS(), db.ProfileAPI, "server", &http.Client{})
+	in := boot.OS()
+	if code := bootMigrate(ctx, &in, nil); code != 0 {
+		stop()
+		os.Exit(code)
+	}
+	plan, code := boot.StartPlan(ctx, in, db.ProfileAPI, "server", &http.Client{})
 	if plan == nil {
 		stop()
 		os.Exit(code)
