@@ -26,6 +26,7 @@ func Public(doc map[string]any) (map[string]any, error) {
 	}
 	comps, _ := out["components"].(map[string]any)
 	p.components(comps)
+	checkSchemaKeywords(doc, &p.c)
 	if ps := p.c.list(); len(ps) > 0 {
 		return nil, ps
 	}
@@ -52,31 +53,36 @@ func deepCopy(v any) any {
 }
 
 func reachable(comps map[string]any, doc map[string]any) map[string]any {
-	type key struct{ kind, name string }
-	keep := map[key]bool{}
-	var queue []key
+	keep := map[compKey]bool{}
+	var queue []compKey
 	visit := func(ref string) {
 		kind, name, ok := componentKey(ref)
-		if k := (key{kind, name}); ok && !keep[k] {
+		if k := (compKey{kind, name}); ok && !keep[k] {
 			keep[k] = true
 			queue = append(queue, k)
 		}
 	}
+	owners := operationOwners(comps)
+	onID := func(id string) {
+		for _, k := range owners[id] {
+			visit("#/components/" + escape(k.kind) + "/" + escape(k.name))
+		}
+	}
 	into := func(ref, _ string) { visit(ref) }
-	walkRefs(doc["paths"], kPaths, "", into)
-	walkRefs(doc["webhooks"], kWebhooks, "", into)
+	walkEdges(doc["paths"], kPaths, into, onID)
+	walkEdges(doc["webhooks"], kWebhooks, into, onID)
 	for len(queue) > 0 {
 		k := queue[0]
 		queue = queue[1:]
 		items, _ := comps[k.kind].(map[string]any)
-		walkRefs(items[k.name], componentKind(k.kind), "", into)
+		walkEdges(items[k.name], componentKind(k.kind), into, onID)
 	}
 	out := map[string]any{}
 	for kind, v := range comps {
 		items, _ := v.(map[string]any)
 		sub := map[string]any{}
 		for name, c := range items {
-			if keep[key{kind, name}] || kind == "securitySchemes" {
+			if keep[compKey{kind, name}] || kind == "securitySchemes" {
 				sub[name] = c
 			}
 		}
