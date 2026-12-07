@@ -16,7 +16,7 @@ func (fakeConsumer) Handle(context.Context, events.Envelope) error { return nil 
 
 type ptrConsumer struct{ fakeConsumer }
 
-func (c *ptrConsumer) Name() string { return c.fakeConsumer.name }
+func (c *ptrConsumer) Name() string { return c.name }
 
 type consumerMod struct{ c events.Consumer }
 
