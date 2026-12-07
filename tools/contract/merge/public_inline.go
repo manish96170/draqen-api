@@ -1,14 +1,13 @@
 package merge
 
-import "strings"
-
 // target is the pruned form of one components.pathItems entry, built once and shared by every reference to it. It is read only after
 // it is built. size counts the nodes its expansion has in the output, which is what the budget limits.
 type target struct {
-	m    map[string]any
-	raw  map[string]bool // operations present before pruning
-	size int
-	deep int
+	m     map[string]any
+	raw   map[string]bool // operations present before pruning
+	size  int
+	deep  int
+	chain int // references from this target to the end of its chain, itself included
 }
 
 // inlineRef replaces a path item that is a $ref by the pruned target plus its own (pruned) sibling fields. Anything that cannot be
@@ -64,15 +63,25 @@ func (p *pruner) use(t *target, level int) {
 // before anything is built, so a long chain is rejected after at most maxChain steps. A failure that depends only on the target is
 // remembered; one caused by the depth of this particular chain is not, because the target may be fine as the start of a chain.
 func (p *pruner) resolve(ref string, depth int) *target {
-	if t, ok := p.cache[ref]; ok {
-		return t
-	}
-	if p.failed[ref] {
+	name, named := itemName(ref)
+	if !named {
+		p.c.add(CodePublicUnprunable, "path item $ref %q is not a local components.pathItems reference", ref)
 		return nil
 	}
-	if depth == 1 && p.chainTooLong(ref) {
+	if t, ok := p.cache[name]; ok {
+		if depth+t.chain-1 > maxChain {
+			p.c.add(CodePublicUnprunable, "a path item reference chain is longer than %d", maxChain)
+			p.depthHit = true
+			return nil
+		}
+		return t
+	}
+	if p.failed[name] {
+		return nil
+	}
+	if depth == 1 && p.chainTooLong(name) {
 		p.c.add(CodePublicUnprunable, "a path item reference chain is longer than %d", maxChain)
-		p.failed[ref] = true
+		p.failed[name] = true
 		return nil
 	}
 	if depth > maxChain {
@@ -85,44 +94,38 @@ func (p *pruner) resolve(ref string, depth int) *target {
 		p.depthHit = true
 		return nil
 	}
-	ptr, local := strings.CutPrefix(ref, "#")
-	if !local || !strings.HasPrefix(ptr, "/components/pathItems/") {
-		p.c.add(CodePublicUnprunable, "path item $ref %q is not a local components.pathItems reference", ref)
-		p.failed[ref] = true
-		return nil
-	}
-	if p.building[ref] {
+	if p.building[name] {
 		p.c.add(CodePublicUnprunable, "path item references are recursive")
 		return nil
 	}
-	v, found := resolvePointer(p.doc, ptr)
-	src, isMap := v.(map[string]any)
-	if !found || !isMap {
+	src, isMap := p.items()[name].(map[string]any)
+	if !isMap {
 		p.c.add(CodePublicUnprunable, "path item $ref %q does not resolve to a path item", ref)
-		p.failed[ref] = true
+		p.failed[name] = true
 		return nil
 	}
-	p.building[ref] = true
-	defer delete(p.building, ref)
+	p.building[name] = true
+	defer delete(p.building, name)
 	acc, deep, hit := p.acc, p.deep, p.depthHit
 	p.acc, p.deep, p.depthHit = 0, 0, false
 	t := p.build(deepCopy(src).(map[string]any), countNodes(src), depth)
 	if t != nil {
-		p.cache[ref] = t
+		p.cache[name] = t
 	} else if !p.depthHit {
-		p.failed[ref] = true
+		p.failed[name] = true
 	}
 	p.acc, p.deep, p.depthHit = acc, deep, hit || p.depthHit
 	return t
 }
 
 func (p *pruner) build(own map[string]any, nodes, depth int) *target {
-	t := &target{m: map[string]any{}, raw: map[string]bool{}}
+	t := &target{m: map[string]any{}, raw: map[string]bool{}, chain: 1}
 	if ref, ok := own["$ref"]; ok {
 		base := p.resolve(asString(ref), depth+1)
 		if base == nil {
 			return nil
 		}
+		t.chain = base.chain + 1
 		for k := range base.raw {
 			t.raw[k] = true
 		}
@@ -154,9 +157,4 @@ func (p *pruner) build(own map[string]any, nodes, depth int) *target {
 	}
 	t.size, t.deep = nodes+p.acc, p.deep
 	return t
-}
-
-func asString(v any) string {
-	s, _ := v.(string)
-	return s
 }

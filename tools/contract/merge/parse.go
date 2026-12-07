@@ -10,9 +10,10 @@ import (
 )
 
 var (
-	errComplex  = errors.New("YAML too complex")
-	errMergeKey = errors.New("YAML merge key")
-	errKeyPlain = errors.New("YAML key not plain")
+	errComplex       = errors.New("YAML too complex")
+	errMergeKey      = errors.New("YAML merge key")
+	errKeyPlain      = errors.New("YAML key not plain")
+	errInternalAlias = errors.New("x-internal is an alias")
 )
 
 // Limits of one document: nodes reached through aliases, nesting depth.
@@ -73,26 +74,7 @@ func (w *walker) toAny(n *yaml.Node, depth int, viaAlias bool) (any, error) {
 		defer delete(w.open, n.Alias)
 		return w.toAny(n.Alias, depth+1, true)
 	case yaml.MappingNode:
-		m := make(map[string]any, len(n.Content)/2)
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			kn := n.Content[i]
-			if kn.Kind != yaml.ScalarNode || kn.Style&yaml.TaggedStyle != 0 || kn.Anchor != "" {
-				return nil, fmt.Errorf("%w: line %d: a mapping key must be a plain scalar without a tag or anchor", errKeyPlain, kn.Line)
-			}
-			k := kn.Value
-			if kn.Tag == "!!merge" || k == "<<" {
-				return nil, fmt.Errorf("%w: line %d: the key << is not allowed, quoted or not (it would change the effective document)", errMergeKey, kn.Line)
-			}
-			if _, dup := m[k]; dup {
-				return nil, fmt.Errorf("line %d: duplicate key %q", kn.Line, k)
-			}
-			v, err := w.toAny(n.Content[i+1], depth+1, viaAlias)
-			if err != nil {
-				return nil, err
-			}
-			m[k] = v
-		}
-		return m, nil
+		return w.toMap(n, depth, viaAlias)
 	case yaml.SequenceNode:
 		s := make([]any, 0, len(n.Content))
 		for _, c := range n.Content {
@@ -109,4 +91,30 @@ func (w *walker) toAny(n *yaml.Node, depth int, viaAlias bool) (any, error) {
 	}
 	var v any
 	return v, n.Decode(&v)
+}
+
+func (w *walker) toMap(n *yaml.Node, depth int, viaAlias bool) (any, error) {
+	m := make(map[string]any, len(n.Content)/2)
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		kn := n.Content[i]
+		if kn.Kind != yaml.ScalarNode || kn.Style&yaml.TaggedStyle != 0 || kn.Anchor != "" {
+			return nil, fmt.Errorf("%w: line %d: a mapping key must be a plain scalar without a tag or anchor", errKeyPlain, kn.Line)
+		}
+		k := kn.Value
+		if k == "x-internal" && n.Content[i+1].Kind == yaml.AliasNode {
+			return nil, fmt.Errorf("%w: line %d: the value of x-internal must be written as true or false, not as an alias", errInternalAlias, kn.Line)
+		}
+		if kn.Tag == "!!merge" || k == "<<" {
+			return nil, fmt.Errorf("%w: line %d: the key << is not allowed, quoted or not (it would change the effective document)", errMergeKey, kn.Line)
+		}
+		if _, dup := m[k]; dup {
+			return nil, fmt.Errorf("line %d: duplicate key %q", kn.Line, k)
+		}
+		v, err := w.toAny(n.Content[i+1], depth+1, viaAlias)
+		if err != nil {
+			return nil, err
+		}
+		m[k] = v
+	}
+	return m, nil
 }

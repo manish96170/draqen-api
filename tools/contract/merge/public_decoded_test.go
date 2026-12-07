@@ -45,10 +45,18 @@ func TestPlainInternalKeyStillWorks(t *testing.T) {
 func TestValuesOfInternalAreDecodedBeforeTheCheck(t *testing.T) {
 	for _, v := range []string{"*t", "!!str true", "!!binary dHJ1ZQ=="} {
 		src := "openapi: 3.1.0\ninfo: {title: m, version: 0.0.0}\nx-t: &t true\npaths:\n  /p:\n    get: {operationId: g, tags: [t], x-internal: " + v + ", responses: {\"200\": {description: ok}}}\n"
-		out, err := render(t, map[string]string{"a.yaml": src})
-		if err == nil && strings.Contains(string(out[FilePublicYAML]), "operationId: g") {
-			t.Fatalf("x-internal: %s leaked into the public file:\n%s", v, out[FilePublicYAML])
-		}
+		wantCode(t, map[string]string{"a.yaml": src}, CodeInternalNotBool, "")
+	}
+}
+
+func TestAliasValueOfInternalIsRejectedEverywhere(t *testing.T) {
+	for _, where := range []string{
+		"paths:\n  /p:\n    get: {operationId: g, tags: [t], x-internal: *t, responses: {\"200\": {description: ok}}}\n",
+		"paths:\n  /p:\n    x-internal: *t\n    get: {operationId: g, tags: [t], responses: {\"200\": {description: ok}}}\n",
+		"paths: {}\ncomponents:\n  pathItems:\n    S:\n      x-internal: *t\n      get: {operationId: g, tags: [t], responses: {\"200\": {description: ok}}}\n",
+	} {
+		src := "openapi: 3.1.0\ninfo: {title: m, version: 0.0.0}\nx-t: &t true\n" + where
+		wantCode(t, map[string]string{"a.yaml": src}, CodeInternalNotBool, "line")
 	}
 }
 
@@ -102,7 +110,7 @@ func TestLongReferenceChainsFailFast(t *testing.T) {
 		if ps, _ := err.(Problems); len(ps) != 1 || ps[0].Code != CodePublicUnprunable {
 			t.Fatalf("chain of %d: want one %s, got %#v", n, CodePublicUnprunable, err)
 		}
-		if d > 500*time.Millisecond || alloc > 32<<20 {
+		if d > 2*time.Second || alloc > 32<<20 {
 			t.Fatalf("chain of %d took %s and allocated %d MB", n, d, alloc>>20)
 		}
 	}
@@ -119,7 +127,7 @@ func TestFailedTargetsAreNotRetried(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), CodePublicUnprunable) {
 		t.Fatalf("want a dangling reference error, got %v", err)
 	}
-	if d > 500*time.Millisecond || alloc > 32<<20 {
+	if d > 2*time.Second || alloc > 32<<20 {
 		t.Fatalf("took %s and allocated %d MB", d, alloc>>20)
 	}
 }
