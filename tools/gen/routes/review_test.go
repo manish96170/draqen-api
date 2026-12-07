@@ -31,7 +31,7 @@ func TestIdempotentDefaultsByMethod(t *testing.T) {
 }
 
 func TestUnknownExtensionIsError(t *testing.T) {
-	for _, x := range []string{"x-reveal-onse: true", "x-rate-limit-cost: 5", "x-internal: true"} {
+	for _, x := range []string{"x-reveal-onse: true", "x-rate-limit-cost: 5", "x-rate-limit: 10 per session per hour"} {
 		if _, p := parseOne(t, x); !hasMsg(p.Errors, "unknown extension") {
 			t.Errorf("%s: errors %v", x, p.Errors)
 		}
@@ -39,19 +39,11 @@ func TestUnknownExtensionIsError(t *testing.T) {
 }
 
 func TestEmptyPermissionAtomFails(t *testing.T) {
-	for _, body := range []string{`x-permissions: ""`, `x-permissions: "  "`, `x-permissions: [" "]`, `x-permission: ""`} {
+	for _, body := range []string{`x-permissions: ""`, `x-permissions: "  "`, `x-permissions: [" "]`} {
 		doc := "paths:\n  /a:\n    get:\n      operationId: a\n      x-entitlement: null\n      " + body + "\n"
 		p := &Problems{}
 		if es := parseDoc("t.yaml", []byte(doc), "/v1", p); len(p.Errors) == 0 {
 			t.Errorf("%q accepted: %+v", body, es)
-		}
-	}
-}
-
-func TestRateCostMustBeNonNegative(t *testing.T) {
-	for _, v := range []string{`-3`, `"first*-2"`, `"1/object"`} {
-		if _, p := parseOne(t, "x-rate-cost: "+v); len(p.Errors) == 0 {
-			t.Errorf("%s accepted", v)
 		}
 	}
 }

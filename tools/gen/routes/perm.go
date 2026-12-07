@@ -25,12 +25,6 @@ func idempotent(op map[string]any, method, loc string, p *Problems) (on, claimOn
 
 func permissions(op map[string]any, loc string, p *Problems) ([]string, bool) {
 	v, has := op["x-permissions"]
-	if alias, ok := op["x-permission"]; ok {
-		p.warnf(loc, "x-permission is an alias, use x-permissions")
-		if !has {
-			v, has = alias, true
-		}
-	}
 	var out []string
 	switch t := v.(type) {
 	case nil:
