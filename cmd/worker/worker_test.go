@@ -90,7 +90,7 @@ func TestLambdaWorkerRoutesRecordsByQueueAndRecordsDeadOnes(t *testing.T) {
 	rec := &dead{}
 	ctx, cancel := context.WithCancel(context.Background())
 	msg := func(arn string) string {
-		return `{"Records":[{"messageId":"m1","receiptHandle":"r","attributes":{"ApproximateReceiveCount":"1"},"eventSourceARN":"` + arn + `",` +
+		return `{"Records":[{"messageId":"m1","receiptHandle":"r","attributes":{"ApproximateReceiveCount":"5"},"eventSourceARN":"` + arn + `",` +
 			`"body":"{\"v\":1,\"kind\":\"bogus\",\"workspace_id\":\"00000000-0000-0000-0000-000000000001\",\"meta\":{}}"}]}`
 	}
 	rt := bootest.NewRuntime(t, cancel, msg("arn:aws:sqs:eu-west-1:000000000000:dq-dev-events-sla"), msg("arn:aws:sqs:eu-west-1:000000000000:dq-dev-jobs-bulk"))
@@ -104,11 +104,11 @@ func TestLambdaWorkerRoutesRecordsByQueueAndRecordsDeadOnes(t *testing.T) {
 		t.Fatalf("code %d: %s", code, out.String())
 	}
 	got := rt.Posted()
-	if len(got) != 2 || got[0] != `response {"batchItemFailures":[]}` || !strings.HasPrefix(got[1], "error ") || !strings.Contains(got[1], "queue this role does not serve") {
+	if len(got) != 2 || got[0] != `response {"batchItemFailures":[{"itemIdentifier":"m1"}]}` || !strings.HasPrefix(got[1], "error ") || !strings.Contains(got[1], "queue this role does not serve") {
 		t.Fatalf("posted %q", got)
 	}
 	if len(rec.ids) != 1 || rec.ids[0] != "bogus" {
-		t.Errorf("dead recorded %v: a permanent failure of the events queue must reach the DLQ recorder", rec.ids)
+		t.Errorf("dead recorded %v: a permanent failure at the last receive of the events queue must reach the DLQ recorder and stay in the queue", rec.ids)
 	}
 }
 

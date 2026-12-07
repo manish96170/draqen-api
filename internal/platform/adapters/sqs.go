@@ -60,6 +60,7 @@ var (
 	errNoDelay      = errors.New("adapters: Nack delay is not available (the redelivery time is the queue's visibility timeout)")
 	errGroupSkipped = errors.New("adapters: skipped behind a failed message of the same FIFO group")
 	errNoTime       = errors.New("adapters: not enough invocation time left")
+	errPanicked     = errors.New("adapters: handler panicked")
 )
 
 // SQSHandler runs h once per record, in order, and reports the failed records. On a FIFO queue the later records of a failed group are

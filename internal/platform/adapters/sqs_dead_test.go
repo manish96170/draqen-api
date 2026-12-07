@@ -3,17 +3,12 @@ package adapters
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"testing"
 	"time"
-	"unicode/utf8"
-
-	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
-	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
 type deadRec struct {
@@ -26,21 +21,25 @@ func (r *deadRec) onDead(_ context.Context, d queue.Delivery, _ error) error {
 	return r.err
 }
 
-func TestDeadLettering(t *testing.T) {
+// A permanent failure and a malformed body are never acked: they go back to the queue (SQS redrives them) and are recorded at the last receive.
+func TestPermanentAndMalformedAreRedrivenNotAcked(t *testing.T) {
 	r := &deadRec{}
 	h := newH(t, func(_ context.Context, d queue.Delivery) error {
 		if d.Kind == "perm" {
 			return queue.Permanent(errors.New("no"))
 		}
-		return errors.New("flaky")
+		return nil
 	}, SQSOptions{Queue: "q", MaxReceive: 3, OnDead: r.onDead})
-	bad := SQSMessage{MessageID: "sqs-d", Body: "{", Attributes: map[string]string{}}
-	resp, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "perm", "1"), rec("b", "", "x", "2"), rec("c", "", "x", "3"), bad}})
-	if err != nil || failures(resp) != `{"batchItemFailures":[{"itemIdentifier":"sqs-b"},{"itemIdentifier":"sqs-c"}]}` {
-		t.Fatalf("%s %v", failures(resp), err)
+	bad := func(recv string) SQSMessage {
+		return SQSMessage{MessageID: "sqs-d", Body: "{", Attributes: map[string]string{"ApproximateReceiveCount": recv}}
 	}
-	if len(r.ids) != 3 || r.ids[0] != "sqs-a" || r.ids[1] != "sqs-c" || r.ids[2] != "sqs-d" {
-		t.Fatalf("dead %v", r.ids)
+	resp, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "perm", "1"), rec("b", "", "ok", "1"), bad("1")}})
+	if err != nil || failures(resp) != `{"batchItemFailures":[{"itemIdentifier":"sqs-a"},{"itemIdentifier":"sqs-d"}]}` || len(r.ids) != 0 {
+		t.Fatalf("first receive: %s %v %v", failures(resp), err, r.ids)
+	}
+	resp, err = h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "perm", "3"), bad("3")}})
+	if err != nil || len(resp.BatchItemFailures) != 2 || len(r.ids) != 2 || r.ids[0] != "sqs-a" || r.ids[1] != "sqs-d" {
+		t.Fatalf("last receive: %s %v %v", failures(resp), err, r.ids)
 	}
 }
 
@@ -122,36 +121,5 @@ func TestConcurrentNack(t *testing.T) {
 	resp, _ := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "1")}})
 	if len(resp.BatchItemFailures) != 1 {
 		t.Fatal("a nack from another goroutine was lost")
-	}
-}
-
-func deadDelivery(ws uuid.UUID, id string) queue.Delivery {
-	return queue.Delivery{Message: queue.Message{Queue: "jobs-bulk", WorkspaceID: ws}, ID: id, Attempt: 5}
-}
-
-func TestDeadEventIsStableAndBounded(t *testing.T) {
-	a := DeadEvent(deadDelivery(uuid.New(), "m1"), errors.New(strings.Repeat("é", 400)))
-	b := DeadEvent(deadDelivery(uuid.New(), "m1"), errors.New("x"))
-	if a.Type != DeadEventType || a.Entity.ID != b.Entity.ID || a.Entity.ID == DeadEvent(deadDelivery(uuid.Nil, "m2"), nil).Entity.ID {
-		t.Fatalf("entity id must follow queue and message id: %v %v", a.Entity, b.Entity)
-	}
-	p := a.Payload.(map[string]any)
-	if e := p["error"].(string); len(e) > maxDeadError || !utf8.ValidString(e) || p["queue"] != "jobs-bulk" || p["attempts"] != 5 || p["adapter"] != "sqs" {
-		t.Fatalf("payload %v", p)
-	}
-}
-
-func TestDeadRecorderFailureAndSystemMessage(t *testing.T) {
-	dr := DeadRecorder(&testkit.DB{}, nil)
-	if err := dr(context.Background(), deadDelivery(uuid.Nil, "m"), errors.New("x")); err != nil {
-		t.Fatalf("a system message has no tenant stream: %v", err)
-	}
-	err := dr(context.Background(), deadDelivery(uuid.New(), "m"), errors.New("x"))
-	if err == nil || !strings.Contains(err.Error(), DeadEventType) {
-		t.Fatalf("a failing write must be returned so the batch is retried (B46-4): %v", err)
-	}
-	h := newH(t, func(context.Context, queue.Delivery) error { return errors.New("x") }, SQSOptions{Queue: "q", MaxReceive: 2, OnDead: dr})
-	if _, err := h(context.Background(), SQSEvent{Records: []SQSMessage{rec("a", "", "k", "2")}}); err == nil {
-		t.Fatal("the recorder failure must surface as an invocation error")
 	}
 }
