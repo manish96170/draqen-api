@@ -3,11 +3,12 @@ package merge
 // target is the pruned form of one components.pathItems entry, built once and shared by every reference to it. It is read only after
 // it is built. size counts the nodes its expansion has in the output, which is what the budget limits.
 type target struct {
-	m     map[string]any
-	raw   map[string]bool // operations present before pruning
-	size  int
-	deep  int
-	chain int // references from this target to the end of its chain, itself included
+	m        map[string]any
+	raw      map[string]bool // operations present before pruning
+	size     int
+	deep     int
+	internal bool // the item, or an operation of it, is marked x-internal: true before pruning
+	chain    int  // references from this target to the end of its chain, itself included
 }
 
 // inlineRef replaces a path item that is a $ref by the pruned target plus its own (pruned) sibling fields. Anything that cannot be
@@ -24,11 +25,8 @@ func (p *pruner) inlineRef(item map[string]any, ref any) bool {
 			own[k] = v
 		}
 	}
-	for _, k := range methodOrder {
-		if _, clash := own[k]; clash && t.raw[k] {
-			p.c.add(CodePublicUnprunable, "path item $ref %q and the item itself both define %s", r, k)
-			return true
-		}
+	if p.conflict(r, own, t) {
+		return true
 	}
 	p.ops(own)
 	for k := range item {
@@ -129,12 +127,10 @@ func (p *pruner) build(own map[string]any, nodes, depth int) *target {
 		for k := range base.raw {
 			t.raw[k] = true
 		}
-		for _, k := range methodOrder {
-			if _, clash := own[k]; clash && base.raw[k] {
-				p.c.add(CodePublicUnprunable, "path item $ref %q and the item itself both define %s", asString(ref), k)
-				return nil
-			}
+		if p.conflict(asString(ref), own, base) {
+			return nil
 		}
+		t.internal = base.internal
 		for k, v := range base.m {
 			t.m[k] = v
 		}
@@ -146,6 +142,7 @@ func (p *pruner) build(own map[string]any, nodes, depth int) *target {
 			t.raw[k] = true
 		}
 	}
+	t.internal = t.internal || hasInternal(own)
 	p.ops(own)
 	for k, v := range own {
 		t.m[k] = v
