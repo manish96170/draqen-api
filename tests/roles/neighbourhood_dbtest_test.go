@@ -101,7 +101,7 @@ func TestDefinerOwnershipAndDefaultPrivilegeDriftIsCaught(t *testing.T) {
 		t.Fatalf("clean state: %v", err)
 	}
 	fns := []string{"app.set_context(uuid, uuid, text, text, uuid, boolean)", "ops.next_sync_id(int)", "audit.write(text, text, text, text, uuid, jsonb)",
-		"ops.system_job_payload(uuid, text)", "ops.system_outbox_envelope(uuid, timestamptz)"}
+		"ops.system_job_payload(uuid, text)", "ops.claim_job_by_id(uuid, text, timestamptz, timestamptz)", "ops.system_outbox_envelope(uuid, timestamptz)"}
 	cases := []struct{ name, bad, fix string }{
 		{"view owner", `ALTER VIEW feature_flags_effective OWNER TO draqen_migrate`, `ALTER VIEW feature_flags_effective OWNER TO draqen_definer`},
 		{"second view owner", `ALTER VIEW instance_config_public OWNER TO postgres`, `ALTER VIEW instance_config_public OWNER TO draqen_definer`},

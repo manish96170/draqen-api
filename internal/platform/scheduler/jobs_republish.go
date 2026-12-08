@@ -17,7 +17,7 @@ import (
 const (
 	pendingSQL = `SELECT id, workspace_id, queue, kind, coalesce(group_key, '') FROM jobs WHERE id IN (
   SELECT id FROM (SELECT id, created_at, row_number() OVER (PARTITION BY workspace_id ORDER BY created_at, id) AS rn FROM (
-    SELECT id, workspace_id, created_at FROM jobs WHERE state = 'queued' AND dispatched_at IS NULL AND created_at < now() - $2::interval
+    SELECT id, workspace_id, created_at FROM jobs WHERE state = 'queued' AND dispatched_at IS NULL AND run_at <= now() AND created_at < now() - $2::interval
       AND NOT (id = ANY($3)) AND coalesce(workspace_id, '00000000-0000-0000-0000-000000000000'::uuid) <> ALL($4) ORDER BY created_at, id LIMIT $5) c) r
   ORDER BY rn, created_at, id LIMIT $1)
   ORDER BY created_at, id FOR UPDATE SKIP LOCKED`

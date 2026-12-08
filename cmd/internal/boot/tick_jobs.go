@@ -36,3 +36,13 @@ func TickJobsDispatcher(app *bootstrap.App, plan *Plan) scheduler.Dispatcher {
 	}
 	return JobsRepublisher(app.Queue)
 }
+
+// TickReapFunc is PlatformDeps.Reap: in SQS mode the scheduler re-queues the claims whose lease expired (the container worker's Subscribe loop does it
+// elsewhere), so a crashed worker's job is republished by tick-jobs. Nil in container mode.
+func TickReapFunc(app *bootstrap.App, plan *Plan) func(ctx context.Context) error {
+	if plan.Settings.Queue != bootstrap.QueueSQS {
+		return nil
+	}
+	pg := queue.NewPostgresWith(app.DB, app.Clock, queue.PGOpts{}, queue.PGConfig{Metrics: app.Obs})
+	return func(ctx context.Context) error { _, err := pg.Reap(ctx); return err }
+}

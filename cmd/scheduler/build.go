@@ -37,7 +37,7 @@ func build(ctx context.Context, plan *boot.Plan) (*bootstrap.App, *scheduler.Sch
 }
 
 func newScheduler(app *bootstrap.App, plan *boot.Plan) (*scheduler.Scheduler, error) {
-	platform, err := scheduler.Platform(scheduler.PlatformDeps{Jobs: boot.TickJobsDispatcher(app, plan), Outbox: func(ctx context.Context) error {
+	platform, err := scheduler.Platform(scheduler.PlatformDeps{Jobs: boot.TickJobsDispatcher(app, plan), Reap: boot.TickReapFunc(app, plan), Outbox: func(ctx context.Context) error {
 		_, err := app.Events.Sweep(ctx, outboxAge)
 		return err
 	}})

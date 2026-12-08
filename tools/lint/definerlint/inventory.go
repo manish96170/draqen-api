@@ -30,6 +30,7 @@ func builtInventory() []entry {
 		{Name: "audit.write", Shipped: true, Sig: "audit.write(text,text,text,text,uuid,jsonb)", Grantees: g(app, worker)},
 		{Name: "ops.next_sync_id", Shipped: true, Sig: "ops.next_sync_id(integer)", Grantees: g(app, worker)},
 		{Name: "ops.system_job_payload", Shipped: true, Sig: "ops.system_job_payload(uuid,text)", Grantees: g(system)},
+		{Name: "ops.claim_job_by_id", Shipped: true, Sig: "ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)", Grantees: g(system)},
 		{Name: "ops.system_outbox_envelope", Shipped: true, Sig: "ops.system_outbox_envelope(uuid,timestamp with time zone)", Grantees: g(system)},
 		{Name: "ops.limiter_merge_bucket", Shipped: true, Sig: "ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)",
 			WSArg: "instance-level limiter key (workspace, kind, id, dimension), system role only", Grantees: g(system)},

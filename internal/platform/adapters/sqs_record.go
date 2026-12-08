@@ -18,8 +18,8 @@ type outcome struct {
 }
 
 // delivery builds the Delivery of a record. ID is the SQS message id (stable across redeliveries of one message): it is NOT a jobs row
-// id, because the body carries none (OPEN contract gap, see queue.DecodeSQSBody); jobs.Runner.Handle cannot use this adapter yet.
-// The error is the decode error of a malformed body.
+// id. A job message is a pointer in the payload, which queue.PointerHandler resolves to the job (F00-U120); jobs.Runner.Handle never sees this
+// Delivery. The error is the decode error of a malformed body.
 func (o SQSOptions) delivery(ctx context.Context, rec SQSMessage) (queue.Delivery, error) {
 	m, err := queue.DecodeSQSBody(o.Queue, rec.Body)
 	attempt, _ := strconv.Atoi(rec.Attributes["ApproximateReceiveCount"])

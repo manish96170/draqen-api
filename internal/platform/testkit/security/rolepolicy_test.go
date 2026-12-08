@@ -30,6 +30,8 @@ const (
 var rolePins = map[string]pin{
 	"public.feature_flags|instance_defaults":      {"r", def, isNull, "", true},
 	"public.jobs|definer_system_payload":          {"r", def, isNull, "", true},
+	"public.jobs|definer_claim_by_id_read":        {"r", def, "true", "", true},
+	"public.jobs|definer_claim_by_id_write":       {"w", def, "(state = ANY (ARRAY['queued'::text, 'running'::text]))", "(state = 'running'::text)", true},
 	"public.jobs|system_claim_read":               {"r", sys, "true", "", true},
 	"public.jobs|system_claim_write":              {"w", sys, "true", "true", true},
 	"public.jobs|system_claim_insert":             {"a", sys, "", isNull, true},

@@ -14,6 +14,7 @@ var definerAllow = map[string]string{
 	"audit.write(text,text,text,text,uuid,jsonb)":                                                      "app write path of the audit log (context workspace)",
 	"ops.next_sync_id(integer)":                                                                        "app allocation of the sync id (context workspace)",
 	"ops.system_job_payload(uuid,text)":                                                                "system role only: payload of a running instance job",
+	"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)":                 "system role only: claim of one job by id (SQS pointer runner), payload to the claimant",
 	"ops.system_outbox_envelope(uuid,timestamp with time zone)":                                        "system role only: envelope of an instance outbox row",
 	"ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)": "system role only: the one limiter bucket",
 	"ops.limiter_read_bucket(uuid,text,text,text)":                                                     "system role only: the one limiter bucket, read",

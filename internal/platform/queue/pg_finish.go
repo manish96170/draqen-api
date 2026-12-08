@@ -19,6 +19,7 @@ const (
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 	nackSQL = `UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
 	  run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE $3::timestamptz END,
+	  dispatched_at = CASE WHEN attempts >= max_attempts THEN dispatched_at ELSE NULL END,
 	  finished_at = CASE WHEN attempts >= max_attempts THEN $4::timestamptz ELSE NULL END, last_error = $5, locked_by = NULL, locked_until = NULL
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running' RETURNING state`
 	extendSQL = `UPDATE jobs SET locked_until = $3, heartbeat_at = $4 WHERE id = $1 AND locked_by = $2 AND state = 'running'`
@@ -68,6 +69,12 @@ func (p *PG) transition(ctx context.Context, tx db.Tx, c claim, mode string, del
 
 // finish runs one fenced transition and, in the same transaction, stages its events (pg_life.go): both commit or neither does.
 func (p *PG) finish(ctx context.Context, d Delivery, c claim, mode string, delay time.Duration, reason string) error {
+	_, err := p.finishState(ctx, d, c, mode, delay, reason)
+	return err
+}
+
+// finishState is finish that also reports the event of the transition: "completed", "dead" or "failed" (re-queued).
+func (p *PG) finishState(ctx context.Context, d Delivery, c claim, mode string, delay time.Duration, reason string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ioTimeout)
 	defer cancel()
 	now := p.clk.Now().UTC()
@@ -91,9 +98,9 @@ func (p *PG) finish(ctx context.Context, d Delivery, c claim, mode string, delay
 		if err != ErrLeaseLost {
 			p.count(ctx, "queue_life_errors_total", d.Queue)
 		}
-		return err
+		return "", err
 	}
-	return nil
+	return ev, nil
 }
 
 func (p *PG) lifeOf(d Delivery, c claim, ev, reason string, now time.Time) Life {

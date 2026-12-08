@@ -26,6 +26,10 @@ type Life struct {
 	Duration    time.Duration
 }
 
+// DefaultLease is the default claim lease. A queue that redelivers a job message (SQS) must have a visibility timeout of at least the lease, so a
+// crashed claim has expired when its message comes back and the redelivery takes the job over instead of being acked as leased.
+const DefaultLease = 5 * time.Minute
+
 // PGConfig is the additive configuration of NewPostgresWith (PGOpts is frozen). Every field is optional. Unapproved export, owner question.
 type PGConfig struct {
 	Lease     time.Duration // visibility timeout of a claim, default 5 min; Extend moves it
@@ -53,6 +57,8 @@ type PG struct {
 	opts  PGOpts
 	cfg   PGConfig
 	ready roleGate
+	// readyByID caches the gate of RunByID (the claim-by-id function), kept apart so the container paths never depend on it.
+	readyByID roleGate
 }
 
 var _ Queue = (*PG)(nil)
@@ -68,7 +74,7 @@ func NewPostgresWith(d db.DB, clk clock.Clock, opts PGOpts, cfg PGConfig) *PG {
 		opts.IdleBackoff = 200 * time.Millisecond
 	}
 	if cfg.Lease <= 0 {
-		cfg.Lease = 5 * time.Minute
+		cfg.Lease = DefaultLease
 	}
 	if cfg.ReapEvery == 0 {
 		cfg.ReapEvery = 30 * time.Second

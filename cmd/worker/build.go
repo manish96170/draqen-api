@@ -35,7 +35,7 @@ func build(ctx context.Context, plan *boot.Plan, r role, lambda bool) (*bootstra
 			return nil, nil, nil, err
 		}
 	}
-	h, ev, err := handlers(app, plan, r)
+	h, ev, err := handlers(app, plan, r, sqs)
 	if err != nil {
 		_ = boot.Flush(ctx, app)
 		return nil, nil, nil, err
@@ -43,7 +43,7 @@ func build(ctx context.Context, plan *boot.Plan, r role, lambda bool) (*bootstra
 	return app, h, ev, nil
 }
 
-func handlers(app *bootstrap.App, plan *boot.Plan, r role) (map[string]queue.Handler, *boot.Events, error) {
+func handlers(app *bootstrap.App, plan *boot.Plan, r role, sqs bool) (map[string]queue.Handler, *boot.Events, error) {
 	out := map[string]queue.Handler{}
 	if r == roleJobs {
 		reg, ok := app.Jobs.(*jobs.Reg)
@@ -52,8 +52,12 @@ func handlers(app *bootstrap.App, plan *boot.Plan, r role) (map[string]queue.Han
 		}
 		reg.Seal()
 		run := &jobs.Runner{Reg: reg, DB: app.DB, Clock: app.Clock}
+		h, err := jobHandler(app, plan, run, sqs)
+		if err != nil {
+			return nil, nil, err
+		}
 		for _, q := range r.queues() {
-			out[q] = run.Handle
+			out[q] = h
 		}
 		return out, nil, nil
 	}
