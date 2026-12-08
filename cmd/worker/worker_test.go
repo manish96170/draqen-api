@@ -76,11 +76,11 @@ func TestQueueOf(t *testing.T) {
 }
 
 func TestSQSWorkerFailsFastNamingB461AndTheMissingRecorder(t *testing.T) {
-	_, _, err := build(context.Background(), sqsPlan(t, &bytes.Buffer{}, false, (&dead{}).record), roleEvents, true)
+	_, _, _, err := build(context.Background(), sqsPlan(t, &bytes.Buffer{}, false, (&dead{}).record), roleEvents, true)
 	if !errors.Is(err, boot.ErrRelayPublisher) || !strings.Contains(err.Error(), "B46-1") {
 		t.Fatalf("relay: %v", err)
 	}
-	if _, _, err := build(context.Background(), sqsPlan(t, &bytes.Buffer{}, true, nil), roleEvents, true); !errors.Is(err, ErrNoDeadRecorder) {
+	if _, _, _, err := build(context.Background(), sqsPlan(t, &bytes.Buffer{}, true, nil), roleEvents, true); !errors.Is(err, ErrNoDeadRecorder) {
 		t.Fatalf("recorder: %v", err)
 	}
 }
@@ -119,7 +119,7 @@ func TestJobsRoleSealsTheRegistryAndServesAllJobQueues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, hs, err := build(context.Background(), p, roleJobs, false)
+	app, hs, _, err := build(context.Background(), p, roleJobs, false)
 	if err != nil {
 		t.Fatal(err)
 	}

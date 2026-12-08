@@ -7,6 +7,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/config"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/flags"
 	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
@@ -41,6 +42,7 @@ type Options struct {
 	Objects      objectstore.Store // optional: without it a payload over the spill limit is refused
 
 	FlagsSource    flags.Source
-	LimiterStore   ratelimit.Store      // default PgStore, which needs the system pool (worker, scheduler)
-	RelayPublisher events.ModePublisher // default: the Postgres queue publisher
+	FlagsFor       func(db.DB) (flags.Source, error) // builds the source over the App's database handle when FlagsSource is nil (the pools exist only after Build starts)
+	LimiterStore   ratelimit.Store                   // default PgStore, which needs the system pool (worker, scheduler)
+	RelayPublisher events.ModePublisher              // default: the Postgres queue publisher
 }

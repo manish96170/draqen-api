@@ -48,7 +48,7 @@ func TestConsumeSubscribesEveryQueueAndRunsTheRelayUntilSIGTERM(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- consume(ctx, &bootstrap.App{Queue: q, Events: rl}, roleEvents, handlersFor(roleEvents))
+		done <- consume(ctx, &bootstrap.App{Queue: q, Events: rl}, roleEvents, handlersFor(roleEvents), nil)
 	}()
 	for q.subscribed.Load() < int32(len(boot.EventQueues())) {
 		time.Sleep(5 * time.Millisecond)
@@ -64,7 +64,7 @@ func TestConsumeSubscribesEveryQueueAndRunsTheRelayUntilSIGTERM(t *testing.T) {
 
 func TestConsumeStopsEveryQueueWhenOneFails(t *testing.T) {
 	q := &fakeQueue{failOn: "jobs-export"}
-	err := consume(context.Background(), &bootstrap.App{Queue: q}, roleJobs, handlersFor(roleJobs))
+	err := consume(context.Background(), &bootstrap.App{Queue: q}, roleJobs, handlersFor(roleJobs), nil)
 	if err == nil || err.Error() != "subscribe failed" {
 		t.Fatalf("err = %v", err)
 	}

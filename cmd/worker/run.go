@@ -16,7 +16,7 @@ import (
 func run(ctx context.Context, plan *boot.Plan, r role, getenv func(string) string, hc *http.Client) int {
 	out := plan.Options.Out
 	rt := boot.Runtime{API: getenv("AWS_LAMBDA_RUNTIME_API"), Client: hc, Out: out}
-	app, hs, err := build(ctx, plan, r, rt.API != "")
+	app, hs, ev, err := build(ctx, plan, r, rt.API != "")
 	if err != nil {
 		rt.InitError(ctx, "worker: start failed", err)
 		return 1
@@ -25,7 +25,7 @@ func run(ctx context.Context, plan *boot.Plan, r role, getenv func(string) strin
 		rt.Flush = boot.InvocationFlush(app, out)
 		err = serveLambda(ctx, plan, rt, hs)
 	} else {
-		err = consume(ctx, app, r, hs)
+		err = consume(ctx, app, r, hs, ev)
 	}
 	code := 0
 	if err != nil {
@@ -46,8 +46,9 @@ func serveLambda(ctx context.Context, plan *boot.Plan, rt boot.Runtime, hs map[s
 	return boot.RunLambda(ctx, rt, boot.Typed(h))
 }
 
-// consume runs one Subscribe per queue; the first failure stops the others.
-func consume(ctx context.Context, app *bootstrap.App, r role, hs map[string]queue.Handler) error {
+// consume runs one Subscribe per queue, the outbox relay of the events role and, when it is wired, the catch-up loop; the first failure stops
+// the others.
+func consume(ctx context.Context, app *bootstrap.App, r role, hs map[string]queue.Handler, ev *boot.Events) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -70,6 +71,9 @@ func consume(ctx context.Context, app *bootstrap.App, r role, hs map[string]queu
 	}
 	if r == roleEvents {
 		spawn(func() error { return app.Events.Run(ctx) })
+	}
+	if ev != nil && ev.CatchUp != nil {
+		spawn(func() error { return ev.CatchUp.Run(ctx) })
 	}
 	wg.Wait()
 	return errors.Join(errs...)

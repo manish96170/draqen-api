@@ -20,6 +20,12 @@ func u85File(f migrate.File) bool {
 	return f.Module == "platform" && f.Version == 20260101000650 && f.Name == "consumer_inbox_window" && f.Phase == migrate.Expand
 }
 
+// u119File is the third: it grants SELECT on feature_flags_effective (a view owned by draqen_definer since 20260101000500) to draqen_system, so a worker or
+// scheduler reads the instance defaults of the flags without an actor (F00-U119, B52-6, owner approved). Bound like the others.
+func u119File(f migrate.File) bool {
+	return f.Module == "platform" && f.Version == 20260101000755 && f.Name == "flags_system_read" && f.Phase == migrate.Expand
+}
+
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.
 type definerWindow struct {
 	fn, sig, full string
@@ -44,6 +50,9 @@ var (
 	claimInboxWindow = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
 )
 
+// flagsReadWindow defines no function: its only statement as the definer is the one grant on the view.
+var flagsReadWindow = &definerWindow{grants: map[string]bool{"grant select on feature_flags_effective to draqen_system": true}}
+
 // windowOf returns the definer window of a listed file, or nil.
 func windowOf(f migrate.File) *definerWindow {
 	switch {
@@ -51,13 +60,15 @@ func windowOf(f migrate.File) *definerWindow {
 		return setContextWindow
 	case u85File(f):
 		return claimInboxWindow
+	case u119File(f):
+		return flagsReadWindow
 	}
 	return nil
 }
 
 // creates reports whether t is CREATE [OR REPLACE] FUNCTION <the window's function>(<its parameter types>), not an overload.
 func (w *definerWindow) creates(t []sqlscan.Token) bool {
-	for i := 1; i+1 < len(t); i++ {
+	for i := 1; w.fn != "" && i+1 < len(t); i++ {
 		if t[i].Is("function") && t[0].Is("create") {
 			n, j := qname(t, i+1)
 			return n == w.fn && argTypes(t, j) == w.sig
@@ -86,7 +97,7 @@ func isDefinerSwitch(t []sqlscan.Token) (on, off bool) {
 	return false, len(t) == 2 && t[0].Is("reset") && t[1].Is("role")
 }
 
-// switchOK checks a role-switching statement: allowed only in a listed file (U66, U85) and only in the exact forms above.
+// switchOK checks a role-switching statement: allowed only in a listed file (U66, U85, U119) and only in the exact forms above.
 func (w *roleWindow) switchOK(t []sqlscan.Token, f migrate.File) string {
 	on, off := isDefinerSwitch(t)
 	switch {

@@ -14,8 +14,9 @@ const (
 	poolPath = "github.com/jackc/pgx/v5/pgxpool"
 	maxDepth = 24
 	// maxBudget bounds the steps of one build configuration; exceeding it fails closed. The binaries of F00-U24 (a worker that subscribes through
-	// the queue interface and runs the relay) took the walk to about 4.5 million steps, past the former bound of 3 million, so the bound is raised, not removed.
-	maxBudget = 8_000_000
+	// the queue interface and runs the relay) took the walk to about 4.5 million steps, past the former bound of 3 million, so the bound is raised, not removed. F00-U119 wires the DLQ recorder, the flags source and the catch-up loop into the binaries (and the ops
+	// build tag doubles the configurations), which took it past 10 million; it is raised again.
+	maxBudget = 24_000_000
 )
 
 type decl struct {
