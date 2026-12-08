@@ -54,7 +54,7 @@ func (f *s3Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if f.lockOn {
 			state = "Enabled"
 		}
-		fmt.Fprintf(w, `<ObjectLockConfiguration><ObjectLockEnabled>%s</ObjectLockEnabled></ObjectLockConfiguration>`, state)
+		_, _ = fmt.Fprintf(w, `<ObjectLockConfiguration><ObjectLockEnabled>%s</ObjectLockEnabled></ObjectLockConfiguration>`, state)
 	case key == "" && r.Method == http.MethodGet:
 		f.list(w, r, bucket)
 	case key == "":
@@ -133,7 +133,7 @@ func (f *s3Server) list(w http.ResponseWriter, r *http.Request, bucket string) {
 	for _, k := range keys {
 		fmt.Fprintf(&sb, "<Contents><Key>%s</Key><Size>%d</Size><ETag>\"abc123\"</ETag></Contents>", k, len(f.objs[bucket+"/"+k].data))
 	}
-	fmt.Fprintf(w, "<ListBucketResult><IsTruncated>%v</IsTruncated>%s</ListBucketResult>", trunc, sb.String())
+	_, _ = fmt.Fprintf(w, "<ListBucketResult><IsTruncated>%v</IsTruncated>%s</ListBucketResult>", trunc, sb.String())
 }
 
 // newS3Test returns an adapter wired to a fresh s3Server through the real SDK, a clock fixed at 2026-12-08, and the server.

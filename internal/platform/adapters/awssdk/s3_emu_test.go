@@ -1,4 +1,4 @@
-//go:build integration
+//go:build s3emu
 
 package awssdk
 
@@ -19,7 +19,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
 )
 
-// TestS3Conformance runs the port contract against an S3 compatible emulator (Floci or MinIO). It skips unless AWS_ENDPOINT_URL is set
+// TestS3Conformance runs the port contract against an S3 compatible emulator (Floci or MinIO; run with -tags s3emu: the plain integration tag is the Postgres job of CI and its vacuous-jobs guard). It skips unless AWS_ENDPOINT_URL is set
 // (the SDK reads it itself) and never needs Docker in the default suite. The buckets are created here and left in the emulator.
 func TestS3Conformance(t *testing.T) {
 	if os.Getenv("AWS_ENDPOINT_URL") == "" {
