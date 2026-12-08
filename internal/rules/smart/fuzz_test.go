@@ -29,6 +29,7 @@ func FuzzParseEval(f *testing.F) {
 		if err != nil {
 			return
 		}
+		checkAcceptedImpliesStrict(t, tpl, src)
 		for _, sink := range allSinks {
 			a, errA := tpl.Eval(fuzzEnv(false), sink)
 			b, errB := tpl.Eval(fuzzEnv(false), sink)

@@ -8,13 +8,13 @@ func (h *htracker) inTag(c byte) {
 		case isHTMLSpace(c) || c == '/':
 			h.st = hBeforeAttr
 		case c == '>':
-			h.endTag()
+			h.st = hText
 		default:
 			h.tag += string(lowerByte(c))
 		}
 	case hBeforeAttr:
 		if c == '>' {
-			h.endTag()
+			h.st = hText
 		} else if !isHTMLSpace(c) && c != '/' {
 			h.st, h.attr = hAttrName, string(lowerByte(c))
 		}
@@ -33,7 +33,7 @@ func (h *htracker) inTag(c byte) {
 			h.st, h.attr = hBeforeAttr, ""
 		} else if c == '>' {
 			h.attr = ""
-			h.endTag()
+			h.st = hText
 		}
 	}
 }
@@ -43,7 +43,7 @@ func (h *htracker) inAttrName(c byte) {
 	case c == '=':
 		h.st = hBeforeValue
 	case c == '>':
-		h.endTag()
+		h.st = hText
 	case c == '/':
 		h.st = hBeforeAttr
 	case isHTMLSpace(c):
@@ -63,7 +63,7 @@ func (h *htracker) beforeValue(c byte) {
 	case c == '\'':
 		h.st, h.val, h.valExpr = hSingle, "", false
 	case c == '>':
-		h.endTag()
+		h.st = hText
 	default:
 		h.st = hUnquoted
 	}

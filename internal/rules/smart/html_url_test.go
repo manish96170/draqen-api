@@ -47,33 +47,15 @@ func TestURLAttributePrefixes(t *testing.T) {
 	})
 }
 
-func TestURLSchemeRuntimeAllowList(t *testing.T) {
-	for v, want := range map[string]bool{
-		"": true, "/a": true, "a/b?c:d": true, "#x": true, "page.html": true, "https://x.example": true,
-		"HTTP://x.example": true, "mailto:a@x.example": true, "tel:+100": true,
-		"javascript:alert(1)": false, "JAVASCRIPT:1": false, " \tjavascript:1": false, "java\tscript:1": false,
-		"java\nscript:1": false, "\x00\x01javascript:1": false, "data:text/html,x": false, "vbscript:x": false, "ftp://a": false,
-	} {
-		if got := urlSchemeOK(v); got != want {
-			t.Fatalf("urlSchemeOK(%q) = %v, want %v", v, got, want)
-		}
-	}
-}
-
-func TestURLStartIsChecked(t *testing.T) {
+func TestURLPlacementNeedsNoRuntimeCheck(t *testing.T) {
 	tpl := mustParse(t, `<a href="`+u+`">`)
-	if errs := tpl.CheckHTMLContext(); len(errs) != 0 || !tpl.Parts[1].Expr.urlStart {
-		t.Fatalf("the start expression must be marked for the runtime check: %v", errs)
+	if errs := tpl.CheckHTMLContext(); len(errs) != 0 {
+		t.Fatalf("%v", errs)
 	}
 	env, _, p := newEnv(t)
 	p.vals["issue.title"] = Str("javascript:alert(1)")
 	res, err := tpl.Eval(env, SinkHTML)
 	if err != nil || res.Text != `<a href="javascript%3Aalert%281%29">` {
-		t.Fatalf("urlencode neutralises the colon: %q %v", res.Text, err)
-	}
-	tpl2 := mustParse(t, `<a href="/x/`+u+`">`)
-	_, _ = tpl2.Eval(env, SinkHTML)
-	if tpl2.Parts[1].Expr.urlStart {
-		t.Fatal("an expression after a safe prefix is not a URL start")
+		t.Fatalf("urlencode is the control: the colon cannot survive: %q %v", res.Text, err)
 	}
 }

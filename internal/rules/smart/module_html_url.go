@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// CodeURLScheme is the runtime error for a value that would start a URL attribute with a forbidden scheme.
-const CodeURLScheme = "rules.smart_url_scheme"
-
 var (
 	schemeRe     = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.\-]*:`)
 	staticHostRe = regexp.MustCompile(`^(?i:https?)://[^/?#]+[/?#]`)
@@ -30,9 +27,8 @@ func normalizeURL(s string) string {
 type urlStatic uint8
 
 const (
-	urlBad   urlStatic = iota // forbidden scheme or a prefix that is not known to be safe
-	urlSafe                   // a safe static prefix: the expression is a component
-	urlStart                  // nothing before the expression: it starts the URL
+	urlBad  urlStatic = iota // forbidden scheme or a prefix that is not known to be safe
+	urlSafe                  // a safe static prefix (or none): the expression is a safe component
 )
 
 // classifyURLPrefix judges the literal text before an expression. The prefix is HTML-entity decoded first (the
@@ -42,7 +38,7 @@ func classifyURLPrefix(prefix string) urlStatic {
 	p := normalizeURL(html.UnescapeString(prefix))
 	switch {
 	case p == "":
-		return urlStart
+		return urlSafe
 	case schemeRe.MatchString(p):
 		scheme := strings.ToLower(p[:strings.IndexByte(p, ':')])
 		if scheme == "mailto" || scheme == "tel" || (scheme == "http" || scheme == "https") && staticHostRe.MatchString(p) {
@@ -56,18 +52,4 @@ func classifyURLPrefix(prefix string) urlStatic {
 		}
 	}
 	return urlBad
-}
-
-// urlSchemeOK is the runtime allow-list for a value that starts a URL: a relative reference, or http, https,
-// mailto or tel.
-func urlSchemeOK(v string) bool {
-	p := normalizeURL(v)
-	if !schemeRe.MatchString(p) {
-		return true
-	}
-	switch strings.ToLower(p[:strings.IndexByte(p, ':')]) {
-	case "http", "https", "mailto", "tel":
-		return true
-	}
-	return false
 }
