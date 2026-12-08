@@ -25,6 +25,8 @@ var overrides = map[string]map[string]string{
 	"public.user_cursors":                    {"user_id": "'" + suiteUser + "'::uuid"},
 	"public.config_drafts":                   {"domain": "'fields'", "status": "'discarded'", "base_version": "0", "version": "1", "published_version_id": "NULL"},
 	"public.config_versions":                 {"domain": "'fields'", "source": "'publish'", "version": "{n} + 1"},
+	"public.retention_policies":              {"target": "'closed_issue_archive'", "team_id": "gen_random_uuid()", "retention_days": "90", "target_configurable": "true", "action": "'archive'"},
+	"public.purge_runs":                      {"target": "'outbox'", "mode": "'estimate'", "kind": "'age'", "status": "'queued'", "job_id": "NULL"},
 	"public.audit_sinks":                     {"kind": "'s3'", "min_level": "'log'", "filter_restricted": "'drop'"},
 	"public.audit_verifications":             {"status": "'ok'", "seq_from": "1", "seq_to": "2"},
 	"public.billing_events":                  {"kind": "'seat_added'", "status": "'pending'"},
