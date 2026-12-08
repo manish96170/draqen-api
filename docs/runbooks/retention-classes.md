@@ -29,11 +29,15 @@ and `matrix_data_test.go` hold the same table typed by hand from data-model 06 s
 `draqen_app`. Personal fields (`actor_label`, `target_label`, `ip`, `user_agent`, `before`, `after`) are stored in `audit_payloads` only; `audit_log`
 keeps ids, enums and `payload_hash`, which covers `before` and `after` (`audit.canon_json`, RFC 8785 restricted to integers).
 
-- Redaction (`redact.go`): a key is folded first (NFKC, ASCII lower case, separators and invisible characters removed) and redacted when it contains one of
-  `secretKeyParts` (password, passwd, pwd, passphrase, secret, token, apikey, authorization, bearer, cookie, privatekey, signingkey, configenc,
-  credential) or mixes ASCII with Greek or Cyrillic letters (homoglyphs). Token-shaped strings (bearer, JWT, vendor keys, PEM) are redacted under any key. The
-  value becomes `"[redacted]"`. `audit.secret_key` in the migration repeats the part list; a test parses both and fails on a difference. The function refuses a
-  secret-like key with another value (a caller that skips the Go writer). Needs PostgreSQL 13+ (`normalize`) and a UTF8 database.
+- Redaction (`redact.go`, `redact_keys.go`): a key is folded first (NFKC, an explicit locale-free case fold of ASCII, Latin-1, Cyrillic and Greek,
+  separators and invisible characters removed) and redacted when it contains one of `secretKeyParts` or mixes ASCII with Greek or Cyrillic letters
+  (homoglyphs). The list is English (password, passwd, pwd, passphrase, secret, token, apikey, authorization, bearer, cookie, privatekey, signingkey,
+  configenc, credential) plus a conservative localised set for about 25 languages (ru, uk, el, es, pt, fr, it, de, nl, sv, da, no, fi, pl, cs, hu, tr, id, vi, ja,
+  zh, ko, ar, he, th, hi). Matching is a substring match, so it over-redacts rather than misses; parts are at least 3 characters (2 for Han, kana and Hangul).
+  The list is not exhaustive: a new language or word needs a new part in Go and in `audit.secret_key` (a new migration, because 810 cannot be edited after
+  merge); a test parses both and fails on a difference. Token-shaped strings (bearer, JWT, vendor keys, PEM) are redacted under any key. The value becomes
+  `"[redacted]"`. The function refuses a secret-like key with another value (a caller that skips the Go writer). Needs PostgreSQL 13+ (`normalize`) and a
+  UTF8 database.
 - Bounds: labels and user agent 256 characters; `before` and `after` 16 KB as jsonb prints them. A larger value keeps its keys: its longest strings are cut to
   what the excess requires (at least 64 bytes) and end in `…[truncated N bytes]`, and a root object gets `"_truncated": true`. Only a value without enough
   string content becomes `{"_truncated":true,"bytes":N,"keys":[...]}`. A value may nest 8 levels (`maxDepth`); a non-empty container on level 8 is replaced

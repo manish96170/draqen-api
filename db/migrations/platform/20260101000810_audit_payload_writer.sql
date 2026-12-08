@@ -9,9 +9,11 @@
 --    payload_hash covers them and the Go verifier recomputes it. A value without a canonical form (a fraction, an integer beyond 2^53, more than 8 levels) is refused.
 --  * bounds: labels 256 characters, user_agent 256 (the CHECK), before and after 16 KB each as stored text. Refused, not truncated: the Go writer truncates first.
 --  * a key that names a secret must hold the string "[redacted]" or the write is refused: the redaction of the Go writer is the primary control, this is the
---    second one for a caller that skips it. audit.secret_key is the one SQL test of a key and equals secretKeyParts of internal/platform/audit/redact.go (a test
---    parses both): the key is NFKC-normalised (fullwidth letters fold to ASCII), ASCII-lower-cased, stripped of separators and invisible format characters,
---    and matched against the parts. A key that mixes ASCII letters with Greek or Cyrillic letters (homoglyphs that NFKC keeps) counts as secret-like.
+--    second one for a caller that skips it. audit.secret_key is the one SQL test of a key and equals secretKeyParts of internal/platform/audit/redact_keys.go (a test
+--    parses both): the key is NFKC-normalised (fullwidth letters fold to ASCII), case-folded by an explicit translate (ASCII, Latin-1, Cyrillic, Greek; no locale),
+--    stripped of separators and invisible format characters, and matched by substring against the parts: English plus a conservative localised set (password,
+--    passphrase, token, secret, api key, credential, private key, cookie in about 25 languages). The list is not exhaustive; a new part needs a new migration.
+--    A key that mixes ASCII letters with Greek or Cyrillic letters (homoglyphs that NFKC keeps) counts as secret-like.
 --    normalize() needs PostgreSQL 13+ and a UTF8 database; the harness and CI run postgres 16.
 --  * nesting: before and after sit at level 1; a value may sit at level 8 at the deepest, so a container at level 8 must be empty (the Go constant maxDepth in canon.go).
 --  * idempotency: p_id is the idempotency key of the audit row. A second call with the same id in the same workspace and the same content (action, level, outcome,
@@ -27,8 +29,8 @@ CREATE FUNCTION audit.utf16_key(p text) RETURNS int[] LANGUAGE sql IMMUTABLE SET
 $f$;
 
 CREATE FUNCTION audit.secret_key(p text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path = pg_catalog AS $f$
-  SELECT regexp_replace(translate(normalize(p, NFKC), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz'), '[-_. \u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]', '', 'g')
-      ~ '(password|passwd|pwd|passphrase|secret|token|apikey|authorization|bearer|cookie|privatekey|signingkey|configenc|credential)'
+  SELECT regexp_replace(translate(normalize(p, NFKC), 'ABCDEFGHIJKLMNOPQRSTUVWXYZÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞİŞĞŁŚŹŻĆŃĄĘАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯЄІЇҐΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩΆΈΉΊΌΎΏς', 'abcdefghijklmnopqrstuvwxyzàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþişğłśźżćńąęабвгдеёжзийклмнопрстуфхцчшщъыьэюяєіїґαβγδεζηθικλμνξοπρστυφχψωάέήίόύώσ'), '[-_. \u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]', '', 'g')
+      ~ '(password|passwd|pwd|passphrase|secret|token|apikey|authorization|bearer|cookie|privatekey|signingkey|configenc|credential|парол|токен|секрет|апиключ|приватныйключ|приватнийключ|ключдоступа|куки|таємниц|κωδικοσ|κωδικόσ|μυστικο|μυστικό|contraseña|contrasena|senha|segredo|credencial|motdepasse|mdp|jeton|segreto|passwort|kennwort|geheim|zugangsdaten|wachtwoord|lösenord|losenord|adgangskode|kodeord|passord|salasana|hasło|haslo|sekret|heslo|jelszó|jelszo|şifre|sifre|katasandi|rahasia|matkhau|mậtkhẩu|パスワード|パスコード|トークン|秘密|暗証|密码|密碼|口令|令牌|密钥|密鑰|비밀번호|암호|토큰|비밀|كلمةالمرور|كلمةالسر|رمز|سري|סיסמה|סיסמא|รหัสผ่าน|पासवर्ड|टोकन|गुप्त)'
     OR (normalize(p, NFKC) ~ '[A-Za-z]' AND normalize(p, NFKC) ~ '[\u0370-\u052F]')
 $f$;
 

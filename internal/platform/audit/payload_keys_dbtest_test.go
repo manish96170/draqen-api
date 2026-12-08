@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -20,7 +21,11 @@ var keyCases = map[string]bool{
 	"api_key": true, "apiKey": true, "client-secret": true, "Authorization": true, "Cookie": true, "private_key": true, "config_enc": true, "credentials": true,
 	"ｔｏｋｅｎ": true, "ＡＰＩ＿ＫＥＹ": true, "to\u200bken": true, "pa\u00adss\u2060word": true, "t\u043eken": true, "s\u0435cret": true, "\u03b1pi_key": true,
 	"refresh_t\u043eken_id": true, "tok en": true, "ｐａｓｓ＿ｗｏｒｄ": true,
-	"name": false, "role": false, "ключ": false, "пароль": false, "Größe": false, "label": false, "url": false, "": false, "tok": false, "ｎａｍｅ": false,
+	"пароль": true, "ПАРОЛЬ": true, "токен": true, "секрет": true, "приватный_ключ": true, "κωδικός": true, "ΚΩΔΙΚΟΣ": true, "μυστικό": true, "contraseña": true, "CONTRASEÑA": true,
+	"mot_de_passe": true, "Passwort": true, "Geheimnis": true, "wachtwoord": true, "lösenord": true, "hasło": true, "şifre": true, "ŞİFRE": true, "パスワード": true, "ﾊﾟｽﾜｰﾄﾞ": true,
+	"トークン": true, "秘密": true, "密码": true, "密碼": true, "口令": true, "令牌": true, "密钥": true, "비밀번호": true, "토큰": true, "كلمة المرور": true, "पासवर्ड": true,
+	"गुप्त": true, "รหัสผ่าน": true, "סיסמה": true, "пользователь": false, "名前": false, "タイトル": false, "description": false, "title": false, "status": false, "email": false, "locale": false,
+	"name": false, "role": false, "ключ": false, "Größe": false, "label": false, "url": false, "": false, "tok": false, "ｎａｍｅ": false,
 }
 
 // The Go and the SQL key test give the same answer on every case (homoglyph, fullwidth, invisible and separator spellings included).
@@ -86,5 +91,25 @@ func TestDepthGoEqualsSQL(t *testing.T) {
 		if ok && out != string(red) {
 			t.Errorf("%s: SQL %s, Go %s", in, out, red)
 		}
+	}
+}
+
+// The key check stays cheap with the localised list: a flat object of 3000 keys (a mix of ordinary and localised names) is checked in well under a second
+// (about 0.1 s on a laptop; the bound only catches a regex that went quadratic).
+func TestSecretKeyCheckIsBounded(t *testing.T) {
+	r := newRig(t)
+	var q string
+	if err := r.e.admin.QueryRow(context.Background(), `SELECT jsonb_object_agg(CASE WHEN i % 3 = 0 THEN i || '_название' WHEN i % 3 = 1 THEN 'description_' || i ELSE i || '_名前' END, i)::text FROM generate_series(1, 3000) i`).Scan(&q); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	var out string
+	if err := r.e.admin.QueryRow(context.Background(), `SELECT left(audit.canon_json($1::jsonb, 1, true), 20)`, q).Scan(&out); err != nil {
+		t.Fatal(err)
+	}
+	d := time.Since(start)
+	t.Logf("3000 keys checked in %v", d)
+	if d > time.Second {
+		t.Fatalf("3000 keys took %v", d)
 	}
 }

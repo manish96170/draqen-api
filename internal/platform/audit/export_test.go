@@ -18,9 +18,14 @@ var (
 var (
 	SecretKeyParts = secretKeyParts
 	SecretKey      = secretKey
+	FoldKey        = foldKey
 )
 
-const MaxDepth = maxDepth
+const (
+	MaxDepth  = maxDepth
+	FoldUpper = foldUpper
+	FoldLower = foldLower
+)
 
 func canonicalOf(v any) (string, error) {
 	var b bytes.Buffer
