@@ -42,7 +42,7 @@ func (c *mdCtx) cellText(cell map[string]any, depth int) string {
 			switch {
 			case d > maxRenderDepth:
 			case typ == "paragraph" || typ == "heading":
-				parts = append(parts, c.inline(kidsOf(k), true))
+				parts = append(parts, c.inline(kidsOf(k), true, true))
 			case typ == "codeBlock":
 				parts = append(parts, codeSpan(textOfKids(k), true))
 			case typ == "image":

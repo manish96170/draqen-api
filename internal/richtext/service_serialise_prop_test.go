@@ -62,7 +62,7 @@ func checkHTML(t testing.TB, h string) {
 	}
 }
 
-var words = []string{"a", "<script>alert(1)</script>", "&amp;", "*x*", "_y_", "`z`", "# h", "1. n", "- m", "|p|", `\`, "[l](m)", "![i](j)", "<b>", "é", "مرحبا", "😀", "javascript:alert(1)", "\n", " ", "```", `"`, "'", ">", "~~", "=="}
+var words = []string{"a", "<script>alert(1)</script>", "&amp;", "*x*", "_y_", "`z`", "# h", "1. n", "- m", "|p|", `\`, "[l](m)", "![i](j)", "<b>", "é", "مرحبا", "😀", "javascript:alert(1)", "\n", " ", "```", `"`, "'", ">", "~~", "==", "\n\n", "\n  \n", "x\n:---", "-\n:-", "http://a.b", "www.a.b", "a@b.co", "  \n", "~", "***"}
 
 func randText(r *rand.Rand) string {
 	var b strings.Builder
@@ -101,8 +101,13 @@ func randInline(r *rand.Rand, noCode bool) []any {
 			marks = append(marks, []string{"https://e.com/a_(b)?q=\"1\"&r=<2>", "mailto:a@e.com", "http://x.org/"}[r.Intn(3)])
 		}
 		out = append(out, jtxt(randText(r), marks...))
-		if r.Intn(5) == 0 {
+		switch r.Intn(8) {
+		case 0:
 			out = append(out, map[string]any{"type": "hardBreak"})
+		case 1:
+			out = append(out, map[string]any{"type": "mention", "attrs": map[string]any{"user_id": u1}})
+		case 2:
+			out = append(out, map[string]any{"type": "emoji", "attrs": map[string]any{"shortcode": "a_b"}})
 		}
 	}
 	return out

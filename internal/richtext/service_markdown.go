@@ -7,9 +7,14 @@ type mdCtx struct{ r LinkResolver }
 // ToMarkdown serialises a document as CommonMark with GFM tables and task lists. Text is escaped so that no character of a
 // document can start Markdown or HTML syntax, and the output never contains raw HTML. Mentions, issue links and images need a
 // resolver (see LinkResolver); here they render as "@user", "issue" and a relative /v1/files/<id> image.
+//
+// One paragraph stays one block: a blank line inside a text node becomes a backslash hard break, trailing blanks and hard
+// breaks at the end of a block are dropped, GFM autolink triggers ("www.", "://", "@") are backslash-escaped, and an emphasis
+// mark that CommonMark cannot open or close at its position (flanking rules) is dropped while its text is kept.
 func ToMarkdown(d Doc) (string, error) { return toMarkdown(d, nil) }
 
-func toMarkdown(d Doc, r LinkResolver) (string, error) {
+func toMarkdown(d Doc, r LinkResolver) (out string, err error) {
+	defer recoverRender(&out, &err)
 	root, err := loadDoc(d)
 	if root == nil || err != nil {
 		return "", err
@@ -19,7 +24,7 @@ func toMarkdown(d Doc, r LinkResolver) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	out := strings.Join(lines, "\n")
+	out = strings.Join(lines, "\n")
 	if len(out) > maxOutput {
 		return "", bad("doc", codeTooLarge)
 	}
@@ -48,7 +53,7 @@ func (c *mdCtx) blocksIn(kids []map[string]any, depth int, tight bool) ([]string
 		if len(lines) == 0 {
 			continue
 		}
-		if len(out) > 0 && (!tight || last != "paragraph" || g == "" || startsAbove1(k)) {
+		if len(out) > 0 && (!tight || last != "paragraph" || g == "" || c.needsBlank(k)) {
 			out = append(out, "")
 		}
 		out, prev, last = append(out, lines...), g, typ
@@ -76,7 +81,7 @@ func listGroup(t string) string {
 func (c *mdCtx) block(n map[string]any, typ string, depth int, flip bool) ([]string, error) {
 	switch typ {
 	case "paragraph":
-		return splitLines(strings.TrimRight(c.inline(kidsOf(n), false), " \t\n")), nil
+		return splitLines(tidyParagraph(c.inline(kidsOf(n), false, false))), nil
 	case "heading":
 		return c.heading(n), nil
 	case "codeBlock":
@@ -101,7 +106,7 @@ func (c *mdCtx) block(n map[string]any, typ string, depth int, flip bool) ([]str
 
 func (c *mdCtx) heading(n map[string]any) []string {
 	level := min(max(attrInt(n, "level"), 1), 6)
-	text := strings.TrimSpace(c.inline(kidsOf(n), true))
+	text := strings.TrimSpace(c.inline(kidsOf(n), true, false))
 	if strings.HasSuffix(text, "#") {
 		text = text[:len(text)-1] + `\#`
 	}
@@ -149,10 +154,6 @@ func longestRun(s string, ch byte) int {
 		best = max(best, cur)
 	}
 	return best
-}
-
-func startsAbove1(n map[string]any) bool {
-	return n["type"] == "orderedList" && attrInt(n, "start") > 1
 }
 
 func (c *mdCtx) imageBlock(n map[string]any) string {

@@ -3,14 +3,15 @@ package richtext
 import "strings"
 
 type mdState struct {
-	b       strings.Builder
+	parts   []mdPart
 	atStart bool
 	flat    bool
+	table   bool
 }
 
-// inline renders inline nodes; flat (headings, table cells) turns every line break into a space.
-func (c *mdCtx) inline(kids []map[string]any, flat bool) string {
-	st := &mdState{atStart: !flat, flat: flat}
+// inline renders inline nodes; flat (headings, table cells) turns every line break into a space; table also escapes pipes in code.
+func (c *mdCtx) inline(kids []map[string]any, flat, table bool) string {
+	st := &mdState{atStart: !flat, flat: flat, table: table}
 	for _, k := range kids {
 		typ, _ := k["type"].(string)
 		switch typ {
@@ -18,22 +19,22 @@ func (c *mdCtx) inline(kids []map[string]any, flat bool) string {
 			c.text(st, k)
 			continue
 		case "hardBreak":
-			st.b.WriteString(map[bool]string{false: "\\\n", true: " "}[flat])
+			st.add(map[bool]string{false: "\\\n", true: " "}[flat])
 			st.atStart = !flat
 			continue
 		case "mention":
-			st.b.WriteString("@" + mdEscape(resolveUser(c.r, attrStr(k, "user_id")), false, true))
+			st.add("@" + mdEscape(resolveUser(c.r, attrStr(k, "user_id")), false, true))
 		case "issueLink":
-			st.b.WriteString(c.issue(k))
+			st.add(c.issue(k))
 		case "emoji":
-			st.b.WriteString(mdEscape(":"+attrStr(k, "shortcode")+":", false, true))
+			st.add(mdEscape(":"+attrStr(k, "shortcode")+":", false, true))
 		case "image":
 			md, _ := c.image(k)
-			st.b.WriteString(md)
+			st.add(md)
 		}
 		st.atStart = false
 	}
-	return st.b.String()
+	return assemble(st.parts)
 }
 
 func (c *mdCtx) issue(k map[string]any) string {
@@ -58,41 +59,28 @@ func (c *mdCtx) image(n map[string]any) (string, bool) {
 	return alt, false
 }
 
+func (st *mdState) add(s string) { st.parts = append(st.parts, mdPart{s: s}) }
+
 func (c *mdCtx) text(st *mdState, n map[string]any) {
 	raw, _ := n["text"].(string)
 	raw = cleanText(raw)
 	m := marksOf(n)
-	var core string
+	p := mdPart{m: m}
 	if m.code {
-		core = wrapEmphasis(codeSpan(raw, st.flat), m)
+		p.s, p.raw, p.table = codeSpan(raw, st.table), raw, st.table
 	} else {
-		core = wrapEmphasis(mdEscape(raw, st.atStart, st.flat), m)
+		p.s = mdEscape(raw, st.atStart, st.flat)
 	}
-	if u, ok := safeURL(m.href, linkSchemes); ok && strings.TrimSpace(core) != "" {
-		core = "[" + core + "](" + mdDest(u) + ")"
+	if u, ok := safeURL(m.href, linkSchemes); ok && strings.TrimSpace(p.s) != "" {
+		p.link = mdDest(u)
 	}
-	st.b.WriteString(core)
-	st.atStart = strings.HasSuffix(raw, "\n") && !st.flat
-}
-
-// wrapEmphasis keeps the whitespace at both ends outside the delimiters, where CommonMark would not accept it.
-func wrapEmphasis(s string, m markSet) string {
-	core := strings.Trim(s, " \t\n")
-	if core == "" || (!m.bold && !m.italic && !m.strike) {
-		return s
+	st.parts = append(st.parts, p)
+	switch { // text that wrote nothing (blanks at a line start) leaves the next text at the line start
+	case strings.HasSuffix(p.s, "\n") && !st.flat:
+		st.atStart = true
+	case p.s != "":
+		st.atStart = false
 	}
-	i := strings.Index(s, core)
-	lead, trail := s[:i], s[i+len(core):]
-	if m.strike {
-		core = "~~" + core + "~~"
-	}
-	if m.italic {
-		core = "*" + core + "*"
-	}
-	if m.bold {
-		core = "**" + core + "**"
-	}
-	return lead + core + trail
 }
 
 func codeSpan(s string, table bool) string {

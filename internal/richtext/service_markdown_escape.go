@@ -30,13 +30,25 @@ func escLine(ln string, atStart bool) string {
 	if atStart && ln != "" {
 		rest = lineStart(&b, ln)
 	}
-	for _, r := range rest {
-		if strings.ContainsRune("\\`*_[]<>&~|", r) {
+	for i, r := range rest {
+		if strings.ContainsRune("\\`*_[]<>&~|@", r) || autolinkTrigger(rest, i) {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// autolinkTrigger reports the characters that would let a GFM renderer linkify plain text: the dot of "www." and the first
+// slash of "://" (the "@" of an address is escaped with the other specials). The backslash escape is valid CommonMark.
+func autolinkTrigger(s string, i int) bool {
+	switch s[i] {
+	case '.':
+		return i >= 3 && strings.EqualFold(s[i-3:i], "www")
+	case '/':
+		return i >= 1 && s[i-1] == ':' && strings.HasPrefix(s[i:], "//")
+	}
+	return false
 }
 
 // lineStart writes the escaped block marker at the start of ln and returns the unprocessed rest.
@@ -48,7 +60,7 @@ func lineStart(b *strings.Builder, ln string) string {
 		}
 		b.WriteString(map[byte]string{' ': "&#32;", '\t': "&#9;"}[ln[0]])
 		return ln[1:]
-	case '#', '+', '-', '=':
+	case '#', '+', '-', '=', ':':
 		b.WriteByte('\\')
 		b.WriteByte(ln[0])
 		return ln[1:]

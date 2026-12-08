@@ -3,6 +3,7 @@ package richtext
 import (
 	"encoding/json"
 	"math/rand"
+	"strconv"
 	"testing"
 )
 
@@ -71,6 +72,7 @@ func TestSerialisersProperties(t *testing.T) {
 		if noCode && hasRawLT(md) {
 			t.Fatalf("seed %d: unescaped < in markdown:\n%s\n%s", seed, d.Doc, md)
 		}
+		checkRoundTrip(t, "property seed "+strconv.FormatInt(seed, 10), d)
 		md2, _ := toMarkdown(d, fakeResolver{})
 		html2, _ := ToEmailHTML(d, fakeResolver{})
 		if md != md2 || html != html2 {

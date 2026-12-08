@@ -23,10 +23,17 @@ func (c *mdCtx) list(n map[string]any, typ string, depth int, flip bool) ([]stri
 		case flip:
 			marker = "* "
 		}
-		if typ == "taskList" {
+		if typ == "taskList" && !c.emptyFirst(item) {
 			sub = taskMark(sub, attrBool(item, "checked"))
 		}
-		out = append(out, prefixLines(append([]string(nil), orEmpty(sub)...), marker, strings.Repeat(" ", len(marker)))...)
+		indent := strings.Repeat(" ", len(marker))
+		if marker == "- " && len(sub) > 0 && sub[0] == "---" {
+			// "- ---" is a thematic break, not an item that holds one
+			out = append(out, strings.TrimRight(marker, " "))
+			out = append(out, prefixLines(sub, indent, indent)...)
+			continue
+		}
+		out = append(out, prefixLines(append([]string(nil), orEmpty(sub)...), marker, indent)...)
 	}
 	return out, nil
 }
@@ -45,4 +52,41 @@ func taskMark(sub []string, checked bool) []string {
 	}
 	sub = orEmpty(sub)
 	return append([]string{box + sub[0]}, sub[1:]...)
+}
+
+// emptyFirst reports an item without text in its first paragraph: GFM needs text after the box, so such a task item is
+// written as a plain bullet.
+func (c *mdCtx) emptyFirst(item map[string]any) bool {
+	kids := kidsOf(item)
+	return len(kids) > 0 && blankPara(kids[0])
+}
+
+func blankPara(n map[string]any) bool {
+	if n["type"] != "paragraph" {
+		return false
+	}
+	for _, k := range kidsOf(n) {
+		if s, _ := k["text"].(string); k["type"] != "hardBreak" && (k["type"] != "text" || strings.TrimSpace(s) != "") {
+			return false
+		}
+	}
+	return true
+}
+
+// needsBlank reports a list that cannot interrupt a paragraph: an ordered list not starting at 1, or one whose first item is
+// empty or starts with a thematic break.
+func (c *mdCtx) needsBlank(n map[string]any) bool {
+	items := kidsOf(n)
+	if n["type"] == "orderedList" && attrInt(n, "start") > 1 {
+		return true
+	}
+	if len(items) == 0 {
+		return false
+	}
+	for _, k := range kidsOf(items[0]) {
+		if !blankPara(k) {
+			return k["type"] == "horizontalRule" // written as "-" and an indented "---"
+		}
+	}
+	return true
 }

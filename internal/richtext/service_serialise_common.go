@@ -2,6 +2,7 @@ package richtext
 
 import (
 	"encoding/json"
+	"errors"
 	"net/url"
 	"strings"
 	"unicode"
@@ -169,4 +170,13 @@ func resolveFile(r LinkResolver, id string) string {
 		}
 	}
 	return ""
+}
+
+var errRender = errors.New("richtext: render failed")
+
+// recoverRender turns a panic (a resolver that panics, for instance) into an error so that the caller never crashes.
+func recoverRender(out *string, err *error) {
+	if recover() != nil {
+		*out, *err = "", errRender
+	}
 }

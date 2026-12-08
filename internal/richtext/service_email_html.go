@@ -13,12 +13,13 @@ type htmlCtx struct{ r LinkResolver }
 // no HTML of the document survives: every text and attribute value is escaped, URLs pass the scheme allow-list, links carry
 // rel and target hardening, and no inline styles, scripts or event attributes are produced. The resolver supplies labels and
 // image URLs (nil: "@user", "issue", images fall back to their alt text).
-func ToEmailHTML(d Doc, r LinkResolver) (string, error) {
+func ToEmailHTML(d Doc, r LinkResolver) (out string, err error) {
+	defer recoverRender(&out, &err)
 	root, err := loadDoc(d)
 	if root == nil || err != nil {
 		return "", err
 	}
-	out, err := (&htmlCtx{r: r}).blocks(kidsOf(root), 1)
+	out, err = (&htmlCtx{r: r}).blocks(kidsOf(root), 1)
 	if err == nil && len(out) > maxOutput {
 		return "", bad("doc", codeTooLarge)
 	}
