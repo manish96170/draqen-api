@@ -13,9 +13,14 @@ type cand struct {
 // mode rank, priority, start, then entry ID, and a candidate is dropped when
 // it overlaps one already taken. Matches never overlap and the result does not
 // depend on map or goroutine order.
-func (a *Automaton) Match(text string, opt Options) []Match {
+//
+// Candidates with an identical span are reduced to the best one as they are
+// found. When the distinct candidates of one call exceed min(MaxCandidates,
+// 8*runes+64), Match fails with ErrTooManyCandidates and returns no matches:
+// callers must treat it as a failed segment, never as "no terms".
+func (a *Automaton) Match(text string, opt Options) ([]Match, error) {
 	if text == "" {
-		return nil
+		return nil, nil
 	}
 	rs := []rune(text)
 	bytePos := make([]int, 0, len(rs)+1)
@@ -23,9 +28,14 @@ func (a *Automaton) Match(text string, opt Options) []Match {
 		bytePos = append(bytePos, i)
 	}
 	bytePos = append(bytePos, len(text))
-	cs := a.literalCands(rs, bytePos, opt)
-	cs = append(cs, a.regexCands(text, rs, bytePos, opt)...)
-	return choose(cs, len(text), opt.Blocked)
+	col := newCollector(len(rs))
+	if err := a.literalCands(rs, bytePos, opt, col); err != nil {
+		return nil, err
+	}
+	if err := a.regexCands(text, bytePos, opt, col); err != nil {
+		return nil, err
+	}
+	return choose(col.cs, len(text), opt.Blocked), nil
 }
 
 func choose(cs []cand, n int, blocked []Span) []Match {

@@ -54,7 +54,7 @@ func TestPropertyNoOverlapLongestWinsStable(t *testing.T) {
 	for iter := 0; iter < 3000; iter++ {
 		es, text := randEntries(r), randStr(r, r.Intn(30))
 		a := mustBuild(t, es...)
-		ms := a.Match(text, Options{})
+		ms := run(t, a, text, Options{})
 		for i, m := range ms {
 			if m.Start >= m.End || i > 0 && ms[i-1].End > m.Start {
 				t.Fatalf("overlap or order: %+v in %q", ms, text)
@@ -67,7 +67,7 @@ func TestPropertyNoOverlapLongestWinsStable(t *testing.T) {
 		}
 		r.Shuffle(len(es), func(i, j int) { es[i], es[j] = es[j], es[i] })
 		b := mustBuild(t, es...)
-		if !sameMatches(ms, b.Match(text, Options{})) {
+		if !sameMatches(ms, run(t, b, text, Options{})) {
 			t.Fatalf("entry order changed the result for %q", text)
 		}
 	}

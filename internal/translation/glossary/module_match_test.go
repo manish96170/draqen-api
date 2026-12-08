@@ -35,7 +35,7 @@ func TestCJKBoundarySkipped(t *testing.T) {
 func TestNormalisation(t *testing.T) {
 	a := mustBuild(t, ent(1, "ﬁnance", ModeCaseInsensitive), ent(2, "istanbul", ModeWord), ent(3, "abc", ModeWord))
 	text := "Finance İstanbul ＡＢＣ"
-	ms := a.Match(text, Options{})
+	ms := run(t, a, text, Options{})
 	if len(ms) != 3 || text[ms[0].Start:ms[0].End] != "Finance" || text[ms[1].Start:ms[1].End] != "İstanbul" || text[ms[2].Start:ms[2].End] != "ＡＢＣ" {
 		t.Fatalf("%+v", ms)
 	}
@@ -67,12 +67,12 @@ func TestRegexEntries(t *testing.T) {
 func TestInvalidUTF8NoPanic(t *testing.T) {
 	a := mustBuild(t, ent(1, "bc", ModeCaseInsensitive), ent(2, "b.", ModeRegex))
 	text := "a\xffbc\xfe"
-	for _, m := range a.Match(text, Options{}) {
+	for _, m := range run(t, a, text, Options{}) {
 		if m.Start < 0 || m.End > len(text) || m.Start >= m.End {
 			t.Fatalf("bad span %+v", m)
 		}
 	}
-	if len(a.Match("", Options{})) != 0 {
+	if len(run(t, a, "", Options{})) != 0 {
 		t.Fatal("empty text")
 	}
 }

@@ -5,9 +5,11 @@ import (
 	"regexp"
 )
 
+// regexEntry is one compiled pattern with every entry that uses it, so
+// identical patterns are scanned once.
 type regexEntry struct {
-	entry Entry
-	re    *regexp.Regexp
+	re      *regexp.Regexp
+	entries []*Entry
 }
 
 // Automaton is an immutable Aho-Corasick automaton over normalised runes
@@ -87,6 +89,12 @@ func (a *Automaton) add(e Entry, child, sib *[]int, crune *[]rune) error {
 }
 
 func (a *Automaton) addRegex(e Entry) error {
+	for i := range a.regexes {
+		if a.regexes[i].re.String() == e.Term {
+			a.regexes[i].entries = append(a.regexes[i].entries, &e)
+			return nil
+		}
+	}
 	if len(a.regexes) >= MaxRegexEntries {
 		return ErrTooManyRegexp
 	}
@@ -94,7 +102,7 @@ func (a *Automaton) addRegex(e Entry) error {
 	if err != nil {
 		return err
 	}
-	a.regexes = append(a.regexes, regexEntry{entry: e, re: re})
+	a.regexes = append(a.regexes, regexEntry{re: re, entries: []*Entry{&e}})
 	return nil
 }
 

@@ -34,6 +34,7 @@ const (
 	MaxTermRunes    = 500
 	MaxRegexRunes   = 200 // RULE-10
 	MaxRegexEntries = 100
+	MaxCandidates   = 250_000               // distinct candidate spans per Match call; also 8 per rune + 64
 	BudgetDuration  = 50 * time.Millisecond // RULE-10
 	budgetTextSize  = 10 * 1024
 )
@@ -71,4 +72,7 @@ var (
 	ErrInvalidEntry  = errors.New("glossary: invalid entry")
 	ErrTooManyEntry  = errors.New("glossary: too many entries")
 	ErrTooManyRegexp = errors.New("glossary: too many regex entries")
+	// ErrTooManyCandidates is returned by Match when the text produces more
+	// distinct candidate spans than the cap; no partial result is returned.
+	ErrTooManyCandidates = errors.New("glossary: too many match candidates")
 )

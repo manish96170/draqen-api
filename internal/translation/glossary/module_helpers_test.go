@@ -29,7 +29,11 @@ func mustBuild(t testing.TB, es ...Entry) *Automaton {
 // got renders matches as "text[id]" in order.
 func got(a *Automaton, text string, opt Options) []string {
 	var out []string
-	for _, m := range a.Match(text, opt) {
+	ms, err := a.Match(text, opt)
+	if err != nil {
+		panic(err)
+	}
+	for _, m := range ms {
 		out = append(out, text[m.Start:m.End]+"#"+string(rune('0'+int(m.Entry.ID[15]))))
 	}
 	return out
@@ -45,4 +49,13 @@ func eq(t *testing.T, name string, have, want []string) {
 			t.Fatalf("%s: got %q want %q", name, have, want)
 		}
 	}
+}
+
+func run(t testing.TB, a *Automaton, text string, opt Options) []Match {
+	t.Helper()
+	ms, err := a.Match(text, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ms
 }

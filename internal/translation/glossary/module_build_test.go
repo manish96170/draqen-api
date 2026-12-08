@@ -72,7 +72,7 @@ func TestBuild10kBound(t *testing.T) {
 func TestBuild10kMatchesAll(t *testing.T) {
 	es := tenK()
 	a := mustBuild(t, es...)
-	ms := a.Match("see "+es[4242].Term+" now", Options{})
+	ms := run(t, a, "see "+es[4242].Term+" now", Options{})
 	if len(ms) < 1 {
 		t.Fatal("no match")
 	}

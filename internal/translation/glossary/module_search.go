@@ -1,12 +1,15 @@
 package glossary
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/google/uuid"
+)
 
 // literalCands runs the automaton over the normalised text and maps every hit
 // back to the original rune range (F24 8.4).
-func (a *Automaton) literalCands(rs []rune, bytePos []int, opt Options) []cand {
+func (a *Automaton) literalCands(rs []rune, bytePos []int, opt Options, col *collector) error {
 	norm, toOrig := normalizeWithMap(string(rs))
-	var out []cand
 	node := int(0)
 	for i, r := range norm {
 		node = a.step(node, r)
@@ -20,11 +23,13 @@ func (a *Automaton) literalCands(rs []rune, bytePos []int, opt Options) []cand {
 				if !boundaryOK(e.Mode, rs, s, end) || e.Mode == ModeExact && !equalsExact(rs[s:end], e.Term) {
 					continue
 				}
-				out = append(out, cand{rs: s, re: end, bs: bytePos[s], be: bytePos[end], e: e})
+				if err := col.add(cand{rs: s, re: end, bs: bytePos[s], be: bytePos[end], e: e}); err != nil {
+					return err
+				}
 			}
 		}
 	}
-	return out
+	return nil
 }
 
 func (a *Automaton) step(node int, r rune) int {
@@ -47,20 +52,36 @@ func (a *Automaton) outNode(n int) int {
 	return a.dict[n]
 }
 
-func (a *Automaton) regexCands(text string, rs []rune, bytePos []int, opt Options) []cand {
-	var out []cand
+func (a *Automaton) regexCands(text string, bytePos []int, opt Options, col *collector) error {
 	for i := range a.regexes {
-		r := &a.regexes[i]
-		if _, skip := opt.Excluded[r.entry.ID]; skip {
+		best := bestEntry(a.regexes[i].entries, opt.Excluded)
+		if best == nil {
 			continue
 		}
-		for _, sp := range r.re.FindAllStringIndex(text, -1) {
+		for _, sp := range a.regexes[i].re.FindAllStringIndex(text, col.limit+1) {
 			if sp[0] == sp[1] {
 				continue
 			}
 			s, e := sort.SearchInts(bytePos, sp[0]), sort.SearchInts(bytePos, sp[1])
-			out = append(out, cand{rs: s, re: e, bs: sp[0], be: sp[1], e: &r.entry})
+			if err := col.add(cand{rs: s, re: e, bs: sp[0], be: sp[1], e: best}); err != nil {
+				return err
+			}
 		}
 	}
-	return out
+	return nil
+}
+
+// bestEntry is the entry of a same-pattern group that wins RULE-9 on every
+// span (the span, hence the length and start, is common to the group).
+func bestEntry(es []*Entry, excluded map[uuid.UUID]struct{}) *Entry {
+	var best *Entry
+	for _, e := range es {
+		if _, skip := excluded[e.ID]; skip {
+			continue
+		}
+		if best == nil || less(cand{e: e}, cand{e: best}) {
+			best = e
+		}
+	}
+	return best
 }

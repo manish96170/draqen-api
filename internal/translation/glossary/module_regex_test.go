@@ -2,6 +2,7 @@ package glossary
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +58,7 @@ func TestRegexBudgetUsesClock(t *testing.T) {
 func TestRegexCountLimit(t *testing.T) {
 	var es []Entry
 	for i := 0; i <= MaxRegexEntries; i++ {
-		es = append(es, ent(i, "a+b", ModeRegex))
+		es = append(es, ent(i, fmt.Sprintf("a+b%d", i), ModeRegex))
 	}
 	if _, err := Build(es[:MaxRegexEntries]); err != nil {
 		t.Fatal(err)
@@ -71,7 +72,7 @@ func TestRegexNoBlowupOnHugeInput(t *testing.T) {
 	a := mustBuild(t, ent(1, `(a+)+$`, ModeRegex), ent(2, `(x+x+)+y`, ModeRegex))
 	text := strings.Repeat("a", 200_000) + "!"
 	start := time.Now()
-	a.Match(text, Options{})
+	run(t, a, text, Options{})
 	if d := time.Since(start); d > 20*time.Second {
 		t.Fatalf("linear-time regex took %s", d)
 	}
