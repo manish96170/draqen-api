@@ -85,14 +85,18 @@ func (r *Reloader) refresh(ctx context.Context) {
 	}
 	ch := make(chan res, 1)
 	go func() {
-		defer r.inflight.Store(false)
+		var out res
 		defer func() {
 			if recover() != nil {
-				ch <- res{err: context.Canceled}
+				out = res{err: context.Canceled}
 			}
+			// Release the slot before publishing the result, so a caller that sees
+			// the result can never observe a still-busy slot and skip its next refresh.
+			r.inflight.Store(false)
+			ch <- out
 		}()
 		s, err := r.src(ctx)
-		ch <- res{s, err}
+		out = res{s, err}
 	}()
 	select {
 	case got := <-ch:
