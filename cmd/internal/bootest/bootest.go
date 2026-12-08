@@ -3,6 +3,7 @@ package bootest
 
 import (
 	"context"
+	"net/url"
 	"sync"
 
 	"github.com/google/uuid"
@@ -18,7 +19,7 @@ import (
 )
 
 // DSN is a syntactically valid DSN that nothing listens on: db.Open dials nothing.
-const DSN = "postgres://u:pw@127.0.0.1:1/d"
+var DSN = (&url.URL{Scheme: "postgres", User: url.UserPassword("u", "pw"), Host: "127.0.0.1:1", Path: "/d"}).String()
 
 type Snaps struct{ authz.SnapshotLoader }
 
