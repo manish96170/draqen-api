@@ -22,12 +22,20 @@ func NewBudget(c clock.Clock) *Budget {
 // Step charges one unit of work and fails when the window or the step cap is exceeded. Reaching the deadline
 // exactly is still inside the budget.
 func (b *Budget) Step() error {
-	b.steps++
-	if b.steps > MaxSteps {
+	if b.steps++; b.steps > MaxSteps {
 		return errAt(CodeBudget, 0, "more than %d evaluation steps", MaxSteps)
 	}
+	return b.Check()
+}
+
+// Check fails when the window is over, without charging a step. The evaluator calls it after every lookup and
+// every filter, so work that overshot is noticed as soon as control returns.
+func (b *Budget) Check() error {
 	if b.clk.Now().After(b.deadline) {
 		return errAt(CodeBudget, 0, "evaluation budget of %s exceeded", TimeBudget)
 	}
 	return nil
 }
+
+// Remaining is the time left in the window (zero or negative when it is over).
+func (b *Budget) Remaining() time.Duration { return b.deadline.Sub(b.clk.Now()) }

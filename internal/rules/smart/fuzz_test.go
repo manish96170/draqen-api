@@ -13,6 +13,7 @@ var fuzzSeeds = []string{
 	`{{issue.title|html_escape|slack_escape|markdown_escape|json}}`, `{{trigger.comment.body}}`, `{{issue.nothing|required}}`,
 	`{{issue.number|default:1}}`, `{{x|default:"\"}}`, "{{a|default:\"\\n\"}}", "\xff{{a}}", `{{a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q}}`,
 	`{{issue.labels|join:","|size|default:true}}`, `{{ . }}`, `{{{a}}}`, `{{a|default:-1.5}}`, `{{issue.description_text}}`,
+	`<img alt={{issue.key}}>`, `<a href="{{issue.key|urlencode}}" onclick='{{a}}'>`, `<script>{{a}}</script>`, `<!-- {{a}} -->`, `<p>{{issue.title}}</p>`,
 }
 
 var allSinks = []Sink{SinkText, SinkSlack, SinkHTML, SinkJSON, SinkMarkdown}

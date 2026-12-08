@@ -5,12 +5,16 @@ import (
 	"encoding/hex"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Template is a parsed, immutable template. It is safe for concurrent use.
 type Template struct {
 	Parts []Part
 	Hash  string // hex sha256 of the source, the cache key
+
+	htmlOnce sync.Once
+	htmlErrs []*Error
 }
 
 // Part is literal text (Expr == nil) or one expression.

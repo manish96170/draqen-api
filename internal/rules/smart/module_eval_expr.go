@@ -20,6 +20,9 @@ func (s *state) evalExpr(e *Expr) (Value, error) {
 		if v, err = e.Filters[i].spec.run(s, v, &e.Filters[i]); err != nil {
 			return Value{}, err
 		}
+		if err := s.b.Check(); err != nil {
+			return Value{}, err
+		}
 		if len(v.S) > MaxInputBytes {
 			return Value{}, errAt(CodeLimit, e.Pos, "intermediate value larger than %d bytes", MaxInputBytes)
 		}
@@ -36,10 +39,18 @@ func (s *state) lookup(e *Expr) (Value, error) {
 	for n < len(e.Path) && !e.Path[n].IsIndex {
 		n++
 	}
-	v, ok, err := s.env.Provider.Lookup(e.Path[:n])
-	if err != nil {
-		return Value{}, &Error{Code: CodeProvider, Pos: e.Pos, Path: PathString(e.Path), Detail: err.Error()}
+	r := s.callProvider(e.Path[:n])
+	if cerr := s.b.Check(); cerr != nil || s.ctx.Err() != nil {
+		return Value{}, errAt(CodeBudget, e.Pos, "evaluation budget of %s exceeded during a lookup", TimeBudget)
 	}
+	if r.ours != nil {
+		r.ours.Pos, r.ours.Path = e.Pos, PathString(e.Path)
+		return Value{}, r.ours
+	}
+	if r.err != nil {
+		return Value{}, &Error{Code: CodeProvider, Pos: e.Pos, Path: PathString(e.Path), Detail: "provider failed"}
+	}
+	v, ok := r.v, r.ok
 	if !ok || v.Kind == KMissing {
 		return Value{}, nil
 	}

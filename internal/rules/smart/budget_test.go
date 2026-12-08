@@ -52,15 +52,15 @@ func TestSlowProviderExhaustsBudget(t *testing.T) {
 
 func TestBudgetIsSharedAcrossTemplates(t *testing.T) {
 	env, fc, p := newEnv(t)
-	p.onLookup = func() { fc.Advance(20 * time.Millisecond) }
+	p.onLookup = func() { fc.Advance(24 * time.Millisecond) }
 	tpl := mustParse(t, `{{issue.key}}`)
-	for i := 0; i < 3; i++ {
+	for i := 0; i < 2; i++ {
 		if _, err := tpl.Eval(env, SinkText); err != nil {
-			t.Fatalf("eval %d starts at %d ms: %v", i, 20*i, err)
+			t.Fatalf("eval %d starts at %d ms: %v", i, 24*i, err)
 		}
 	}
 	if _, err := tpl.Eval(env, SinkText); codeOf(err) != CodeBudget {
-		t.Fatalf("the fourth eval starts at 60 ms of the shared budget: %v", err)
+		t.Fatalf("the third eval spends the rest of the shared budget: %v", err)
 	}
 }
 

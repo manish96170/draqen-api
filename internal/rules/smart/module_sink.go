@@ -3,6 +3,12 @@ package smart
 import "fmt"
 
 // Sink is where a rendered string goes. Escaping for the sink is the last step of every expression (F18 8.5).
+//
+// Contract of SinkHTML: values are safe in HTML text content and in double- or single-quoted attribute values of
+// ordinary attributes, and nowhere else. Template.CheckHTMLContext rejects every other placement (unquoted values,
+// tag or attribute names, comments, script and style and other raw-text elements, on*, style and srcdoc
+// attributes, URL attributes without the urlencode filter). Eval enforces it too. The other sinks are
+// text (control characters removed), slack mrkdwn, a JSON string literal body, and CommonMark text.
 type Sink string
 
 // The five sinks of F18 8.5.

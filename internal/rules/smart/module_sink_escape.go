@@ -17,7 +17,11 @@ func sanitize(s string) string {
 	}, s)
 }
 
-func htmlEscape(s string) string { return html.EscapeString(sanitize(s)) }
+var htmlReplacer = strings.NewReplacer("\n", "&#10;", "\t", "&#9;", "`", "&#96;")
+
+// htmlEscape escapes & < > " ' (html.EscapeString) and also backtick, tab and newline, which keeps the result
+// inert in text and in quoted attribute values.
+func htmlEscape(s string) string { return htmlReplacer.Replace(html.EscapeString(sanitize(s))) }
 
 // jsonEscape is the content of a JSON string literal without the quotes (< > & are \u escaped as well).
 func jsonEscape(s string) string {

@@ -1,6 +1,7 @@
 package smart
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ type mapProvider struct {
 	fail     string
 }
 
-func (p *mapProvider) Lookup(path []Seg) (Value, bool, error) {
+func (p *mapProvider) Lookup(_ context.Context, path []Seg) (Value, bool, error) {
 	p.calls++
 	if p.onLookup != nil {
 		p.onLookup()
