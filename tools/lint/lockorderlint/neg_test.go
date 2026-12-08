@@ -53,7 +53,12 @@ func TestMalformedInput(t *testing.T) {
 	}
 }
 
+// TestRepoClean analyses the whole module (about a minute under -race). The platform-checks job runs it
+// through `make lint-lockorder-full`; the fast unit job (-short) relies on the synthetic tests instead.
 func TestRepoClean(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full-repo analysis: run by make lint-platform and make lint-lockorder-full")
+	}
 	out, err := run("../../..")
 	if err != nil || len(out) != 0 {
 		t.Fatalf("%v %v", out, err)

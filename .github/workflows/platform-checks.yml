@@ -38,7 +38,9 @@ jobs:
       - name: bad fixtures must fail (tenantctxlint, cachekeylint)
         run: make lint-fixtures
       - name: tests
-        run: go test -race -shuffle=on -short ./...
+        run: make test
+      - name: lockorderlint full-repo tests (skipped by -short above)
+        run: make lint-lockorder-full
       - name: tests with the generated event catalogue
         run: go test -race -tags eventcat -count=1 ./internal/platform/events/...
 
