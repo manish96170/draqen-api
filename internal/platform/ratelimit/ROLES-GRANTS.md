@@ -1,6 +1,6 @@
 # Role contract of the api-profile limiter (F00-U114 redo, decision B46-7)
 
-Statements: `db/migrations/platform/20260101000755_limiter_tenant_functions.sql`. Go side: `APIStore` (`api_store*.go`) and the transaction hook of the `Engine` (`flush_tx*.go`).
+Statements: `db/migrations/platform/20260101000757_limiter_tenant_functions.sql`. Go side: `APIStore` (`api_store*.go`) and the transaction hook of the `Engine` (`flush_tx*.go`).
 The api profile has no system pool, so the limiter state of ONE workspace is merged inside the request transaction of `draqen_app`.
 
 | Need | Interface |

@@ -17,7 +17,7 @@ import (
 // the request transaction found in ctx (db.WithTx), as draqen_app, through ops.limiter_merge and ops.limiter_add_usage, which are bound to the workspace of that
 // transaction: a call without a read-write transaction fails with ErrOutsideTx and writes nothing, and a call that names another workspace than the transaction's
 // (or none) is refused here and again in SQL before any write. The bucket arithmetic, the receipts, the age bound of batch ids and the bounded work per call are
-// in the database (20260101000755), so every instance of every profile sees one level per bucket, the same one PgStore uses. A batch carries one workspace and at
+// in the database (20260101000757), so every instance of every profile sees one level per bucket, the same one PgStore uses. A batch carries one workspace and at
 // most MaxTxItems items; the Engine builds such batches (flush_tx.go).
 type APIStore struct{}
 
