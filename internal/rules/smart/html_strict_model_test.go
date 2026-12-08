@@ -1,15 +1,15 @@
 package smart
 
-import (
-	"html"
-	"strings"
-)
+import "strings"
 
 // modes: t text, < after '<', g inside a tag, v before a value, q quoted value, u unquoted value.
 type strictMachine struct {
 	mode       byte
 	word, attr string
 	quote      byte
+	nwords     int  // words finished in this tag; the first is the tag name
+	afterName  bool // an attribute name and whitespace were just read
+	lastAttr   string
 	items      []sitem // the quoted value so far: literal pieces and expressions, in order
 	url        bool
 	hasExpr    bool
@@ -34,18 +34,13 @@ func (m *strictMachine) feed(s string) {
 			if c == '<' {
 				m.mode = '<'
 			} else if isLetter(c) || c == '/' {
-				m.mode, m.word = 'g', string(c)
+				m.mode, m.word, m.nwords, m.afterName = 'g', string(c), 0, false
 			}
 		case 'g':
-			switch {
-			case c == '>':
+			if c == '>' {
 				m.mode = 't'
-			case c == '=':
-				m.mode, m.attr = 'v', strings.ToLower(m.word)
-			case isHTMLSpace(c) || c == '/':
-				m.word = ""
-			default:
-				m.word += string(c)
+			} else {
+				m.inTag(c)
 			}
 		case 'v':
 			switch {
@@ -59,7 +54,7 @@ func (m *strictMachine) feed(s string) {
 			}
 		case 'q':
 			if c == m.quote {
-				m.mode, m.word = 'g', ""
+				m.mode, m.word, m.nwords, m.afterName = 'g', "", 1, false
 				m.bad = m.bad || m.url && m.hasExpr && !strictURLOK(m.items)
 			} else {
 				m.addByte(c)
@@ -68,7 +63,7 @@ func (m *strictMachine) feed(s string) {
 			if c == '>' {
 				m.mode = 't'
 			} else if isHTMLSpace(c) {
-				m.mode, m.word = 'g', ""
+				m.mode, m.word, m.nwords, m.afterName = 'g', "", 1, false
 			}
 		}
 	}
@@ -106,46 +101,24 @@ func (m *strictMachine) placed(e *Expr) bool {
 	return true
 }
 
-// strictURLOK judges a URL value from its start: a safe literal start fixes the URL; otherwise the value starts with
-// an expression, and whatever follows it must be the end of the value or begin with / ? or #.
-func strictURLOK(items []sitem) bool {
-	if strictNorm(items[0].lit) != "" {
-		return strictPrefixOK(items[0].lit)
-	}
-	for i, it := range items {
-		if !it.expr {
-			continue
+// inTag follows the HTML tag states for '=': it starts a value after an attribute name (also across whitespace), and
+// is an ordinary name character when it begins an attribute name.
+func (m *strictMachine) inTag(c byte) {
+	switch {
+	case c == '=' && m.word != "" && m.nwords > 0:
+		m.mode, m.attr = 'v', strings.ToLower(m.word)
+	case c == '=' && m.word == "" && m.afterName:
+		m.mode, m.attr = 'v', m.lastAttr
+	case isHTMLSpace(c) || c == '/':
+		if m.word != "" {
+			m.afterName, m.lastAttr = m.nwords > 0 && c != '/', strings.ToLower(m.word)
+			m.nwords++
+		} else if c == '/' {
+			m.afterName = false
 		}
-		if i+1 == len(items) {
-			return true
-		}
-		next := items[i+1]
-		return !next.expr && next.lit != "" && strings.ContainsRune("/?#", rune(next.lit[0]))
+		m.word = ""
+	default:
+		m.afterName = false
+		m.word += string(c)
 	}
-	return true
-}
-
-func strictNorm(prefix string) string {
-	p := strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(html.UnescapeString(prefix))
-	return strings.TrimLeftFunc(p, func(r rune) bool { return r <= 0x20 })
-}
-
-func strictPrefixOK(prefix string) bool {
-	l := strings.ToLower(strictNorm(prefix))
-	for _, ok := range []string{"/", "#", "?", "./", "../"} {
-		if strings.HasPrefix(l, ok) {
-			return true
-		}
-	}
-	for _, s := range []string{"mailto:", "tel:"} {
-		if strings.HasPrefix(l, s) {
-			return true
-		}
-	}
-	for _, s := range []string{"http://", "https://"} {
-		if strings.HasPrefix(l, s) && strings.ContainsAny(l[len(s):], "/?#") && !strings.ContainsAny(l[len(s):len(s)+strings.IndexAny(l[len(s):], "/?#")], ":@") {
-			return true
-		}
-	}
-	return false
 }
