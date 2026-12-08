@@ -10,9 +10,10 @@ import (
 // hasRawLT reports a "<" that is not backslash-escaped.
 func hasRawLT(md string) bool {
 	for i := 0; i < len(md); i++ {
-		if md[i] == '\\' {
+		switch md[i] {
+		case '\\':
 			i++
-		} else if md[i] == '<' {
+		case '<':
 			return true
 		}
 	}
@@ -92,7 +93,7 @@ func randInline(r *rand.Rand, noCode bool) []any {
 	for i := r.Intn(4) + 1; i > 0; i-- {
 		var marks []string
 		for _, m := range []string{"bold", "italic", "strike", "code"} {
-			if r.Intn(4) == 0 && !(noCode && m == "code") {
+			if r.Intn(4) == 0 && (!noCode || m != "code") {
 				marks = append(marks, m)
 			}
 		}

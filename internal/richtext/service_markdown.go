@@ -48,7 +48,7 @@ func (c *mdCtx) blocksIn(kids []map[string]any, depth int, tight bool) ([]string
 		if len(lines) == 0 {
 			continue
 		}
-		if len(out) > 0 && !(tight && last == "paragraph" && g != "" && !startsAbove1(k)) {
+		if len(out) > 0 && (!tight || last != "paragraph" || g == "" || startsAbove1(k)) {
 			out = append(out, "")
 		}
 		out, prev, last = append(out, lines...), g, typ

@@ -78,7 +78,7 @@ func (c *mdCtx) text(st *mdState, n map[string]any) {
 // wrapEmphasis keeps the whitespace at both ends outside the delimiters, where CommonMark would not accept it.
 func wrapEmphasis(s string, m markSet) string {
 	core := strings.Trim(s, " \t\n")
-	if core == "" || !(m.bold || m.italic || m.strike) {
+	if core == "" || (!m.bold && !m.italic && !m.strike) {
 		return s
 	}
 	i := strings.Index(s, core)
