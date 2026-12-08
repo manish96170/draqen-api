@@ -32,7 +32,7 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
     ELSIF r.base = 'config_versions' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
-    ELSIF r.base IN ('voucher_redemptions', 'workspace_discounts', 'seat_snapshots', 'billing_events', 'subscriptions', 'invoices') THEN
+    ELSIF r.base IN ('voucher_redemptions', 'workspace_discounts', 'seat_snapshots', 'billing_events', 'subscriptions', 'invoices', 'retention_targets', 'purge_runs') THEN
       EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
     ELSIF r.base IN ('glossaries', 'glossary_entries', 'translation_providers', 'translation_cache', 'translation_usage', 'audit_verifications', 'audit_sinks') THEN
       wr := CASE r.base
@@ -44,6 +44,9 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
         WHEN 'audit_verifications' THEN 'status, rows_checked, first_bad_seq, anchor_mismatch, finished_at, report, updated_at'
         ELSE 'name, config, config_enc, config_dek_wrapped, config_kek_id, min_level, categories, is_enabled, cursor_seq, last_delivery_at, last_error_at, consecutive_failures, filter_restricted, updated_at' END;
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (%s) ON %I.%I TO draqen_app', cols, cols, wr, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'retention_policies' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (retention_days, action, is_enabled, last_estimate, version, updated_by_id, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
     ELSIF r.base = 'translation_settings' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (external_providers_allowed, auto_mode_allowed, max_auto_requests_per_hour, cache_idle_days, detect_language, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);

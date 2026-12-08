@@ -25,12 +25,14 @@ var exempt = map[string]string{
 	"public.instance_config":     "instance configuration, no tenant column, no app privilege (the app reads instance_config_public)",
 	"public.licenses":            "instance license record, no tenant column, no app privilege",
 	"public.vouchers":            "instance voucher registry (data-model 06 13.11), no tenant column, no app privilege: tenants reach it only through definer functions of the billing unit",
+	"public.retention_targets":   "instance registry of retainable classes (data-model 06 14.0), no tenant column, app and system SELECT only, seeded by migration (F00-U110)",
 	"public.setting_defs":        "instance registry mirror of the settings keys, no tenant column, app SELECT only (data-model 03 3.29)",
 }
 
 // tenantishCol lists the columns of an exempt relation whose name looks tenant-scoped but is not an isolation key (table|column).
 var tenantishCol = map[string]string{
-	"public.licenses|customer": "the licensee name printed on the instance license: a label, not a workspace key; the app role has no privilege on the table",
+	"public.retention_targets|is_workspace_configurable": "the flag that says a class is configurable per workspace by an admin: a boolean, not a workspace key; the app role can only read the table",
+	"public.licenses|customer":                           "the licensee name printed on the instance license: a label, not a workspace key; the app role has no privilege on the table",
 }
 
 // event is a named condition that ends an exemption before its date. landed is the machine check: true once the event has occurred.
