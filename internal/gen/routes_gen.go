@@ -26,11 +26,13 @@ func init() { router.Routes = Routes }
 // Routes is sorted by pattern then method.
 var Routes = []router.Route{
 	{Method: "GET", Pattern: "/v1/health", OperationID: "getHealth", Module: "platform", Auth: "public", Permissions: []string{}, Entitlement: "", Cost: router.CostSpec{Base: 0, PerItem: 0, ItemParam: "", Includes: nil}, Idempotent: false, BodyLimit: 1048576, TimeoutMS: 25000, Pin: "", RequestSchema: "", ResponseSchemas: "200:Health,429:Problem,503:Health"},
+	{Method: "GET", Pattern: "/v1/rules/registry", OperationID: "ruleRegistry", Module: "rules", Auth: "bearer", Permissions: []string{"rule.read"}, Entitlement: "rules", Cost: router.CostSpec{Base: 1, PerItem: 0, ItemParam: "", Includes: nil}, Idempotent: false, BodyLimit: 1048576, TimeoutMS: 25000, Pin: "", RequestSchema: "", ResponseSchemas: "200:Registry,401:Problem,403:Problem,429:Problem"},
 	{Method: "GET", Pattern: "/v1/version", OperationID: "getVersion", Module: "platform", Auth: "public", Permissions: []string{}, Entitlement: "", Cost: router.CostSpec{Base: 0, PerItem: 0, ItemParam: "", Includes: nil}, Idempotent: false, BodyLimit: 1048576, TimeoutMS: 25000, Pin: "", RequestSchema: "", ResponseSchemas: "200:Version"},
 }
 
 // Meta is index-aligned with Routes.
 var Meta = []RouteMeta{
 	{OperationID: "getHealth", Method: "GET", Pattern: "/v1/health", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
+	{OperationID: "ruleRegistry", Method: "GET", Pattern: "/v1/rules/registry", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
 	{OperationID: "getVersion", Method: "GET", Pattern: "/v1/version", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
 }

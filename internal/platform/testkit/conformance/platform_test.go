@@ -32,7 +32,13 @@ func platformServer(t *testing.T) (*testkit.Server, serverDoer) {
 			return &router.Response{Status: http.StatusOK, Body: body}, nil
 		}
 	}
-	s := testkit.NewServer(t, testkit.ServerOptions{Routes: gen.Routes, Handlers: map[string]router.Handler{
+	var routes []router.Route
+	for _, r := range gen.Routes {
+		if r.Module == "platform" {
+			routes = append(routes, r)
+		}
+	}
+	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
 		"getHealth":  ok(map[string]string{"status": "ok", "version": "test"}),
 		"getVersion": ok(map[string]string{"version": "test", "api_version": "v1", "git_sha": "abc"}),
 	}})
@@ -72,8 +78,8 @@ func TestEveryFragmentLoads(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" {
-				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers)", base, n)
+			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "rules.yaml" {
+				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; rules.yaml runs in internal/rules/http)", base, n)
 			}
 		})
 	}

@@ -73,7 +73,7 @@ func TestCommittedContractResolvesSharedResponses(t *testing.T) {
 		t.Fatal(err)
 	}
 	es := Load(files, "/v1", p)
-	if len(p.Errors) > 0 || len(p.Warnings) > 0 || len(es) != 2 {
+	if len(p.Errors) > 0 || len(p.Warnings) > 0 || len(es) != 3 {
 		t.Fatalf("errors %v warnings %v operations %d", p.Errors, p.Warnings, len(es))
 	}
 	if got := es[0].Route.ResponseSchemas; got != "200:Health,429:Problem,503:Health" {
