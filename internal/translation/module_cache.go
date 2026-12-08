@@ -65,6 +65,13 @@ func (c *Cache) Put(ctx context.Context, ws uuid.UUID, idleDays int, entries []C
 	return len(ok), nil
 }
 
+// DroppedHits is how many buffered hit counters were dropped because the buffer was full.
+func (c *Cache) DroppedHits() int64 {
+	c.hits.mu.Lock()
+	defer c.hits.mu.Unlock()
+	return c.hits.dropped
+}
+
 // FlushHits writes the buffered hit counts, MaxBatch keys per call. A failed batch is put back so the next flush retries it.
 func (c *Cache) FlushHits(ctx context.Context) error {
 	var first error
@@ -93,6 +100,9 @@ func (c *Cache) FlushHits(ctx context.Context) error {
 
 // Purge deletes up to limit entries of ws idle for idleDays (0 = every entry: the cache was switched off).
 func (c *Cache) Purge(ctx context.Context, ws uuid.UUID, idleDays, limit int) (int, error) {
+	if idleDays < 0 || limit <= 0 {
+		return 0, ErrBadPurge
+	}
 	return c.store.Purge(ctx, ws, idleDays, limit)
 }
 

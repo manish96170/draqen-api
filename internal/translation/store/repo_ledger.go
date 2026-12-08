@@ -75,6 +75,9 @@ func (l *PgLedger) Commit(ctx context.Context, res translation.Reservation, o tr
 		return false, nil
 	}
 	delta := o.Billed - res.Chars
+	if o.HitsOnly {
+		delta = 0
+	}
 	err := l.db.WithTx(ctx, db.TxOptions{Workspace: res.WS}, func(ctx context.Context, tx db.Tx) error {
 		_, err := tx.Exec(ctx, sqlUsageCommit, res.WS, translation.MonthStart(res.Month), res.Provider, delta, o.Requests, o.CacheHits,
 			o.CacheHitChars, o.Failures, o.CostMicros)

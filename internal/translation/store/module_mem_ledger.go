@@ -103,7 +103,9 @@ func (m *MemLedger) Commit(_ context.Context, res translation.Reservation, o tra
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.row(res.WS, translation.MonthStart(res.Month), res.Provider)
-	r.Chars = max(r.Chars+o.Billed-res.Chars, 0)
+	if !o.HitsOnly {
+		r.Chars = max(r.Chars+o.Billed-res.Chars, 0)
+	}
 	r.Requests += o.Requests
 	r.CacheHits += o.CacheHits
 	r.CacheHitChars += o.CacheHitChars

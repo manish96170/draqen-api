@@ -91,6 +91,9 @@ func (c *PgCache) Touch(ctx context.Context, ws uuid.UUID, hits map[[32]byte]int
 }
 
 func (c *PgCache) Purge(ctx context.Context, ws uuid.UUID, idleDays, limit int) (int, error) {
+	if idleDays < 0 || limit <= 0 {
+		return 0, translation.ErrBadPurge
+	}
 	n := 0
 	err := c.db.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) error {
 		tag, err := tx.Exec(ctx, sqlCachePurge, ws, idleDays, limit)

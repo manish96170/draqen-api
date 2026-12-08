@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 )
 
 // KeyVersion prefixes every cache key; a change of the field layout bumps it so old rows are never read.
@@ -37,6 +38,9 @@ func SourceHash(protected string) [32]byte { return sha256.Sum256([]byte(protect
 // CacheKey returns sha256 over the length-prefixed fields of in. Changing any field, or any glossary id or version, changes the key.
 func CacheKey(in KeyInput) ([32]byte, error) {
 	if in.SourceLang == "" || in.TargetLang == "" || in.ProviderKind == "" {
+		return [32]byte{}, ErrBadKey
+	}
+	if strings.Contains(in.ProviderKind, ":") || strings.Contains(in.ProviderID, ":") {
 		return [32]byte{}, ErrBadKey
 	}
 	h := sha256.New()

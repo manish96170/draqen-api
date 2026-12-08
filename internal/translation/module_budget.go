@@ -3,11 +3,15 @@ package translation
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/tenantcache"
 )
 
 // Meter is the part of the shared usage meter Budget feeds (usage.Meter has it): plan thresholds and warnings are computed there.
@@ -35,13 +39,17 @@ type BudgetDeps struct {
 }
 
 // Budget accounts translated characters per workspace and month (F24 8.8, RULE-6, RULE-7, RULE-21).
-type Budget struct{ d BudgetDeps }
+type Budget struct {
+	d   BudgetDeps
+	mu  sync.Mutex
+	own map[string]string // tenantcache key -> provider id, of own-endpoint providers seen by this process
+}
 
 func NewBudget(d BudgetDeps) (*Budget, error) {
 	if d.Ledger == nil || d.Clock == nil || d.Plan == nil {
 		return nil, errors.New("translation: budget needs a ledger, a clock and a plan limit")
 	}
-	return &Budget{d: d}, nil
+	return &Budget{d: d, own: map[string]string{}}, nil
 }
 
 // Reserve holds miss characters for p before the provider call. Over a cap it returns a cost_exceeded error (extensions.cap = plan or
@@ -55,6 +63,7 @@ func (b *Budget) Reserve(ctx context.Context, ws uuid.UUID, p Provider, miss int
 	if miss == 0 {
 		return Reservation{WS: ws, Month: req.Month, Provider: p.ID}, nil
 	}
+	req.PlanExclude = b.exclusions(ws, p, own)
 	if !p.OwnEndpoint {
 		if lim, limited := b.d.Plan(ctx, ws); limited {
 			req.PlanCap = &lim
@@ -107,6 +116,24 @@ func (b *Budget) Release(ctx context.Context, res Reservation, requestID string,
 // RecordHits rolls up a request served from the cache (or its cache-served part) for provider: no reservation, no refusal.
 func (b *Budget) RecordHits(ctx context.Context, ws uuid.UUID, provider, requestID string, hits int, chars int64) error {
 	res := Reservation{WS: ws, Month: MonthStart(b.d.Clock.Now()), Provider: provider}
-	_, err := b.d.Ledger.Commit(ctx, res, Outcome{RequestID: requestID, Requests: 1, CacheHits: hits, CacheHitChars: chars})
+	_, err := b.d.Ledger.Commit(ctx, res, Outcome{RequestID: requestID, Requests: 1, CacheHits: hits, CacheHitChars: chars, HitsOnly: true})
 	return err
+}
+
+// exclusions is the plan-cap exclusion set: the caller's own list, p itself when it has an own endpoint, and every own-endpoint provider of
+// this workspace this process has reserved for before, so the exclusion does not depend on the caller listing them every time.
+func (b *Budget) exclusions(ws uuid.UUID, p Provider, own []string) []string {
+	out := slices.Clone(own)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if p.OwnEndpoint {
+		b.own[tenantcache.Key(ws, "trown", p.ID)] = p.ID
+		out = append(out, p.ID)
+	}
+	for k, id := range b.own {
+		if tenantcache.Guard(k) == nil && strings.HasPrefix(k, tenantcache.Key(ws, "trown")+":") && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

@@ -3,9 +3,13 @@ package translation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
 )
+
+// ErrBadPurge is returned for a negative idle time or a limit below 1.
+var ErrBadPurge = errors.New("translation: purge needs idleDays >= 0 and limit >= 1")
 
 // MaxBatch is the most keys one store call carries (F24 8.6: a 200-key batch get, hit counters in batches of 200).
 const MaxBatch = 200

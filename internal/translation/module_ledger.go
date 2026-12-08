@@ -51,7 +51,9 @@ type Outcome struct {
 	CacheHits     int
 	CacheHitChars int64
 	Failures      int
-	CostMicros    *int64
+	// HitsOnly marks the rollup of the cache-served part of a request (Budget.RecordHits); it takes no reservation.
+	HitsOnly   bool
+	CostMicros *int64
 }
 
 // Ledger is the storage behind Budget. Both calls run in the tenant context of the workspace.
@@ -62,15 +64,13 @@ type Ledger interface {
 	Commit(ctx context.Context, res Reservation, o Outcome) (applied bool, err error)
 }
 
-// DedupeKey is the idempotency key of one Commit: the same request and provider is applied once per kind of close (success, failure,
-// plain release), so a retried request that failed first still counts its success.
+// DedupeKey is the idempotency key of one Commit. Cache-hit rollups (HitsOnly) and the close of a reservation (commit, failure or release,
+// which share one key) are applied once each per (provider, request): a request with hits and misses records both, and a reservation
+// that was settled is never settled again. A retry after a release needs a new request id.
 func (o Outcome) DedupeKey(res Reservation) string {
-	kind := "ok"
-	switch {
-	case o.Failures > 0:
-		kind = "fail"
-	case o.Billed == 0 && o.Requests == 0 && o.CacheHits == 0:
-		kind = "rel"
+	kind := "close"
+	if o.HitsOnly {
+		kind = "hit"
 	}
 	return res.Provider + "/" + o.RequestID + "/" + kind
 }

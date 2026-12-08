@@ -85,6 +85,9 @@ func (m *MemCache) Touch(_ context.Context, ws uuid.UUID, hits map[[32]byte]int)
 }
 
 func (m *MemCache) Purge(_ context.Context, ws uuid.UUID, idleDays, limit int) (int, error) {
+	if idleDays < 0 || limit <= 0 {
+		return 0, translation.ErrBadPurge
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n := 0

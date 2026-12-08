@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/google/uuid"
@@ -45,5 +46,9 @@ func (d *dedupe) claim(ws uuid.UUID, key string) bool {
 func (d *dedupe) forget(ws uuid.UUID, key string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	delete(d.seen, dedupeID(ws, key))
+	id := dedupeID(ws, key)
+	delete(d.seen, id)
+	if i := slices.Index(d.order, id); i >= 0 {
+		d.order = slices.Delete(d.order, i, i+1)
+	}
 }
