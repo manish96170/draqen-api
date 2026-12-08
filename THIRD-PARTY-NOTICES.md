@@ -86,6 +86,19 @@ The probe pulled in no non-AWS third-party module. Notices to carry:
 
 Re-run this check against the real go.sum when the dependency is added. Other AWS service modules not in the probe: UNVERIFIED (expected to carry the same LICENSE, not read).
 
+### S3 (added by F00-U115, `internal/platform/adapters/awssdk/s3*.go`)
+
+Added to go.mod by F00-U115: `service/s3` v1.117.1 (direct) and three indirect modules it needs. The LICENSE.txt of each was read from the downloaded module cache on Dec 8, 2026; all four are the Apache-2.0 text, byte-identical (same SHA-256) to the LICENSE.txt of `aws-sdk-go-v2` v1.49.0. None ships a NOTICE file, and no non-AWS module came with them (go.sum grew by these four modules only).
+
+| Module | Version | Licence |
+|---|---|---|
+| github.com/aws/aws-sdk-go-v2/service/s3 | v1.117.1 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/internal/s3shared | v1.20.15 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/service/internal/checksum | v1.11.16 | Apache-2.0 |
+| github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream | v1.7.29 | Apache-2.0 |
+
+The notices to carry are the ones listed above for the SDK core and smithy-go (unchanged). The s3 version equals the probe version, so the "UNVERIFIED" remark above no longer applies to `service/s3`.
+
 ## OpenAPI contract harness (added by F00-U27, `internal/platform/testkit/conformance`)
 
 Added to go.mod by F00-U27. The four modules below are imported by the conformance package, which only test code uses: `go list -deps ./cmd/...` lists none of them, so they are in no shipped binary, but they are in test builds. Every licence file was read from the downloaded module source (Go module cache) on Dec 5, 2026.

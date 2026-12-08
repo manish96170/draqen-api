@@ -1,0 +1,74 @@
+package awssdk
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/manish96170/draqen-api/internal/platform/ports"
+	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
+)
+
+func TestObjectLockRetentionAndOverwriteDelete(t *testing.T) {
+	a, srv, clk := newS3Test(t, lockCfg())
+	until := clk.Now().Add(365 * 24 * time.Hour)
+	info, err := a.Put(ctx, objectstore.Audit, "anchor/1", strings.NewReader("x"), objectstore.PutOpts{IfNoneMatch: true, RetainUntil: until})
+	if err != nil || !info.RetainUntil.Equal(until) {
+		t.Fatalf("%+v %v", info, err)
+	}
+	h := srv.reqs[len(srv.reqs)-1]
+	if h.Get("X-Amz-Object-Lock-Mode") != "COMPLIANCE" || h.Get("X-Amz-Object-Lock-Retain-Until-Date") == "" {
+		t.Errorf("lock headers %v", h)
+	}
+	if hi, err := a.Head(ctx, objectstore.Audit, "anchor/1"); err != nil || !hi.RetainUntil.Equal(until) {
+		t.Fatalf("head %+v %v", hi, err)
+	}
+	_, err = a.Put(ctx, objectstore.Audit, "anchor/1", strings.NewReader("y"), objectstore.PutOpts{})
+	wantKind(t, err, ports.KindConflict)
+	wantKind(t, a.Delete(ctx, objectstore.Audit, "anchor/1"), ports.KindConflict)
+	clk.Advance(366 * 24 * time.Hour)
+	if err := a.Delete(ctx, objectstore.Audit, "anchor/1"); err != nil {
+		t.Errorf("delete after retention: %v", err)
+	}
+}
+
+func TestObjectLockRules(t *testing.T) {
+	a, _, clk := newS3Test(t, lockCfg())
+	future := clk.Now().Add(time.Hour)
+	_, err := a.Put(ctx, objectstore.Files, "k", strings.NewReader("x"), objectstore.PutOpts{RetainUntil: future})
+	wantKind(t, err, ports.KindUnsupported)
+	_, err = a.Put(ctx, objectstore.Audit, "k", strings.NewReader("x"), objectstore.PutOpts{RetainUntil: clk.Now()})
+	wantKind(t, err, ports.KindInvalid)
+	if !a.Caps().Has(objectstore.CapObjectLock) || !a.Caps().Has(objectstore.CapConditionalPut) {
+		t.Errorf("caps %v", a.Caps())
+	}
+	plain, _, _ := newS3Test(t, S3Config{})
+	if plain.Caps().Has(objectstore.CapObjectLock) || plain.Caps().Has(objectstore.CapVersioning) {
+		t.Error("lock reported without lock buckets")
+	}
+}
+
+func TestSSEAndLimits(t *testing.T) {
+	a, srv, _ := newS3Test(t, S3Config{KMSKeyID: "key-1", MaxPutBytes: 4})
+	if _, err := a.Put(ctx, objectstore.Files, "k", strings.NewReader("abcd"), objectstore.PutOpts{SSE: "aws:kms"}); err != nil {
+		t.Fatal(err)
+	}
+	h := srv.reqs[len(srv.reqs)-1]
+	if h.Get("X-Amz-Server-Side-Encryption") != "aws:kms" || h.Get("X-Amz-Server-Side-Encryption-Aws-Kms-Key-Id") != "key-1" {
+		t.Errorf("sse headers %v", h)
+	}
+	_, err := a.Put(ctx, objectstore.Files, "k2", strings.NewReader("abcde"), objectstore.PutOpts{})
+	wantKind(t, err, ports.KindLimit)
+	_, err = a.Put(ctx, objectstore.Files, "k3", strings.NewReader("a"), objectstore.PutOpts{SSE: "bogus"})
+	wantKind(t, err, ports.KindInvalid)
+	r := &countingReader{}
+	_, err = a.Put(ctx, objectstore.Files, "k4", r, objectstore.PutOpts{})
+	wantKind(t, err, ports.KindLimit)
+	if r.n > 4+1+8192 {
+		t.Errorf("read %d bytes of an endless reader", r.n)
+	}
+}
+
+type countingReader struct{ n int }
+
+func (c *countingReader) Read(p []byte) (int, error) { c.n += len(p); return len(p), nil }
