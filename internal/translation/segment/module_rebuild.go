@@ -31,11 +31,9 @@ func Rebuild(ex *Extraction, translated []string) ([]byte, error) {
 		return nil, &Error{Code: CodeCount}
 	}
 	byPath := make(map[string]int, len(ex.Blocks))
-	for i, b := range ex.Blocks {
-		if i >= len(translated) {
-			break
-		}
-		if err := Validate(b, ex.Mode, translated[i]); err != nil {
+	for i, s := range translated {
+		b := blockAt(ex.Blocks, i)
+		if err := Validate(b, ex.Mode, s); err != nil {
 			return nil, err
 		}
 		byPath[pathKey(b.Path)] = i
@@ -47,6 +45,13 @@ func Rebuild(ex *Extraction, translated []string) ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+func blockAt(bs []Block, i int) Block {
+	if i < 0 || i >= len(bs) {
+		return Block{}
+	}
+	return bs[i]
 }
 
 func rebuildNode(ex *Extraction, n any, path []int, tr []string, byPath map[string]int) any {
