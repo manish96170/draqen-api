@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen contract contract-check dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
+.PHONY: help lint lint-lockorder-full lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen contract contract-check dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -61,8 +61,14 @@ vacuous-jobs-guard: ## CI jobs that verify nothing yet need a live row in tools/
 vacuous-jobs-selftest: ## the guard fails on missing or expired rows and passes on valid ones (VACUOUS_MUTANT=... must fail it)
 	tools/ci/vacuous-jobs-selftest.sh
 
-test: ## unit tests (race, shuffle)
-	go test -race -shuffle=on -short ./...
+# One timeout for local and CI unit runs: Go's default 10m is too tight for the race detector on a loaded runner.
+GO_TEST_TIMEOUT ?= 30m
+
+test: ## unit tests (race, shuffle, -short); TEST_ARGS adds flags (CI passes -coverprofile)
+	go test -race -shuffle=on -short -timeout $(GO_TEST_TIMEOUT) $(TEST_ARGS) ./...
+
+lint-lockorder-full: ## lockorderlint package tests without -short: whole-module analysis and mutations of real callers (about 4 min)
+	go test -race -count=1 -timeout $(GO_TEST_TIMEOUT) ./tools/lint/lockorderlint
 
 catalog-sync: ## refresh catalogs-snapshot from a docs checkout (DOCS=<docs repo checkout>)
 	go run ./tools/catsnap sync -docs "$(DOCS)"
