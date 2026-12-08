@@ -35,7 +35,7 @@ func BenchmarkBuild10k(b *testing.B) {
 }
 
 // TestBuild10kBound checks the F24-02 acceptance (10 000 entries build in
-// under 100 ms) through a deterministic linear-allocation bound, and through
+// under 100 ms) through a deterministic linear-allocation bound, and, outside -short, through
 // wall-clock with a 5x CI margin on the best of five runs.
 func TestBuild10kBound(t *testing.T) {
 	es := tenK()
@@ -49,6 +49,9 @@ func TestBuild10kBound(t *testing.T) {
 	// doubles when the input doubles.
 	if a10 > 1.5*float64(runes) || a10 > 2.3*a5 {
 		t.Fatalf("allocations %.0f (10k) and %.0f (5k) for %d runes are not linear", a10, a5, runes)
+	}
+	if testing.Short() {
+		t.Skip("wall-clock bound skipped in -short (race and coverage builds are not representative)")
 	}
 	best := time.Hour
 	for i := 0; i < 5; i++ {
