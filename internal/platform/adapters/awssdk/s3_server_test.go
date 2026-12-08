@@ -1,24 +1,14 @@
 package awssdk
 
 import (
-	"context"
 	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
-	"testing"
-	"time"
-
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-
-	"github.com/manish96170/draqen-api/internal/platform/clock"
-	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
 )
 
 type s3obj struct {
@@ -36,6 +26,17 @@ type s3Server struct {
 	failCode int
 	failName string
 	lockOn   bool
+	onPut    func(f *s3Server, key string) // runs inside a PUT before it is evaluated: a concurrent writer
+}
+
+// hasChecksum is the rule of real S3: a write with Object Lock parameters needs Content-MD5 or an x-amz-checksum-* header.
+func hasChecksum(h http.Header) bool {
+	for k := range h {
+		if strings.HasPrefix(strings.ToLower(k), "x-amz-checksum-") && !strings.EqualFold(k, "X-Amz-Checksum-Algorithm") {
+			return true
+		}
+	}
+	return h.Get("Content-MD5") != ""
 }
 
 func (f *s3Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -78,6 +79,14 @@ func (f *s3Server) object(w http.ResponseWriter, r *http.Request, k string) {
 	switch r.Method {
 	case http.MethodPut:
 		body, _ := io.ReadAll(r.Body)
+		if f.onPut != nil {
+			f.onPut(f, k)
+			_, ok = f.objs[k]
+		}
+		if r.Header.Get("X-Amz-Object-Lock-Mode") != "" && !hasChecksum(r.Header) {
+			s3Err(w, http.StatusBadRequest, "InvalidRequest")
+			return
+		}
 		if ok && r.Header.Get("If-None-Match") == "*" {
 			s3Err(w, http.StatusPreconditionFailed, "PreconditionFailed")
 			return
@@ -134,25 +143,4 @@ func (f *s3Server) list(w http.ResponseWriter, r *http.Request, bucket string) {
 		fmt.Fprintf(&sb, "<Contents><Key>%s</Key><Size>%d</Size><ETag>\"abc123\"</ETag></Contents>", k, len(f.objs[bucket+"/"+k].data))
 	}
 	_, _ = fmt.Fprintf(w, "<ListBucketResult><IsTruncated>%v</IsTruncated>%s</ListBucketResult>", trunc, sb.String())
-}
-
-// newS3Test returns an adapter wired to a fresh s3Server through the real SDK, a clock fixed at 2026-12-08, and the server.
-func newS3Test(t *testing.T, cfg S3Config) (*S3, *s3Server, *clock.FakeClock) {
-	t.Helper()
-	srv := &s3Server{objs: map[string]*s3obj{}, lockOn: true}
-	ts := httptest.NewServer(srv)
-	t.Cleanup(ts.Close)
-	cl := s3.New(s3.Options{Region: "us-east-1", BaseEndpoint: aws.String(ts.URL), UsePathStyle: true, Retryer: aws.NopRetryer{},
-		Credentials: aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
-			return aws.Credentials{AccessKeyID: "test", SecretAccessKey: "test"}, nil
-		})})
-	clk := clock.Fake(time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
-	if cfg.Buckets == nil {
-		cfg.Buckets = map[objectstore.Bucket]string{objectstore.Files: "files-real", objectstore.Audit: "audit-real"}
-	}
-	a, err := NewS3(cl, s3.NewPresignClient(cl), clk, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a, srv, clk
 }

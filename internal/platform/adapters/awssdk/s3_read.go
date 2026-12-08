@@ -71,7 +71,8 @@ func (s *S3) Head(ctx context.Context, b objectstore.Bucket, key string) (object
 }
 
 // Delete removes the object; an absent key is not an error. A lock bucket checks the retention first (a plain delete on a versioned bucket
-// would only add a delete marker over the locked version), so a locked object is KindConflict.
+// would only add a delete marker over the locked version), so a locked object is KindConflict. The check is best-effort and not atomic
+// with the delete (see the note on Put): the bucket policy must deny delete-marker creation under lock prefixes.
 func (s *S3) Delete(ctx context.Context, b objectstore.Bucket, key string) error {
 	bucket, err := s.target(ctx, "Delete", b, key)
 	if err != nil {

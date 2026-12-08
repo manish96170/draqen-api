@@ -1,6 +1,7 @@
 package awssdk
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -72,3 +73,59 @@ func TestSSEAndLimits(t *testing.T) {
 type countingReader struct{ n int }
 
 func (c *countingReader) Read(p []byte) (int, error) { c.n += len(p); return len(p), nil }
+
+func TestConditionalConflictBothCodes(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		code   string
+	}{{412, "PreconditionFailed"}, {409, "ConditionalRequestConflict"}} {
+		a, srv, _ := newS3Test(t, S3Config{})
+		srv.failCode, srv.failName = c.status, c.code
+		_, err := a.Put(ctx, objectstore.Files, "k", strings.NewReader("x"), objectstore.PutOpts{IfNoneMatch: true})
+		wantKind(t, err, ports.KindConflict)
+		_, err = a.Put(ctx, objectstore.Files, "k", strings.NewReader("x"), objectstore.PutOpts{})
+		if c.status == 409 {
+			wantKind(t, err, ports.KindUnavailable) // an unconditional write has no create-only meaning for a 409
+		}
+	}
+}
+
+func TestEveryPutCarriesChecksum(t *testing.T) {
+	a, srv, _ := newS3Test(t, S3Config{})
+	if _, err := a.Put(ctx, objectstore.Files, "k", strings.NewReader("hello"), objectstore.PutOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	h := srv.reqs[len(srv.reqs)-1]
+	// SHA-256 of "hello", base64
+	if got := h.Get("X-Amz-Checksum-Sha256"); got != "LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ=" {
+		t.Errorf("checksum header %q", got)
+	}
+}
+
+func TestLockedPutIsAlwaysCreateOnly(t *testing.T) {
+	a, srv, clk := newS3Test(t, lockCfg())
+	until := clk.Now().Add(time.Hour)
+	if _, err := a.Put(ctx, objectstore.Audit, "k", strings.NewReader("x"), objectstore.PutOpts{RetainUntil: until}); err != nil {
+		t.Fatal(err)
+	}
+	if srv.reqs[len(srv.reqs)-1].Get("If-None-Match") != "*" {
+		t.Error("locked put without If-None-Match")
+	}
+	_, err := a.Put(ctx, objectstore.Audit, "k", strings.NewReader("y"), objectstore.PutOpts{RetainUntil: until})
+	wantKind(t, err, ports.KindConflict)
+}
+
+// A writer creates the key between the adapter's checks and its PutObject: the locked write must lose atomically.
+func TestLockedPutLosesToInterleavedWriter(t *testing.T) {
+	a, srv, clk := newS3Test(t, lockCfg())
+	srv.onPut = func(f *s3Server, k string) {
+		if _, ok := f.objs[k]; !ok {
+			f.objs[k] = &s3obj{data: []byte("other"), hdr: http.Header{}, until: clk.Now().Add(time.Hour).Format(time.RFC3339)}
+		}
+	}
+	_, err := a.Put(ctx, objectstore.Audit, "k", strings.NewReader("mine"), objectstore.PutOpts{RetainUntil: clk.Now().Add(time.Hour)})
+	wantKind(t, err, ports.KindConflict)
+	if string(srv.objs["audit-real/k"].data) != "other" {
+		t.Error("the interleaved object was replaced")
+	}
+}
