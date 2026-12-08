@@ -16,7 +16,7 @@
 -- (F02-48): those tables do not exist yet (rule of db/migrations-order.md; OPEN item of the PR).
 -- purge_runs is the run log (workspace_id NULL = instance sweep). Grants: draqen_app reads targets and reads and edits policies of its own workspace (forced
 -- ws_isolation, DELETE restores the default) and only reads its own purge runs; draqen_system reads targets and policies of every workspace and writes the run
--- log (explicit policies TO draqen_system, column grants, no DELETE). Nothing for PUBLIC or any other role. docs ddl 06 has no FK for purge_runs.policy_id,
+-- log (explicit policies TO draqen_system, column grants so SELECT * stays refused (the user ids and the last estimate are not readable), no DELETE). Nothing for PUBLIC or any other role. docs ddl 06 has no FK for purge_runs.policy_id,
 -- target or estimate_of; none is added (OPEN item). The migration role seeds the registry; no runtime role can write it.
 -- +goose Up
 
@@ -135,9 +135,9 @@ REVOKE ALL ON FUNCTION retention_policy_check_bounds() FROM PUBLIC;
 GRANT SELECT ON retention_targets TO draqen_app, draqen_system;
 GRANT SELECT, INSERT, DELETE ON retention_policies TO draqen_app;
 GRANT UPDATE (retention_days, action, is_enabled, last_estimate, version, updated_by_id, updated_at) ON retention_policies TO draqen_app;
-GRANT SELECT ON retention_policies TO draqen_system;
+GRANT SELECT (id, workspace_id, target, team_id, retention_days, action, is_enabled, version) ON retention_policies TO draqen_system;
 GRANT SELECT ON purge_runs TO draqen_app;
-GRANT SELECT, INSERT ON purge_runs TO draqen_system;
+GRANT SELECT (id, workspace_id, policy_id, target, mode, kind, status, cutoff_at, estimated_rows, rows_purged, estimated_bytes, bytes_freed, cursor, job_id, estimate_ack_at, filter, estimate_of, error, created_at, started_at, finished_at), INSERT ON purge_runs TO draqen_system;
 GRANT UPDATE (status, estimated_rows, rows_purged, estimated_bytes, bytes_freed, cursor, job_id, estimate_ack_at, error, started_at, finished_at) ON purge_runs TO draqen_system;
 
 INSERT INTO retention_targets (key, owner_domain, default_days, min_days, max_days, is_workspace_configurable, mechanism, class, plan_limit_key, supports_importance, description) VALUES
