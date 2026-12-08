@@ -58,3 +58,26 @@ func TestStableLostPathFails(t *testing.T) {
 		t.Fatalf("want lost internal/zbad only, got %v", err)
 	}
 }
+
+func TestWalkSkipsNodeModules(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []string{"a/x.go", "a/node_modules/b/y.go"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, p), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	err := Walk(root, Seen{}, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(root, p)
+			got = append(got, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	if err != nil || len(got) != 1 || got[0] != "a/x.go" {
+		t.Fatalf("got %v err %v", got, err)
+	}
+}

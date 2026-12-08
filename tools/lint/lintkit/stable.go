@@ -12,9 +12,13 @@ import (
 // Seen is the set of slash-relative paths a pass visited, including directories whose listing failed.
 type Seen map[string]bool
 
-// Walk is filepath.WalkDir that records every visited path in seen before calling fn.
+// Walk is filepath.WalkDir that records every visited path in seen before calling fn. node_modules directories
+// (deploy/cdk after npm ci) are third-party code and are skipped.
 func Walk(root string, seen Seen, fn fs.WalkDirFunc) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.IsDir() && d.Name() == "node_modules" && p != root {
+			return filepath.SkipDir
+		}
 		if rel, rerr := filepath.Rel(root, p); rerr == nil {
 			seen[filepath.ToSlash(rel)] = true
 		}
