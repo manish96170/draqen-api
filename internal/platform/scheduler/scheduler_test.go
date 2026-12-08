@@ -113,8 +113,13 @@ func TestPlatformFailsClosed(t *testing.T) {
 	if err != nil || len(ts) != 1 || ts[0].Name != TickOutbox {
 		t.Fatalf("container mode must not wire tick-jobs: %v %v", ts, err)
 	}
-	if ts, _ = Platform(PlatformDeps{Outbox: func(context.Context) error { return nil }, Jobs: func(context.Context, PendingJob) error { return nil }}); len(ts) != 2 {
-		t.Fatal("tick-jobs missing")
+	if _, err := Platform(PlatformDeps{Outbox: func(context.Context) error { return nil }, Jobs: func(context.Context, PendingJob) error { return nil }}); err == nil {
+		t.Fatal("tick-jobs without a reaper must be refused")
+	}
+	ts, _ = Platform(PlatformDeps{Outbox: func(context.Context) error { return nil }, Jobs: func(context.Context, PendingJob) error { return nil },
+		Reap: func(context.Context) error { return nil }})
+	if len(ts) != 3 || ts[2].Name != TickReap {
+		t.Fatal("tick-jobs and tick-reap must come together")
 	}
 	if err := ts[1].Run(context.Background(), time.Time{}); !errors.Is(err, ErrNoTx) {
 		t.Fatalf("tick-jobs outside the leader transaction: %v", err)

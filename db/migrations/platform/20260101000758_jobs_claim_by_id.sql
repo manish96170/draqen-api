@@ -16,6 +16,10 @@
 -- time and lease end are arguments, as for the Postgres claim (the worker clock decides expiry); the lease end is bounded to one hour past the given time.
 -- The privileges are set before the ownership change: the migration role may not GRANT or REVOKE on a function after it is owned by draqen_definer.
 -- +goose Up
+-- RULE for definer-owned functions: draqen_definer is an OR of every policy granted to it, so the read policy below lets ANY definer function see ALL jobs (payload
+-- included) whatever its own WHERE says. A definer function that reads jobs must therefore filter by workspace itself (workspace_id IS NULL or the
+-- context workspace) or address one row by id as this function does; tests/roles (TestDefinerFunctionsReadingJobsPayloadFilterThemselves) scans every
+-- migration for it. The policies are not narrowed with a setting because migrationlint confines set_config to app.set_context.
 CREATE POLICY definer_claim_by_id_read ON jobs FOR SELECT TO draqen_definer USING (true);
 CREATE POLICY definer_claim_by_id_write ON jobs FOR UPDATE TO draqen_definer USING (state IN ('queued', 'running')) WITH CHECK (state = 'running');
 GRANT SELECT (queue, kind, group_key, run_at, attempts, max_attempts, backoff_s, locked_until, started_at, idempotency_key, chain_id, chain_depth, request_id, requested_by_id) ON jobs TO draqen_definer;

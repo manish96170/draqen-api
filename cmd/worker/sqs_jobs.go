@@ -19,7 +19,7 @@ func jobHandler(app *bootstrap.App, plan *boot.Plan, run *jobs.Runner, sqs bool)
 	if !sqs {
 		return run.Handle, nil
 	}
-	if !plan.JobsSQS {
+	if !plan.JobsSQS.Enabled {
 		return nil, ErrJobsSQSOff
 	}
 	pg := queue.NewPostgresWith(app.DB, app.Clock, queue.PGOpts{}, queue.PGConfig{WorkerID: "sqs", Metrics: app.Obs})

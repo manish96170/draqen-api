@@ -36,7 +36,7 @@ type Plan struct {
 	// Workspaces is the tenancy.WorkspaceResolver of the DLQ recorder (the extension point of B52-4); nil means no recorder can be built.
 	Workspaces tenancy.WorkspaceResolver
 	CatchUp    CatchUpConfig // the explicit catch-up switch (EVENTS_CATCHUP), worker profile only
-	JobsSQS    bool          // SQS job delivery through the claim-by-id runner (JOBS_SQS_POINTER, F00-U120), Lambda worker only; off by default
+	JobsSQS    JobsSQSConfig // SQS job delivery through the claim-by-id runner (JOBS_SQS_POINTER, F00-U120), Lambda worker only; off by default
 	Objects    *ObjectConfig // the S3 store (OBJECT_STORE=s3); nil when off
 	s3         S3Opener
 	mods       []bootstrap.Module

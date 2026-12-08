@@ -12,6 +12,7 @@ import (
 const (
 	TickOutbox = "tick-outbox"
 	TickJobs   = "tick-jobs"
+	TickReap   = "tick-reap"
 
 	jobsBatch   = 200
 	jobsLoops   = 20 // jobs-and-schedulers.md section 2: at most 20 loops per run
@@ -38,6 +39,9 @@ type Dispatcher func(ctx context.Context, j PendingJob) error
 type PlatformDeps struct {
 	Outbox func(ctx context.Context) error
 	Jobs   Dispatcher
+	// Reap re-queues the running rows whose lease expired (queue.PG.Reap). It is required with Jobs: in SQS mode nothing else runs the reaper, and a
+	// crashed claim would stay running for ever.
+	Reap func(ctx context.Context) error
 }
 
 // Platform returns tick-outbox and, when Jobs is set, tick-jobs, both every minute, for New. tick-jobs does its database work in the
@@ -45,6 +49,9 @@ type PlatformDeps struct {
 func Platform(d PlatformDeps) ([]Tick, error) {
 	if d.Outbox == nil {
 		return nil, errors.New("scheduler: Platform needs an outbox sweep")
+	}
+	if d.Jobs != nil && d.Reap == nil {
+		return nil, errors.New("scheduler: tick-jobs needs a reaper (PlatformDeps.Reap): SQS mode has no other one")
 	}
 	ts := []Tick{{Name: TickOutbox, Cadence: time.Minute, Run: func(ctx context.Context, _ time.Time) error { return d.Outbox(ctx) }}}
 	if d.Jobs != nil {
@@ -55,6 +62,7 @@ func Platform(d PlatformDeps) ([]Tick, error) {
 			}
 			return republish(ctx, tx, d.Jobs)
 		}})
+		ts = append(ts, Tick{Name: TickReap, Cadence: time.Minute, Run: func(ctx context.Context, _ time.Time) error { return d.Reap(ctx) }})
 	}
 	return ts, nil
 }

@@ -19,6 +19,7 @@ const (
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running'`
 	nackSQL = `UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
 	  run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE $3::timestamptz END,
+	  dispatched_at = CASE WHEN attempts >= max_attempts THEN dispatched_at ELSE NULL END,
 	  finished_at = CASE WHEN attempts >= max_attempts THEN $4::timestamptz ELSE NULL END, last_error = $5, locked_by = NULL, locked_until = NULL
 	  WHERE id = $1 AND locked_by = $2 AND state = 'running' RETURNING state`
 	extendSQL = `UPDATE jobs SET locked_until = $3, heartbeat_at = $4 WHERE id = $1 AND locked_by = $2 AND state = 'running'`

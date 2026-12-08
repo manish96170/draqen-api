@@ -57,5 +57,8 @@ func TestTickJobsDispatcherIsSetOnlyInSQSMode(t *testing.T) {
 		if got := TickJobsDispatcher(app, p) != nil; got != want {
 			t.Errorf("%v: set=%v", mode, got)
 		}
+		if got := TickReapFunc(app, p) != nil; got != want {
+			t.Errorf("%v: the reaper must come with the republisher, set=%v", mode, got)
+		}
 	}
 }

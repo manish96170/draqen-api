@@ -85,7 +85,7 @@ func TestStaleRepublishStopsSending(t *testing.T) {
 	started, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	once := sync.Once{}
 	jobsTick := func(send scheduler.Dispatcher) scheduler.Tick {
-		ts, _ := scheduler.Platform(scheduler.PlatformDeps{Outbox: func(context.Context) error { return nil }, Jobs: send})
+		ts, _ := scheduler.Platform(scheduler.PlatformDeps{Outbox: func(context.Context) error { return nil }, Jobs: send, Reap: func(context.Context) error { return nil }})
 		return ts[1]
 	}
 	stale := jobsTick(func(context.Context, scheduler.PendingJob) error {

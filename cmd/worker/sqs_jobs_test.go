@@ -28,7 +28,7 @@ func TestJobsRoleInSQSModeNeedsThePointerSwitch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.JobsSQS {
+	if p.JobsSQS.Enabled {
 		t.Fatal("the switch must be off by default")
 	}
 	if _, _, _, err := build(context.Background(), p, roleJobs, true); !errors.Is(err, ErrJobsSQSOff) {
@@ -37,7 +37,7 @@ func TestJobsRoleInSQSModeNeedsThePointerSwitch(t *testing.T) {
 }
 
 func TestJobsRoleInSQSModeServesEveryJobQueueWithThePointerRunner(t *testing.T) {
-	p, err := jobsSQSPlan(t, "JOBS_SQS_POINTER", "true")
+	p, err := jobsSQSPlan(t, "JOBS_SQS_POINTER", "true", "JOBS_SQS_VISIBILITY_TIMEOUT", "6m")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestJobsRoleInSQSModeServesEveryJobQueueWithThePointerRunner(t *testing.T) 
 
 // The events role is not touched by the switch.
 func TestEventsRoleIgnoresTheJobsPointerSwitch(t *testing.T) {
-	p, err := jobsSQSPlan(t, "JOBS_SQS_POINTER", "true")
+	p, err := jobsSQSPlan(t, "JOBS_SQS_POINTER", "true", "JOBS_SQS_VISIBILITY_TIMEOUT", "6m")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,14 +69,18 @@ func TestEventsRoleIgnoresTheJobsPointerSwitch(t *testing.T) {
 
 func TestJobsSQSSwitchIsRefusedOutsideSQSLambda(t *testing.T) {
 	for name, kv := range map[string][]string{
-		"postgres mode": {"QUEUE_MODE", "postgres", "JOBS_SQS_POINTER", "true"},
-		"not a boolean": {"JOBS_SQS_POINTER", "yes please"},
+		"postgres mode":                 {"QUEUE_MODE", "postgres", "JOBS_SQS_POINTER", "true", "JOBS_SQS_VISIBILITY_TIMEOUT", "6m"},
+		"not a boolean":                 {"JOBS_SQS_POINTER", "yes please"},
+		"no visibility":                 {"JOBS_SQS_POINTER", "true"},
+		"visibility below the lease":    {"JOBS_SQS_POINTER", "true", "JOBS_SQS_VISIBILITY_TIMEOUT", "30s"},
+		"visibility above 12h":          {"JOBS_SQS_POINTER", "true", "JOBS_SQS_VISIBILITY_TIMEOUT", "13h"},
+		"visibility without the switch": {"JOBS_SQS_VISIBILITY_TIMEOUT", "6m"},
 	} {
 		if _, err := jobsSQSPlan(t, kv...); err == nil {
 			t.Errorf("%s: the plan must refuse", name)
 		}
 	}
-	if p, err := jobsSQSPlan(t, "JOBS_SQS_POINTER", "false"); err != nil || p.JobsSQS {
+	if p, err := jobsSQSPlan(t, "JOBS_SQS_POINTER", "false"); err != nil || p.JobsSQS.Enabled {
 		t.Errorf("an explicit false: %v", err)
 	}
 }

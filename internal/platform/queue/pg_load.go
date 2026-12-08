@@ -104,7 +104,7 @@ func (p *PG) releaseOnce(c claim) error {
 		if _, err := execSQL(ctx, tx, `UPDATE jobs SET heartbeat_at = NULL WHERE id = $1 AND locked_by = $2 AND state = 'running' AND attempts = 1`, c.id, c.token); err != nil {
 			return err
 		}
-		_, err := execSQL(ctx, tx, `UPDATE jobs SET state = 'queued', attempts = attempts - 1, started_at = $3::timestamptz, locked_by = NULL, locked_until = NULL
+		_, err := execSQL(ctx, tx, `UPDATE jobs SET state = 'queued', attempts = attempts - 1, dispatched_at = NULL, started_at = $3::timestamptz, locked_by = NULL, locked_until = NULL
 		  WHERE id = $1 AND locked_by = $2 AND state = 'running'`, c.id, c.token, c.prevStart)
 		return err
 	})

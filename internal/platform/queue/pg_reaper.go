@@ -14,7 +14,8 @@ import (
 
 // The reaper re-queues running rows whose lease expired; a row that already used max_attempts becomes dead. Finding the rows is the
 // narrow system part (lifecycle columns only); the transition of a tenant row is a fenced draqen_app transaction of its workspace that
-// also stages the events, exactly like finish. The fence (token, state running, lease expired) is what stops the old owner: its token no
+// also stages the events, exactly like finish. A re-queued row gets dispatched_at = NULL: in SQS mode its message may be gone (acked as a duplicate while
+// the crashed claim still held the lease), so the next tick-jobs republishes it; a duplicate message is acked (leased or finished) and harmless. The fence (token, state running, lease expired) is what stops the old owner: its token no
 // longer matches. The attempt a crash used stays counted.
 const (
 	reapScanSQL = `SELECT id, workspace_id, queue, kind, locked_by, attempts, max_attempts, chain_id, chain_depth, request_id, requested_by_id
@@ -22,7 +23,7 @@ const (
 	reapSQL = `UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'dead' ELSE 'queued' END,
   run_at = CASE WHEN attempts >= max_attempts THEN run_at ELSE $1::timestamptz END,
   finished_at = CASE WHEN attempts >= max_attempts THEN $1::timestamptz ELSE NULL END, last_error = 'lease_expired',
-  locked_by = NULL, locked_until = NULL
+  dispatched_at = CASE WHEN attempts >= max_attempts THEN dispatched_at ELSE NULL END, locked_by = NULL, locked_until = NULL
   WHERE id = $2 AND locked_by = $3 AND state = 'running' AND locked_until < $1 RETURNING state`
 	reapBatch = 200
 )
