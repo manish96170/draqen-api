@@ -37,7 +37,7 @@ func TestPoliciesFunctionsAndRoleGraph(t *testing.T) {
 		t.Fatalf("ENABLE and FORCE RLS on %d of 2 tables: %v", forced, err)
 	}
 	var defs string
-	if err := e.admin.QueryRow(context.Background(), `SELECT string_agg(p.proname || ':' || p.prosecdef::text, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'audit' AND p.prosecdef`).Scan(&defs); err != nil || defs != "write:true" {
+	if err := e.admin.QueryRow(context.Background(), `SELECT string_agg(p.proname || ':' || p.prosecdef::text, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'audit' AND p.prosecdef`).Scan(&defs); err != nil || defs != "write:true,write:true" { // the six-argument function and the payload overload (U69)
 		t.Fatalf("definer functions of schema audit: %q %v", defs, err)
 	}
 	var cfg []string

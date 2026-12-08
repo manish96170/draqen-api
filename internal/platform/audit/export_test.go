@@ -24,6 +24,6 @@ func canonicalOf(v any) (string, error) {
 func Sum(b []byte) []byte { return sum(b) }
 
 // PayloadCanonical exposes payloadCanonical for the parity test against audit.payload_canonical.
-func PayloadCanonical(ws, id uuid.UUID, created time.Time, actor, target, ip, agent *string, erased *time.Time) ([]byte, error) {
-	return payloadCanonical(ws, id, payloadRow{created: created, actor: actor, target: target, ip: ip, agent: agent, erased: erased})
+func PayloadCanonical(ws, id uuid.UUID, created time.Time, actor, target, ip, agent *string, erased *time.Time, before, after []byte) ([]byte, error) {
+	return payloadCanonical(ws, id, payloadRow{created: created, actor: actor, target: target, ip: ip, agent: agent, erased: erased, before: before, after: after})
 }

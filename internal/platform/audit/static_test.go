@@ -63,6 +63,9 @@ func TestStatementsNameNeitherPayloadsNorSyncIDs(t *testing.T) {
 			if b == "audit_payloads" && (f == "verify_sql.go" || f == "verify_payload.go") {
 				continue // the verifier's own statement, read as the caller's role; every other file, the sealer's included, must not name it
 			}
+			if b == "audit.write" && f == "payload_sql.go" {
+				continue // the payload writer (U69) calls the definer function and is checked by TestOnlyThePayloadWriterCallsAuditWrite
+			}
 			if strings.Contains(lit, b) {
 				t.Errorf("%s names %s in a literal", f, b)
 			}
@@ -73,6 +76,24 @@ func TestStatementsNameNeitherPayloadsNorSyncIDs(t *testing.T) {
 	}
 	if !strings.Contains(literals(t, "sql.go"), "audit_chain_heads") {
 		t.Error("sql.go holds the statements")
+	}
+}
+
+// The payload writer's statement file is the one non-test file that names audit.write, and it names no table: the function is the only way to audit_payloads and
+// audit_log, so the redactor in redact.go cannot be bypassed by a second statement in this package.
+func TestOnlyThePayloadWriterCallsAuditWrite(t *testing.T) {
+	for f := range sources(t) {
+		lit := literals(t, f)
+		if has := strings.Contains(lit, "audit.write"); has != (f == "payload_sql.go") {
+			t.Errorf("%s: names audit.write = %v", f, has)
+		}
+		if f == "payload_sql.go" {
+			for _, tb := range []string{"audit_payloads", "audit_log", "audit_chain_heads", "audit_anchors", "INSERT", "UPDATE", "DELETE"} {
+				if strings.Contains(lit, tb) {
+					t.Errorf("payload_sql.go names %s", tb)
+				}
+			}
+		}
 	}
 }
 
