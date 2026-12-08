@@ -14,7 +14,7 @@ The module path is `github.com/manish96170/draqen-api` (personal, generic produc
 
 ## dq CLI (F00-U26)
 
-`go run ./cmd/dq <command>` (the Makefile wraps them). Standard library only, except `dq migrate`, which links pgx through `internal/platform/migrate`. The code is `internal/platform/devtool`. `dq gen --check` also fails on unexpected `*_gen.go` or "Code generated" files under `internal/gen`; it runs with `-mod=readonly` and works with `GOPROXY=off` once the modules are in the module cache (a cold cache needs the network once).
+`go run ./cmd/dq <command>` (the Makefile wraps them). The public build links no database driver; `dq migrate` and `dq dev --dsn` exist only in the ops build (`go run -tags ops ./cmd/dq`), which links pgx through `internal/platform/migrate` (F28-U19, B52-5). The code is `internal/platform/devtool`. `dq gen --check` also fails on unexpected `*_gen.go` or "Code generated" files under `internal/gen`; it runs with `-mod=readonly` and works with `GOPROXY=off` once the modules are in the module cache (a cold cache needs the network once).
 
 | Command | What it does |
 |---|---|

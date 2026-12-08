@@ -90,10 +90,10 @@ dq-lint: ## dq lint: every platform lint, all failures reported (BASE=<ref> for 
 	go run ./cmd/dq lint --base $(or $(BASE),origin/main)
 
 dev: ## dq dev: compose stack, migrate, seed, server, wait for /v1/health (DQ_FLAGS="--stub" while ports are missing)
-	go run ./cmd/dq dev $(DQ_FLAGS)
+	go run -tags ops ./cmd/dq dev $(DQ_FLAGS)
 
 floci: ## dq up: Floci, arm64 zips, dev-local deploy; FLOCI_DOWN=1 stops it
-	go run ./cmd/dq up $(if $(FLOCI_DOWN),--down)
+	go run -tags ops ./cmd/dq up $(if $(FLOCI_DOWN),--down)
 
 up: ## start local dependencies (postgres+pgvector, minio, mailpit); FLOCI=1 adds floci
 	@test -f deploy/compose/.env || cp deploy/compose/.env.example deploy/compose/.env
@@ -103,10 +103,10 @@ down: ## stop local dependencies
 	$(COMPOSE) --profile floci down
 
 migrate: ## apply migrations
-	go run ./cmd/dq migrate up
+	go run -tags ops ./cmd/dq migrate up
 
 seed: ## deterministic seed (PROFILE=tiny|small|large)
-	go run ./cmd/dq seed --profile $(or $(PROFILE),tiny)
+	go run -tags ops ./cmd/dq seed --profile $(or $(PROFILE),tiny)
 
 # Dry run by default; CONFIRM=1 deletes. Selects dangling volumes that Docker itself labels anonymous (never by name shape),
 # so a named volume, even one with a 64-hex name, is kept. Never runs `docker volume prune` / `system prune`.

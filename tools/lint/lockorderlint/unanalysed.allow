@@ -1,2 +1,6 @@
 # Items the lint could not analyse and a reviewer accepted. Format: kind TAB name TAB reason. A trailing ? on the kind lets an entry match nothing.
 # No row is needed for generated code: CI runs `make gen-platform` before the lints, and a tree without internal/gen is reported as unanalysed.
+function	github.com/manish96170/draqen-api/internal/platform/obs.errSummary closure	reached only through the log redaction recursion of obs, which takes no lock (F00-U119 made a deeper chain reachable from the worker)
+function	github.com/manish96170/draqen-api/internal/platform/obs.redactEntry	reached only through the log redaction recursion of obs, which takes no lock (F00-U119 made a deeper chain reachable from the worker)
+function	github.com/manish96170/draqen-api/internal/platform/obs.redactField	reached only through the log redaction recursion of obs, which takes no lock (F00-U119 made a deeper chain reachable from the worker)
+function	github.com/manish96170/draqen-api/internal/platform/obs.safeText closure	reached only through the log redaction recursion of obs, which takes no lock (F00-U119 made a deeper chain reachable from the worker)
