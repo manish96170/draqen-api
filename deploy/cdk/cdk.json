@@ -6,7 +6,8 @@
     "aws:cdk:version-reporting": false,
     "draqenDefaults": {
       "primaryRegion": "us-west-2",
-      "stackLayout": "split"
+      "stackLayout": "split",
+      "tags": {"owner": "draqen"}
     }
   }
 }

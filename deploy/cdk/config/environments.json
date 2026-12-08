@@ -1,0 +1,8 @@
+{
+  "default": "dev",
+  "environments": {
+    "dev": {"stage": "dev"},
+    "staging": {"stage": "staging"},
+    "prod": {"stage": "prod"}
+  }
+}

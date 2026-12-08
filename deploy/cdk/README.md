@@ -7,34 +7,48 @@ CDK app (TypeScript) for F27. This is the scaffold (F27-I01): a validated config
 ```
 make cdk-install   # npm ci from package-lock.json
 make cdk-test      # tsc --noEmit and jest
-make cdk-synth     # cdk synth for dev, staging, prod (offline)
+make cdk-synth     # cdk synth -c env=all (offline)
 ```
 
-Or in this directory: `npx cdk synth -c stage=dev`. Synth never calls AWS and needs no credentials.
+Or in this directory: `npx cdk synth -c env=dev`. Synth never calls AWS and needs no credentials.
 
-## Config
+## Config: the environment map
 
-`config/<stage>.json` (stage is `dev`, `staging` or `prod`). Merge order, lowest to highest: `cdk.json` `context.draqenDefaults`, `config/<stage>.json`, `-c key=value`. Unknown keys and invalid values fail synth with a list of problems (schema: `lib/config/schema.ts`, zod).
+`config/environments.json` is the environment-to-account map (owner decision B50-2: any number of accounts, one or many stacks per environment, default one account). It replaces the per-stage files of the F27 row, because a map has to be validated as a whole.
 
-| Key | Values | Default |
+```json
+{
+  "default": "dev",
+  "environments": {
+    "dev": {"stage": "dev"},
+    "prod": {"stage": "prod", "accountId": "...", "stackLayout": "single"}
+  }
+}
+```
+
+Environment names are free (`dev-pr-12`, `eu-prod`, ...): lowercase letters, digits and hyphens, starting with a letter, 20 characters at most. They appear in stack names `dq-<name>-*`. `stage` (`dev`, `staging`, `prod`) is the class that drives policy such as the removal policy.
+
+| Key (per environment) | Values | Default |
 |---|---|---|
-| `stage` | `dev`, `staging`, `prod` | required (`-c stage=...`) |
-| `accountId` | 12 digits | unset: see below |
+| `stage` | `dev`, `staging`, `prod` | required |
+| `accountId` | 12 digits, never committed | unset (see Accounts) |
 | `primaryRegion` | e.g. `us-west-2` | `us-west-2` (cdk.json) |
-| `secondaryRegions` | list of regions, no duplicates | `[]` |
-| `stackLayout` | `split` (stacks `dq-<stage>-security`, `-data`, `-compute`) or `single` (`dq-<stage>-all`) | `split` |
-| `tags` | extra tags; keys with prefix `aws:` or `dq:` are reserved | `{}` |
+| `secondaryRegions` | regions, no duplicates, not the primary | `[]` |
+| `stackLayout` | `split`: stacks `dq-<name>-security`, `-data`, `-compute`; `single`: one stack `dq-<name>-all` | `split` |
+| `tags` | extra tags; keys with prefix `aws:` or `dq:` (any case) are reserved | `{"owner":"draqen"}` from cdk.json |
 
-Only `stage`, `accountId`, `primaryRegion`, `stackLayout` and `secondaryRegions` (comma separated) can be set with `-c`.
+The whole map is validated at load time and every problem is reported together: at least one environment, a `default` that exists, unique names (a duplicate JSON key fails), name and region and account formats, unknown keys. Merge order, lowest to highest: `cdk.json` `context.draqenDefaults`, the environment entry, `-c` flags. `tags` merge key by key.
 
-## Accounts (B50-2)
+Select with `-c env=<name>` (alias `-c stage=<name>`, the form in the F27 row); without it the `default` environment is used; `-c env=all` synthesizes every environment. Flags `accountId`, `primaryRegion`, `stackLayout` and `secondaryRegions` (comma separated) apply to one environment, not to `all`.
 
-The AWS layout is configuration. Every stage has its own account setting, so any number of accounts works, and each stage may use one or many stacks.
+## Accounts
 
-- Default: one account for all stages. Stack names carry the stage (`dq-dev-*`, `dq-prod-*`), so they do not collide.
-- Several accounts: give each stage its own account. No account id is stored in this repo. Set it in `config/<stage>.json`, with `-c accountId=...`, or through the environment: `DRAQEN_ACCOUNT_ID_<STAGE>` (for example `DRAQEN_ACCOUNT_ID_PROD`) first, then `DRAQEN_ACCOUNT_ID` for all stages.
+No account id is stored in this repo. For each environment the account is, in order: the entry's `accountId` (or `-c accountId=...` for the selected one), then `DRAQEN_ACCOUNT_ID_<NAME>`, then `DRAQEN_ACCOUNT_ID` for all environments. `<NAME>` is the environment name in upper case with hyphens as underscores: `dev` is `DRAQEN_ACCOUNT_ID_DEV`, `dev-pr-12` is `DRAQEN_ACCOUNT_ID_DEV_PR_12`.
+
+- Default: no account set, or one shared account. Stack names carry the environment name, so every environment fits in one account without a collision.
+- Several accounts: give each environment its own account. Any number works.
 - With no account the stacks are environment-agnostic. They synth, and later units refuse to deploy until an account is set. `CDK_DEFAULT_ACCOUNT` is deliberately not read, because the CLI fills it by calling STS.
 
 ## Layout
 
-`bin/draqen.ts` (entry), `lib/app.ts` (stacks), `lib/config/` (schema, load), `lib/shared/` (naming, tags, removal policy), `lib/stacks/`, `test/`. Later F27 units add constructs here; `lib/constructs` and `lib/shared/aspects` are still empty.
+`bin/draqen.ts` (entry), `lib/app.ts` (stacks), `lib/config/` (schema, json, environments, load), `lib/shared/` (naming, tags, removal policy), `lib/stacks/`, `test/`. Later F27 units add constructs here; `lib/constructs` and `lib/shared/aspects` are still empty.

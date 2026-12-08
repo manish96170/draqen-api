@@ -114,8 +114,8 @@ cdk-install: ## deploy/cdk: npm ci from the committed lockfile (no AWS call)
 cdk-test: ## deploy/cdk: typecheck and jest (config schema, merge order, synth); offline
 	cd deploy/cdk && npx tsc --noEmit && npx jest
 
-cdk-synth: ## deploy/cdk: cdk synth for every stage (never deploys, no AWS credentials needed)
-	cd deploy/cdk && for s in dev staging prod; do rm -rf cdk.out && AWS_EC2_METADATA_DISABLED=true npx cdk synth -c stage=$$s --quiet || exit 1; done
+cdk-synth: ## deploy/cdk: cdk synth for every environment in config/environments.json (never deploys, no AWS credentials needed)
+	cd deploy/cdk && rm -rf cdk.out && AWS_EC2_METADATA_DISABLED=true npx cdk synth -c env=all --quiet
 
 migrate: ## apply migrations
 	go run -tags ops ./cmd/dq migrate up

@@ -3,16 +3,16 @@ import * as path from 'path';
 import { App } from 'aws-cdk-lib';
 import { buildStacks } from '../lib/app';
 import { ConfigError } from '../lib/config/schema';
-import { cliOverrides, loadConfig } from '../lib/config/load';
+import { cliOverrides, loadConfigs } from '../lib/config/load';
 
 const app = new App();
 try {
-  const config = loadConfig({
+  const configs = loadConfigs({
     root: path.join(__dirname, '..'),
     cli: cliOverrides((k) => app.node.tryGetContext(k)),
     env: process.env,
   });
-  buildStacks(app, config);
+  configs.forEach((c) => buildStacks(app, c));
 } catch (e) {
   if (e instanceof ConfigError) {
     console.error(e.message);

@@ -164,7 +164,7 @@ jobs:
         with: {node-version: 22, cache: npm, cache-dependency-path: deploy/cdk/package-lock.json}
       - run: npm ci --no-audit --no-fund --ignore-scripts
       - run: npx tsc --noEmit && npx jest
-      - run: for s in dev staging prod; do rm -rf cdk.out && npx cdk synth -c stage=$s --quiet || exit 1; done   # offline, no AWS credentials; cdk-nag arrives with F27-I10
+      - run: npx cdk synth -c env=all --quiet   # every environment of config/environments.json; offline, no AWS credentials; cdk-nag arrives with F27-I10
         env: {AWS_EC2_METADATA_DISABLED: "true"}
 
   sbom-license:   # stages 10-11 (queue/release)
