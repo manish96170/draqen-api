@@ -32,13 +32,14 @@ func EnvSource(getenv func(string) string) Source {
 // Reloader re-reads a Source at most every interval (capped at 60 s) on the clock it was built with; no goroutine of its own.
 // A failing, slow or invalid source keeps the last good level (start: DefaultLevel). Safe for concurrent use.
 type Reloader struct {
-	src      Source
-	clk      clock.Clock
-	every    time.Duration
-	lvl      atomic.Int32
-	nextNs   atomic.Int64
-	inflight atomic.Bool
-	mu       sync.Mutex
+	src          Source
+	clk          clock.Clock
+	every        time.Duration
+	lvl          atomic.Int32
+	nextNs       atomic.Int64
+	inflight     atomic.Bool
+	mu           sync.Mutex
+	afterPublish func() // test seam, nil in production: runs in the refresh goroutine after the result is published
 }
 
 // NewReloader builds a Reloader; a nil clock is the system clock, a nil source never changes the level.
@@ -85,14 +86,21 @@ func (r *Reloader) refresh(ctx context.Context) {
 	}
 	ch := make(chan res, 1)
 	go func() {
-		defer r.inflight.Store(false)
+		var out res
 		defer func() {
 			if recover() != nil {
-				ch <- res{err: context.Canceled}
+				out = res{err: context.Canceled}
+			}
+			// Release the slot before publishing the result, so a caller that sees
+			// the result can never observe a still-busy slot and skip its next refresh.
+			r.inflight.Store(false)
+			ch <- out
+			if r.afterPublish != nil {
+				r.afterPublish()
 			}
 		}()
 		s, err := r.src(ctx)
-		ch <- res{s, err}
+		out = res{s, err}
 	}()
 	select {
 	case got := <-ch:
