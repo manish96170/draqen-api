@@ -23,6 +23,19 @@ type htracker struct {
 	attr    string
 	val     string // literal text of the current quoted attribute value so far (bounded)
 	valExpr bool   // an expression already sits in the current quoted value
+
+	isURL  bool       // the open quoted value belongs to a URL attribute
+	urlN   int        // URL attribute values opened so far
+	curURL int        // ordinal of the open URL value
+	urls   []urlValue // closed URL values (start of each), for the final check
+	pend   *Expr      // expression that starts a URL value and still needs its tail judged
+	bad    []*Expr    // expressions whose tail was judged unsafe, not yet reported
+	inURL  map[int]bool
+}
+
+type urlValue struct {
+	ord int
+	val string
 }
 
 const maxValPrefix = 512

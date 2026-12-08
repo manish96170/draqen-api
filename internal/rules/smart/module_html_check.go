@@ -36,7 +36,12 @@ func (t *Template) scanHTML() []*Error {
 		}
 		if p.Expr == nil {
 			h.feed(p.Text)
+			out = append(out, h.flushBad()...)
 			continue
+		}
+		if h.pend != nil { // an expression directly follows an expression that starts a URL value
+			h.bad, h.pend = append(h.bad, h.pend), nil
+			out = append(out, h.flushBad()...)
 		}
 		if why := h.placement(p.Expr); why != "" {
 			out = append(out, &Error{Code: CodeHTMLContext, Pos: p.Expr.Pos, Path: PathString(p.Expr.Path), Detail: why})
@@ -44,6 +49,20 @@ func (t *Template) scanHTML() []*Error {
 			h.valExpr = true
 		}
 	}
+	if h.pend != nil { // the template ends inside the value
+		h.bad = append(h.bad, h.pend)
+	}
+	t.htmlURLs, t.htmlURLCount = h.inURL, h.urlN
+	return append(out, h.flushBad()...)
+}
+
+// flushBad turns the judged-unsafe URL starts into errors.
+func (h *htracker) flushBad() []*Error {
+	var out []*Error
+	for _, e := range h.bad {
+		out = append(out, &Error{Code: CodeHTMLContext, Pos: e.Pos, Path: PathString(e.Path), Detail: "expression starts a URL attribute value and is followed by text that could complete a scheme: follow it with /, ? or # or end the value"})
+	}
+	h.bad = nil
 	return out
 }
 
@@ -83,19 +102,29 @@ func (t *Template) sinkErrors(sink Sink) []*Error {
 // SinkErrors lets the publish validator run the placement check for the sink of a param.
 func (t *Template) SinkErrors(sink Sink) []*Error { return t.sinkErrors(sink) }
 
-// urlPlacement: the expression needs urlencode as its last filter (a colon is then always %3A, so the value cannot
-// form a scheme), and the static text before it must be empty or a safe prefix (see classifyURLPrefix). This publish
-// check is the only control: there is no runtime scheme check. After an earlier expression of the same value only the
-// urlencode rule applies: the start was already judged.
+// urlPlacement judges an expression in a URL attribute value from the START of the value. It needs urlencode as its
+// last filter (a colon inside the value is then %3A). The static text before it must be a safe prefix (see
+// classifyURLPrefix: / # ? ./ ../, a static http(s) URL, mailto:, tel:), which fixes the nature of the URL whatever
+// follows; or there is no prefix, and then the expression starts the URL and the text right after it must be the
+// end of the value or begin with / ? or # (inValue), so the literal tail cannot complete a scheme such as
+// `javascript` + `:`. A second expression right after one that starts the value is refused. After an expression
+// that sat behind a safe prefix, later expressions only need urlencode. Eval re-checks the rendered value.
 func (h *htracker) urlPlacement(e *Expr) string {
+	if h.inURL == nil {
+		h.inURL = map[int]bool{}
+	}
+	h.inURL[h.curURL] = true
 	if n := len(e.Filters); n == 0 || e.Filters[n-1].Name != "urlencode" {
 		return "expression in URL attribute " + h.attr + " needs urlencode as its last filter"
 	}
 	if h.valExpr {
 		return ""
 	}
-	if classifyURLPrefix(h.val) == urlBad {
+	switch classifyURLPrefix(h.val) {
+	case urlBad:
 		return "URL attribute " + h.attr + " has a static prefix that is not a relative reference, #, ? or a static http(s)/mailto/tel URL"
+	case urlStart:
+		h.pend = e
 	}
 	return ""
 }

@@ -103,6 +103,11 @@ func (t *Template) Eval(env *Env, sink Sink) (Result, error) {
 		}
 	}
 	res.Text, res.Warnings = sb.String(), s.warns
+	if sink == SinkHTML {
+		if err := t.finalURLCheck(res.Text); err != nil {
+			return Result{}, err
+		}
+	}
 	return res, nil
 }
 

@@ -15,6 +15,9 @@ type Template struct {
 
 	htmlOnce sync.Once
 	htmlErrs []*Error
+
+	htmlURLs     map[int]bool // ordinals of URL attribute values that hold an expression
+	htmlURLCount int
 }
 
 // Part is literal text (Expr == nil) or one expression.

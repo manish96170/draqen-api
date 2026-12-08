@@ -23,11 +23,7 @@ func (h *htracker) inTag(c byte) {
 	case hBeforeValue:
 		h.beforeValue(c)
 	case hDouble, hSingle:
-		if c == map[hstate]byte{hDouble: '"', hSingle: '\''}[h.st] {
-			h.st, h.attr = hBeforeAttr, ""
-		} else if len(h.val) < maxValPrefix {
-			h.val += string([]byte{c})
-		}
+		h.inValue(c)
 	case hUnquoted:
 		if isHTMLSpace(c) {
 			h.st, h.attr = hBeforeAttr, ""
@@ -59,12 +55,49 @@ func (h *htracker) beforeValue(c byte) {
 	switch {
 	case isHTMLSpace(c):
 	case c == '"':
-		h.st, h.val, h.valExpr = hDouble, "", false
+		h.openValue(hDouble)
 	case c == '\'':
-		h.st, h.val, h.valExpr = hSingle, "", false
+		h.openValue(hSingle)
 	case c == '>':
 		h.st = hText
 	default:
 		h.st = hUnquoted
+	}
+}
+
+func (h *htracker) openValue(st hstate) {
+	h.st, h.val, h.valExpr = st, "", false
+	if h.isURLAttr() {
+		h.isURL, h.curURL = true, h.urlN
+		h.urlN++
+	}
+}
+
+func (h *htracker) isURLAttr() bool {
+	return urlAttrs[h.attr] || h.tag == "meta" && h.attr == "content"
+}
+
+// inValue handles one character of a quoted attribute value. An expression that started a URL value is judged by
+// the character that follows it: the closing quote, or a path delimiter, settles it; anything else is unsafe.
+func (h *htracker) inValue(c byte) {
+	q := byte('"')
+	if h.st == hSingle {
+		q = '\''
+	}
+	if h.pend != nil {
+		if c != q && c != '/' && c != '?' && c != '#' {
+			h.bad = append(h.bad, h.pend)
+		}
+		h.pend = nil
+	}
+	if c == q {
+		if h.isURL {
+			h.urls = append(h.urls, urlValue{h.curURL, h.val})
+		}
+		h.st, h.attr, h.isURL = hBeforeAttr, "", false
+		return
+	}
+	if len(h.val) < maxValPrefix {
+		h.val += string([]byte{c})
 	}
 }

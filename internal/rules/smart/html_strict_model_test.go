@@ -10,8 +10,15 @@ type strictMachine struct {
 	mode       byte
 	word, attr string
 	quote      byte
-	prefix     string
-	seen       bool
+	items      []sitem // the quoted value so far: literal pieces and expressions, in order
+	url        bool
+	hasExpr    bool
+	bad        bool
+}
+
+type sitem struct {
+	expr bool
+	lit  string
 }
 
 func (m *strictMachine) feed(s string) {
@@ -43,7 +50,8 @@ func (m *strictMachine) feed(s string) {
 		case 'v':
 			switch {
 			case c == '"' || c == '\'':
-				m.mode, m.quote, m.prefix, m.seen = 'q', c, "", false
+				m.mode, m.quote, m.items, m.hasExpr = 'q', c, []sitem{{}}, false
+				m.url = urlAttrs[m.attr] || m.attr == "content"
 			case c == '>':
 				m.mode = 't'
 			case !isHTMLSpace(c):
@@ -52,8 +60,9 @@ func (m *strictMachine) feed(s string) {
 		case 'q':
 			if c == m.quote {
 				m.mode, m.word = 'g', ""
+				m.bad = m.bad || m.url && m.hasExpr && !strictURLOK(m.items)
 			} else {
-				m.prefix += string([]byte{c})
+				m.addByte(c)
 			}
 		case 'u':
 			if c == '>' {
@@ -63,6 +72,20 @@ func (m *strictMachine) feed(s string) {
 			}
 		}
 	}
+}
+
+func (m *strictMachine) addByte(c byte) {
+	if last := &m.items[len(m.items)-1]; !last.expr {
+		last.lit += string([]byte{c})
+	} else {
+		m.items = append(m.items, sitem{lit: string([]byte{c})})
+	}
+}
+
+// finish judges a URL value still open at the end of the template as if it ended there.
+func (m *strictMachine) finish() bool {
+	open := m.mode == 'q' && m.url && m.hasExpr
+	return !m.bad && (!open || strictURLOK(m.items))
 }
 
 func (m *strictMachine) placed(e *Expr) bool {
@@ -76,20 +99,41 @@ func (m *strictMachine) placed(e *Expr) bool {
 	if strings.HasPrefix(a, "on") || a == "style" || a == "srcdoc" {
 		return false
 	}
-	if urlAttrs[a] || a == "content" {
-		if len(e.Filters) == 0 || e.Filters[len(e.Filters)-1].Name != "urlencode" || !m.seen && !strictPrefixOK(m.prefix) {
-			return false
-		}
+	if m.url && (len(e.Filters) == 0 || e.Filters[len(e.Filters)-1].Name != "urlencode") {
+		return false
 	}
-	m.seen = true
+	m.items, m.hasExpr = append(m.items, sitem{expr: true}), true
 	return true
 }
 
+// strictURLOK judges a URL value from its start: a safe literal start fixes the URL; otherwise the value starts with
+// an expression, and whatever follows it must be the end of the value or begin with / ? or #.
+func strictURLOK(items []sitem) bool {
+	if strictNorm(items[0].lit) != "" {
+		return strictPrefixOK(items[0].lit)
+	}
+	for i, it := range items {
+		if !it.expr {
+			continue
+		}
+		if i+1 == len(items) {
+			return true
+		}
+		next := items[i+1]
+		return !next.expr && next.lit != "" && strings.ContainsRune("/?#", rune(next.lit[0]))
+	}
+	return true
+}
+
+func strictNorm(prefix string) string {
+	p := strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(html.UnescapeString(prefix))
+	return strings.TrimLeftFunc(p, func(r rune) bool { return r <= 0x20 })
+}
+
 func strictPrefixOK(prefix string) bool {
-	p := strings.TrimLeftFunc(strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(html.UnescapeString(prefix)), func(r rune) bool { return r <= 0x20 })
-	l := strings.ToLower(p)
-	for _, ok := range []string{"", "/", "#", "?", "./", "../"} {
-		if l == ok || ok != "" && strings.HasPrefix(l, ok) {
+	l := strings.ToLower(strictNorm(prefix))
+	for _, ok := range []string{"/", "#", "?", "./", "../"} {
+		if strings.HasPrefix(l, ok) {
 			return true
 		}
 	}
