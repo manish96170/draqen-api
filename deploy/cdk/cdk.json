@@ -1,0 +1,12 @@
+{
+  "app": "npx ts-node --prefer-ts-exts bin/draqen.ts",
+  "output": "cdk.out",
+  "notices": false,
+  "context": {
+    "aws:cdk:version-reporting": false,
+    "draqenDefaults": {
+      "primaryRegion": "us-west-2",
+      "stackLayout": "split"
+    }
+  }
+}

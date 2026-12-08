@@ -160,7 +160,12 @@ jobs:
     defaults: {run: {working-directory: deploy/cdk}}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - run: echo "TODO npm ci && npx cdk synth && cdk-nag (needs deploy/cdk/package.json from F27)"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: {node-version: 22, cache: npm, cache-dependency-path: deploy/cdk/package-lock.json}
+      - run: npm ci --no-audit --no-fund --ignore-scripts
+      - run: npx tsc --noEmit && npx jest
+      - run: for s in dev staging prod; do rm -rf cdk.out && npx cdk synth -c stage=$s --quiet || exit 1; done   # offline, no AWS credentials; cdk-nag arrives with F27-I10
+        env: {AWS_EC2_METADATA_DISABLED: "true"}
 
   sbom-license:   # stages 10-11 (queue/release)
     if: github.event_name == 'merge_group'
