@@ -1,0 +1,4 @@
+go test fuzz v1
+int(41)
+bool(true)
+string("<r id=\"r1\"></r><x id=\"p0\">0")
