@@ -5,13 +5,15 @@ import (
 	"go/parser"
 	"go/token"
 	"testing"
-
-	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// DeniedKeys are the variables no runtime may read: the owner DSN forms and the libpq credentials.
+// DeniedKeys are the variables no runtime may read: the owner DSN forms and the libpq variables, written out here and not taken from the
+// implementation's own list, so removing a name from that list fails a test.
 func DeniedKeys() []string {
-	return append([]string{"DB_MIGRATE_DSN", "DB_MIGRATE_DSN_SSM", "DB_MIGRATE_DSN_SECRET_ARN"}, db.LibpqCredentialKeys...)
+	return []string{"DB_MIGRATE_DSN", "DB_MIGRATE_DSN_SSM", "DB_MIGRATE_DSN_SECRET_ARN",
+		"PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGPASSFILE", "PGREQUIREAUTH", "PGCHANNELBINDING", "PGSERVICE",
+		"PGSERVICEFILE", "PGOPTIONS", "PGAPPNAME", "PGSSLMODE", "PGSSLCERT", "PGSSLKEY", "PGSSLROOTCERT", "PGSSLCERTMODE", "PGSSLPASSWORD",
+		"PGTARGETSESSIONATTRS", "PGCONNECT_TIMEOUT", "PGZZ_UNLISTED"}
 }
 
 // AssertRunEnvDenies sets every denied variable in the real process environment and requires the getenv a main hands to run to hide each

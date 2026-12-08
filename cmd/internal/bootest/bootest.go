@@ -18,7 +18,7 @@ import (
 )
 
 // DSN is a syntactically valid DSN that nothing listens on: db.Open dials nothing.
-const DSN = "postgres://u@127.0.0.1:1/d"
+const DSN = "postgres://u:pw@127.0.0.1:1/d"
 
 type Snaps struct{ authz.SnapshotLoader }
 

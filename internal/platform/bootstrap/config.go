@@ -65,7 +65,7 @@ func LoadFrom(lookup Lookup, p Profile) (Settings, error) {
 	}
 	s.parseDB(lookup, lambda, pools, ce)
 	if p != db.ProfileMigrate { // a runtime role carries its credentials in its DSN; the libpq environment must not supply any
-		if err := db.CheckLibpqEnv(lookup); err != nil {
+		if err := db.CheckLibpqLookup(lookup); err != nil {
 			ce.bad("%s", err.Error())
 		}
 	}

@@ -22,18 +22,3 @@ func TestLoadRejectsTheOwnerDSNInEveryNonMigrateProfile(t *testing.T) {
 		}
 	}
 }
-
-func TestLoadRefusesLibpqCredentialsInEveryRuntimeProfile(t *testing.T) {
-	for _, p := range []db.Profile{db.ProfileAPI, db.ProfileTest, db.ProfileWorker, db.ProfileScheduler} {
-		for _, k := range db.LibpqCredentialKeys {
-			kv := []string{"DB_APP_DSN", dsn, "DB_SYSTEM_DSN", dsn, "QUEUE_MODE", "postgres", k, "owner"}
-			_, err := LoadFrom(env(kv...), p)
-			if err == nil || !strings.Contains(err.Error(), k) {
-				t.Errorf("%s %s: %v", p, k, err)
-			}
-		}
-	}
-	if _, err := LoadFrom(env("DB_MIGRATE_DSN", dsn, "PGUSER", "owner"), db.ProfileMigrate); err != nil {
-		t.Fatalf("the migrate profile keeps its own DSN handling: %v", err)
-	}
-}

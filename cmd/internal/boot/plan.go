@@ -49,6 +49,15 @@ func NewPlan(in Inputs, p bootstrap.Profile) (*Plan, error) {
 	if len(o.QueueNames) == 0 {
 		o.QueueNames = QueueNames()
 	}
+	if p != db.ProfileMigrate {
+		environ := in.Environ
+		if environ == nil {
+			environ = os.Environ
+		}
+		if err := db.CheckPGEnv(environ()); err != nil {
+			return nil, &SafeError{Class: "config", Msg: err.Error(), Cause: err}
+		}
+	}
 	raw := o.Lookup
 	o.Lookup = RuntimeLookup(raw, p)
 	pl := &Plan{Profile: p, OnDead: in.OnDead}

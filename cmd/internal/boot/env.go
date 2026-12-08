@@ -1,7 +1,6 @@
 package boot
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
@@ -15,9 +14,9 @@ const ownerDSNPrefix = "DB_MIGRATE_DSN"
 // ownerKeys are the process variables MigrateOnBoot reads once and then removes.
 var ownerKeys = []string{ownerDSNPrefix, ownerDSNPrefix + "_SSM", ownerDSNPrefix + "_SECRET_ARN"}
 
-// Denied reports whether a runtime must never read k: the owner DSN and the libpq credential variables.
+// Denied reports whether a runtime must never read k: the owner DSN and every PG* (libpq) variable.
 func Denied(k string) bool {
-	return strings.HasPrefix(k, ownerDSNPrefix) || slices.Contains(db.LibpqCredentialKeys, k)
+	return strings.HasPrefix(k, ownerDSNPrefix) || strings.HasPrefix(k, "PG")
 }
 
 // RuntimeLookup is the one environment view a runtime sees: every profile except migrate gets a lookup that never returns the owner DSN or a libpq credential.

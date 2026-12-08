@@ -1,6 +1,7 @@
 package boot
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -64,5 +65,24 @@ func TestPlanOptionsLookupIsTheFilteredOne(t *testing.T) {
 			}
 			return plan.Options.Lookup
 		}, &leak, base)
+	}
+}
+
+func TestPlanRefusesAnyPGVariableInTheProcessEnvironment(t *testing.T) {
+	for _, name := range append(bootest.DeniedKeys()[3:], "PGANYTHING") {
+		for _, p := range []db.Profile{db.ProfileAPI, db.ProfileWorker, db.ProfileScheduler} {
+			in := fake("DB_APP_DSN", bootest.DSN, "DB_SYSTEM_DSN", bootest.DSN, "QUEUE_MODE", "postgres")
+			in.Environ = func() []string { return []string{"PATH=/bin", name + "=secret-value"} }
+			_, err := NewPlan(in, p)
+			var se *SafeError
+			if err == nil || !errors.As(err, &se) || !strings.Contains(se.Msg, name) || strings.Contains(se.Msg, "secret-value") {
+				t.Errorf("%s %s: %v", p, name, err)
+			}
+		}
+	}
+	in := fake("DB_MIGRATE_DSN", bootest.DSN)
+	in.Environ = func() []string { return []string{"PGUSER=owner"} }
+	if _, err := NewPlan(in, db.ProfileMigrate); err != nil {
+		t.Fatalf("the migrate profile is not subject to the runtime rule: %v", err)
 	}
 }
