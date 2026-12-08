@@ -17,10 +17,11 @@ const (
 	ClassInsertAfter       // inserts into history, outbox and change_log: the only statements allowed after step 8
 	ClassConsumer          // usage_counters, consumer_inbox: their own transactions, never combined with steps 3 to 8
 	ClassPrivate           // user-private state (read, unread, snooze): per-user cursor, never combined with the workspace sync id
+	ClassLimiter           // ops.limiter_merge, ops.limiter_add_usage: after steps 1 to 7, before step 8 (it locks bucket rows no other statement locks)
 )
 
 var names = [...]string{"none", "config", "status", "team_counters", "issue-row", "domain", "audit.write", "epoch-bump", "next_sync_id",
-	"history-outbox-change_log insert", "consumer", "private-state"}
+	"history-outbox-change_log insert", "consumer", "private-state", "limiter"}
 
 func (c Class) String() string {
 	if c < 0 || int(c) >= len(names) {
@@ -44,6 +45,8 @@ func Violates(prev, next Class) bool {
 	case prev == ClassSync:
 		return next != ClassInsertAfter
 	case ps > 0 && ns > 0 && ns < ps:
+		return true
+	case prev == ClassLimiter && ns >= 1 && ns <= 7:
 		return true
 	case (prev == ClassConfig && (ns == 3 || ns == 4)) || (next == ClassConfig && (ps == 3 || ps == 4)):
 		return true

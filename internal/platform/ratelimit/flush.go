@@ -15,6 +15,9 @@ type batch struct {
 	deltas  []Delta
 	rows    []UsageRow
 	applied bool // the merge was acknowledged and applied locally
+	// per-workspace batch of a TxStore (flush_tx.go)
+	leaseUntil time.Time
+	acked      bool
 }
 
 // Settle corrects the complexity bucket by actual - estimate after the handler (refunds allowed, floor 0). It never blocks on the store.
@@ -71,6 +74,9 @@ func (e *Engine) collect() *batch {
 // by maxDrain rounds and ctx), so a nil return means everything pending when it ended is stored. A failed usage write is an error and a
 // metric, never hidden. A merge success clears the outage clock. One flush runs at a time; every store call has a deadline.
 func (e *Engine) Flush(ctx context.Context) error {
+	if e.txOnly {
+		return e.txOnlyFlush()
+	}
 	e.flushMu.Lock()
 	defer e.flushMu.Unlock()
 	for round := 0; round < maxDrain; round++ {

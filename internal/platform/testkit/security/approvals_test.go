@@ -106,4 +106,5 @@ var definerPins = map[string]string{
 	"ops.limiter_read_bucket(uuid,text,text,text)":                                                     "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
 	"ops.read_outbox_envelope(uuid,timestamp with time zone)":                                          "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
 	"ops.claim_consumer_inbox(text,uuid)":                                                              "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
+	"ops.limiter_merge(uuid,jsonb)":                                                                    "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
 }

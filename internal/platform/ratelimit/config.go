@@ -22,7 +22,8 @@ func DefaultLimits() map[SubjectKind]Limits {
 // Config builds an Engine. Store is required. Zero values take the defaults noted.
 type Config struct {
 	Clock             clock.Clock
-	Store             Store
+	Store             Store          // the shared store of the worker and test profiles; exactly one of Store and TxStore
+	TxStore           TxStore        // the api profile: transaction-only (APIStore), flushed by Attach inside request transactions
 	Plans             Multipliers    // nil: multiplier 1
 	Overrides         OverrideSource // nil: no overrides
 	Metrics           obs.Metrics
@@ -38,6 +39,10 @@ type Config struct {
 	StoreTimeout      time.Duration          // 2s deadline of every store call
 	MaxOverrideCache  int                    // 10000 workspaces in the override cache
 	OverrideTTL       time.Duration          // 30s
+	// MaxRetryBatches bounds the unacknowledged per-workspace batches of a TxStore (1024, each at most MaxTxItems deltas and MaxTxItems usage rows). Beyond it the
+	// oldest batch is dropped and counted (Lost), so memory stays bounded however many workspaces rolled back.
+	MaxRetryBatches int
+	RetryLease      time.Duration // 5s: a batch sent by a transaction is not sent by another one until this passes (a rollback gives no signal)
 }
 
 func (c Config) withDefaults() Config {
@@ -74,6 +79,12 @@ func (c Config) withDefaults() Config {
 	}
 	if c.EndpointLimits == nil {
 		c.EndpointLimits = DefaultEndpointLimits()
+	}
+	if c.MaxRetryBatches <= 0 {
+		c.MaxRetryBatches = 1024
+	}
+	if c.RetryLease <= 0 {
+		c.RetryLease = 5 * time.Second
 	}
 	if c.OverrideTTL <= 0 {
 		c.OverrideTTL = 30 * time.Second
