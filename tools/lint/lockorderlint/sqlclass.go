@@ -137,7 +137,7 @@ func fromNames(ts []tok, i int) (out []string) {
 	return out
 }
 
-// callClass recognises audit.write(...) and next_sync_id(...), qualified or not, quoted or not, with any spacing.
+// callClass recognises audit.write(...), next_sync_id(...) and the limiter functions, qualified or not, quoted or not, with any spacing.
 func callClass(ts []tok, i int) (syncid.Class, bool) {
 	if ts[i].k == 'p' || ts[i].k == 'l' {
 		return 0, false
@@ -147,6 +147,9 @@ func callClass(ts []tok, i int) (syncid.Class, bool) {
 	}
 	if ts[i].s == "next_sync_id" && i+1 < len(ts) && ts[i+1].s == "(" {
 		return syncid.ClassSync, true
+	}
+	if (ts[i].s == "limiter_merge" || ts[i].s == "limiter_add_usage") && i+1 < len(ts) && ts[i+1].s == "(" {
+		return syncid.ClassLimiter, true
 	}
 	return 0, false
 }

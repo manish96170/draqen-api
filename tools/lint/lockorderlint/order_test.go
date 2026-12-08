@@ -109,3 +109,14 @@ func (u *Unit) Seal(ctx context.Context) (int64, error) {
 `},
 	})
 }
+
+func TestOrderLimiter(t *testing.T) {
+	const lim = `_, _ = u.tx.Exec(ctx, "SELECT outcome FROM ops.limiter_merge($1, $2)", 1, 2); `
+	runSeal(t, []tcase{
+		{name: "limiter after sync", src: syncThen + lim + `return 1, nil`, want: []string{"after-sync"}},
+		{name: "audit after limiter", src: lim + `_, _ = u.tx.Exec(ctx, auditSQL); return 1, nil`, want: []string{"lock-order"}},
+		{name: "issue row after limiter", src: lim + `_, _ = u.tx.Exec(ctx, "UPDATE issues SET title = $1", 1); return 1, nil`, want: []string{"lock-order"}},
+		{name: "limiter after audit then sync", src: `_, _ = u.tx.Exec(ctx, auditSQL); ` + lim + syncThen + `return 1, nil`},
+		{name: "limiter in a helper after sync", src: syncThen + `h(ctx, u.tx); return 1, nil`, extra: "func h(ctx context.Context, tx db.Tx) { _, _ = tx.Exec(ctx, \"SELECT ops.limiter_add_usage($1, $2)\", 1, 2) }", want: []string{"after-sync"}},
+	})
+}

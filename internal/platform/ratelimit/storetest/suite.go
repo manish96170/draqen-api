@@ -19,6 +19,10 @@ type Env struct {
 	SetNow func(time.Time)        // the store's own clock
 	Lose   func()                 // the next write commits and then returns an error
 	Rows   func() []ratelimit.UsageRow
+	// SingleWorkspace is set by a store that serves one workspace per call (APIStore: its transaction is one workspace's). The suite then makes its
+	// multi-workspace cases one call per workspace ITSELF, and adds MixedWorkspaceRefused (a call that names two workspaces must fail and write nothing).
+	// The environment never splits or regroups a call: a fixture that did would hide the contract.
+	SingleWorkspace bool
 }
 
 var T0 = time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
@@ -52,8 +56,16 @@ func Run(t *testing.T, open func(t *testing.T) Env) {
 		"IdentityAndIsolation": identity, "LeakyBucketMath": bucketMath, "ClockRollback": rollback,
 		"ReceiptsMakeReplayExactlyOnce": receipts, "LostAckReplay": lostAck, "UsageUpsert": usageUpsert, "OutputShape": shape,
 	}
+	cases["MixedWorkspaceRefused"] = mixedRefused
 	for name, fn := range cases {
-		t.Run(name, func(t *testing.T) { env := open(t); env.SetNow(T0); fn(t, env) })
+		t.Run(name, func(t *testing.T) {
+			env := open(t)
+			if name == "MixedWorkspaceRefused" && !env.SingleWorkspace {
+				t.Skip("the store accepts several workspaces in one call")
+			}
+			env.SetNow(T0)
+			fn(t, env)
+		})
 	}
 }
 
@@ -63,7 +75,7 @@ func identity(t *testing.T, e Env) {
 		t.Fatal("workspace B read workspace A's bucket")
 	}
 	add(t, e.Store, key(wsB(), "u"), 2, 100, "b2")
-	if level(t, e.Store, key(wsA(), "u"), 100) != 5 || level(t, e.Store, key(uuid.Nil, "u"), 100) != 0 {
+	if level(t, e.Store, key(wsA(), "u"), 100) != 5 || (!e.SingleWorkspace && level(t, e.Store, key(uuid.Nil, "u"), 100) != 0) { // a one-workspace store has no global scope
 		t.Fatal("buckets of other workspaces or the global scope leaked into this one")
 	}
 	for _, id := range []string{"a:b", "a%3Ab", "", "a", "b"} {

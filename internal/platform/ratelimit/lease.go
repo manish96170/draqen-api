@@ -10,6 +10,9 @@ import (
 // read starts the outage clock and the request is served by the failure policy (RULE-47); further reads wait one flush interval. A bucket
 // that stays unread is read by the next Flush.
 func (e *Engine) warm(ctx context.Context, dims []dim) {
+	if e.txOnly {
+		return // a cold bucket is read by the zero-cost delta of its first batch (flush_tx.go)
+	}
 	need := e.missing(dims)
 	if len(need) == 0 {
 		return

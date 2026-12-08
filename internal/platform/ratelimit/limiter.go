@@ -28,8 +28,12 @@ type Engine struct {
 	buckets map[string]*bucket
 	usage   map[usageKey]*UsageRow
 	since   int
-	failAt  time.Time       // first failed store call of the current outage; zero while healthy
-	retry   *batch          // the flush attempt the store has not acknowledged; resent with the same id (M04)
+	failAt  time.Time               // first failed store call of the current outage; zero while healthy
+	retry   *batch                  // the flush attempt the store has not acknowledged; resent with the same id (M04)
+	txOnly  bool                    // the Store works only inside a request transaction (TxStore): flushes go through Attach (flush_tx.go)
+	txb     map[uuid.UUID]*batch    // per workspace, the batch of a TxStore that no committed transaction has acknowledged
+	txLast  map[uuid.UUID]time.Time // per workspace, the last time a batch was taken
+	lost    atomic.Int64
 	loading time.Time       // last failed lease read, throttles further reads during an outage
 	pinned  map[string]bool // buckets of the admission being assembled: never evicted (R2-B03)
 	unsent  int             // charged admits on persisted buckets since the last flush: the spending fence of FlushAfter (R2-B01)
@@ -46,7 +50,9 @@ func New(c Config) (*Engine, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
+	txOnly := c.TxStore != nil
 	return &Engine{cfg: c, clk: c.Clock, kick: make(chan struct{}, 1), buckets: map[string]*bucket{}, pinned: map[string]bool{}, usage: map[usageKey]*UsageRow{},
+		txOnly: txOnly, txb: map[uuid.UUID]*batch{}, txLast: map[uuid.UUID]time.Time{},
 		oc: ovCache{m: map[uuid.UUID]cached{}, loads: map[uuid.UUID]*loadState{}}}, nil
 }
 
@@ -86,6 +92,9 @@ func (e *Engine) getLocked(k BucketKey, capacity float64, now time.Time) *bucket
 
 // Start runs the flush loop until Close. Safe to omit in tests, which call Flush directly.
 func (e *Engine) Start() {
+	if e.txOnly {
+		return // a TxStore flushes inside request transactions (Attach), never from a timer
+	}
 	e.stop, e.done = make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(e.done)

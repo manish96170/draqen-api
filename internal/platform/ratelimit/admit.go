@@ -115,6 +115,9 @@ func (e *Engine) Admit(ctx context.Context, s Subject, route *router.Route, esti
 // its last flush flushes before it admits more, so instances x FlushAfter bounds the overshoot whatever the scheduler does (R2-B01).
 // The atomic slice reservation in the store stays a follow-up that needs the Postgres adapter (owner decision).
 func (e *Engine) fence(ctx context.Context) {
+	if e.txOnly {
+		return // no flush outside a transaction; the batch leaves with the next write transaction of the workspace (FlushWorkspace for read-only traffic)
+	}
 	e.mu.Lock()
 	due := e.unsent >= e.cfg.FlushAfter
 	e.mu.Unlock()

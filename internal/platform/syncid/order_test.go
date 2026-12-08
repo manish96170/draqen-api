@@ -17,6 +17,8 @@ func TestViolates(t *testing.T) {
 		{ClassTeamCounter, ClassIssueRow, false}, {ClassIssueRow, ClassIssueRow, false}, {ClassEpoch, ClassAudit, true},
 		{ClassConfig, ClassTeamCounter, true}, {ClassIssueRow, ClassConfig, true}, {ClassConfig, ClassStatus, false},
 		{ClassConsumer, ClassSync, true}, {ClassIssueRow, ClassConsumer, true}, {ClassConsumer, ClassConfig, false},
+		{ClassLimiter, ClassAudit, true}, {ClassLimiter, ClassEpoch, true}, {ClassLimiter, ClassIssueRow, true}, {ClassAudit, ClassLimiter, false},
+		{ClassEpoch, ClassLimiter, false}, {ClassLimiter, ClassSync, false}, {ClassSync, ClassLimiter, true}, {ClassLimiter, ClassInsertAfter, false}, {ClassNone, ClassLimiter, false},
 		{ClassPrivate, ClassSync, true}, {ClassSync, ClassPrivate, true}, {ClassPrivate, ClassAudit, false}, {ClassNone, ClassSync, false},
 	} {
 		if got := Violates(c.prev, c.next); got != c.want {
