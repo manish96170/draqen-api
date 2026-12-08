@@ -35,8 +35,8 @@ func DefaultEndpointLimits() map[string]int64 {
 
 func (c Config) validate() error {
 	switch {
-	case c.Store == nil:
-		return errors.New("ratelimit: Config needs a Store")
+	case (c.Store == nil) == (c.TxStore == nil):
+		return errors.New("ratelimit: Config needs exactly one of Store and TxStore")
 	case c.Metrics == nil:
 		return errors.New("ratelimit: Config needs Metrics (the fail-open metric is required by RULE-47)")
 	case c.FailOpenFor > MaxFailOpen:

@@ -19,6 +19,7 @@ var definerAllow = map[string]string{
 	"ops.limiter_read_bucket(uuid,text,text,text)":                                                     "system role only: the one limiter bucket, read",
 	"ops.read_outbox_envelope(uuid,timestamp with time zone)":                                          "app read of the envelope of the context workspace",
 	"ops.claim_consumer_inbox(text,uuid)":                                                              "app inbox claim for the context workspace",
+	"ops.limiter_merge(uuid,jsonb)":                                                                    "app limiter merge of one batch of the context workspace",
 }
 
 var viewAllow = map[string]string{

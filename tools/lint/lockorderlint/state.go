@@ -119,7 +119,7 @@ func (k *walker) flag(fr *frame, pos token.Pos, rule, msg string) {
 // syncid.Violates), and against a second allocation.
 func (k *walker) apply(fr *frame, s *st, pos token.Pos, c syncid.Class, what string) {
 	k.touched++
-	for p := syncid.ClassNone; p <= syncid.ClassPrivate; p++ {
+	for p := syncid.ClassNone; p <= syncid.ClassLimiter; p++ {
 		if s.seen&(1<<p) == 0 || !syncid.Violates(p, c) {
 			continue
 		}

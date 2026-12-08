@@ -42,6 +42,10 @@ func TestClassify(t *testing.T) {
 		"-- team_counters\nSELECT 1 /* issues FOR UPDATE */":         syncid.ClassNone,
 		"INSERT INTO outbox(type) VALUES ('team_counters')":          syncid.ClassInsertAfter,
 		"SELECT $$ UPDATE issues $$":                                 syncid.ClassNone,
+		"SELECT outcome FROM ops.limiter_merge($1::uuid, $2::jsonb)": syncid.ClassLimiter,
+		"SELECT ops.limiter_add_usage($1, $2)":                       syncid.ClassLimiter,
+		`SELECT "ops"."limiter_merge" (1, 2)`:                        syncid.ClassLimiter,
+		"SELECT * FROM ops.limiter_merge_bucket(1, 2)":               syncid.ClassNone,
 	} {
 		info := classify(sql)
 		if info.unknown || len(info.classes) == 0 || info.classes[len(info.classes)-1] != want {
