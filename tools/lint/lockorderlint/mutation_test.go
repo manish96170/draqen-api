@@ -38,7 +38,12 @@ func mutate(t *testing.T, root, rel, anchor, with string) {
 }
 
 // TestMutationsOfRealCallers mutates the real events package: each mutation must produce the named finding.
+// It analyses the whole module once per case (about two minutes under -race), so -short skips it; the
+// platform-checks job runs it through `make lint-lockorder-full`.
 func TestMutationsOfRealCallers(t *testing.T) {
+	if testing.Short() {
+		t.Skip("full-repo analysis per case: run by make lint-lockorder-full")
+	}
 	const seal, anchor = "internal/platform/events/seal.go", "\tid, err := syncid.NextSyncID(ctx, u.tx, 1)"
 	const detached, call = "internal/platform/events/detached.go", "return Begin(c, tx, UnitOpts{}).Emit(c, ev)"
 	cases := []struct{ name, rel, anchor, with, rule string }{
