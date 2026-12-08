@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "<script>alert(1)</script> <img src=x onerror=alert(1)> <!-- c --> <a href=\"javascript:x\">"
+     }
+    ]
+   }
+  ]
+ }
+}

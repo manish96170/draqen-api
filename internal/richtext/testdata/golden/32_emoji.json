@@ -1,0 +1,39 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "emoji",
+      "attrs": {
+       "shortcode": "thumbs_up"
+      }
+     },
+     {
+      "type": "text",
+      "text": " "
+     },
+     {
+      "type": "emoji",
+      "attrs": {
+       "shortcode": "+1"
+      }
+     },
+     {
+      "type": "text",
+      "text": " "
+     },
+     {
+      "type": "emoji",
+      "attrs": {
+       "shortcode": "a_b"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}

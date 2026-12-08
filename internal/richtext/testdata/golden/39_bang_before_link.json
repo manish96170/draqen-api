@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "wow!"
+     },
+     {
+      "type": "text",
+      "text": "link",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://e.com/x"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " hey!"
+     }
+    ]
+   }
+  ]
+ }
+}

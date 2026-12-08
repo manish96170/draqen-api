@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "http://a.b https://c.d/e www.f.g WWW.h.i a@b.co mailto:x@y.zz ftp://j.k"
+     }
+    ]
+   }
+  ]
+ }
+}

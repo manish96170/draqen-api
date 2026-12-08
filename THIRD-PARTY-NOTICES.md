@@ -116,3 +116,11 @@ Notices to carry if a binary ever includes them:
 - `NOTICE` of go.yaml.in/yaml/v4: the libyaml-derived files are MIT (Copyright 2006-2010 Kirill Simonov); the remaining files are Apache-2.0 (Copyright 2011-2019 Canonical Ltd, 2025 The go-yaml Project Contributors).
 
 Module graph only (named by go.mod files of the new modules, not compiled anywhere): github.com/gorilla/mux v1.8.0 (BSD-3-Clause, Copyright (c) 2012-2018 The Gorilla Authors; kin-openapi's gorillamux router, which this repository does not import) and github.com/go-openapi/testify/v2 v2.4.0 (Apache-2.0). No copyleft, network-copyleft or unknown licence was found among the six. `github.com/kr/text` left the indirect block of go.mod when `go mod tidy` ran (still in the module graph, MIT).
+
+## Rich-text Markdown round-trip test (added by F05-U02 follow-up, `internal/richtext`)
+
+| Module | Version | Licence | Copyright | Direct |
+|---|---|---|---|---|
+| github.com/yuin/goldmark | v1.8.7 | MIT | Copyright (c) 2019 Yusuke Inuzuka | yes |
+
+Imported only by `_test.go` files of `internal/richtext` (a CommonMark and GFM parser that reads the serialised Markdown back), so it is in no shipped binary: `go list -deps ./cmd/...` does not list it. The LICENSE file was read from the downloaded module source on Dec 8, 2026. The module has no dependencies of its own.

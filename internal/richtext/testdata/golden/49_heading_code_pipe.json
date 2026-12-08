@@ -1,0 +1,25 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "heading",
+    "attrs": {
+     "level": 2
+    },
+    "content": [
+     {
+      "type": "text",
+      "text": "a|b",
+      "marks": [
+       {
+        "type": "code"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

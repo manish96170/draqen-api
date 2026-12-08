@@ -1,0 +1,29 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "مرحبا بالعالم שלום",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://例え.jp/パス/مرحبا"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " עברית English مختلط"
+     }
+    ]
+   }
+  ]
+ }
+}
