@@ -124,3 +124,19 @@ Module graph only (named by go.mod files of the new modules, not compiled anywhe
 | github.com/yuin/goldmark | v1.8.7 | MIT | Copyright (c) 2019 Yusuke Inuzuka | yes |
 
 Imported only by `_test.go` files of `internal/richtext` (a CommonMark and GFM parser that reads the serialised Markdown back), so it is in no shipped binary: `go list -deps ./cmd/...` does not list it. The LICENSE file was read from the downloaded module source on Dec 8, 2026. The module has no dependencies of its own.
+
+## CDK app (added by F27-I01, `deploy/cdk`; npm, pinned in `deploy/cdk/package-lock.json`)
+
+Direct dependencies. `aws-cdk-lib`, `constructs` and `zod` are used by the app at synth time; the rest are build and test tooling only and are not part of any binary. Licences read from the installed packages.
+
+| Package | Version | Licence | Use |
+|---|---|---|---|
+| aws-cdk-lib | 2.278.0 | Apache-2.0 (NOTICE ships in the package) | constructs library |
+| constructs | 10.8.1 | Apache-2.0 | construct base |
+| zod | 4.6.7 | MIT | config schema validation |
+| aws-cdk | 2.1149.0 | Apache-2.0 | CLI (`cdk synth`), dev |
+| typescript | 5.9.3 | Apache-2.0 | dev |
+| ts-node | 10.9.2 | MIT | runs `bin/draqen.ts`, dev |
+| jest, ts-jest, @types/jest, @types/node | 30.5.2, 29.4.15, 30.0.0, 22.20.7 | MIT | tests, dev |
+
+Transitive tree (313 packages, dev and bundled): MIT, ISC, Apache-2.0, BSD-2/3-Clause, BlueOak-1.0.0, `(MIT OR CC0-1.0)`; two need a note: `case` 1.6.3 (bundled in aws-cdk-lib) is `MIT OR GPL-3.0-or-later` and is used under MIT; `caniuse-lite` (CC-BY-4.0 data, dev only via the Jest toolchain) is not distributed. No GPL-only, AGPL or SSPL package.

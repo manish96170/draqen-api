@@ -2,6 +2,8 @@ module github.com/manish96170/draqen-api
 
 go 1.26.11
 
+ignore ./deploy/cdk/node_modules
+
 require (
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.26

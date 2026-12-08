@@ -3,7 +3,7 @@ COMPOSE := docker compose -f deploy/compose/docker-compose.yml --env-file deploy
 FUNCTIONS := lambda worker scheduler
 GOFLAGS_ARM := GOOS=linux GOARCH=arm64 CGO_ENABLED=0
 
-.PHONY: help lint lint-lockorder-full lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen contract contract-check dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size
+.PHONY: help lint lint-lockorder-full lint-golangci lint-lines lint-platform lint-fixtures lint-fixtures-mutations lint-gen-absent catalog-sync catalog-check gen-platform check-gen contract contract-check dq-lint dev floci test test-db build-arm64 gen up down migrate seed docker-clean-volumes vacuous-jobs-guard vacuous-jobs-selftest check-zip-size cdk-install cdk-test cdk-synth
 
 help:
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/ -/'
@@ -107,6 +107,15 @@ up: ## start local dependencies (postgres+pgvector, minio, mailpit); FLOCI=1 add
 
 down: ## stop local dependencies
 	$(COMPOSE) --profile floci down
+
+cdk-install: ## deploy/cdk: npm ci from the committed lockfile (no AWS call)
+	cd deploy/cdk && npm ci --no-audit --no-fund --ignore-scripts
+
+cdk-test: ## deploy/cdk: typecheck and jest (config schema, merge order, synth); offline
+	cd deploy/cdk && npx tsc --noEmit && npx jest
+
+cdk-synth: ## deploy/cdk: cdk synth for every environment in config/environments.json (never deploys, no AWS credentials needed)
+	cd deploy/cdk && rm -rf cdk.out && AWS_EC2_METADATA_DISABLED=true npx cdk synth -c env=all --quiet
 
 migrate: ## apply migrations
 	go run -tags ops ./cmd/dq migrate up
