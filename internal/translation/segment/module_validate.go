@@ -122,3 +122,34 @@ func (c *check) count(opens int, id string, closes int) {
 		c.add(CodeMissing, id)
 	}
 }
+
+// ValidateBlock validates the translation of Blocks[i]; an index out of range is CodeCount.
+func (ex *Extraction) ValidateBlock(i int, translated string) error {
+	if ex == nil || i < 0 || i >= len(ex.Blocks) {
+		return &Error{Code: CodeCount}
+	}
+	return Validate(ex.Blocks[i], ex.Mode, translated)
+}
+
+// RequireText fails with CodeEmpty when the block has text to translate and the translation has none (no letter or
+// digit outside the tokens). Validate does not check this: an empty text passes it for a block without tokens.
+func RequireText(b Block, translated string) error {
+	if !b.Translatable {
+		return nil
+	}
+	toks, err := Scan(translated)
+	if err != nil {
+		return &Error{Code: CodeScanLimit}
+	}
+	pos := 0
+	for _, t := range toks {
+		if hasWord(translated[pos:t.Start]) {
+			return nil
+		}
+		pos = t.End
+	}
+	if hasWord(translated[pos:]) {
+		return nil
+	}
+	return &Error{Code: CodeEmpty}
+}

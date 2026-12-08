@@ -58,7 +58,7 @@ func TestEscape(t *testing.T) {
 	if got := EscapeText(XML, `a & b < c > d &amp;`); got != "a &amp; b &lt; c &gt; d &amp;amp;" {
 		t.Errorf("escape = %q", got)
 	}
-	if got := UnescapeText(XML, "&amp;lt; &lt;b&gt; &quot;"); got != "&lt; <b> &quot;" {
+	if got := UnescapeText(XML, "&amp;lt; &lt;b&gt; &quot;"); got != "&lt; <b> \"" {
 		t.Errorf("unescape = %q", got)
 	}
 	if EscapeText(Plain, "<&>") != "<&>" || UnescapeText(Plain, "&amp;") != "&amp;" {

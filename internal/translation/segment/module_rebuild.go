@@ -19,6 +19,9 @@ func pathKey(p []int) string {
 	return sb.String()
 }
 
+// Rebuild is all-or-nothing: the first invalid text fails the whole document. For partial failure call
+// Extraction.ValidateBlock per block and pass Block.Source for the blocks that failed.
+//
 // Rebuild puts the translated blocks back into a copy of the document and returns its JSON. translated[i] is the
 // translation of Blocks[i].Source with the p and r tokens still in it (glossary tokens are already resolved); pass
 // the Source itself for a block that was not translated. Every text is validated first. Nodes that are not text, all

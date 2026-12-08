@@ -11,7 +11,7 @@ import (
 var goldenOpt = Options{TeamKeys: map[string]struct{}{"DQ": {}}}
 
 func TestGoldenDocs(t *testing.T) {
-	for _, name := range []string{"tables", "lists", "tasks"} {
+	for _, name := range []string{"tables", "lists", "tasks", "unicode"} {
 		for _, m := range bothModes {
 			doc, err := os.ReadFile(filepath.Join("testdata", name+".json"))
 			if err != nil {

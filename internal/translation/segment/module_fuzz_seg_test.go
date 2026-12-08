@@ -67,7 +67,7 @@ func FuzzRebuildValidate(f *testing.F) {
 
 // FuzzExtractIdentity: any input either fails with a coded error or round-trips.
 func FuzzExtractIdentity(f *testing.F) {
-	for _, n := range []string{"tables", "lists", "tasks"} {
+	for _, n := range []string{"tables", "lists", "tasks", "unicode"} {
 		d, err := os.ReadFile("testdata/" + n + ".json")
 		if err != nil {
 			f.Fatal(err)

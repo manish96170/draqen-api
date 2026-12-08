@@ -28,29 +28,57 @@ func newGen(seed int64) *gen {
 
 func (g *gen) pick(a []string) string { return a[g.r.Intn(len(a))] }
 
+// canaryFor returns text that must be protected whole; every one carries the marker Q<n>Q in its tail (and the e-mail
+// addresses in the domain too), so a partial protection leaks the marker and the test sees it.
+func (g *gen) canaryFor(kind int) string {
+	n := g.n
+	q := fmt.Sprintf("Q%dQ", n)
+	switch kind {
+	case 1:
+		return fmt.Sprintf("canary%d@mail.example", n)
+	case 2:
+		return fmt.Sprintf("DQ-%d", 100+n)
+	case 3:
+		return "@canary" + q
+	case 4:
+		return fmt.Sprintf(":canary%d:", n)
+	case 6:
+		return fmt.Sprintf("https://%s.example/путь/%s", q, q)
+	case 7:
+		return fmt.Sprintf("https://例え%s.jp/日本語/ページ/%s", q, q)
+	case 8:
+		return fmt.Sprintf("https://%s.example/مسار/ملف/%s", q, q)
+	case 9:
+		return fmt.Sprintf("https://münchen%s.de/straße/%s", q, q)
+	case 10:
+		return fmt.Sprintf("https://%s.example/🎉/%s?a=1&b=é", q, q)
+	case 11:
+		return fmt.Sprintf("jürgen%s@exämple%s.com", q, q)
+	case 12:
+		return "@José_" + q
+	case 13:
+		return "#café_" + q
+	case 14:
+		return "@иван" + q + ".ok"
+	}
+	return fmt.Sprintf("https://canary%s.example/p?q=%d", q, n)
+}
+
 func (g *gen) text() string {
 	var parts []string
 	for i := 0; i <= g.r.Intn(4); i++ {
 		parts = append(parts, g.pick(words))
-		if g.r.Intn(4) == 0 {
+		if g.r.Intn(3) == 0 {
 			g.n++
-			c := fmt.Sprintf("https://canary%d.example/p?q=%d", g.n, g.n)
-			switch g.r.Intn(6) {
-			case 1:
-				c = fmt.Sprintf("canary%d@mail.example", g.n)
-			case 2:
-				c = fmt.Sprintf("DQ-%d", 100+g.n)
-			case 3:
-				c = fmt.Sprintf("@canary%d", g.n)
-			case 4:
-				c = fmt.Sprintf(":canary%d:", g.n)
-			case 5:
+			if k := g.r.Intn(16); k == 5 {
 				g.unknown = append(g.unknown, fmt.Sprintf("ZZZ-%d", g.n))
-				c = ""
 				parts = append(parts, g.unknown[len(g.unknown)-1])
-			}
-			if c != "" {
-				g.canary = append(g.canary, c)
+			} else {
+				c := g.canaryFor(k)
+				g.canary = append(g.canary, fmt.Sprintf("Q%dQ", g.n))
+				if k == 1 || k == 2 || k == 4 {
+					g.canary[len(g.canary)-1] = c
+				}
 				parts = append(parts, c)
 			}
 		}

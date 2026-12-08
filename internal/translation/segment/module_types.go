@@ -1,3 +1,17 @@
+// Package segment cuts the translatable text out of a rich text document, protects what a provider must not touch, and
+// puts the translation back (F24 8.3, 8.4).
+//
+// Known deviations and duties (all open owner questions, see the PR of F24-04):
+//   - RULE-16: image.alt, link.title and a table caption are NOT translated; the F05 v1 schema has no translatable
+//     flags and no caption node, so the attributes are kept verbatim. image.alt is the likely first flag.
+//   - The spec says issueRef; the F05 schema node is issueLink and the code follows the schema (any inline node it
+//     does not know is an atom, so both are protected).
+//   - Rebuild is all-or-nothing: one invalid text fails the whole document. A caller that wants partial failure
+//     (segment_failed) calls Extraction.ValidateBlock per block and passes Block.Source for the failed ones.
+//   - Validate checks tokens only. A text that is empty or white space passes when the block has no token to lose;
+//     a caller that must not accept it calls RequireText.
+//   - A URL ends at white space and at < > " { } | \ ^ ` (and CJK sentence marks): the text after a "|" is translated.
+//     A URL longer than MaxURLBytes fails with CodeURLTooLong.
 package segment
 
 import "errors"
@@ -23,6 +37,8 @@ const (
 	CodeMalformed      = "placeholder_malformed"
 	CodeOrder          = "placeholder_order"
 	CodeScanLimit      = "placeholder_scan_limit"
+	CodeURLTooLong     = "segment_url_too_long"
+	CodeEmpty          = "segment_empty_translation"
 	maxProblemsPerText = 100
 )
 

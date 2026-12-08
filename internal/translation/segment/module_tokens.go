@@ -1,10 +1,12 @@
-// Package segment: token syntax of F24 8.3 and 8.4.
+// Token syntax of F24 8.3 and 8.4.
+
 package segment
 
 import (
 	"errors"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Mode is the markup mode of a provider (Caps.Markup).
@@ -53,10 +55,7 @@ func RenderClose(m Mode, n int) string {
 	return "\u27e6/r" + strconv.Itoa(n) + "\u27e7"
 }
 
-var (
-	escaper   = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
-	unescaper = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">")
-)
+var escaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
 // EscapeText escapes & < > in XML mode; plain mode returns s unchanged.
 func EscapeText(m Mode, s string) string {
@@ -66,10 +65,49 @@ func EscapeText(m Mode, s string) string {
 	return escaper.Replace(s)
 }
 
-// UnescapeText reverses EscapeText in one pass (so "&amp;lt;" gives "&lt;").
+// UnescapeText reverses EscapeText in one pass (so "&amp;lt;" gives "&lt;"). It also decodes what providers return:
+// &quot; &apos; and numeric references (&#39; &#x27;) of a valid code point. Any other reference is left as it is.
 func UnescapeText(m Mode, s string) string {
-	if m != XML {
+	if m != XML || !strings.Contains(s, "&") {
 		return s
 	}
-	return unescaper.Replace(s)
+	var sb strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == '&' {
+			if r, n, ok := entityAt(s[i:]); ok {
+				sb.WriteString(r)
+				i += n
+				continue
+			}
+		}
+		sb.WriteByte(s[i])
+		i++
+	}
+	return sb.String()
+}
+
+var named = map[string]string{"amp": "&", "lt": "<", "gt": ">", "quot": `"`, "apos": "'"}
+
+// entityAt decodes the reference at the start of s (s[0] is '&'): the text it stands for and its length.
+func entityAt(s string) (string, int, bool) {
+	end := strings.IndexByte(s, ';')
+	if end < 2 || end > 10 {
+		return "", 0, false
+	}
+	name := s[1:end]
+	if r, ok := named[name]; ok {
+		return r, end + 1, true
+	}
+	if name[0] != '#' {
+		return "", 0, false
+	}
+	base, digits := 10, name[1:]
+	if strings.HasPrefix(digits, "x") || strings.HasPrefix(digits, "X") {
+		base, digits = 16, digits[1:]
+	}
+	v, err := strconv.ParseUint(digits, base, 32)
+	if err != nil || v == 0 || v > unicode.MaxRune || (v >= 0xD800 && v <= 0xDFFF) {
+		return "", 0, false
+	}
+	return string(rune(v)), end + 1, true
 }

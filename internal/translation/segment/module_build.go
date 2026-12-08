@@ -4,6 +4,7 @@ import "strings"
 
 // builder assembles the Source string of one block.
 type builder struct {
+	err error
 	opt Options
 	sb  strings.Builder
 	blk Block
@@ -52,7 +53,20 @@ func (b *builder) text(text string, marks []any) {
 		b.sb.WriteString(EscapeText(b.opt.Mode, s))
 		b.blk.Translatable = b.blk.Translatable || hasWord(s)
 	}
-	for _, sp := range protectedSpans(text, b.opt) {
+	if len(text) > MaxScanBytes && b.err == nil {
+		b.err = &Error{Code: CodeTooLarge}
+	}
+	if b.err != nil {
+		return
+	}
+	spans, err := protectedSpans(text, b.opt)
+	if err != nil {
+		if b.err == nil {
+			b.err = err
+		}
+		return
+	}
+	for _, sp := range spans {
 		plain(text[pos:sp.s])
 		b.hold(Held{Text: text[sp.s:sp.e], Marks: marks})
 		pos = sp.e
@@ -63,6 +77,9 @@ func (b *builder) text(text string, marks []any) {
 // finish checks the block against the scanner: every token of Source must be one of ours and each exactly as built. A
 // text that could forge a token is a collision and fails here instead of reaching a provider.
 func (b *builder) finish() (Block, error) {
+	if b.err != nil {
+		return Block{}, b.err
+	}
 	b.blk.Source = b.sb.String()
 	if err := b.selfCheck(); err != nil {
 		return Block{}, err
