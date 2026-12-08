@@ -49,13 +49,24 @@ func NewPlan(in Inputs, p bootstrap.Profile) (*Plan, error) {
 	if len(o.QueueNames) == 0 {
 		o.QueueNames = QueueNames()
 	}
+	if p != db.ProfileMigrate {
+		environ := in.Environ
+		if environ == nil {
+			environ = os.Environ
+		}
+		if err := db.CheckPGEnv(environ()); err != nil {
+			return nil, &SafeError{Class: "config", Msg: err.Error(), Cause: err}
+		}
+	}
+	raw := o.Lookup
+	o.Lookup = RuntimeLookup(raw, p)
 	pl := &Plan{Profile: p, OnDead: in.OnDead}
 	if in.SSM != nil {
 		pl.SSM = bootstrap.NewSSMCache(in.SSM)
 		o.SSM = pl.SSM
 	}
 	pl.Options = platform.Wire(o)
-	st, err := bootstrap.LoadFrom(pl.Options.Lookup, p)
+	st, err := bootstrap.LoadFrom(raw, p) // the raw view: a stray owner DSN fails start-up
 	if err != nil {
 		return nil, err
 	}

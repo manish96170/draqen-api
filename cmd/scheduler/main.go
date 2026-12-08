@@ -25,7 +25,10 @@ func main() {
 	events.Configure(plan.EventsDeps())
 	obs.Configure(plan.ObsConfig())
 
-	code = run(ctx, plan, os.Getenv, hc)
+	code = run(ctx, plan, runEnv(plan), hc)
 	stop()
 	os.Exit(code)
 }
+
+// runEnv is the getenv the binary hands to run: the process environment without the owner DSN and the libpq credentials.
+func runEnv(p *boot.Plan) func(string) string { return boot.RuntimeGetenv(os.Getenv, p.Profile) }

@@ -18,7 +18,8 @@ type Inputs struct {
 	SSM     bootstrap.SSMAPI // raw client: Plan wraps it in bootstrap.NewSSMCache once
 	Options bootstrap.Options
 	Modules []bootstrap.Module
-	OnDead  DeadRecorder // DLQ recorder of the SQS workers (open item: none exists yet)
+	Environ func() []string // the process environment for the PG* check; nil means os.Environ
+	OnDead  DeadRecorder    // DLQ recorder of the SQS workers (open item: none exists yet)
 }
 
 // OS returns the inputs of a real process. The AWS clients are lazy: no AWS config is loaded, and no network is touched, until a value is

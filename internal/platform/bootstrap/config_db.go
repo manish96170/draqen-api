@@ -33,10 +33,10 @@ func (s *Settings) parseDB(lookup Lookup, lambda bool, pools Pools, ce *ConfigEr
 	for _, v := range dsnVars {
 		direct, ref, arn := get(v.env), get(v.env+"_SSM"), get(v.env+"_SECRET_ARN")
 		switch {
+		case v.rule(pools) == no && (direct != "" || ref != "" || arn != ""):
+			ce.bad("%s is not permitted for profile %s (deployments must not provide it; only the migrate profile reads it)", v.env, s.Profile)
 		case arn != "":
 			ce.bad("%s_SECRET_ARN is not supported yet, use %s_SSM", v.env, v.env)
-		case v.rule(pools) == no && (direct != "" || ref != ""):
-			ce.bad("%s is not permitted for profile %s", v.env, s.Profile)
 		case direct != "" && ref != "":
 			ce.bad("set only one of %s and %s_SSM", v.env, v.env)
 		case v.rule(pools) == required && direct == "" && ref == "":

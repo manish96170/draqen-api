@@ -50,7 +50,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	fl := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	fl.SetOutput(io.Discard)
 	dir := fl.String("dir", "db/migrations", "migrations root")
-	rel := fl.String("release", getenv("APP_RELEASE"), "app release recorded with applied files")
+	rel := fl.String("release", ReleaseFromEnv(getenv), "app release recorded with applied files")
 	contract := fl.Bool("contract", false, "also run contract files behind their gate")
 	yes := fl.Bool("yes", false, "confirm a down")
 	n := fl.Int("n", 1, "steps for down")
@@ -73,7 +73,22 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	}
 	dsn := getenv("DB_MIGRATE_DSN")
 	if dsn == "" {
-		return errors.New("migrate: DB_MIGRATE_DSN is required (the direct draqen_migrate DSN)")
+		return ErrNoDSN
+	}
+	return c.execute(ctx, args[0], dsn, runArgs{*dir, *rel, *contract, *n}, out)
+}
+
+type runArgs struct {
+	dir, release string
+	contract     bool
+	n            int
+}
+
+func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Writer) error {
+	if cmd == "up" {
+		recs, err := Up(ctx, UpParams{DSN: dsn, Dir: a.dir, Release: a.release, Contract: a.contract, open: c.Open})
+		printRecords(out, "up", recs)
+		return err
 	}
 	open := c.Open
 	if open == nil {
@@ -84,19 +99,17 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 		return err
 	}
 	defer closeFn()
-	r, err := New(st, os.DirFS(*dir), Options{Release: *rel, Contract: *contract})
+	r, err := New(st, os.DirFS(a.dir), Options{Release: a.release, Contract: a.contract})
 	if err != nil {
 		return err
 	}
-	return c.dispatch(ctx, r, args[0], *n, out)
+	return c.dispatch(ctx, r, cmd, a.n, out)
 }
 
 func (c CLI) dispatch(ctx context.Context, r *Runner, cmd string, n int, out io.Writer) error {
 	var recs []Record
 	var err error
 	switch cmd {
-	case "up":
-		recs, err = r.Up(ctx)
 	case "down":
 		recs, err = r.Down(ctx, n)
 	case "repair":
@@ -110,10 +123,14 @@ func (c CLI) dispatch(ctx context.Context, r *Runner, cmd string, n int, out io.
 	default:
 		return errors.New(usage)
 	}
+	printRecords(out, cmd, recs)
+	return err
+}
+
+func printRecords(out io.Writer, cmd string, recs []Record) {
 	for _, rec := range recs {
 		_, _ = fmt.Fprintf(out, "%s %s %d %s\n", cmd, rec.Module, rec.Version, rec.Name)
 	}
-	return err
 }
 
 // reorder moves flags after positional arguments to the front so `new issues add_x -phase expand` works.

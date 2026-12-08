@@ -43,7 +43,7 @@ func TestCheckSessionIdentityAndPrivileges(t *testing.T) {
 
 func TestEveryRuntimePoolInstallsTheSessionCheck(t *testing.T) {
 	for _, r := range []Role{RoleApp, RoleSystem, RoleAuth} {
-		pc, err := buildPoolConfig(Config{Mode: ModePG, PoolMax: 1}, "postgres://u@localhost/db?sslmode=disable", r)
+		pc, err := buildPoolConfig(Config{Mode: ModePG, PoolMax: 1}, "postgres://u:pw@localhost/db?sslmode=disable", r)
 		if err != nil || pc.AfterConnect == nil {
 			t.Errorf("%s: %v", r, err)
 		}
