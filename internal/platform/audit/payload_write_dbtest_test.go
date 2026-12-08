@@ -141,7 +141,7 @@ func TestWritePayloadBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	bf = len(before)
-	if la != 256 || lt != 256 || lu != 256 || lb != bf || bf > audit.MaxPayloadBytes || !strings.Contains(before, `"_truncated": true`) || !strings.Contains(before, `"keys": ["blob", "k"]`) {
+	if la != 256 || lt != 256 || lu != 256 || lb != bf || bf > audit.MaxPayloadBytes || !strings.Contains(before, `"_truncated": true`) || !strings.Contains(before, `"k": 1`) || !strings.Contains(before, `…[truncated `) {
 		t.Fatalf("%d %d %d %d: %.80s", la, lt, lu, lb, before)
 	}
 	fit := entry("member.fits")

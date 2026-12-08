@@ -29,9 +29,16 @@ and `matrix_data_test.go` hold the same table typed by hand from data-model 06 s
 `draqen_app`. Personal fields (`actor_label`, `target_label`, `ip`, `user_agent`, `before`, `after`) are stored in `audit_payloads` only; `audit_log`
 keeps ids, enums and `payload_hash`, which covers `before` and `after` (`audit.canon_json`, RFC 8785 restricted to integers).
 
-- Redaction (`redact.go`): keys that name a secret (password, token, api key, authorization, cookie, private key, `config_enc`, credential) and
-  token-shaped strings (bearer, JWT, vendor keys, PEM) become `"[redacted]"`. The function refuses a secret-like key with another value.
-- Bounds: labels and user agent 256 characters; `before` and `after` 16 KB as jsonb prints them. A larger value is stored as
-  `{"_truncated":true,"bytes":N,"keys":[...]}`.
-- Idempotency: `Entry.ID` (use `audit.IdempotencyID(ws, requestID, action, target)`) writes once per workspace; a retry answers `Inserted=false`.
+- Redaction (`redact.go`): a key is folded first (NFKC, ASCII lower case, separators and invisible characters removed) and redacted when it contains one of
+  `secretKeyParts` (password, passwd, pwd, passphrase, secret, token, apikey, authorization, bearer, cookie, privatekey, signingkey, configenc,
+  credential) or mixes ASCII with Greek or Cyrillic letters (homoglyphs). Token-shaped strings (bearer, JWT, vendor keys, PEM) are redacted under any key. The
+  value becomes `"[redacted]"`. `audit.secret_key` in the migration repeats the part list; a test parses both and fails on a difference. The function refuses a
+  secret-like key with another value (a caller that skips the Go writer). Needs PostgreSQL 13+ (`normalize`) and a UTF8 database.
+- Bounds: labels and user agent 256 characters; `before` and `after` 16 KB as jsonb prints them. A larger value keeps its keys: its longest strings are cut to
+  what the excess requires (at least 64 bytes) and end in `…[truncated N bytes]`, and a root object gets `"_truncated": true`. Only a value without enough
+  string content becomes `{"_truncated":true,"bytes":N,"keys":[...]}`. A value may nest 8 levels (`maxDepth`); a non-empty container on level 8 is replaced
+  by `"[truncated]"`.
+- Idempotency: `Entry.ID` (use `audit.IdempotencyID(ws, requestID, action, target)`) writes once per workspace; a replay with the same content answers
+  `Inserted=false`, a replay with other content (any audit column or payload column, unless the payload was erased) is refused with SQLSTATE 23505. The id
+  needs a READ COMMITTED transaction (0A000 otherwise): there is no unique key on `(workspace_id, id)` because the partitioned primary key is `(id, created_at)`.
 - Erasure of personal fields is the `erasure.redact` job (U70), not a shorter age.

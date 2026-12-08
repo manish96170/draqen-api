@@ -14,6 +14,14 @@ var (
 	AnchorKey = anchorKey
 )
 
+// SecretKeyParts and MaxDepth let the parity tests compare the Go lists with the migration.
+var (
+	SecretKeyParts = secretKeyParts
+	SecretKey      = secretKey
+)
+
+const MaxDepth = maxDepth
+
 func canonicalOf(v any) (string, error) {
 	var b bytes.Buffer
 	err := canonJSON(&b, v, 0)

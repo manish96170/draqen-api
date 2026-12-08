@@ -60,15 +60,35 @@ func TestRedactMakesValuesCanonical(t *testing.T) {
 	}
 }
 
-// A value over 16 KB as PostgreSQL prints it is replaced by a marker that names the keys; one just under stays.
+// A value over 16 KB as PostgreSQL prints it keeps its keys and short values: the longest strings are cut with a suffix first. Only a value that has no
+// string to give is replaced by the marker that names the keys; one just under the bound stays whole.
 func TestRedactBoundsTheSize(t *testing.T) {
-	big := `{"b":"` + strings.Repeat("x", audit.MaxPayloadBytes) + `","a":1}`
+	big := `{"b":"` + strings.Repeat("x", audit.MaxPayloadBytes) + `","a":1,"c":"short","p":"Bearer abcdefgh12345678"}`
 	got := redact(t, big)
-	if got != `{"_truncated":true,"bytes":`+itoa(len(big))+`,"keys":["a","b"]}` {
-		t.Errorf("got %s", got)
+	var m map[string]any
+	if err := json.Unmarshal([]byte(got), &m); err != nil {
+		t.Fatalf("not JSON: %v", err)
+	}
+	b, _ := m["b"].(string)
+	if m["a"] != float64(1) || m["c"] != "short" || m["_truncated"] != true || m["p"] != "[redacted]" || !strings.Contains(b, "…[truncated ") || !strings.HasSuffix(b, " bytes]") || len(got) > audit.MaxPayloadBytes {
+		t.Errorf("got %.60s … %.30s (%d bytes)", got, b[len(b)-30:], len(got))
+	}
+	two := `["` + strings.Repeat("é", 6000) + `","` + strings.Repeat("y", 9000) + `",{"k":"` + strings.Repeat("z", 3000) + `"}]`
+	if got := redact(t, two); len(got) > audit.MaxPayloadBytes || strings.Count(got, "…[truncated ") < 1 || !strings.Contains(got, `{"k":"zzz`) && !strings.Contains(got, `"k":"zz`) {
+		t.Errorf("several strings: %d bytes %.50s", len(got), got)
+	}
+	many := "{"
+	for i := 0; i < 400; i++ {
+		many += `"k` + itoa(i) + `":"` + strings.Repeat("v", 70) + `",`
+	}
+	if got := redact(t, many+`"z":1}`); !strings.HasPrefix(got, `{"_truncated":true,"bytes":`) || !strings.Contains(got, `"keys":["k0","k1"`) {
+		t.Errorf("no string can give enough: want the marker, got %.80s", got)
+	}
+	if got := redact(t, many+`"Bearer abcdefgh12345678":1}`); strings.Contains(got, "abcdefgh") || !strings.HasPrefix(got, `{"_truncated"`) {
+		t.Errorf("a secret-shaped key name was listed in the marker: %.80s", got)
 	}
 	fit := `{"a":"` + strings.Repeat("x", audit.MaxPayloadBytes-10) + `"}`
-	if got := redact(t, fit); !strings.HasPrefix(got, `{"a":"xxx`) {
+	if got := redact(t, fit); !strings.HasPrefix(got, `{"a":"xxx`) || strings.Contains(got, "_truncated") {
 		t.Errorf("a value that fits was truncated: %.40s", got)
 	}
 	spaces := "[" + strings.Repeat("1,", 6000) + "1]" // 12,001 bytes canonical, 18,001 as jsonb prints it
