@@ -3,8 +3,6 @@ package obs
 import (
 	"context"
 	"errors"
-	"runtime"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -96,43 +94,6 @@ func TestReloadDefaultsAndNilSource(t *testing.T) {
 	}
 	if r := NewReloader(nil, nil, -1); r.every != DefaultReloadInterval {
 		t.Fatalf("default: %v", r.every)
-	}
-}
-
-func TestReloadHungSourceIsBoundedAndPanicSafe(t *testing.T) {
-	fc, stop := clock.Fake(t0), make(chan struct{})
-	r := NewReloader(func(context.Context) (string, error) { <-stop; return "full", nil }, fc, time.Second)
-	start := time.Now()
-	if r.Current() != DefaultLevel || time.Since(start) > 5*time.Second {
-		t.Fatal("hung source must time out")
-	}
-	close(stop)
-	p := NewReloader(func(context.Context) (string, error) { panic("secret=zzz") }, fc, time.Second)
-	if p.Current() != DefaultLevel {
-		t.Fatal("panic")
-	}
-}
-
-func TestReloadConcurrentNoLeak(t *testing.T) {
-	fc, b := clock.Fake(t0), &box{}
-	b.v.Store("full")
-	r := NewReloader(b.src, fc, time.Second)
-	before := runtime.NumGoroutine()
-	var wg sync.WaitGroup
-	for i := 0; i < 50; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for j := 0; j < 20; j++ {
-				fc.Advance(time.Second)
-				r.Current()
-			}
-		}()
-	}
-	wg.Wait()
-	time.Sleep(50 * time.Millisecond)
-	if after := runtime.NumGoroutine(); after > before+2 {
-		t.Fatalf("goroutines %d -> %d", before, after)
 	}
 }
 

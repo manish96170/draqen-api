@@ -24,16 +24,18 @@ func TestChainConcurrentNoGoroutineLeak(t *testing.T) {
 			defer wg.Done()
 			ctx, cancel := context.WithCancel(context.Background())
 			if g%4 == 0 {
-				go func() { time.Sleep(time.Millisecond); cancel() }()
+				go cancel()
 			}
 			_, _ = ch.Translate(ctx, in("x", "y"))
 			cancel()
 		}(g)
 	}
 	wg.Wait()
-	deadline := time.Now().Add(2 * time.Second)
+	// poll until the count is back to the baseline; the 10 s is a failure cut-off, not a delay
+	deadline := time.Now().Add(10 * time.Second)
 	for runtime.NumGoroutine() > before && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+		runtime.Gosched()
+		time.Sleep(time.Millisecond)
 	}
 	if n := runtime.NumGoroutine(); n > before {
 		t.Fatalf("goroutines %d -> %d", before, n)

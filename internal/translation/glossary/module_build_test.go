@@ -34,9 +34,10 @@ func BenchmarkBuild10k(b *testing.B) {
 	}
 }
 
-// TestBuild10kBound checks the F24-02 acceptance (10 000 entries build in
-// under 100 ms) through a deterministic linear-allocation bound, and, outside -short, through
-// wall-clock with a 5x CI margin on the best of five runs.
+// TestBuild10kBound checks the F24-02 acceptance (10 000 entries build in under 100 ms) without a clock: the
+// allocations and the counted build steps (trie steps plus failure-link steps) must stay linear in the input, so
+// doubling the entries at most doubles them. The wall clock is only a cut-off of at least 20x the observed time
+// (30 ms, 215 ms with -race), there to turn a hang into a failure.
 func TestBuild10kBound(t *testing.T) {
 	es := tenK()
 	a10, a5 := buildAllocs(t, es), buildAllocs(t, es[:5000])
@@ -50,23 +51,25 @@ func TestBuild10kBound(t *testing.T) {
 	if a10 > 1.5*float64(runes) || a10 > 2.3*a5 {
 		t.Fatalf("allocations %.0f (10k) and %.0f (5k) for %d runes are not linear", a10, a5, runes)
 	}
-	if testing.Short() {
-		t.Skip("wall-clock bound skipped in -short (race and coverage builds are not representative)")
+	w10, w5 := buildWork(t, es), buildWork(t, es[:5000])
+	if w10 > 3*runes || float64(w10) > 2.2*float64(w5) {
+		t.Fatalf("build steps %d (10k) and %d (5k) for %d runes are not linear", w10, w5, runes)
 	}
-	best := time.Hour
-	for i := 0; i < 5; i++ {
-		start := time.Now()
-		if _, err := Build(es); err != nil {
-			t.Fatal(err)
-		}
-		if d := time.Since(start); d < best {
-			best = d
-		}
+	start := time.Now()
+	if _, err := Build(es); err != nil {
+		t.Fatal(err)
 	}
-	if best > 500*time.Millisecond {
-		t.Fatalf("build of 10k entries took %s (target 100 ms, CI margin 5x)", best)
+	if d := time.Since(start); d > 10*time.Second {
+		t.Fatalf("build of 10k entries took %s (target 100 ms)", d)
 	}
-	t.Logf("best of 5: %s", best)
+}
+
+func buildWork(t *testing.T, es []Entry) int {
+	w := 0
+	if _, err := build(es, &w); err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 func TestBuild10kMatchesAll(t *testing.T) {

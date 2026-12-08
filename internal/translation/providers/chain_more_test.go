@@ -3,6 +3,7 @@ package providers_test
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -37,7 +38,13 @@ func TestChainContextCancelStops(t *testing.T) {
 	b := fake.New(providers.KindDeepL, false)
 	ch, reg := chainOf(t, cfg0, spec{"a", 1, a}, spec{"b", 2, b})
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() { time.Sleep(20 * time.Millisecond); cancel() }()
+	go func() {
+		// cancel only once the call is in flight (a is blocked in its latency wait): no sleep, no race with the start
+		for deadline := time.Now().Add(30 * time.Second); a.Calls() == 0 && time.Now().Before(deadline); {
+			runtime.Gosched()
+		}
+		cancel()
+	}()
 	_, err := ch.Translate(ctx, in("x"))
 	if !errors.Is(err, context.Canceled) || b.Calls() != 0 {
 		t.Fatalf("err=%v b=%d", err, b.Calls())
@@ -51,7 +58,9 @@ func TestChainContextCancelStops(t *testing.T) {
 
 func TestChainCallTimeoutFallsThrough(t *testing.T) {
 	a := fake.Slow(providers.KindGoogle, time.Minute)
-	ch, _ := chainOf(t, providers.ChainConfig{CallTimeout: 20 * time.Millisecond, MaxCalls: 5}, spec{"a", 1, a}, spec{"b", 2, fake.New(providers.KindDeepL, false)})
+	// The timeout applies to b's call too, so it must be far above b's instant answer; a only ends by the timeout.
+	// 400 ms is 20x the former 20 ms and the only wall-clock dependency left: the chain has no clock seam.
+	ch, _ := chainOf(t, providers.ChainConfig{CallTimeout: 400 * time.Millisecond, MaxCalls: 5}, spec{"a", 1, a}, spec{"b", 2, fake.New(providers.KindDeepL, false)})
 	res, err := ch.Translate(context.Background(), in("x"))
 	if err != nil || res.Served[0] != "b" || res.Attempts[0].Class != providers.ClassTransient {
 		t.Fatalf("%v %+v", err, res.Attempts)
