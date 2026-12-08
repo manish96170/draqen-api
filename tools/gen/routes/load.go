@@ -14,6 +14,9 @@ import (
 // generatedArtifacts are the merged contracts F28 writes next to the fragments; reading them would duplicate every operation.
 var generatedArtifacts = map[string]bool{"openapi.yaml": true, "openapi.public.yaml": true}
 
+// designedStability marks a fragment whose operations are in the contract but not built: they are validated, not emitted.
+const designedStability = "designed"
+
 var paramRe = regexp.MustCompile(`\{[^}]*\}`)
 
 func prefixOf(doc map[string]any, def string) string {
@@ -55,6 +58,9 @@ func parseDocWith(ds *docSet, file string, data []byte, defPrefix string, p *Pro
 				out = append(out, e)
 			}
 		}
+	}
+	if doc["x-draqen-stability"] == designedStability {
+		return nil // every operation was checked above; none has a handler yet, so no route is generated (the boot refuses routes without one)
 	}
 	return out
 }
