@@ -1,0 +1,29 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "codeBlock",
+    "content": [
+     {
+      "type": "text",
+      "text": "fmt.Println(\"<hi>\")\n"
+     }
+    ],
+    "attrs": {
+     "language": "go"
+    }
+   },
+   {
+    "type": "codeBlock",
+    "content": [
+     {
+      "type": "text",
+      "text": "plain <b>x</b> & more"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "bold italic strike",
+      "marks": [
+       {
+        "type": "bold"
+       },
+       {
+        "type": "italic"
+       },
+       {
+        "type": "strike"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " "
+     },
+     {
+      "type": "text",
+      "text": "code bold",
+      "marks": [
+       {
+        "type": "bold"
+       },
+       {
+        "type": "code"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " "
+     },
+     {
+      "type": "text",
+      "text": "all",
+      "marks": [
+       {
+        "type": "bold"
+       },
+       {
+        "type": "italic"
+       },
+       {
+        "type": "strike"
+       },
+       {
+        "type": "code"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

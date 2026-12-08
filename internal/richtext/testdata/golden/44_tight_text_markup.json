@@ -1,0 +1,33 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "a**b**c"
+     },
+     {
+      "type": "text",
+      "text": "*"
+     },
+     {
+      "type": "text",
+      "text": "_"
+     },
+     {
+      "type": "text",
+      "text": "__"
+     },
+     {
+      "type": "text",
+      "text": "`"
+     }
+    ]
+   }
+  ]
+ }
+}

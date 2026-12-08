@@ -1,0 +1,17 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "&amp; &lt; &copy; &#35; &quot; AT&T 5 > 3 && 2 < 4"
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,44 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "bold link",
+      "marks": [
+       {
+        "type": "bold"
+       },
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/"
+        }
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": " and "
+     },
+     {
+      "type": "text",
+      "text": "plain",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/p"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

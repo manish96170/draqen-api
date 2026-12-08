@@ -1,0 +1,53 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "bulletList",
+    "content": [
+     {
+      "type": "listItem",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "item"
+         }
+        ]
+       },
+       {
+        "type": "codeBlock",
+        "content": [
+         {
+          "type": "text",
+          "text": "x\n\ny"
+         }
+        ],
+        "attrs": {
+         "language": "js"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "blockquote",
+    "content": [
+     {
+      "type": "codeBlock",
+      "content": [
+       {
+        "type": "text",
+        "text": "q1\n\nq2"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

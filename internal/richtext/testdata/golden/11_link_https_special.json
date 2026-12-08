@@ -1,0 +1,29 @@
+{
+ "schema": 1,
+ "doc": {
+  "type": "doc",
+  "content": [
+   {
+    "type": "paragraph",
+    "content": [
+     {
+      "type": "text",
+      "text": "see "
+     },
+     {
+      "type": "text",
+      "text": "the (docs)",
+      "marks": [
+       {
+        "type": "link",
+        "attrs": {
+         "href": "https://example.com/a_(b)?q=\"x\"&r=1&amp;s=[2]"
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}
