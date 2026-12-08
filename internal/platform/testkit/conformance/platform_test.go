@@ -78,6 +78,9 @@ func TestEveryFragmentLoads(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if doc.Extensions["x-draqen-stability"] == "designed" {
+				return // designed: in the contract, no handler yet; the routes generator emits no route for it
+			}
 			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "rules.yaml" {
 				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; rules.yaml runs in internal/rules/http)", base, n)
 			}

@@ -1,5 +1,427 @@
-# Placeholder. Owner feature: F28. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F28 (F28-U01). Pasted from features/F28-sdks-cli-mcp-explorer.md section 4, see PASTE-LOG.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are absolute (/v1/... and the two root paths /mcp and /.well-known/...): the fragment servers url is / and every path item repeats it, because the merged file declares /v1 once for all fragments.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen developer-platform (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: { title: Draqen developer platform, version: 1.0.0, description: "Explorer token, capabilities, usage, OpenAPI document and MCP settings (F28)" }
+servers: [{ url: / }]
+tags:
+  - name: developer-platform
+    description: Version, usage, spec, MCP settings
+paths:
+  /v1/openapi.json:
+    servers: [{ url: / }]
+    get:
+      operationId: getOpenApiDocument
+      x-slice: a
+      tags: [developer-platform]
+      summary: The OpenAPI document of this instance (public surface only, `x-internal` operations removed)
+      x-permissions: [api.explorer.use]
+      x-entitlement: api
+      x-cost: { base: 5 }
+      parameters:
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        '200':
+          description: OpenAPI 3.1 JSON. `ETag` = sha256 of the document; `Cache-Control private, max-age=300`
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        '304': { description: Not modified }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+  /v1/explorer/token:
+    servers: [{ url: / }]
+    post:
+      operationId: createExplorerToken
+      x-slice: a
+      x-write-envelope: bare
+      tags: [developer-platform]
+      summary: Short-lived scoped token for the in-app explorer (D-06); first-party session only
+      x-permissions: [api.explorer.use]
+      x-entitlement: api
+      x-cost: { base: 5 }
+      x-reveal-once: true
+      x-audit: log
+      description: "First-party session only. Explorer tokens are refused here and on every operation with x-mints-secret. Proposed limit, unverified (R2-O5), 10 mints per session per hour; not declared as an extension until R2-O5 is verified."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allow_writes: { type: boolean, default: false, description: "true only after the explorer guard toggle; token scope becomes read+write" }
+      responses:
+        '201':
+          description: token shown to the page once; expires in at most 15 minutes, dies with the session
+          content:
+            application/json:
+              schema: { type: object, required: [token, expires_at, scopes], properties: { token: { type: string }, expires_at: { type: string, format: date-time }, scopes: { type: array, items: { type: string, enum: [read, write] } } } }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /v1/capabilities:
+    servers: [{ url: / }]
+    get:
+      operationId: getCapabilities
+      x-slice: a
+      tags: [developer-platform]
+      summary: Entitlement keys and enabled features of the calling workspace (the embedded public spec carries no per-plan annotation, R2-X6)
+      x-permissions: [authenticated]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      responses:
+        '200':
+          description: capabilities
+          content:
+            application/json:
+              schema: { type: object, required: [entitlements], properties: { entitlements: { type: array, items: { type: string } }, mcp_enabled: { type: boolean }, explorer_enabled: { type: boolean } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+  /v1/api/usage:
+    servers: [{ url: / }]
+    get:
+      operationId: getApiUsage
+      x-slice: a
+      tags: [developer-platform]
+      summary: Rate-limit and cost usage for the workspace and for me
+      x-permissions: [api.usage.read]
+      x-entitlement: api
+      x-cost: { base: 5 }
+      parameters:
+        - name: window
+          in: query
+          schema: { type: string, enum: [24h, 7d, 30d], default: 24h }
+        - name: subject
+          in: query
+          description: me = my credentials only; workspace = all subjects (needs the atom at workspace scope)
+          schema: { type: string, enum: [me, workspace], default: me }
+      responses:
+        '200':
+          description: Usage
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiUsage' }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+  /v1/mcp:
+    servers: [{ url: / }]
+    get:
+      operationId: getMcpSettings
+      x-slice: b
+      tags: [developer-platform]
+      summary: MCP server status, endpoint URL and the tools available to me
+      x-permissions: [mcp.use]
+      x-entitlement: mcp
+      x-cost: { base: 2 }
+      responses:
+        '200':
+          description: Settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/McpSettings' }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+    patch:
+      operationId: updateMcpSettings
+      x-slice: b
+      x-write-envelope: issue-family
+      tags: [developer-platform]
+      summary: Enable or disable MCP, edit the per-scope tool allow-list
+      x-permissions: [mcp.manage]
+      x-entitlement: mcp
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/McpSettingsPatch' }
+            example: { enabled: true, tool_allowlist: { admin: [] }, expected_version: 3 }
+      responses:
+        '200':
+          description: "{ success, mcp_settings, last_sync_id }"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, mcp_settings]
+                properties:
+                  success: { type: boolean }
+                  mcp_settings: { $ref: '#/components/schemas/McpSettings' }
+                  last_sync_id: { type: integer, format: int64 }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+  /v1/mcp/tools:
+    servers: [{ url: / }]
+    get:
+      operationId: listMcpTools
+      x-slice: b
+      tags: [developer-platform]
+      summary: Catalogue of compiled-in MCP tools (name, scope, atoms, enabled per allow-list)
+      x-permissions: [mcp.manage]
+      x-entitlement: mcp
+      x-cost: { base: 3 }
+      responses:
+        '200':
+          description: Tools
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: { $ref: '#/components/schemas/McpToolInfo' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+  /v1/mcp/usage-log:
+    servers: [{ url: / }]
+    get:
+      operationId: listMcpUsageLog
+      x-slice: b
+      tags: [developer-platform]
+      summary: MCP usage log (90 days), keyset paginated
+      x-permissions: [mcp.manage]
+      x-entitlement: mcp
+      x-cost: { base: 10 }
+      x-draqen-paginated: true
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - name: tool
+          in: query
+          schema: { type: string }
+        - name: user_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: outcome
+          in: query
+          schema: { $ref: '#/components/schemas/McpOutcome' }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, page_info]
+                properties:
+                  nodes:
+                    type: array
+                    items: { $ref: '#/components/schemas/McpUsageEntry' }
+                  page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+  /mcp:
+    servers: [{ url: / }]
+    post:
+      operationId: mcpRpc
+      x-slice: b
+      x-write-envelope: bare
+      tags: [developer-platform]
+      summary: MCP streamable HTTP endpoint (JSON-RPC 2.0, stateless, JSON responses only)
+      x-permissions: [mcp.use]
+      x-entitlement: mcp
+      x-cost: { base: 1 }
+      x-internal: false
+      parameters:
+        - name: MCP-Protocol-Version
+          in: header
+          schema: { type: string, example: '2025-06-18' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JsonRpcRequest' }
+      responses:
+        '200':
+          description: JSON-RPC response (tool errors are results with isError=true, protocol errors are JSON-RPC errors)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JsonRpcResponse' }
+        '202': { description: "Notification accepted, no body" }
+        '401':
+          description: Missing or invalid token; `WWW-Authenticate` points to the protected-resource metadata
+          headers:
+            WWW-Authenticate: { schema: { type: string } }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    get:
+      operationId: mcpStreamNotSupported
+      x-slice: b
+      tags: [developer-platform]
+      summary: Server-initiated stream is not offered at launch
+      x-permissions: [none]
+      x-entitlement: null
+      security: []
+      responses:
+        '405': { description: "Method not allowed, header Allow POST" }
+  /.well-known/oauth-protected-resource:
+    servers: [{ url: / }]
+    get:
+      operationId: getOAuthProtectedResourceMetadata
+      x-slice: c
+      tags: [developer-platform]
+      summary: RFC 9728 metadata for /mcp
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      responses:
+        '200':
+          description: Metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resource, authorization_servers]
+                properties:
+                  resource: { type: string, format: uri }
+                  authorization_servers:
+                    type: array
+                    items: { type: string, format: uri }
+                  scopes_supported:
+                    type: array
+                    items: { type: string, enum: [read, write, admin] }
+                  bearer_methods_supported:
+                    type: array
+                    items: { type: string, enum: [header] }
+components:
+  schemas:
+    ApiUsage:
+      type: object
+      required: [window, limits, series, top_endpoints]
+      properties:
+        window: { type: string, enum: [24h, 7d, 30d] }
+        limits:
+          type: object
+          required: [requests_per_hour, cost_per_hour, max_request_cost, plan_multiplier]
+          properties:
+            requests_per_hour: { type: integer }
+            cost_per_hour: { type: integer, format: int64 }
+            max_request_cost: { type: integer }
+            plan_multiplier: { type: number }
+        current:
+          type: object
+          description: live bucket levels from rate_limit_buckets for the calling subject
+          properties:
+            requests_remaining: { type: integer }
+            cost_remaining: { type: integer, format: int64 }
+            reset_at: { type: integer, format: int64, description: UTC epoch ms }
+        series:
+          type: array
+          items:
+            type: object
+            required: [hour, requests, cost, throttled]
+            properties:
+              hour: { type: string, format: date-time }
+              requests: { type: integer }
+              cost: { type: integer, format: int64 }
+              throttled: { type: integer }
+              deprecated_calls: { type: integer }
+        top_endpoints:
+          type: array
+          items:
+            type: object
+            properties:
+              operation_id: { type: string }
+              requests: { type: integer }
+              cost: { type: integer, format: int64 }
+    McpSettings:
+      type: object
+      required: [enabled, endpoint_url, tool_allowlist, version]
+      properties:
+        enabled: { type: boolean }
+        include_restricted: { type: boolean, default: false, description: R2-S4; false means security-level issues never reach any tool }
+        include_internal: { type: boolean, default: false, description: R2-S4; false means internal comments and fields never reach any tool }
+        preset: { type: string, enum: [read_only, triage, support, full, custom], description: derived from the allow-list; not stored }
+        endpoint_url: { type: string, format: uri, example: 'https://acme.draqen.example/mcp' }
+        tool_allowlist: { $ref: '#/components/schemas/McpAllowlist' }
+        calls_per_hour: { type: [integer, 'null'], minimum: 1 }
+        available_tools:
+          type: array
+          description: tools the calling credential may use (scope and allow-list applied); present on GET only
+          items: { type: string }
+        version: { type: integer }
+        updated_at: { type: string, format: date-time }
+    McpAllowlist:
+      type: object
+      properties:
+        read: { type: array, items: { type: string } }
+        write: { type: array, items: { type: string } }
+        admin: { type: array, items: { type: string } }
+    McpSettingsPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        enabled: { type: boolean }
+        include_restricted: { type: boolean, description: needs mcp.manage and acknowledge_warning=true when turned on }
+        include_internal: { type: boolean, description: needs mcp.manage and acknowledge_warning=true when turned on }
+        acknowledge_warning: { type: boolean }
+        preset: { type: string, enum: [read_only, triage, support, full], description: fills tool_allowlist; ignored when tool_allowlist is also sent }
+        tool_allowlist: { $ref: '#/components/schemas/McpAllowlist' }
+        calls_per_hour: { type: [integer, 'null'], minimum: 1 }
+        expected_version: { type: integer }
+    McpToolInfo:
+      type: object
+      required: [name, scope, description, enabled]
+      properties:
+        name: { type: string }
+        title: { type: string }
+        description: { type: string }
+        scope: { type: string, enum: [read, write, admin] }
+        atoms: { type: array, items: { type: string }, description: "derived from operations.json (the backing operation's x-permissions), never hand-written (A17)" }
+        read_only: { type: boolean, description: MCP tool annotation readOnlyHint (D-05) }
+        destructive: { type: boolean, description: "MCP tool annotation destructiveHint; true for delete_comment, save_customer and any tool that removes or overwrites (D-05)" }
+        enabled: { type: boolean }
+    McpOutcome:
+      type: string
+      enum: [ok, denied_scope, denied_allowlist, denied_permission, not_found, validation_failed, gate_failed, ratelimited, error]
+    McpUsageEntry:
+      type: object
+      required: [id, created_at, user_id, tool, outcome, duration_ms]
+      properties:
+        id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        user_id: { type: string, format: uuid }
+        credential_kind: { type: string, enum: [api_key, oauth] }
+        credential_id: { type: [string, 'null'], format: uuid }
+        client_name: { type: [string, 'null'] }
+        tool: { type: string }
+        outcome: { $ref: '#/components/schemas/McpOutcome' }
+        duration_ms: { type: integer }
+        cost: { type: integer }
+        target_count: { type: integer, minimum: 0, maximum: 32767, description: Number of resolved targets; no identifier is ever stored or returned (R2-S6) }
+        request_id: { type: string }
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method]
+      properties:
+        jsonrpc: { type: string, const: '2.0' }
+        id: { type: [string, integer, 'null'] }
+        method: { type: string, examples: [initialize, tools/list, tools/call, ping] }
+        params: { type: object, additionalProperties: true }
+    JsonRpcResponse:
+      type: object
+      required: [jsonrpc]
+      properties:
+        jsonrpc: { type: string, const: '2.0' }
+        id: { type: [string, integer, 'null'] }
+        result: { type: object, additionalProperties: true }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: integer }
+            message: { type: string }
+            data: { type: object, additionalProperties: true }
