@@ -13,6 +13,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/obs"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
+	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
 // ErrRelayPublisher: a worker or scheduler in QUEUE_MODE=sqs has no publisher for the outbox relay. The SQS queue has no fenced publish
@@ -31,8 +32,13 @@ type Plan struct {
 	Settings bootstrap.Settings
 	Options  bootstrap.Options
 	SSM      *bootstrap.SSMCache // nil when the process has no SSM client
-	OnDead   DeadRecorder        // records a message that SQS will redrive to the DLQ; nil until the recorder exists (open item)
-	mods     []bootstrap.Module
+	OnDead   DeadRecorder        // records a message that SQS will redrive to the DLQ; set by a test, else built by DeadRecorderFor
+	// Workspaces is the tenancy.WorkspaceResolver of the DLQ recorder (the extension point of B52-4); nil means no recorder can be built.
+	Workspaces tenancy.WorkspaceResolver
+	CatchUp    CatchUpConfig // the explicit catch-up switch (EVENTS_CATCHUP), worker profile only
+	Objects    *ObjectConfig // the S3 store (OBJECT_STORE=s3); nil when off
+	s3         S3Opener
+	mods       []bootstrap.Module
 }
 
 // NewPlan parses the environment for profile p (every missing or malformed variable is reported together) and prepares Options. It dials
@@ -60,7 +66,7 @@ func NewPlan(in Inputs, p bootstrap.Profile) (*Plan, error) {
 	}
 	raw := o.Lookup
 	o.Lookup = RuntimeLookup(raw, p)
-	pl := &Plan{Profile: p, OnDead: in.OnDead}
+	pl := &Plan{Profile: p, OnDead: in.OnDead, Workspaces: in.Workspaces, s3: in.S3}
 	if in.SSM != nil {
 		pl.SSM = bootstrap.NewSSMCache(in.SSM)
 		o.SSM = pl.SSM
@@ -71,6 +77,9 @@ func NewPlan(in Inputs, p bootstrap.Profile) (*Plan, error) {
 		return nil, err
 	}
 	pl.Settings = st
+	if err := pl.configure(raw); err != nil {
+		return nil, err
+	}
 	pl.mods = append([]bootstrap.Module{PlatformRoutes{Release: st.Release, GitSHA: st.GitSHA}}, append(platform.Modules(), in.Modules...)...)
 	return pl, nil
 }

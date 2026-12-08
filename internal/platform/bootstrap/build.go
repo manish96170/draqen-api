@@ -81,7 +81,7 @@ func (o Options) missing(st Settings, pools Pools) (m []string) {
 	}
 	need(o.Snapshots != nil, "Snapshots (authz.SnapshotLoader)")
 	need(o.AuthzCatalog != nil, "AuthzCatalog (authz.Registry)")
-	need(o.FlagsSource != nil, "FlagsSource (flags.Source)")
+	need(o.FlagsSource != nil || o.FlagsFor != nil, "FlagsSource (flags.Source)")
 	need(o.Catalogue != nil, "Catalogue (events.Catalogue)")
 	need(o.LimiterStore != nil || systemPool(st, pools), "LimiterStore (ratelimit.Store; the api profile has no system pool)")
 	need(st.Queue != QueueSQS || st.QueuePrefix == "" || len(o.QueueNames) > 0 || len(st.QueueURLs) > 0,

@@ -44,7 +44,7 @@ func TestModuleConsumersFeedTheSealedRegistryOfTheEventsWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, hs, err := build(context.Background(), p, roleEvents, false)
+	app, hs, _, err := build(context.Background(), p, roleEvents, false)
 	if err != nil {
 		t.Fatal(err)
 	}

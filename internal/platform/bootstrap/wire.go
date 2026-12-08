@@ -83,7 +83,13 @@ func (w *wiring) config(context.Context) (err error) {
 }
 
 func (w *wiring) flags(context.Context) (err error) {
-	w.a.Flags, err = flags.New(flags.Deps{Source: w.o.FlagsSource, Clock: w.a.Clock, Metrics: w.a.Obs})
+	src := w.o.FlagsSource
+	if src == nil {
+		if src, err = w.o.FlagsFor(w.a.DB); err != nil {
+			return err
+		}
+	}
+	w.a.Flags, err = flags.New(flags.Deps{Source: src, Clock: w.a.Clock, Metrics: w.a.Obs})
 	return err
 }
 
