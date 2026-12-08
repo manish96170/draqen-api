@@ -42,7 +42,7 @@ type claim struct {
 	id            uuid.UUID
 	token         string
 	ws            uuid.UUID
-	kind          string
+	queue, kind   string
 	group, dedupe string
 	attempts, max int
 	prevStart     *time.Time // started_at before the claim, put back by release

@@ -22,7 +22,10 @@ func (p *Plan) configure(raw bootstrap.Lookup) error {
 		return err
 	}
 	if p.Profile == db.ProfileWorker {
-		p.CatchUp, err = parseCatchUp(get, p.Settings.DB.PoolMax, lambda)
+		if p.CatchUp, err = parseCatchUp(get, p.Settings.DB.PoolMax, lambda); err != nil {
+			return err
+		}
+		p.JobsSQS, err = parseJobsSQS(get, p.Settings.Queue, lambda)
 	}
 	return err
 }

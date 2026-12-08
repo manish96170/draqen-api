@@ -100,6 +100,7 @@ var definerPins = map[string]string{
 	"audit.write(text,text,text,text,uuid,jsonb)":                                                      "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, audit",
 	"ops.next_sync_id(integer)":                                                                        "draqen_definer|draqen_app,draqen_definer,draqen_worker|search_path=pg_catalog, ops",
 	"ops.system_job_payload(uuid,text)":                                                                "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog",
+	"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)":                 "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
 	"ops.system_outbox_envelope(uuid,timestamp with time zone)":                                        "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
 	"ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)": "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
 	"ops.limiter_read_bucket(uuid,text,text,text)":                                                     "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",

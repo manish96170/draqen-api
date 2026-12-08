@@ -79,9 +79,9 @@ func (s *SQS) entry(m Message) (BatchEntry, error) {
 // DecodeSQSBody rebuilds the Message of an SQS body for queueName. Group and dedupe keys come from the body, never from the SQS
 // attributes (those are the scoped ids). An unknown version or a missing kind is ErrBadMessage: a retry cannot fix it.
 //
-// OPEN (contract gap): Message has no id field, so the body carries no job id and the adapter cannot give a handler the id of a jobs
-// row; jobs.Runner needs it (jobs.Enqueue would have to pass it). On a standard queue DedupeKey is carried but not enforced by SQS:
-// deliveries are at least once and handlers must be idempotent.
+// A job message carries no jobs row id in the Message: its Payload is the pointer {"v":1,"job_id":...} (see PointerHandler, F00-U120), and the runner
+// resolves the id through the claim function. On a standard queue DedupeKey is carried but not enforced by SQS: deliveries are at least once and handlers
+// must be idempotent.
 func DecodeSQSBody(queueName, body string) (Message, error) {
 	var b sqsBody
 	if err := json.Unmarshal([]byte(body), &b); err != nil {

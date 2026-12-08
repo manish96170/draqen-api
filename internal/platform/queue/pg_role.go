@@ -37,6 +37,8 @@ var (
 //	               not a member of draqen_app, no BYPASSRLS, not a superuser
 //	draqen_app     SELECT, INSERT, UPDATE (the same write columns) ON jobs under the ws_isolation policy; SELECT ON job_kinds
 //	jobs           ENABLE and FORCE ROW LEVEL SECURITY
+//
+// The SQS jobs pointer runner (F00-U120) adds one definer function, ops.claim_job_by_id, with its own check in RunByID; see ROLES-GRANTS.md.
 const RoleContract = "see the doc comment"
 
 const contractSQL = `SELECT

@@ -53,6 +53,8 @@ type PG struct {
 	opts  PGOpts
 	cfg   PGConfig
 	ready roleGate
+	// readyByID caches the gate of RunByID (the claim-by-id function), kept apart so the container paths never depend on it.
+	readyByID roleGate
 }
 
 var _ Queue = (*PG)(nil)

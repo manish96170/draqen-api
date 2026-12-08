@@ -16,6 +16,7 @@ var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"audit.write(text,text,text,text,uuid,jsonb)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, audit", "writes an unsealed row for the context workspace"},
 	{"ops.next_sync_id(integer)", "draqen_definer", "draqen_app,draqen_definer,draqen_worker", "pg_catalog, ops", "allocates for the context workspace"},
 	{"ops.system_job_payload(uuid,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog", "payload of a running job with workspace NULL and the caller's lock token"},
+	{"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "claims the ONE job of the id for the caller (the workspace is the row's, never an argument); the payload only with the outcome claimed"},
 	{"ops.system_outbox_envelope(uuid,timestamp with time zone)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "envelope of an instance row (workspace NULL) only"},
 	{"ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "the one bucket (workspace, kind, id, dimension); a key of another workspace is refused (23505)"},
 	{"ops.limiter_read_bucket(uuid,text,text,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "the one bucket (workspace, kind, id, dimension); a key of another workspace returns no row"},
