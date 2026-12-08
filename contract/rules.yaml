@@ -1,5 +1,78 @@
-# Placeholder. Owner feature: F18. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
+# Owner feature: F18. Until F18's section 4 is pasted whole, this fragment carries the operations built so far (F18-04: ruleRegistry).
 # Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
 openapi: 3.1.0
-info: {title: draqen rules (placeholder), version: 0.0.0}
-paths: {}
+info: { title: Draqen rules, version: 1.0.0, description: Rules engine (F18) }
+servers: [{ url: /v1 }]
+tags: [{ name: rules }]
+paths:
+  /rules/registry:
+    get:
+      operationId: ruleRegistry
+      tags: [rules]
+      summary: Triggers, actions and smart-value namespaces with labels i18n keys and entitlement flags (drives the builder)
+      description: The code-level registries of F18 8.4. Static for a given release, the same for every workspace, in a stable order; entitlement keys say what a plan needs, they are not filtered per caller.
+      x-auth: bearer
+      x-module: rules
+      x-permissions: [rule.read]
+      x-entitlement: rules
+      x-cost: { base: 1 }
+      x-idempotent: false
+      responses:
+        "200": { description: Registry, content: { application/json: { schema: { $ref: '#/components/schemas/Registry' } } } }
+        "401": { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        "403": { $ref: 'common.yaml#/components/responses/Forbidden' }
+        "429": { $ref: 'common.yaml#/components/responses/RateLimited' }
+components:
+  schemas:
+    Registry:
+      type: object
+      required: [version, triggers, actions, namespaces, filters]
+      properties:
+        version: { type: integer, description: Registry version }
+        triggers: { type: array, items: { $ref: '#/components/schemas/RegistryTrigger' } }
+        actions: { type: array, items: { $ref: '#/components/schemas/RegistryAction' } }
+        namespaces: { type: array, items: { $ref: '#/components/schemas/RegistryNamespace' } }
+        filters: { type: array, items: { type: string }, description: smart-value filter names }
+    RegistryTrigger:
+      type: object
+      required: [id, label_key, phase, events, subject_type, namespaces, filters, entitlement]
+      properties:
+        id: { type: string, description: "One of the ten trigger ids (schema TriggerType in the F18 section 4)" }
+        label_key: { type: string }
+        phase: { type: string, enum: [launch, loops] }
+        events: { type: array, items: { type: string }, description: Catalogue event types that feed the trigger }
+        subject_type: { type: string }
+        namespaces: { type: array, items: { type: string }, description: Smart-value namespaces the trigger provides }
+        filters: { type: array, items: { $ref: '#/components/schemas/RegistryFilterField' } }
+        entitlement: { type: string, description: "Entitlement key the trigger needs, empty when none" }
+    RegistryFilterField:
+      type: object
+      required: [key, type]
+      properties:
+        key: { type: string }
+        type: { type: string, enum: [string, uuid, integer, enum, any] }
+        values: { type: array, items: { type: string }, description: Allowed values of an enum filter }
+    RegistryAction:
+      type: object
+      required: [id, label_key, phase, kind, entitlement]
+      properties:
+        id: { type: string, description: Action registry key }
+        label_key: { type: string }
+        phase: { type: string, enum: [launch, loops] }
+        kind: { type: string, enum: [rule, loop] }
+        entitlement: { type: string, description: "Entitlement key the action needs, empty when none" }
+    RegistryNamespace:
+      type: object
+      required: [name, label_key, templates_only, leaves]
+      properties:
+        name: { type: string }
+        label_key: { type: string }
+        templates_only: { type: boolean, description: "Valid only in templates, replaced at instantiate" }
+        leaves: { type: array, items: { $ref: '#/components/schemas/RegistryLeaf' } }
+    RegistryLeaf:
+      type: object
+      required: [path, type, taint]
+      properties:
+        path: { type: string, description: "Pattern: * is one name segment, [] an index, a final ** one or more segments" }
+        type: { type: string, enum: [string, integer, number, boolean, uuid, timestamp, list, object, any] }
+        taint: { type: string, enum: [customer_safe, internal], description: internal values never reach an external sink }
