@@ -34,6 +34,25 @@ type htracker struct {
 	attr    string
 	raw     string
 	tail    string // last two characters, to find --> in a comment
+	val     string // literal text of the current quoted attribute value so far (bounded)
+	valExpr bool   // an expression already sits in the current quoted value
+}
+
+const maxValPrefix = 512
+
+// rawEnd recognises the HTML "appropriate end tag" of a raw-text element at s[i]: "</", the element name in any
+// letter case, then whitespace, '/' or '>'. Anything else (including a name that continues, or text that ends
+// before the delimiter) stays raw text. plaintext never ends. Returns the bytes consumed beyond s[i].
+func (h *htracker) rawEnd(s string, i int) int {
+	n := len(h.raw)
+	if h.raw == "plaintext" || len(s)-i < n+3 || !strings.EqualFold(s[i:i+2+n], "</"+h.raw) {
+		return 0
+	}
+	if d := s[i+2+n]; !isHTMLSpace(d) && d != '/' && d != '>' {
+		return 0
+	}
+	h.st, h.closing, h.tag = hTagName, true, h.raw
+	return 1 + n
 }
 
 func isHTMLSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
@@ -66,9 +85,8 @@ func (h *htracker) feed(s string) {
 		case hTagOpen:
 			i += h.tagOpen(s, i)
 		case hRaw:
-			if c == '<' && len(s)-i >= len(h.raw)+2 && strings.EqualFold(s[i:i+2+len(h.raw)], "</"+h.raw) {
-				h.st, h.closing, h.tag = hTagName, true, h.raw
-				i += 1 + len(h.raw)
+			if c == '<' {
+				i += h.rawEnd(s, i)
 			}
 		case hComment:
 			if c == '>' && h.tail == "--" {

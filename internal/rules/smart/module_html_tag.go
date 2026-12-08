@@ -25,6 +25,8 @@ func (h *htracker) inTag(c byte) {
 	case hDouble, hSingle:
 		if c == map[hstate]byte{hDouble: '"', hSingle: '\''}[h.st] {
 			h.st, h.attr = hBeforeAttr, ""
+		} else if len(h.val) < maxValPrefix {
+			h.val += string([]byte{c})
 		}
 	case hUnquoted:
 		if isHTMLSpace(c) {
@@ -57,9 +59,9 @@ func (h *htracker) beforeValue(c byte) {
 	switch {
 	case isHTMLSpace(c):
 	case c == '"':
-		h.st = hDouble
+		h.st, h.val, h.valExpr = hDouble, "", false
 	case c == '\'':
-		h.st = hSingle
+		h.st, h.val, h.valExpr = hSingle, "", false
 	case c == '>':
 		h.endTag()
 	default:

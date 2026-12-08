@@ -28,6 +28,8 @@ type Expr struct {
 	Path    []Seg
 	Filters []Filter
 	Pos     int
+
+	urlStart bool // set by the HTML placement check: this expression starts a URL attribute value
 }
 
 // Seg is a name or a [n] index of a path.

@@ -27,6 +27,9 @@ func (s *state) evalExpr(e *Expr) (Value, error) {
 			return Value{}, errAt(CodeLimit, e.Pos, "intermediate value larger than %d bytes", MaxInputBytes)
 		}
 	}
+	if e.urlStart && s.sink == SinkHTML && !urlSchemeOK(v.raw()) {
+		return Value{}, &Error{Code: CodeURLScheme, Pos: e.Pos, Path: PathString(e.Path), Detail: "URL scheme not allowed"}
+	}
 	if s.env.External && v.Kind != KMissing && taintOf(v) != CustomerSafe {
 		return Value{}, &Error{Code: CodeInternalToExternal, Pos: e.Pos, Path: PathString(e.Path), Detail: "internal value in an external sink"}
 	}

@@ -33,6 +33,8 @@ func (t *Template) scanHTML() []*Error {
 		}
 		if why := h.placement(p.Expr); why != "" {
 			out = append(out, &Error{Code: CodeHTMLContext, Pos: p.Expr.Pos, Path: PathString(p.Expr.Path), Detail: why})
+		} else if h.st == hDouble || h.st == hSingle {
+			h.valExpr = true
 		}
 	}
 	return out
@@ -62,9 +64,7 @@ func (h *htracker) attrPlacement(e *Expr) string {
 	case h.attr == "style" || h.attr == "srcdoc":
 		return "expression in attribute " + h.attr
 	case urlAttrs[h.attr] || h.tag == "meta" && h.attr == "content":
-		if n := len(e.Filters); n == 0 || e.Filters[n-1].Name != "urlencode" {
-			return "expression in URL attribute " + h.attr + " needs urlencode as its last filter"
-		}
+		return h.urlPlacement(e)
 	}
 	return ""
 }
@@ -79,3 +79,22 @@ func (t *Template) sinkErrors(sink Sink) []*Error {
 
 // SinkErrors lets the publish validator run the placement check for the sink of a param.
 func (t *Template) SinkErrors(sink Sink) []*Error { return t.sinkErrors(sink) }
+
+// urlPlacement: the expression needs urlencode as its last filter, and the static text before it must be empty or a
+// safe prefix (see classifyURLPrefix). An expression that starts the value is also checked at runtime (urlSchemeOK).
+// After an earlier expression of the same value only the urlencode rule applies: the start was already judged.
+func (h *htracker) urlPlacement(e *Expr) string {
+	if n := len(e.Filters); n == 0 || e.Filters[n-1].Name != "urlencode" {
+		return "expression in URL attribute " + h.attr + " needs urlencode as its last filter"
+	}
+	if h.valExpr {
+		return ""
+	}
+	switch classifyURLPrefix(h.val) {
+	case urlBad:
+		return "URL attribute " + h.attr + " has a static prefix that is not a relative reference, #, ? or a static http(s)/mailto/tel URL"
+	case urlStart:
+		e.urlStart = true
+	}
+	return ""
+}

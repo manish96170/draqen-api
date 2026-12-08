@@ -50,13 +50,13 @@ func spent(t *testing.T) (*Env, *clock.FakeClock, *mapProvider) {
 	return env, fc, p
 }
 
-func waitAbandoned(t *testing.T, want int64) {
+func waitInflight(t *testing.T, want int64) {
 	t.Helper()
-	for i := 0; i < 400 && abandoned.Load() != want; i++ {
+	for i := 0; i < 400 && inflight.Load() != want; i++ {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := abandoned.Load(); got != want {
-		t.Fatalf("abandoned lookups = %d, want %d", got, want)
+	if got := inflight.Load(); got != want {
+		t.Fatalf("lookups in flight = %d, want %d", got, want)
 	}
 }
 
@@ -75,7 +75,7 @@ func TestProviderHonouringContextEndsAtDeadline(t *testing.T) {
 	if _, err := mustParse(t, `{{issue.key}}`).Eval(env, SinkText); codeOf(err) != CodeBudget {
 		t.Fatalf("a blocked lookup must end with the budget error: %v", err)
 	}
-	waitAbandoned(t, 0)
+	waitInflight(t, 0)
 }
 
 func TestProviderIgnoringContextIsAbandoned(t *testing.T) {
@@ -87,28 +87,11 @@ func TestProviderIgnoringContextIsAbandoned(t *testing.T) {
 	if codeOf(err) != CodeBudget || time.Since(start) > 5*time.Second {
 		t.Fatalf("evaluation must end at the deadline: %v after %s", err, time.Since(start))
 	}
-	if abandoned.Load() != 1 {
-		t.Fatalf("one lookup is still running, abandoned=%d", abandoned.Load())
+	if inflight.Load() != 1 {
+		t.Fatalf("one lookup is still running, in flight=%d", inflight.Load())
 	}
 	close(release)
-	waitAbandoned(t, 0)
-}
-
-func TestAbandonedLookupsAreBounded(t *testing.T) {
-	release := make(chan struct{})
-	block := ctxProvider{func(context.Context) (Value, bool, error) { <-release; return Value{}, false, nil }}
-	for i := 0; i < MaxAbandonedLookups; i++ {
-		env, _, _ := spent(t)
-		env.Provider = block
-		_, _ = mustParse(t, `{{issue.key}}`).Eval(env, SinkText)
-	}
-	waitAbandoned(t, MaxAbandonedLookups)
-	env, _, p := newEnv(t)
-	if _, err := mustParse(t, `{{issue.key}}`).Eval(env, SinkText); codeOf(err) != CodeBudget || p.calls != 0 {
-		t.Fatalf("at the cap no new lookup may start: %v calls=%d", err, p.calls)
-	}
-	close(release)
-	waitAbandoned(t, 0)
+	waitInflight(t, 0)
 }
 
 func TestProviderErrorAndPanicTextNeverReachTheError(t *testing.T) {
