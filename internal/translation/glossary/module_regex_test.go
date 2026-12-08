@@ -68,6 +68,8 @@ func TestRegexCountLimit(t *testing.T) {
 	}
 }
 
+// Go's regexp is linear by construction and has no step counter to read, so this keeps a wall-clock cut-off: 20 s is
+// over 70x the observed time (10 ms, 280 ms with -race), enough to separate "linear" from "exponential" under any load.
 func TestRegexNoBlowupOnHugeInput(t *testing.T) {
 	a := mustBuild(t, ent(1, `(a+)+$`, ModeRegex), ent(2, `(x+x+)+y`, ModeRegex))
 	text := strings.Repeat("a", 200_000) + "!"

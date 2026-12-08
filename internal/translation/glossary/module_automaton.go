@@ -25,15 +25,25 @@ type Automaton struct {
 	entries []Entry
 	regexes []regexEntry
 	nodes   int
+	work    *int // test seam, nil in production: counts trie steps and failure-link steps of Build
 }
 
 type edge struct{ node, r int }
+
+func (a *Automaton) tick() {
+	if a.work != nil {
+		*a.work++
+	}
+}
 
 func edgeKey(node int, r rune) edge { return edge{node, int(r)} }
 
 // Build compiles entries. Terms are normalised like term_normalized (leading
 // and trailing space dropped); regex entries go through CompileRegex.
-func Build(entries []Entry) (*Automaton, error) {
+func Build(entries []Entry) (*Automaton, error) { return build(entries, nil) }
+
+// build is Build with an optional counter of the work done (trie steps plus failure-link steps).
+func build(entries []Entry, work *int) (*Automaton, error) {
 	if len(entries) > MaxEntries {
 		return nil, fmt.Errorf("%w: %d", ErrTooManyEntry, len(entries))
 	}
@@ -41,7 +51,7 @@ func Build(entries []Entry) (*Automaton, error) {
 	for i := range entries {
 		runes += len(entries[i].Term)
 	}
-	a := &Automaton{edges: make(map[edge]int, runes+1)}
+	a := &Automaton{edges: make(map[edge]int, runes+1), work: work}
 	a.fail, a.dict, a.head = make([]int, 1, runes+1), []int{-1}, []int{-1}
 	child, sib, crune := []int{-1}, []int{-1}, []rune{0} // first child, next sibling, edge rune per node (BFS only)
 	for i := range entries {
@@ -69,6 +79,7 @@ func (a *Automaton) add(e Entry, child, sib *[]int, crune *[]rune) error {
 	}
 	node := int(0)
 	for _, r := range norm {
+		a.tick()
 		nx, ok := a.edges[edgeKey(node, r)]
 		if !ok {
 			nx = int(len(a.fail))
@@ -127,6 +138,7 @@ func (a *Automaton) link(child, sib []int, crune []rune) {
 		for c := child[u]; c >= 0; c = sib[c] {
 			f := a.fail[u]
 			for {
+				a.tick()
 				if t, ok := a.edges[edgeKey(f, crune[c])]; ok {
 					f = t
 					break

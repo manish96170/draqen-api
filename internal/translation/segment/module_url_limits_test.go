@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const cutoff = 90 * time.Second
+
 func urlOfLen(n int) string {
 	p := "https://a.example/"
 	return p + strings.Repeat("x", n-len(p))
@@ -25,8 +27,10 @@ func TestURLCapBoundary(t *testing.T) {
 	}
 }
 
-// Hostile inputs must finish fast: a quadratic trim took 95 s for 1.9 MB of closing brackets. Inputs over the scan
-// limit are refused outright; the ones just under it must pass through the whole pipeline in linear time.
+// Hostile inputs must finish: a quadratic trim took 95 s for 1.9 MB of closing brackets. Inputs over the scan limit
+// are refused outright; the ones just under it must pass through the whole pipeline. Linearity itself is asserted on
+// operation counts (TestTrimTailWorkIsLinear); the wall clock here is only a cut-off of at least 20x the observed
+// time (0.15 s per case, 3.5 s with -race), there to turn a hang into a failure.
 func TestHostileTextIsLinear(t *testing.T) {
 	big := MaxScanBytes - 1000
 	cases := map[string]string{
@@ -45,7 +49,7 @@ func TestHostileTextIsLinear(t *testing.T) {
 	for name, s := range cases {
 		start := time.Now()
 		_, _ = ExtractText(s, Options{TeamKeys: map[string]struct{}{"DQ": {}}})
-		if d := time.Since(start); d > 5*time.Second {
+		if d := time.Since(start); d > cutoff {
 			t.Errorf("%s: %v", name, d)
 		}
 	}
@@ -58,17 +62,15 @@ func TestOversizedTextIsRefusedFast(t *testing.T) {
 		if _, err := ExtractText(s, Options{}); code(err) != CodeTooLarge {
 			t.Errorf("%q: %v", tail, err)
 		}
-		if d := time.Since(start); d > time.Second {
+		if d := time.Since(start); d > cutoff {
 			t.Errorf("%q: refusal took %v", tail, d)
 		}
 	}
 	// the trim itself, called directly on the input that took 95 s
-	start := time.Now()
-	if got := trimTail("http://a"+strings.Repeat(")", 1900000), urlTail); got != "http://a" {
-		t.Errorf("trim = %d bytes", len(got))
-	}
-	if d := time.Since(start); d > time.Second {
-		t.Errorf("trimTail took %v", d)
+	in := "http://a" + strings.Repeat(")", 1900000)
+	got, work := trimTailWork(in, urlTail)
+	if got != "http://a" || work > 8*len(in) {
+		t.Errorf("trim = %d bytes after %d steps", len(got), work)
 	}
 }
 

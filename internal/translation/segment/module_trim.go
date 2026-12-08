@@ -59,10 +59,18 @@ func isWordAt(s string, i int, before bool) bool {
 // trimTail gives back, in one pass from the end, the characters of set and the closing brackets that have no opening
 // one in s (so "(a_(b))." keeps its brackets and "a)" loses one). The counts are made once: linear time.
 func trimTail(s string, set string) string {
+	out, _ := trimTailWork(s, set)
+	return out
+}
+
+// trimTailWork is trimTail plus the work it did: bytes counted plus runes given back. Tests assert it stays linear.
+func trimTailWork(s string, set string) (string, int) {
+	work := 4 * len(s)
 	open, closed := strings.Count(s, "("), strings.Count(s, ")")
 	sOpen, sClosed := strings.Count(s, "["), strings.Count(s, "]")
 	for len(s) > 0 {
 		r, n := utf8.DecodeLastRuneInString(s)
+		work++
 		switch {
 		case strings.ContainsRune(set, r):
 		case r == ')' && closed > open:
@@ -70,11 +78,11 @@ func trimTail(s string, set string) string {
 		case r == ']' && sClosed > sOpen:
 			sClosed--
 		default:
-			return s
+			return s, work
 		}
 		s = s[:len(s)-n]
 	}
-	return s
+	return s, work
 }
 
 // disjoint keeps, left to right, the longest span at each start and drops the ones that overlap a kept span.
