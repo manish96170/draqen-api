@@ -64,19 +64,27 @@ func TestBudgetIsSharedAcrossTemplates(t *testing.T) {
 	}
 }
 
+// One expression with eight filters costs nine steps: one for the expression and one per filter. The test counts
+// steps on the budget and probes the step cap at its exact boundary, so it does not depend on how long the
+// evaluation takes in real time.
 func TestFilterWorkIsCharged(t *testing.T) {
+	const src = `{{issue.key|trim|trim|trim|trim|trim|trim|trim|trim}}`
+	const cost = 9
 	env, _, _ := newEnv(t)
-	tpl := mustParse(t, repeat(`{{issue.key|trim|trim|trim|trim|trim|trim|trim|trim}}`, 100))
-	n := 0
-	for ; n < 1000; n++ {
-		if _, err := tpl.Eval(env, SinkText); err != nil {
-			if codeOf(err) != CodeBudget {
-				t.Fatal(err)
-			}
-			break
-		}
+	if _, err := mustParse(t, src).Eval(env, SinkText); err != nil {
+		t.Fatal(err)
 	}
-	if n < 100 || n > 125 {
-		t.Fatalf("expected the step cap to stop after about %d evaluations, stopped after %d", MaxSteps/900, n)
+	if env.Budget.steps != cost {
+		t.Fatalf("one expression with 8 filters must charge %d steps, charged %d", cost, env.Budget.steps)
+	}
+	fits, _, _ := newEnv(t)
+	fits.Budget.steps = MaxSteps - cost
+	if _, err := mustParse(t, src).Eval(fits, SinkText); err != nil {
+		t.Fatalf("%d steps left must be enough: %v", cost, err)
+	}
+	over, _, _ := newEnv(t)
+	over.Budget.steps = MaxSteps - cost + 1
+	if _, err := mustParse(t, src).Eval(over, SinkText); codeOf(err) != CodeBudget {
+		t.Fatalf("%d steps left must stop the filter chain: %v", cost-1, err)
 	}
 }
