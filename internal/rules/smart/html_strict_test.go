@@ -38,17 +38,19 @@ func strictSafe(t *Template) bool {
 }
 
 func strictRisky(s string) bool {
-	banned := []string{"!", "?", "script", "style", "svg", "math", "noscript", "template", "iframe", "object", "embed",
-		"applet", "frame", "noembed", "noframes", "xmp", "plaintext", "base", "meta", "link"}
+	banned := map[string]bool{"script": true, "style": true, "svg": true, "math": true, "noscript": true, "template": true,
+		"iframe": true, "object": true, "embed": true, "applet": true, "frame": true, "frameset": true, "noembed": true,
+		"noframes": true, "xmp": true, "plaintext": true, "base": true, "meta": true, "link": true}
 	for i := 0; i < len(s); i++ {
 		if s[i] != '<' {
 			continue
 		}
 		rest := strings.TrimPrefix(s[i+1:], "/")
-		for _, b := range banned {
-			if strings.HasPrefix(rest, b) {
-				return true
-			}
+		if strings.HasPrefix(rest, "!") || strings.HasPrefix(rest, "?") {
+			return true
+		}
+		if banned[rest[:strings.IndexAny(rest+">", " \t\n\r\f/>")]] {
+			return true
 		}
 	}
 	return false
