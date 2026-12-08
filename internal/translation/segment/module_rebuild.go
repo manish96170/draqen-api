@@ -32,6 +32,9 @@ func Rebuild(ex *Extraction, translated []string) ([]byte, error) {
 	}
 	byPath := make(map[string]int, len(ex.Blocks))
 	for i, b := range ex.Blocks {
+		if i >= len(translated) {
+			break
+		}
 		if err := Validate(b, ex.Mode, translated[i]); err != nil {
 			return nil, err
 		}
@@ -87,10 +90,10 @@ func inlineNodes(b Block, mode Mode, s string) []any {
 	for _, t := range toks {
 		text(t.Start)
 		pos = t.End
-		switch {
-		case t.Role == Open:
+		switch t.Role {
+		case Open:
 			marks = b.Runs[t.N].Marks
-		case t.Role == Close:
+		case Close:
 			marks = nil
 		default:
 			out = appendHeld(out, b.Atoms[t.N])
