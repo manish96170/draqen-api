@@ -1,0 +1,387 @@
+{
+  "$id": "https://github.com/manish96170/draqen-api/contract/draqen-config.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Generated from internal/platform/runtimecfg by TestSchemaInSync; do not edit. Secrets are references only. The compatibility matrix and cross-field rules are checked by the loader, not by this schema.",
+  "properties": {
+    "ai": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "none",
+            "bedrock",
+            "openai-compatible",
+            "vertex",
+            "ocigenai"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "db": {
+      "additionalProperties": false,
+      "properties": {
+        "app_dsn_ref": {
+          "pattern": "^(env|file|ssm|gcpsm|ocivault|vault)://[^\\s@?#]+$",
+          "type": "string"
+        },
+        "auth_dsn_ref": {
+          "pattern": "^(env|file|ssm|gcpsm|ocivault|vault)://[^\\s@?#]+$",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "pg",
+            "rds",
+            "rds-proxy",
+            "neon"
+          ],
+          "type": "string"
+        },
+        "pool": {
+          "additionalProperties": false,
+          "properties": {
+            "max": {
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "ssl_mode": {
+          "enum": [
+            "verify-full",
+            "require",
+            "disable"
+          ],
+          "type": "string"
+        },
+        "system_dsn_ref": {
+          "pattern": "^(env|file|ssm|gcpsm|ocivault|vault)://[^\\s@?#]+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "edge": {
+      "additionalProperties": false,
+      "properties": {
+        "trusted_proxies": {
+          "description": "CIDR list",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "verify_header": {
+          "pattern": "^[A-Za-z0-9-]{0,64}$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "keys": {
+      "additionalProperties": false,
+      "properties": {
+        "kek_ref": {
+          "pattern": "^[^\\s@]{1,256}$",
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "localfile",
+            "vault",
+            "aws-kms",
+            "gcp-kms",
+            "oci-vault"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "mail": {
+      "additionalProperties": false,
+      "properties": {
+        "in": {
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "enum": [
+                "none",
+                "ses",
+                "imap",
+                "smtp-listener"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "out": {
+          "additionalProperties": false,
+          "properties": {
+            "credentials_ref": {
+              "pattern": "^(env|file|ssm|gcpsm|ocivault|vault)://[^\\s@?#]+$",
+              "type": "string"
+            },
+            "host": {
+              "pattern": "^[A-Za-z0-9.-]{1,253}$",
+              "type": "string"
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "provider": {
+              "enum": [
+                "smtp",
+                "ses",
+                "none"
+              ],
+              "type": "string"
+            },
+            "starttls": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "objects": {
+      "additionalProperties": false,
+      "properties": {
+        "audit_anchor_mode": {
+          "enum": [
+            "lock",
+            "witness"
+          ],
+          "type": "string"
+        },
+        "buckets": {
+          "additionalProperties": false,
+          "properties": {
+            "audit": {
+              "pattern": "^[a-z0-9][a-z0-9.-]{2,62}$|^$",
+              "type": "string"
+            },
+            "exports": {
+              "pattern": "^[a-z0-9][a-z0-9.-]{2,62}$|^$",
+              "type": "string"
+            },
+            "files": {
+              "pattern": "^[a-z0-9][a-z0-9.-]{2,62}$|^$",
+              "type": "string"
+            },
+            "mail": {
+              "pattern": "^[a-z0-9][a-z0-9.-]{2,62}$|^$",
+              "type": "string"
+            },
+            "site": {
+              "pattern": "^[a-z0-9][a-z0-9.-]{2,62}$|^$",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "credentials_ref": {
+          "pattern": "^(env|file|ssm|gcpsm|ocivault|vault)://[^\\s@?#]+$",
+          "type": "string"
+        },
+        "endpoint": {
+          "description": "empty means the AWS endpoint of the region",
+          "pattern": "^https?://[^/@\\s]+(/.*)?$",
+          "type": "string"
+        },
+        "path": {
+          "description": "root directory of localfs",
+          "pattern": "^/[^\\x00]*$",
+          "type": "string"
+        },
+        "path_style": {
+          "type": "boolean"
+        },
+        "presign": {
+          "enum": [
+            "auto",
+            "post",
+            "put",
+            "proxy"
+          ],
+          "type": "string"
+        },
+        "provider": {
+          "enum": [
+            "s3compat",
+            "localfs"
+          ],
+          "type": "string"
+        },
+        "region": {
+          "pattern": "^[a-z0-9-]{2,32}$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "observability": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "minimal",
+            "standard",
+            "full"
+          ],
+          "type": "string"
+        },
+        "metrics": {
+          "enum": [
+            "none",
+            "prometheus",
+            "cloudwatch"
+          ],
+          "type": "string"
+        },
+        "traces": {
+          "enum": [
+            "none",
+            "otlp",
+            "xray"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "profile": {
+      "description": "deployment profile",
+      "enum": [
+        "lambda",
+        "fargate",
+        "container",
+        "vm",
+        "k8s",
+        "compose"
+      ],
+      "type": "string"
+    },
+    "public_base_url": {
+      "description": "public origin of the app, no credentials",
+      "pattern": "^https?://[^/@\\s]+(/.*)?$",
+      "type": "string"
+    },
+    "queue": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "postgres",
+            "sqs",
+            "pubsub",
+            "ociqueue"
+          ],
+          "type": "string"
+        },
+        "url_prefix": {
+          "description": "queue URL prefix, required for sqs",
+          "pattern": "^https?://[^@\\s]+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "realtime": {
+      "additionalProperties": false,
+      "properties": {
+        "collab": {
+          "enum": [
+            "apigw",
+            "container",
+            "inproc-ws",
+            "off"
+          ],
+          "type": "string"
+        },
+        "push": {
+          "enum": [
+            "ws",
+            "sse",
+            "inproc-sse",
+            "off"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "replicas": {
+      "description": "running replicas of the API (1 when omitted)",
+      "maximum": 1000,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "scheduler": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "enum": [
+            "inproc",
+            "systemd",
+            "http",
+            "eventbridge"
+          ],
+          "type": "string"
+        },
+        "tick_secret_ref": {
+          "description": "HMAC secret of POST /internal/tick",
+          "pattern": "^(env|file|ssm|gcpsm|ocivault|vault)://[^\\s@?#]+$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "secrets": {
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "env",
+            "file",
+            "ssm",
+            "gcpsm",
+            "ocivault",
+            "vault"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stage": {
+      "description": "stage name; prod enables the production warnings",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$",
+      "type": "string"
+    },
+    "version": {
+      "description": "schema version",
+      "enum": [
+        1
+      ],
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "profile"
+  ],
+  "title": "Draqen runtime configuration (draqen.yaml)",
+  "type": "object"
+}
