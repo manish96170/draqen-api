@@ -244,7 +244,7 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpointInput'}}}}
       responses:
         '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpoint'}}}}
-        '201': {description: created with secret, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpoint'}}}}
+        '201': {description: created with secret, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpointCreated'}}}}
         '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
         '409': { $ref: 'common.yaml#/components/responses/Conflict' }
     delete:
@@ -613,7 +613,7 @@ paths:
                 code_verifier: {type: string}
                 refresh_token: {type: string}
                 client_id: {type: string}
-                client_secret: {type: string}
+                client_secret: {type: string, writeOnly: true}
                 scope: {type: string}
       responses:
         '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/TokenResponse'}}}}
@@ -630,7 +630,7 @@ paths:
       x-write-envelope: bare
       summary: RFC 7009; always 200
       security: []
-      requestBody: {required: true, content: {application/x-www-form-urlencoded: {schema: {type: object, required: [token], properties: {token: {type: string}, token_type_hint: {type: string}, client_id: {type: string}, client_secret: {type: string}}}}}}
+      requestBody: {required: true, content: {application/x-www-form-urlencoded: {schema: {type: object, required: [token], properties: {token: {type: string}, token_type_hint: {type: string}, client_id: {type: string}, client_secret: {type: string, writeOnly: true}}}}}}
       responses:
         '200': {description: ok}
 components:
@@ -649,7 +649,7 @@ components:
         id: {type: string, format: uuid}
         name: {type: string, maxLength: 80}
         description: {type: [string, 'null']}
-        url: {type: string, maxLength: 2048}
+        url: {type: string, maxLength: 2048, description: "https required (webhook_url_invalid, not_https) unless instance config webhooks.allow_http, so no pattern here; the service enforces it (F19)"}
         resource_types: {type: array, minItems: 1, items: {$ref: '#/components/schemas/ResourceType'}}
         all_public_teams: {type: boolean}
         team_ids: {type: array, items: {type: string, format: uuid}}
@@ -683,7 +683,7 @@ components:
       properties:
         name: {type: string, maxLength: 80}
         description: {type: string}
-        url: {type: string, maxLength: 2048}
+        url: {type: string, maxLength: 2048, description: "https required (webhook_url_invalid, not_https) unless instance config webhooks.allow_http, so no pattern here; the service enforces it (F19)"}
         resource_types: {type: array, minItems: 1, items: {$ref: '#/components/schemas/ResourceType'}}
         all_public_teams: {type: boolean, default: true}
         team_ids: {type: array, items: {type: string, format: uuid}, description: "non-empty => all_public_teams=false"}
@@ -755,7 +755,10 @@ components:
         rate_limit_per_min: {type: integer, minimum: 1, maximum: 600, default: 60}
         max_body_bytes: {type: integer, minimum: 1024, maximum: 1048576, default: 262144}
     IncomingEndpoint:
-      allOf: [{$ref: '#/components/schemas/IncomingEndpointInput'}, {type: object, properties: {rule_id: {type: string, format: uuid}, url: {type: string}, secret_prefix: {type: string}, secret: {type: string, description: "only on first creation"}, last_received_at: {type: [string, 'null'], format: date-time}}}]
+      allOf: [{$ref: '#/components/schemas/IncomingEndpointInput'}, {type: object, properties: {rule_id: {type: string, format: uuid}, url: {type: string}, secret_prefix: {type: string}, last_received_at: {type: [string, 'null'], format: date-time}}}]
+    IncomingEndpointCreated:
+      description: "Reveal-once: returned only by the first creation (201); the secret is never returned again."
+      allOf: [{$ref: '#/components/schemas/IncomingEndpoint'}, {type: object, required: [secret], properties: {secret: {type: string, readOnly: true}}}]
     IncomingReceipt:
       type: object
       properties: {id: {type: string, format: uuid}, created_at: {type: string, format: date-time}, webhook_id: {type: [string, 'null']}, status: {type: string}, http_status: {type: integer}, source_ip: {type: [string, 'null']}, run_id: {type: [string, 'null'], format: uuid}}

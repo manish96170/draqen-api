@@ -1039,9 +1039,9 @@ components:
     RichText:
       type: object
       properties:
-        json: { type: object, additionalProperties: true }
-        text: { type: string }
-        markdown: { type: string }
+        json: { type: object, additionalProperties: true, maxProperties: 16, description: "editor document root; total size is bounded by the request body limit (limit values are a proposal, no doc states them: owner to confirm)" }
+        text: { type: string, maxLength: 200000 }
+        markdown: { type: string, maxLength: 200000 }
         expected_etag: { type: [string, 'null'], description: "Required on PATCH of an existing field (RULE-40); null when the field was empty; ignored on create" }
     Origin:
       type: object

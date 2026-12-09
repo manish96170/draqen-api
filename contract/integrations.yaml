@@ -2,7 +2,6 @@
 # Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
 # Paths are relative to the /v1 server (the same convention as platform.yaml and rules.yaml).
 # x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
-# The form media type is written with the YAML escape \x78 for its first letter: the fragment-names test in tools/gen/routes scans raw text for x- names and reads it as an extension (OPEN, lane A).
 openapi: 3.1.0
 x-draqen-stability: designed
 info: {title: Draqen integrations (F20), version: 1.0.0, description: "Git, Slack and Teams integrations, repo links, chat threads, channel routes and connected accounts (F20)"}
@@ -269,7 +268,7 @@ paths:
       parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
       requestBody:
         required: true
-        content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, format: uri, maxLength: 1000}}}}}
+        content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, format: uri, pattern: "^https://", maxLength: 1000}}}}}
       responses:
         "201": {description: "linked", content: {application/json: {schema: {$ref: "#/components/schemas/GitLink"}}}}
         "422": {description: "validation_failed (git_url_unrecognised | git_repo_not_connected)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
@@ -329,7 +328,7 @@ paths:
       parameters:
         - {name: provider, in: path, required: true, schema: {type: string, enum: [git, slack, teams]}}
         - {name: integration, in: query, schema: {type: string, format: uuid}}
-      requestBody: {required: true, content: {application/json: {schema: {type: object}}, "application/\x78-www-form-urlencoded": {schema: {type: object}}}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object}}, "application/x-www-form-urlencoded": {schema: {type: object}}}}
       responses:
         "200": {description: "ack (Slack url_verification returns the challenge)"}
         "202": {description: "accepted and queued"}
@@ -348,7 +347,7 @@ paths:
       summary: "Edge: Slack slash command /draqen (form encoded). Teams uses /events (bot message) and message extension queries"
       security: []
       parameters: [{name: provider, in: path, required: true, schema: {type: string, enum: [slack, teams]}}]
-      requestBody: {required: true, content: {"application/\x78-www-form-urlencoded": {schema: {type: object}}}}
+      requestBody: {required: true, content: {"application/x-www-form-urlencoded": {schema: {type: object}}}}
       responses:
         "200": {description: "immediate ack (< 3 s); real answer via response_url"}
         "401": {description: "bad signature"}
@@ -364,7 +363,7 @@ paths:
       summary: "Edge: buttons, selects, modal submit, message actions (Slack interactivity URL; Teams Action.Execute and composeExtension/submitAction)"
       security: []
       parameters: [{name: provider, in: path, required: true, schema: {type: string, enum: [slack, teams]}}]
-      requestBody: {required: true, content: {"application/\x78-www-form-urlencoded": {schema: {type: object}}, application/json: {schema: {type: object}}}}
+      requestBody: {required: true, content: {"application/x-www-form-urlencoded": {schema: {type: object}}, application/json: {schema: {type: object}}}}
       responses:
         "200": {description: "ack with optional modal response_action or card update"}
         "401": {description: "bad signature"}
@@ -568,7 +567,7 @@ components:
         scope_type: {type: string, enum: [workspace, team]}
         team_id: {type: [string, "null"], format: uuid}
         variant: {type: string, enum: [cloud, self_hosted]}
-        base_url: {type: [string, "null"], format: uri}
+        base_url: {type: [string, "null"], format: uri, pattern: "^https://", maxLength: 300}
         has_custom_ca: {type: boolean}
         auth_method: {type: string, enum: [oauth, token, app_install, smtp, ses_iam, sendgrid_key, mailgun_key, imap, api_key]}
         config: {type: object, description: "non-secret config v1 (06 5.1.1); secrets never present"}
@@ -581,7 +580,7 @@ components:
         secret_expires_at: {type: [string, "null"], format: date-time}
         error_count_24h: {type: integer}
         entitlement: {type: object, properties: {feature: {type: string}, enabled: {type: boolean}}}
-        webhook_url: {type: [string, "null"], format: uri, description: "git only"}
+        webhook_url: {type: [string, "null"], format: uri, pattern: "^https://", description: "git only"}
         repo_link_count: {type: integer}
         version: {type: integer}
     IntegrationPage:
@@ -601,7 +600,7 @@ components:
         scope_type: {type: string, enum: [workspace, team], default: workspace}
         team_id: {type: string, format: uuid}
         token: {type: string, writeOnly: true, maxLength: 4096, description: "required when auth_method=token"}
-        oauth_app: {type: object, writeOnly: true, description: "own OAuth app (git always; slack/teams only when instance allows custom apps)", required: [client_id, client_secret], properties: {client_id: {type: string}, client_secret: {type: string}, tenant_id: {type: string}}}
+        oauth_app: {type: object, writeOnly: true, description: "own OAuth app (git always; slack/teams only when instance allows custom apps)", required: [client_id, client_secret], properties: {client_id: {type: string}, client_secret: {type: string, writeOnly: true}, tenant_id: {type: string}}}
         config: {type: object, properties: {webhook_mode: {type: string, enum: [auto, manual]}, org: {type: string}, thread_sync: {type: object, properties: {enabled: {type: boolean}, post_internal_comments: {type: boolean}}}}}
     ConnectResult:
       type: object
@@ -625,7 +624,7 @@ components:
       type: object
       properties:
         token: {type: string, writeOnly: true, maxLength: 4096}
-        oauth_app: {type: object, writeOnly: true, properties: {client_id: {type: string}, client_secret: {type: string}}}
+        oauth_app: {type: object, writeOnly: true, properties: {client_id: {type: string}, client_secret: {type: string, writeOnly: true}}}
         regenerate_webhook_secret: {type: boolean, default: false}
         reauthorize: {type: boolean, default: false}
     RotateResult:

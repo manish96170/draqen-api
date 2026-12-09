@@ -103,7 +103,7 @@ func checkF19Secret(t *testing.T, id string, op map[string]any) {
 		if _, ok := resp["403"]; !ok {
 			t.Errorf("%s: x-mints-secret without a 403", id)
 		}
-		if op["x-reveal-once"] != true && id != "putIncomingEndpoint" {
+		if op["x-reveal-once"] != true {
 			t.Errorf("%s: x-mints-secret without x-reveal-once", id)
 		}
 	}

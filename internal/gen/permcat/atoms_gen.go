@@ -22,7 +22,7 @@ type Atom struct {
 type Entitlement struct{ Key, MinPlan string }
 
 // Count is the number of atoms (static and dynamic families).
-const Count = 447
+const Count = 452
 
 // Entitlements lists plan keys sorted by key.
 var Entitlements = []Entitlement{
@@ -118,6 +118,7 @@ var Entitlements = []Entitlement{
 	{"upload.max_bytes", "Free 2 / 250 / 10 MB"},
 	{"uptime_sla", "Enterprise"},
 	{"versions", "Pro"},
+	{"view_insights", "Plus"},
 	{"web_forms", "Enterprise"},
 	{"webhooks", "Free"},
 	{"workflow_custom", "Pro"},
@@ -281,7 +282,9 @@ var All = []Atom{
 	{"initiative.create", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "A", "-", "A", "-", "-", "-", "-", "-", "-"}},
 	{"initiative.delete", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "-", "-", "A", "-", "-", "-", "-", "-", "-"}},
 	{"initiative.edit", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "A", "-", "A", "-", "-", "-", "-", "-", "-"}},
+	{"initiative.project.manage", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "A", "-", "A", "-", "-", "-", "-", "-", "-"}},
 	{"initiative.read", "initiative", "core", "none", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-"}},
+	{"initiative.relation.manage", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "A", "-", "A", "-", "-", "-", "-", "-", "-"}},
 	{"initiative.update.manage", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "-", "-", "A", "-", "-", "-", "-", "-", "-"}},
 	{"initiative.update.post", "initiative", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "A", "-", "A", "-", "-", "-", "-", "-", "-"}},
 	{"instance.abuse.review", "billing", "instance_admin", "security", "", "", []string{"instance"}, []string{}, []string{"internal"}, []string{}, false, true, false, [12]string{"-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"}},
@@ -327,6 +330,8 @@ var All = []Atom{
 	{"issue.assign.self", "issues", "core", "log", "", "", []string{"project", "team", "workspace"}, []string{"status_category_in"}, []string{"internal"}, []string{"issue.read"}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-", "-"}},
 	{"issue.bulk_update", "issues", "core", "log", "", "", []string{"team", "workspace"}, []string{}, []string{"internal"}, []string{"issue.update"}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-", "-"}},
 	{"issue.checklist.manage", "issues", "core", "log", "", "", []string{"project", "team", "workspace"}, []string{"own_only"}, []string{"internal"}, []string{"issue.update"}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-", "-"}},
+	{"issue.clone", "issues", "core", "log", "", "", []string{"issue_type", "project", "team", "workspace"}, []string{}, []string{"internal"}, []string{"issue.read", "issue.create"}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-", "-"}},
+	{"issue.convert", "issues", "core", "log", "", "", []string{"team", "workspace"}, []string{}, []string{"internal"}, []string{"issue.read", "project.create", "issue.archive"}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-", "-"}},
 	{"issue.create", "issues", "core", "log", "", "", []string{"issue_type", "project", "team", "workspace"}, []string{}, []string{"customer", "guest", "internal"}, []string{"issue.read"}, false, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "-", "A", "A", "-"}},
 	{"issue.create.on_behalf", "issues", "service_desk", "log", "", "", []string{"customer", "team", "workspace"}, []string{}, []string{"internal"}, []string{"issue.create"}, false, false, false, [12]string{"A", "A", "-", "-", "-", "-", "A", "A", "-", "-", "-", "-"}},
 	{"issue.delete", "issues", "core", "log", "", "", []string{"issue_type", "project", "team", "workspace"}, []string{"own_only", "status_category_in"}, []string{"internal"}, []string{"issue.read"}, false, false, false, [12]string{"A", "A", "-", "A", "-", "-", "-", "-", "-", "-", "-", "-"}},
@@ -389,6 +394,7 @@ var All = []Atom{
 	{"me.permissions.read", "notifications", "core", "none", "", "", []string{"workspace"}, []string{}, []string{"customer", "guest", "internal"}, []string{}, true, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A"}},
 	{"me.prefs.edit", "notifications", "core", "none", "", "", []string{"workspace"}, []string{}, []string{"customer", "guest", "internal"}, []string{}, true, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A"}},
 	{"me.profile.edit", "notifications", "core", "none", "", "", []string{"workspace"}, []string{}, []string{"customer", "guest", "internal"}, []string{}, true, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A"}},
+	{"me.reminders.manage", "notifications", "core", "none", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{"issue.read"}, true, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "A", "-", "-", "-"}},
 	{"me.sessions.manage", "notifications", "core", "log", "", "", []string{"workspace"}, []string{}, []string{"customer", "guest", "internal"}, []string{}, true, false, false, [12]string{"A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A", "A"}},
 	{"member.admin.manage", "access", "core", "security", "", "", []string{"workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"}},
 	{"member.invite", "access", "core", "security", "", "", []string{"team", "workspace"}, []string{}, []string{"internal"}, []string{}, false, false, false, [12]string{"A", "A", "-", "-", "-", "-", "-", "-", "-", "-", "-", "-"}},

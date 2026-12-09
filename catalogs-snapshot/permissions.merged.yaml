@@ -98,6 +98,7 @@ entitlement_keys:
   - {"key": "reviews", "min_plan": "Pro", "kind": "feature"}
   - {"key": "reviews_ai", "min_plan": "Plus", "kind": "feature"}
   - {"key": "archive_tiering", "min_plan": "Plus", "kind": "feature"}
+  - {"key": "view_insights", "min_plan": "Plus", "kind": "feature"}
 dynamic_families:
   - {"id": "workflow.transition.<from>.<to>", "regex": "^workflow.transition.([0-9a-f-]{36}|*).([0-9a-f-]{36}|*)$", "referent": "statuses", "default": "open_internal", "closure": true}
   - {"id": "field.<key>.view", "regex": "^field.([a-z][a-z0-9_]{0,62}|*).view$", "referent": "field_keys", "default": "open_internal", "closure": true}
@@ -5067,6 +5068,30 @@ atoms:
     requires: []
     grants: {"OW": "A", "AD": "A", "DV": "-", "DL": "-", "QA": "-", "PM": "A", "SA": "-", "SL": "-", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
     sources: ["addenda/F10-permissions.md"]
+  - id: "initiative.relation.manage"
+    group: "initiative"
+    description: "Add, remove and reorder parent-child links between initiatives (needs setting planning.initiatives_enabled)"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    guards: "POST/PATCH/DELETE /v1/initiative-relations; Parents and Sub-initiatives pickers"
+    requires: []
+    grants: {"OW": "A", "AD": "A", "DV": "-", "DL": "A", "QA": "-", "PM": "A", "SA": "-", "SL": "-", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["addenda/F10b-permissions.md"]
+  - id: "initiative.project.manage"
+    group: "initiative"
+    description: "Add, remove and reorder the projects of an initiative (needs setting planning.initiatives_enabled and project.read on the project)"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    guards: "POST/DELETE /v1/projects/{id}/initiatives/{initiative_id}; POST/DELETE/PATCH /v1/initiatives/{id}/projects; project Initiatives property; initiative Projects tab"
+    requires: []
+    grants: {"OW": "A", "AD": "A", "DV": "-", "DL": "A", "QA": "-", "PM": "A", "SA": "-", "SL": "-", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["addenda/F10c-permissions.md"]
   - id: "csat.export"
     group: "servicedesk"
     description: "Export CSAT responses (CSV) including customer comments and contact emails"
@@ -5236,6 +5261,43 @@ atoms:
     requires: ["workspace.settings.edit"]
     grants: {"OW": "A", "AD": "A", "DV": "-", "DL": "-", "QA": "-", "PM": "-", "SA": "-", "SL": "-", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
     sources: ["addenda/F30-permissions.md"]
+  - id: "issue.clone"
+    group: "issues"
+    description: "Make a copy of an issue (optionally with sub-issues, attachment references and comments)"
+    scopes: ["issue_type", "project", "team", "workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    guards: "POST /v1/issues/{ref}/clone; Make a copy... menu item"
+    requires: ["issue.read", "issue.create"]
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["addenda/M01-permissions.md"]
+  - id: "issue.convert"
+    group: "issues"
+    description: "Convert an issue into a project (after the first release); also needs project.create and issue.archive"
+    scopes: ["team", "workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "log"
+    guards: "POST /v1/issues/{ref}/convert-to-project; Convert to > Project..."
+    requires: ["issue.read", "project.create", "issue.archive"]
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "-", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["addenda/M01-permissions.md"]
+  - id: "me.reminders.manage"
+    group: "notifications"
+    description: "Set, replace, cancel and list own issue reminders (BASELINE, internal members)"
+    scopes: ["workspace"]
+    conds: []
+    member_types: ["internal"]
+    plan: "core"
+    audit: "none"
+    guards: "PUT and DELETE /v1/issues/{id}/reminder, GET /v1/me/reminders; Remind me menu, Shift+H"
+    baseline: true
+    requires: ["issue.read"]
+    grants: {"OW": "A", "AD": "A", "DV": "A", "DL": "A", "QA": "A", "PM": "A", "SA": "A", "SL": "A", "VW": "A", "CA": "-", "CU": "-", "GU": "-"}
+    sources: ["addenda/M01-permissions.md"]
   - id: "instance.abuse.review"
     group: "billing"
     description: "List and review trial-abuse flags (dismiss or confirm); sees match kinds and scores only, never raw identifiers"
