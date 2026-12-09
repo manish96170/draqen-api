@@ -4,7 +4,7 @@
 # x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
 x-draqen-stability: designed
-info: { title: Draqen webhooks, API keys and OAuth, version: 1.0.0, description: "Outbound and incoming webhooks, API keys, OAuth applications and grants (F19)" }
+info: { title: "Draqen webhooks, API keys and OAuth", version: 1.0.0, description: "Outbound and incoming webhooks, API keys, OAuth applications and grants (F19)" }
 servers: [{ url: /v1 }]
 tags: [{ name: webhooks }, { name: incoming-webhooks }, { name: api-keys }, { name: oauth }]
 paths:
