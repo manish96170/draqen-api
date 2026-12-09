@@ -58,14 +58,16 @@ func TestFragmentsUseOnlyCanonicalNames(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no fragments found")
 	}
-	re := regexp.MustCompile(`\bx-[a-z][a-z0-9-]*`)
+	// Not preceded by "/" or a word character: the media type application/x-www-form-urlencoded is not an extension.
+	re := regexp.MustCompile(`(?:^|[^/\w-])(x-[a-z][a-z0-9-]*)`)
 	extra := map[string]bool{}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, name := range re.FindAllString(string(b), -1) {
+		for _, sub := range re.FindAllStringSubmatch(string(b), -1) {
+			name := sub[1]
 			if _, old := renamed[name]; old || strings.HasPrefix(name, "x-rate-limit") {
 				t.Errorf("%s uses %s", filepath.Base(f), name)
 			} else if !knownExt[name] && !extra[name] {

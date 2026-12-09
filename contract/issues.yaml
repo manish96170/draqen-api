@@ -1,5 +1,1536 @@
-# Placeholder. Owner feature: F04. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F04 (F04-U01). Pasted from features/F04-issues-core.md section 4.12, see PASTE-LOG/issues.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen issues (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: { title: Draqen issues, version: 1.0.0, description: "Issues core: issues, drafts, templates, labels, components, issue types (F04)" }
+servers: [{ url: /v1 }]
+tags:
+  - name: issues
+  - name: issue-drafts
+  - name: issue-templates
+  - name: labels
+  - name: components
+  - name: issue-types
+paths:
+  /issues:
+    post:
+      tags: [issues]
+      operationId: createIssue
+      x-slice: core
+      x-write-envelope: issue-family
+      summary: Create an issue (optionally with sub-issues, attachments, draft)
+      x-permissions: [issue.create]
+      x-entitlement: core
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters:
+        - $ref: 'common.yaml#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IssueInclude'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueCreateResult' }
+        '200':
+          description: Same client_id and payload already created (idempotent replay)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueCreateResult' }
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    get:
+      tags: [issues]
+      operationId: listIssues
+      x-entitlement: null
+      x-slice: core
+      summary: List issues (keyset pagination, JSON filter)
+      x-permissions: [issue.read]
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      parameters:
+        - $ref: 'common.yaml#/components/parameters/Filter'
+        - $ref: '#/components/parameters/IssueOrderBy'
+        - $ref: 'common.yaml#/components/parameters/First'
+        - $ref: 'common.yaml#/components/parameters/After'
+        - $ref: '#/components/parameters/IssueInclude'
+        - $ref: 'common.yaml#/components/parameters/IncludeArchived'
+        - $ref: 'common.yaml#/components/parameters/Count'
+      responses:
+        '200':
+          description: Page of issues
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssuePage' }
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /issues/query:
+    post:
+      tags: [issues]
+      operationId: queryIssues
+      x-entitlement: null
+      x-slice: core
+      summary: Same as list with the filter in the body
+      x-permissions: [issue.read]
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filter: { type: object, additionalProperties: true }
+                order_by: { type: string, enum: [created_at, updated_at, priority, due_date, manual, sla_due] }
+                first: { type: integer, minimum: 1, maximum: 250, default: 50 }
+                after: { type: string }
+                include: { type: array, items: { type: string } }
+                include_archived: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Page of issues
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssuePage' }
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /issues/filter-schema:
+    get:
+      tags: [issues]
+      operationId: getIssueFilterSchema
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [issue.read]
+      x-cost: { base: 2 }
+      responses:
+        '200':
+          description: Filter field registry for the actor
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fields]
+                properties:
+                  fields:
+                    type: array
+                    items: { $ref: '#/components/schemas/FilterField' }
+  /issues/similar:
+    get:
+      tags: [issues]
+      operationId: findSimilarIssues
+      x-entitlement: null
+      x-slice: ff
+      summary: Duplicate hints while typing a title
+      x-permissions: [issue.create]
+      x-cost: { base: 5 }
+      parameters:
+        - { name: title, in: query, required: true, schema: { type: string, minLength: 3, maxLength: 500 } }
+        - { name: team_id, in: query, schema: { type: string, format: uuid } }
+        - { name: type_id, in: query, schema: { type: string, format: uuid } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 10, default: 5 } }
+        - { name: include_closed, in: query, schema: { type: boolean, default: false } }
+        - { name: exclude_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Similar visible issues
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, provider]
+                properties:
+                  nodes:
+                    type: array
+                    items: { $ref: '#/components/schemas/SimilarHit' }
+                  provider: { type: string, enum: [text, vector] }
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /issues/batch-update:
+    post:
+      tags: [issues]
+      operationId: batchUpdateIssues
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      x-permissions: [issue.bulk_update]
+      x-cost: { base: 0, per_item: 2, item_param: issue_ids }
+      x-idempotent: true
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKeyRequired' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatchRequest' }
+      responses:
+        '200':
+          description: Per-item results
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchResult' }
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /undo:
+    post:
+      tags: [issues]
+      operationId: undoChange
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: bare
+      summary: Undo a change group within the undo window
+      x-permissions: [issue.restore]   # plus the atom of the undone action, re-checked by the handler
+      x-cost: { base: 3 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [change_group_id]
+              properties:
+                change_group_id: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Undone
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success: { type: boolean }
+                  restored_issue_ids: { type: array, items: { type: string, format: uuid } }
+                  last_sync_id: { type: integer, format: int64 }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}:
+    parameters:
+      - $ref: '#/components/parameters/IssueRef'
+    get:
+      tags: [issues]
+      operationId: getIssue
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [issue.read]
+      x-cost: { base: 1 }
+      parameters:
+        - $ref: '#/components/parameters/IssueInclude'
+      responses:
+        '200':
+          description: Issue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Issue' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+    patch:
+      tags: [issues]
+      operationId: updateIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      x-permissions: [issue.update]   # + field.<key>.edit per changed field (+ issue.transition, issue.move_team, issue.type.change, security.level.assign, label.assign)
+      x-cost: { base: 3 }
+      x-idempotent: true
+      parameters:
+        - $ref: 'common.yaml#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+        - { name: undoable, in: query, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssuePatch' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueMutationResult' }
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+    delete:
+      tags: [issues]
+      operationId: deleteIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      summary: Move to trash (or purge)
+      x-permissions: [issue.delete]   # (issue.purge when purge=true)
+      x-cost: { base: 3 }
+      parameters:
+        - { name: children, in: query, schema: { type: string, enum: [detach, cascade], default: detach } }
+        - { name: purge, in: query, schema: { type: boolean, default: false } }
+        - { name: undoable, in: query, schema: { type: boolean, default: true } }
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/IssueMutationResult' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/archive:
+    post:
+      tags: [issues]
+      operationId: archiveIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.archive]
+      x-cost: { base: 3 }
+      responses:
+        '200': { description: Archived, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/unarchive:
+    post:
+      tags: [issues]
+      operationId: unarchiveIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.restore]
+      x-cost: { base: 3 }
+      responses:
+        '200': { description: Unarchived, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /issues/{ref}/restore:
+    post:
+      tags: [issues]
+      operationId: restoreIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      summary: Restore from archive or trash
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.restore]
+      x-cost: { base: 3 }
+      responses:
+        '200': { description: Restored, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/move:
+    post:
+      tags: [issues]
+      operationId: moveIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      summary: Move to another team (new key, old key redirects)
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }
+      x-permissions: [issue.move_team]   # (target team issue.create)
+      x-cost: { base: 5 }
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MoveRequest' }
+      responses:
+        '200': { description: Moved, content: { application/json: { schema: { $ref: '#/components/schemas/MoveResult' } } } }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+  /issues/{ref}/sub-issues:
+    get:
+      tags: [issues]
+      operationId: listSubIssues
+      x-entitlement: null
+      x-slice: core
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+      x-permissions: [issue.read]
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      responses:
+        '200': { description: Page, content: { application/json: { schema: { $ref: '#/components/schemas/IssuePage' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /issues/{ref}/assignees:
+    put:
+      tags: [issues]
+      operationId: setIssueAssignees
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      x-permissions: [field.assignees.edit, issue.update]
+      x-cost: { base: 3 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_ids]
+              properties:
+                user_ids: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+                primary_user_id: { type: [string, 'null'], format: uuid }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/assignees/me:
+    post:
+      tags: [issues]
+      operationId: claimIssue
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.assign.self]
+      x-cost: { base: 2 }
+      responses:
+        '200': { description: Claimed, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/relations:
+    parameters:
+      - $ref: '#/components/parameters/IssueRef'
+    get:
+      tags: [issues]
+      operationId: listIssueRelations
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [issue.read]
+      x-cost: { base: 2 }
+      responses:
+        '200':
+          description: Relations including derived inverses; a counterpart the viewer cannot see is omitted (no placeholder, D-08)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes: { type: array, items: { $ref: '#/components/schemas/Relation' } }
+    post:
+      tags: [issues]
+      operationId: createIssueRelation
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [issue.relation.manage]
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RelationCreate' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Relation' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /issues/{ref}/relations/{relation_id}:
+    delete:
+      tags: [issues]
+      operationId: deleteIssueRelation
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { name: relation_id, in: path, required: true, schema: { type: string, format: uuid } }
+      x-permissions: [issue.relation.manage]
+      x-cost: { base: 2 }
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /issues/{ref}/duplicate-of:
+    post:
+      tags: [issues]
+      operationId: markIssueDuplicate
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { $ref: '#/components/parameters/IfMatch' }
+      x-permissions: [issue.relation.manage]   # (+ issue.transition unless duplicate_behavior=link_only)
+      x-cost: { base: 4 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [original_id]
+              properties:
+                original_id: { type: string, description: UUID or identifier }
+      responses:
+        '200': { description: Marked, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+  /issues/{ref}/clone:
+    post:
+      tags: [issues]
+      operationId: cloneIssue
+      summary: Make a copy of an issue (batch 33 proposal, section 4.13)
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }
+      x-permissions: [issue.clone]   # (+ issue.create on the target scope, issue.read on the source)
+      x-cost: { base: 8 }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 500, description: 'default "Copy of <title>"' }
+                team_id: { type: string, description: 'default the source team; another team applies the move mapping of 4.13' }
+                options:
+                  type: object
+                  properties:
+                    labels: { type: boolean, default: true }
+                    project: { type: boolean, default: true }
+                    cycle: { type: boolean, default: false }
+                    assignees: { type: boolean, default: false }
+                    dates: { type: boolean, default: true }
+                    custom_fields: { type: boolean, default: true }
+                    sub_issues: { type: boolean, default: false }
+                    attachments: { type: boolean, default: false, description: 'file references; link attachments are copied' }
+                    comments: { type: boolean, default: false }
+                    relation_to_original: { type: boolean, default: true }
+      responses:
+        '201':
+          description: Created (body CloneResult = IssueMutationResult plus sub_issues, skipped, change_group_id)
+          content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+  /issues/{ref}/merge:
+    post:
+      tags: [issues]
+      operationId: mergeIssue
+      x-slice: ff
+      x-write-envelope: issue-family
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.merge]
+      x-entitlement: service_desk
+      x-cost: { base: 10 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_id]
+              properties:
+                target_id: { type: string }
+      responses:
+        '200': { description: Merged, content: { application/json: { schema: { $ref: '#/components/schemas/MergeResult' } } } }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/merge/undo:
+    post:
+      tags: [issues]
+      operationId: undoIssueMerge
+      x-slice: ff
+      x-write-envelope: bare
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.merge]
+      x-entitlement: service_desk
+      x-cost: { base: 10 }
+      responses:
+        '200': { description: Undone, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/subscribers:
+    parameters:
+      - $ref: '#/components/parameters/IssueRef'
+    get:
+      tags: [issues]
+      operationId: listIssueSubscribers
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [issue.read]
+      x-cost: { base: 2 }
+      responses:
+        '200':
+          description: Subscribers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes: { type: array, items: { $ref: '#/components/schemas/Subscriber' } }
+    post:
+      tags: [issues]
+      operationId: addIssueSubscribers
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [issue.subscriber.manage]
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_ids]
+              properties:
+                user_ids: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+      responses:
+        '200': { description: Added, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /issues/{ref}/subscribers/me:
+    put:
+      tags: [issues]
+      operationId: subscribeMe
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.subscribe]
+      x-cost: { base: 1 }
+      responses:
+        '200': { description: Subscribed, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+    delete:
+      tags: [issues]
+      operationId: unsubscribeMe
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+      x-permissions: [issue.subscribe]
+      x-cost: { base: 1 }
+      responses:
+        '200': { description: Unsubscribed (state unsubscribed blocks auto-subscribe), content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+  /issues/{ref}/subscribers/{user_id}:
+    delete:
+      tags: [issues]
+      operationId: removeIssueSubscriber
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      parameters:
+        - { $ref: '#/components/parameters/IssueRef' }
+        - { name: user_id, in: path, required: true, schema: { type: string, format: uuid } }
+      x-permissions: [issue.subscriber.manage]
+      x-cost: { base: 1 }
+      responses:
+        '200': { description: Removed, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+  /teams/{team_id}/create-context:
+    get:
+      tags: [issues]
+      operationId: getCreateContext
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [issue.create]
+      x-cost: { base: 2 }
+      parameters:
+        - { name: team_id, in: path, required: true, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string, format: uuid } }
+        - { name: parent, in: query, schema: { type: string } }
+        - { name: template, in: query, schema: { type: string, format: uuid } }
+        - { name: If-None-Match, in: header, schema: { type: string } }
+      responses:
+        '200':
+          description: Composer bootstrap (ETag = fields etag + epoch)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreateContext' }
+        '304': { description: Not modified }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+  /drafts:
+    get:
+      tags: [issue-drafts]
+      operationId: listDrafts
+      x-entitlement: null
+      x-slice: ff
+      x-permissions: [me.drafts.manage]
+      x-cost: { base: 1 }
+      responses:
+        '200':
+          description: My drafts (newest first)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes: { type: array, items: { $ref: '#/components/schemas/Draft' } }
+  /drafts/{draft_id}:
+    parameters:
+      - { name: draft_id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [issue-drafts]
+      operationId: putDraft
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: bare
+      summary: Upsert the draft of one composer instance (last write wins)
+      x-permissions: [me.drafts.manage]
+      x-cost: { base: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instance_id, payload]
+              properties:
+                instance_id: { type: string, format: uuid }
+                team_id: { type: [string, 'null'], format: uuid }
+                payload: { type: object, additionalProperties: true, description: 'schema 1, max 256 KB (02 3.22)' }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/Draft' } } } }
+        '413': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+    delete:
+      tags: [issue-drafts]
+      operationId: deleteDraft
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: bare
+      x-permissions: [me.drafts.manage]
+      x-cost: { base: 1 }
+      responses:
+        '200': { description: Deleted, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+  /templates:
+    get:
+      tags: [issue-templates]
+      operationId: listTemplates
+      x-entitlement: null
+      x-slice: ff
+      x-permissions: [issue.template.read]
+      x-cost: { base: 2 }
+      parameters:
+        - { name: team, in: query, schema: { type: string, format: uuid } }
+        - { name: type, in: query, schema: { type: string, format: uuid } }
+        - { name: include_archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Templates visible to the actor (shared and personal)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes: { type: array, items: { $ref: '#/components/schemas/Template' } }
+    post:
+      tags: [issue-templates]
+      operationId: createTemplate
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: bare
+      x-permissions: [issue.template.manage]   # (personal templates need only issue.template.read)
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateWrite' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Template' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /templates/{template_id}:
+    parameters:
+      - { name: template_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [issue-templates]
+      operationId: updateTemplate
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: bare
+      x-permissions: [issue.template.manage]
+      x-cost: { base: 2 }
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateWrite' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Template' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [issue-templates]
+      operationId: deleteTemplate
+      x-entitlement: null
+      x-slice: ff
+      x-write-envelope: bare
+      summary: Archive the template (row kept)
+      x-permissions: [issue.template.manage]
+      x-cost: { base: 2 }
+      responses:
+        '200': { description: Archived, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+  /labels:
+    get:
+      tags: [labels]
+      operationId: listLabels
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [label.read]
+      x-cost: { base: 2 }
+      parameters:
+        - { name: team, in: query, schema: { type: string, format: uuid } }
+        - { name: query, in: query, schema: { type: string } }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+      responses:
+        '200': { description: Labels, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Label' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } } } } } }
+    post:
+      tags: [labels]
+      operationId: createLabel
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [label.create]
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelWrite' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Label' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /labels/{label_id}:
+    parameters:
+      - { name: label_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [labels]
+      operationId: updateLabel
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [label.edit]   # (label.system.manage for system labels)
+      x-cost: { base: 2 }
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LabelWrite' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Label' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [labels]
+      operationId: deleteLabel
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [label.delete]
+      x-cost: { base: 3 }
+      parameters:
+        - { name: merge_into, in: query, description: Re-point issues to this label before deleting, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Deleted or merged, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /components:
+    get:
+      tags: [components]
+      operationId: listComponents
+      x-slice: core
+      x-permissions: [component.read]
+      x-entitlement: versions
+      x-cost: { base: 2 }
+      parameters:
+        - { name: team, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Components, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Component' } } } } } } }
+    post:
+      tags: [components]
+      operationId: createComponent
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [component.manage]
+      x-entitlement: versions
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComponentWrite' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Component' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /components/{component_id}:
+    parameters:
+      - { name: component_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [components]
+      operationId: updateComponent
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [component.manage]
+      x-entitlement: versions
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ComponentWrite' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Component' } } } }
+    delete:
+      tags: [components]
+      operationId: deleteComponent
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [component.manage]
+      x-entitlement: versions
+      x-cost: { base: 2 }
+      responses:
+        '200': { description: Archived or deleted, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+  /issue-types:
+    get:
+      tags: [issue-types]
+      operationId: listIssueTypes
+      x-entitlement: null
+      x-slice: core
+      x-permissions: [issue_type.read]
+      x-cost: { base: 1 }
+      parameters:
+        - { name: include_archived, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Types with allowed parent and child ids, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/IssueType' } } } } } } }
+    post:
+      tags: [issue-types]
+      operationId: createIssueType
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [issue_type.manage]
+      x-entitlement: issue_types_custom
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueTypeWrite' }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/IssueType' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issue-types/{type_id}:
+    parameters:
+      - { name: type_id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [issue-types]
+      operationId: updateIssueType
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      x-permissions: [issue_type.manage]
+      x-cost: { base: 2 }
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueTypeWrite' }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/IssueType' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [issue-types]
+      operationId: archiveIssueType
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      summary: Archive (never hard-deleted while issues reference it)
+      x-permissions: [issue_type.manage]
+      x-cost: { base: 2 }
+      responses:
+        '200': { description: Archived, content: { application/json: { schema: { $ref: 'common.yaml#/components/schemas/MutationResult' } } } }
+  /issue-types/{type_id}/rules:
+    put:
+      tags: [issue-types]
+      operationId: setIssueTypeRules
+      x-entitlement: null
+      x-slice: core
+      x-write-envelope: bare
+      summary: Replace allowed child types of a type
+      parameters:
+        - { name: type_id, in: path, required: true, schema: { type: string, format: uuid } }
+      x-permissions: [issue_type.manage]
+      x-cost: { base: 2 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [child_type_ids]
+              properties:
+                child_type_ids: { type: array, items: { type: string, format: uuid } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/IssueType' } } } }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+components:
+  parameters:
+    IssueRef:
+      name: ref
+      in: path
+      required: true
+      description: UUID, identifier (DQ-123) or an old key
+      schema: { type: string }
+    IdempotencyKeyRequired:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { $ref: 'common.yaml#/components/parameters/IdempotencyKey/schema' }
+    IfMatch:
+      name: If-Match
+      in: header
+      description: Quoted issue version; the body field expected_version is equivalent
+      schema: { type: string }
+    IssueInclude:
+      name: include
+      in: query
+      style: form
+      explode: false
+      schema:
+        type: array
+        items: { type: string, enum: [labels, components, assignees, parent, sub_issues, relations, subscribers, customer, type, status, attachments_summary, sla, counts] }
+    IssueOrderBy:
+      name: order_by
+      in: query
+      schema: { type: string, enum: [created_at, updated_at, priority, due_date, manual, sla_due], default: created_at }
+  schemas:
+    GateFailure:
+      type: object
+      required: [gate_id, gate_type, message, missing]
+      properties:
+        gate_id: { type: string, format: uuid }
+        gate_type: { type: string }
+        message: { type: string }
+        missing:
+          type: array
+          items:
+            type: object
+            required: [field, reason]
+            properties:
+              field: { type: string }
+              reason: { type: string }
+              detail: { type: object, additionalProperties: true }
+    RichText:
+      type: object
+      properties:
+        json: { type: object, additionalProperties: true }
+        text: { type: string }
+        markdown: { type: string }
+        expected_etag: { type: [string, 'null'], description: "Required on PATCH of an existing field (RULE-40); null when the field was empty; ignored on create" }
+    Origin:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [native, imported, synced] }
+        source: { type: [string, 'null'] }
+        external_id: { type: [string, 'null'] }
+        url: { type: [string, 'null'] }
+        imported_at: { type: [string, 'null'], format: date-time }
+        import_job_id: { type: [string, 'null'], format: uuid }
+    Issue:
+      type: object
+      required: [id, identifier, number, team_id, issue_type_id, title, status_id, status_category, priority, version, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        identifier: { type: string, examples: [DQ-123] }
+        canonical_identifier: { type: string }
+        moved_to: { type: [string, 'null'], description: Set only when the target issue is visible to the viewer; otherwise the whole lookup is 404 (D-08) }
+        number: { type: integer, format: int64 }
+        url: { type: string }
+        team_id: { type: string, format: uuid }
+        issue_type_id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 500 }
+        description: { oneOf: [ { $ref: '#/components/schemas/RichText' }, { type: 'null' } ] }
+        acceptance_criteria: { oneOf: [ { $ref: '#/components/schemas/RichText' }, { type: 'null' } ] }
+        resolution_notes: { oneOf: [ { $ref: '#/components/schemas/RichText' }, { type: 'null' } ] }
+        status_id: { type: string, format: uuid }
+        status_category: { type: string, enum: [triage, backlog, unstarted, started, completed, canceled] }
+        priority: { type: integer, minimum: 0, maximum: 4 }
+        assignee_ids: { type: array, items: { type: string, format: uuid } }
+        primary_assignee_id: { type: [string, 'null'], format: uuid }
+        reporter_id: { type: [string, 'null'], format: uuid }
+        creator_id: { type: [string, 'null'], format: uuid }
+        customer_id: { type: [string, 'null'], format: uuid }
+        requester_contact_id: { type: [string, 'null'], format: uuid }
+        parent_id: { type: [string, 'null'], format: uuid }
+        depth: { type: integer }
+        child_count: { type: integer, description: Counted through the viewer predicate }
+        child_done_count: { type: integer, description: Counted through the viewer predicate }
+        label_ids: { type: array, items: { type: string, format: uuid } }
+        component_ids: { type: array, items: { type: string, format: uuid } }
+        project_id: { type: [string, 'null'], format: uuid }
+        milestone_id: { type: [string, 'null'], format: uuid }
+        cycle_id: { type: [string, 'null'], format: uuid }
+        estimate_points: { type: [number, 'null'] }
+        original_estimate_s: { type: [integer, 'null'] }
+        remaining_estimate_s: { type: [integer, 'null'] }
+        time_spent_s: { type: integer }
+        start_date: { type: [string, 'null'], format: date }
+        due_date: { type: [string, 'null'], format: date }
+        sort_key: { type: string }
+        resolution_id: { type: [string, 'null'], format: uuid }
+        visibility: { type: string, enum: [internal, customer_shared] }
+        security_level_id: { type: [string, 'null'], format: uuid }
+        custom: { type: object, additionalProperties: true }
+        origin: { $ref: '#/components/schemas/Origin' }
+        channel: { type: [string, 'null'], enum: [email, form, slack, api, web, import, null] }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        archived_at: { type: [string, 'null'], format: date-time }
+        deleted_at: { type: [string, 'null'], format: date-time }
+    IssueCreate:
+      type: object
+      required: [team_id, title]
+      additionalProperties: false
+      properties:
+        client_id: { type: string, format: uuid, description: Optional idempotency token for offline replay and optimistic UI; never the primary key (D-07). The server generates id }
+        team_id: { type: string, description: Team UUID or team key }
+        issue_type_id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 500 }
+        description: { $ref: '#/components/schemas/RichText' }
+        acceptance_criteria: { $ref: '#/components/schemas/RichText' }
+        resolution_notes: { $ref: '#/components/schemas/RichText' }
+        status_id: { type: string, format: uuid }
+        priority: { type: integer, minimum: 0, maximum: 4 }
+        assignee_ids: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+        primary_assignee_id: { type: string, format: uuid }
+        label_ids: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+        component_ids: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+        project_id: { type: string, format: uuid }
+        milestone_id: { type: string, format: uuid }
+        cycle_id: { type: string, format: uuid }
+        parent_id: { type: string, description: UUID or identifier }
+        estimate_points: { type: number, minimum: 0 }
+        original_estimate_s: { type: integer, minimum: 0 }
+        remaining_estimate_s: { type: integer, minimum: 0 }
+        start_date: { type: string, format: date }
+        due_date: { type: string, format: date }
+        custom: { type: object, additionalProperties: true }
+        customer_id: { type: string, format: uuid }
+        reporter_id: { type: string, format: uuid }
+        requester_contact_id: { type: string, format: uuid }
+        visibility: { type: string, enum: [internal, customer_shared] }
+        relations:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/RelationCreate' }
+        subscriber_ids: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+        attachments:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            properties:
+              file_id: { type: string, format: uuid }
+              url: { type: string, format: uri }
+              title: { type: string }
+        checklist: { type: array, maxItems: 50, items: { type: string, maxLength: 1000 } }
+        sub_issues:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/SubIssueCreate' }
+        template_id: { type: string, format: uuid }
+        draft_id: { type: string, format: uuid }
+        security_level_id: { type: [string, 'null'], format: uuid }
+        security_cascade: { type: string, enum: [none, children], default: none }
+        source: { type: string, enum: [ui, api, portal, template] }
+    SubIssueCreate:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: { type: string, minLength: 1, maxLength: 500 }
+        issue_type_id: { type: string, format: uuid }
+        assignee_ids: { type: array, items: { type: string, format: uuid } }
+        priority: { type: integer, minimum: 0, maximum: 4 }
+        due_date: { type: string, format: date }
+        estimate_points: { type: number, minimum: 0 }
+    IssueCreateResult:
+      type: object
+      required: [success, issue]
+      properties:
+        success: { type: boolean }
+        issue: { $ref: '#/components/schemas/Issue' }
+        sub_issues: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+        warnings:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string, enum: [template_field_ignored, default_assignee_skipped] }   # security_default_skipped removed (R3B-S3: a default level always applies)
+              level_id: { type: [string, 'null'], format: uuid }
+              field: { type: string }
+        last_sync_id: { type: integer, format: int64 }
+    IssuePatch:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: { type: integer, minimum: 1, description: Required unless the body has only add_* and remove_* arrays (4.4) }
+        comment: { type: string, maxLength: 20000, description: "Optional comment created in the same request (needed by the gate comment_required, F06)" }
+        team_id: { type: string, description: Moves the issue; same as POST /move without options }
+        issue_type_id: { type: string, format: uuid }
+        status_mapping: { type: object, properties: { status_id: { type: string, format: uuid } } }
+        title: { type: string, minLength: 1, maxLength: 500 }
+        description: { oneOf: [ { $ref: '#/components/schemas/RichText' }, { type: 'null' } ] }
+        acceptance_criteria: { oneOf: [ { $ref: '#/components/schemas/RichText' }, { type: 'null' } ] }
+        resolution_notes: { oneOf: [ { $ref: '#/components/schemas/RichText' }, { type: 'null' } ] }
+        status_id: { type: string, format: uuid }
+        priority: { type: integer, minimum: 0, maximum: 4 }
+        resolution_id: { type: [string, 'null'], format: uuid }
+        assignee_ids: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+        primary_assignee_id: { type: [string, 'null'], format: uuid }
+        add_assignee_ids: { type: array, items: { type: string, format: uuid } }
+        remove_assignee_ids: { type: array, items: { type: string, format: uuid } }
+        label_ids: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+        add_label_ids: { type: array, items: { type: string, format: uuid } }
+        remove_label_ids: { type: array, items: { type: string, format: uuid } }
+        component_ids: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+        add_component_ids: { type: array, items: { type: string, format: uuid } }
+        remove_component_ids: { type: array, items: { type: string, format: uuid } }
+        project_id: { type: [string, 'null'], format: uuid }
+        milestone_id: { type: [string, 'null'], format: uuid }
+        cycle_id: { type: [string, 'null'], format: uuid }
+        parent_id: { type: [string, 'null'] }
+        estimate_points: { type: [number, 'null'] }
+        original_estimate_s: { type: [integer, 'null'] }
+        remaining_estimate_s: { type: [integer, 'null'] }
+        start_date: { type: [string, 'null'], format: date }
+        due_date: { type: [string, 'null'], format: date }
+        reporter_id: { type: [string, 'null'], format: uuid }
+        customer_id: { type: [string, 'null'], format: uuid }
+        requester_contact_id: { type: [string, 'null'], format: uuid }
+        visibility: { type: string, enum: [internal, customer_shared] }
+        custom: { type: object, additionalProperties: true, description: 'Merge by key; null value clears a key' }
+        security_level_id: { type: [string, 'null'], format: uuid }
+        security_cascade: { type: string, enum: [none, children] }
+        security_reason: { type: string, maxLength: 500 }
+        gate_override:
+          type: object
+          required: [reason]
+          properties:
+            reason: { type: string, minLength: 3, maxLength: 500 }
+    IssueMutationResult:
+      type: object
+      required: [success, issue]
+      properties:
+        success: { type: boolean }
+        issue: { $ref: '#/components/schemas/Issue' }
+        change_group_id: { type: string, format: uuid }
+        undo_until: { type: [string, 'null'], format: date-time }
+        last_sync_id: { type: integer, format: int64 }
+    IssuePage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: { type: array, items: { $ref: '#/components/schemas/Issue' } }
+        page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
+        total_count: { type: integer }
+        count_capped: { type: boolean }
+    MoveRequest:
+      type: object
+      required: [team_id]
+      additionalProperties: false
+      properties:
+        team_id: { type: string }
+        issue_type_id: { type: string, format: uuid }
+        status_id: { type: string, format: uuid }
+        include_sub_issues: { type: boolean, default: true }
+        expected_version: { type: integer }
+    MoveResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        issue: { $ref: '#/components/schemas/Issue' }
+        from_identifier: { type: string }
+        to_identifier: { type: string }
+        mapped_status_id: { type: string, format: uuid }
+        cleared:
+          type: object
+          properties:
+            label_ids: { type: array, items: { type: string, format: uuid } }
+            component_ids: { type: array, items: { type: string, format: uuid } }
+            cycle_id: { type: [string, 'null'], format: uuid }
+        change_group_id: { type: string, format: uuid }
+        undo_until: { type: string, format: date-time }
+        last_sync_id: { type: integer, format: int64 }
+    BatchRequest:
+      type: object
+      required: [operation, issue_ids]
+      additionalProperties: false
+      properties:
+        operation: { type: string, enum: [update, archive, unarchive, delete, restore, move_team, set_security_level] }
+        issue_ids: { type: array, minItems: 1, maxItems: 250, items: { type: string } }
+        changes: { $ref: '#/components/schemas/IssuePatch' }
+        move: { $ref: '#/components/schemas/MoveRequest' }
+        security:
+          type: object
+          properties:
+            security_level_id: { type: [string, 'null'], format: uuid }
+            cascade: { type: string, enum: [none, children] }
+            reason: { type: string }
+        children: { type: string, enum: [detach, cascade], default: detach }
+        continue_on_error: { type: boolean, default: true }
+    BatchResult:
+      type: object
+      required: [success, batch_id, requested, succeeded, failed, results]
+      properties:
+        success: { type: boolean }
+        batch_id: { type: string, format: uuid }
+        requested: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        change_group_id: { type: string, format: uuid }
+        undo_until: { type: [string, 'null'], format: date-time }
+        last_sync_id: { type: integer, format: int64 }
+        results:
+          type: array
+          items:
+            type: object
+            required: [id, status]
+            properties:
+              id: { type: string }
+              identifier: { type: string }
+              status: { type: string, enum: [ok, failed] }
+              issue: { $ref: '#/components/schemas/Issue' }
+              error: { $ref: 'common.yaml#/components/schemas/Problem' }
+    RelationCreate:
+      type: object
+      required: [type, issue_id]
+      additionalProperties: false
+      properties:
+        type: { type: string, enum: [blocks, blocked_by, relates, duplicate_of, duplicates] }
+        issue_id: { type: string, description: UUID or identifier of the other issue }
+    Relation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [blocks, blocked_by, relates, duplicate_of, duplicates] }
+        issue: { $ref: '#/components/schemas/Issue' }
+        created_at: { type: string, format: date-time }
+    Subscriber:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        state: { type: string, enum: [subscribed, unsubscribed] }
+        source: { type: string, enum: [manual, creator, assignee, mention, commenter, duplicate_merge, rule, api] }
+    MergeResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        merge_id: { type: string, format: uuid }
+        target: { $ref: '#/components/schemas/Issue' }
+        source: { $ref: '#/components/schemas/Issue' }
+        moved:
+          type: object
+          properties:
+            comments: { type: integer }
+            attachments: { type: integer }
+            subscribers: { type: integer }
+            worklogs: { type: integer }
+            checklist_items: { type: integer }
+        undo_until: { type: string, format: date-time }
+        last_sync_id: { type: integer, format: int64 }
+    SimilarHit:
+      type: object
+      required: [id, identifier, title, score]
+      properties:
+        id: { type: string, format: uuid }
+        identifier: { type: string }
+        title: { type: string }
+        status_id: { type: string, format: uuid }
+        status_category: { type: string }
+        assignee_ids: { type: array, items: { type: string, format: uuid } }
+        updated_at: { type: string, format: date-time }
+        score: { type: number }
+    CreateContext:
+      type: object
+      required: [team, types, fields, defaults, limits]
+      properties:
+        team:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            key: { type: string }
+            name: { type: string }
+        types:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              key: { type: string }
+              name: { type: string }
+              icon: { type: string }
+              level: { type: integer }
+              allow_top_level: { type: boolean }
+              is_default: { type: boolean }
+              default_template_id: { type: [string, 'null'], format: uuid }
+              allowed_as_child_of: { type: array, items: { type: string, format: uuid } }
+        selected_type_id: { type: string, format: uuid }
+        last_used_type_id: { type: [string, 'null'], format: uuid }
+        fields:
+          type: object
+          properties:
+            etag: { type: string }
+            items: { type: array, items: { type: object, additionalProperties: true } }
+        defaults: { type: object, additionalProperties: true }
+        statuses: { type: array, items: { type: object, additionalProperties: true } }
+        templates: { type: array, items: { $ref: '#/components/schemas/Template' } }
+        limits: { type: object, additionalProperties: true }
+        service_desk: { type: object, additionalProperties: true }
+    Draft:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        instance_id: { type: string, format: uuid }
+        team_id: { type: [string, 'null'], format: uuid }
+        payload: { type: object, additionalProperties: true }
+        updated_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    Template:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        team_id: { type: [string, 'null'], format: uuid }
+        issue_type_id: { type: [string, 'null'], format: uuid }
+        owner_id: { type: [string, 'null'], format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        is_default_for_type: { type: boolean }
+        payload: { type: object, additionalProperties: true }
+        sort_key: { type: string }
+        version: { type: integer }
+        archived_at: { type: [string, 'null'], format: date-time }
+    TemplateWrite:
+      type: object
+      properties:
+        team_id: { type: [string, 'null'], format: uuid }
+        issue_type_id: { type: [string, 'null'], format: uuid }
+        personal: { type: boolean, default: false }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, 'null'] }
+        is_default_for_type: { type: boolean }
+        payload:
+          type: object
+          description: 'schema 1: draft payload keys (no per-instance ids) plus title_template and checklist[]. D-08: on read, ids the viewer cannot read (labels, components, assignees, projects outside their scope) are omitted; on apply they are ignored with warning template_field_ignored. No placeholders.'
+          additionalProperties: true
+    Label:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        team_id: { type: [string, 'null'], format: uuid }
+        parent_label_id: { type: [string, 'null'], format: uuid }
+        is_group: { type: boolean }
+        name: { type: string }
+        name_i18n: { type: [object, 'null'], additionalProperties: { type: string } }
+        color: { type: string }
+        description: { type: [string, 'null'] }
+        is_system: { type: boolean }
+        system_key: { type: [string, 'null'] }
+        is_customer_visible: { type: boolean }
+        archived_at: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    LabelWrite:
+      type: object
+      properties:
+        team_id: { type: [string, 'null'], format: uuid }
+        parent_label_id: { type: [string, 'null'], format: uuid }
+        is_group: { type: boolean }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        description: { type: [string, 'null'] }
+        expected_version: { type: integer }
+    Component:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        team_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        lead_id: { type: [string, 'null'], format: uuid }
+        default_assignee_id: { type: [string, 'null'], format: uuid }
+        archived_at: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    ComponentWrite:
+      type: object
+      properties:
+        team_id: { type: string, format: uuid }
+        name: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: [string, 'null'] }
+        lead_id: { type: [string, 'null'], format: uuid }
+        default_assignee_id: { type: [string, 'null'], format: uuid }
+        archived: { type: boolean }
+    IssueType:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string, pattern: '^[a-z][a-z0-9_]{1,31}$' }
+        name: { type: object, additionalProperties: { type: string } }
+        plural_name: { type: object, additionalProperties: { type: string } }
+        description: { type: [string, 'null'] }
+        icon: { type: string }
+        color: { type: string }
+        level: { type: integer, minimum: 0, maximum: 9 }
+        allow_top_level: { type: boolean }
+        default_customer_visible: { type: boolean }
+        is_system: { type: boolean }
+        position: { type: integer }
+        allowed_child_type_ids: { type: array, items: { type: string, format: uuid } }
+        allowed_parent_type_ids: { type: array, items: { type: string, format: uuid } }
+        archived_at: { type: [string, 'null'], format: date-time }
+        version: { type: integer }
+    IssueTypeWrite:
+      type: object
+      properties:
+        key: { type: string, pattern: '^[a-z][a-z0-9_]{1,31}$' }
+        name: { type: object, additionalProperties: { type: string } }
+        plural_name: { type: object, additionalProperties: { type: string } }
+        description: { type: [string, 'null'] }
+        icon: { type: string }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        level: { type: integer, minimum: 0, maximum: 9 }
+        allow_top_level: { type: boolean }
+        default_customer_visible: { type: boolean }
+        position: { type: integer }
+        expected_version: { type: integer }
+    FilterField:
+      type: object
+      required: [name, type, comparators]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [id, string, number, date, datetime, boolean, enum, relation, custom] }
+        comparators: { type: array, items: { type: string } }
+        sortable: { type: boolean }
+        to_many: { type: boolean }
+        enum: { type: array, items: { type: string } }
+        custom_field_id: { type: [string, 'null'], format: uuid }
+        requires_atom: { type: [string, 'null'] }
+        requires_entitlement: { type: [string, 'null'] }
