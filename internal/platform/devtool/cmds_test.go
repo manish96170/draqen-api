@@ -75,8 +75,20 @@ func TestLintRunsAllAndReportsEveryFailure(t *testing.T) {
 	if c := Main(context.Background(), env, []string{"lint", "--base", "main"}); c != ExitFail {
 		t.Fatalf("exit %d", c)
 	}
-	if len(r.lines()) != 12 || !hasLine(r.lines(), "providerimports") || !hasLine(r.lines(), "migrationlint -base main") || !hasLine(r.lines(), "visibilitylint -require-registry") {
-		t.Fatalf("%v", r.lines())
+	// The lint set grows with every lane that adds a lint, so the test asserts the required names (not a count) and that each line is a
+	// well-formed `go run ./tools/lint/<name> ...` call; extra lints are allowed.
+	required := []string{"smallfiles", "authzlint", "visibilitylint -require-registry", "rawsqllint", "clocklint", "flaglint", "tenantctxlint",
+		"cachekeylint", "lockorderlint", "neonlint", "providerimports", "migrationlint -base main"}
+	for _, line := range r.lines() {
+		if !strings.HasPrefix(line, "go run ./tools/lint/") {
+			t.Fatalf("malformed lint command %q in %v", line, r.lines())
+		}
+	}
+	got := r.lines()
+	for _, name := range required {
+		if !hasLine(got, "go run ./tools/lint/"+name) {
+			t.Fatalf("lint %q was not run: %v", name, got)
+		}
 	}
 	if !strings.Contains(errb.String(), "clocklint, migrationlint") || !strings.Contains(errb.String(), "spectral not installed") {
 		t.Fatal(errb.String())
