@@ -113,13 +113,13 @@ func TestMigrateGuardAndHelpAndUsage(t *testing.T) {
 			t.Errorf("dev %v: exit %d calls %v", args, c, calls)
 		}
 	}
-	for _, sub := range []string{"up", "status", "new"} {
+	for _, sub := range []string{"up", "status", "new", "partitions"} {
 		calls = nil
 		if c := run(mk("production"), "migrate", sub); c != 0 || len(calls) != 1 {
 			t.Errorf("production %s: %d %v", sub, c, calls)
 		}
 	}
-	for _, sub := range []string{"up", "down", "status", "repair", "new"} {
+	for _, sub := range []string{"up", "down", "status", "repair", "new", "partitions"} {
 		calls = nil
 		env := mk("production")
 		out := env.Stdout.(*syncBuf)

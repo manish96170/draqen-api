@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/partitions"
+	"github.com/manish96170/draqen-api/internal/platform/partitions/gate"
 )
 
 // The migration starts the counter from the catalog: it is applied here AFTER rows were written to two DEFAULT partitions (the run of every earlier migration).
@@ -36,7 +37,7 @@ func TestU67GateStartsFromTheDefaultPartitionsAsTheyAre(t *testing.T) {
 			t.Errorf("%s starts %s with %d rows, want %s", parent, got, rows, state)
 		}
 	}
-	if err := u67Check(t, e, "draqen_app", "outbox"); !errors.Is(err, partitions.ErrMaintenance) {
+	if err := u67Check(t, e, "draqen_app", "outbox"); !errors.Is(err, gate.ErrMaintenance) {
 		t.Fatalf("a table with a row in its DEFAULT partition reads open: %v", err)
 	}
 	if _, err := su.Exec(ctx, `DELETE FROM outbox_default`); err != nil {

@@ -13,7 +13,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
-// CLI backs `dq migrate up|down|status|repair|new` (F00 section 11; wired into cmd/dq by F28-U19).
+// CLI backs `dq migrate up|down|status|repair|new|partitions` (F00 section 11; wired into cmd/dq by F28-U19).
 type CLI struct {
 	Getenv func(string) string                                          // nil means os.Getenv
 	Out    io.Writer                                                    // nil means discard
@@ -21,7 +21,7 @@ type CLI struct {
 	Open   func(ctx context.Context, dsn string) (store, func(), error) // nil dials PostgreSQL with Dial
 }
 
-const usage = "usage: migrate up [-contract] | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN)"
+const usage = "usage: migrate up [-contract] | partitions | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN)"
 
 // ErrUsage is matched (errors.Is) by a wrong command, an unknown subcommand or a bad flag; the message is unchanged.
 var ErrUsage = errors.New("migrate usage")
@@ -36,7 +36,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 		return usageError{usage}
 	}
 	switch args[0] {
-	case "up", "down", "status", "repair", "new":
+	case "up", "down", "status", "repair", "new", "partitions":
 	default:
 		return usageError{usage} // before any connection is made
 	}
@@ -85,8 +85,16 @@ type runArgs struct {
 }
 
 func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Writer) error {
+	if cmd == "partitions" {
+		res, err := Partitions(ctx, PartitionParams{DSN: dsn, Clock: c.Clock, open: c.Open})
+		for _, n := range res.Created {
+			_, _ = fmt.Fprintf(out, "partitions created %s\n", n)
+		}
+		_, _ = fmt.Fprintf(out, "partitions existing %d\n", res.Existing)
+		return err
+	}
 	if cmd == "up" {
-		recs, err := Up(ctx, UpParams{DSN: dsn, Dir: a.dir, Release: a.release, Contract: a.contract, open: c.Open})
+		recs, err := Up(ctx, UpParams{DSN: dsn, Dir: a.dir, Release: a.release, Contract: a.contract, Clock: c.Clock, open: c.Open})
 		printRecords(out, "up", recs)
 		return err
 	}

@@ -101,11 +101,7 @@ const (
 
 // once is one attempt in its own transaction under the lock timeout, the table's advisory lock held for its length.
 func (c *Creator) once(ctx context.Context, t Table, sp Span) (made bool, err error) {
-	step := c.Step
-	if step <= 0 {
-		step = 10 * time.Second
-	}
-	ctx, cancel := context.WithTimeout(ctx, step)
+	ctx, cancel := context.WithTimeout(ctx, c.step())
 	defer cancel()
 	tx, err := c.DB.Begin(ctx)
 	if err != nil {

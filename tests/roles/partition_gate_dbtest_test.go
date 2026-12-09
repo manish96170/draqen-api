@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
-	"github.com/manish96170/draqen-api/internal/platform/partitions"
+	"github.com/manish96170/draqen-api/internal/platform/partitions/gate"
 )
 
 func u67Check(t *testing.T, e *env, role string, parents ...string) error {
 	t.Helper()
-	return partitions.Check(context.Background(), e.conn(t, role, "draqen"), parents...)
+	return gate.Check(context.Background(), e.conn(t, role, "draqen"), parents...)
 }
 
 func TestU67GateFlipsOnADefaultRowAndClearsWhenItIsGone(t *testing.T) {
@@ -37,7 +37,7 @@ func TestU67GateFlipsOnADefaultRowAndClearsWhenItIsGone(t *testing.T) {
 	if rows, state := u67Gate(t, e, "outbox"); rows != 1 || state != "block" {
 		t.Fatalf("gate = %d %s", rows, state)
 	}
-	if err := u67Check(t, e, "draqen_app", "outbox"); !errors.Is(err, partitions.ErrMaintenance) {
+	if err := u67Check(t, e, "draqen_app", "outbox"); !errors.Is(err, gate.ErrMaintenance) {
 		t.Fatalf("a writer of outbox is not refused: %v", err)
 	}
 	if err := u67Check(t, e, "draqen_app", "change_log"); err != nil {
@@ -68,7 +68,7 @@ func TestU67GateCountsStatementsRowMovementAndTruncate(t *testing.T) {
 	u67Run(t, e, u67Now)
 	su, ctx := e.conn(t, "postgres", "draqen"), context.Background()
 	if _, err := su.Exec(ctx, `INSERT INTO outbox (id, created_at, workspace_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key)
-	  SELECT gen_random_uuid(), '2031-01-01'::timestamptz + g * interval '1 hour', gen_random_uuid(), 0, 'x', 'x', gen_random_uuid(), 'k', '{}', '{}', g::text FROM generate_series(1, 3) g`); err != nil {
+	  SELECT gen_random_uuid(), '2031-01-01 00:00:00+00'::timestamptz + g * interval '1 hour', gen_random_uuid(), 0, 'x', 'x', gen_random_uuid(), 'k', '{}', '{}', g::text FROM generate_series(1, 3) g`); err != nil {
 		t.Fatal(err)
 	}
 	if rows, _ := u67Gate(t, e, "outbox"); rows != 3 {
@@ -112,9 +112,9 @@ func TestU67ReportAlertsAndNamesUnwatchedTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	var alerted []string
-	alert := func(_ context.Context, s partitions.State) error { alerted = append(alerted, s.Parent); return nil }
+	alert := func(_ context.Context, s gate.State) error { alerted = append(alerted, s.Parent); return nil }
 	sys := e.conn(t, "draqen_system", "draqen")
-	blocked, err := partitions.Report(context.Background(), sys, alert)
+	blocked, err := gate.Report(context.Background(), sys, alert)
 	if err != nil || len(blocked) != 1 || blocked[0].Parent != "outbox" || len(alerted) != 1 {
 		t.Fatalf("report = %v %v %v", blocked, alerted, err)
 	}
@@ -126,7 +126,7 @@ func TestU67ReportAlertsAndNamesUnwatchedTables(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := partitions.Report(context.Background(), sys, alert); err == nil || !strings.Contains(err.Error(), "zz_log") {
+	if _, err := gate.Report(context.Background(), sys, alert); err == nil || !strings.Contains(err.Error(), "zz_log") {
 		t.Fatalf("a registered table without a gate row is not reported: %v", err)
 	}
 	if err := u67Check(t, e, "draqen_app", "zz_log"); err == nil {

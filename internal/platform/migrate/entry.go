@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"time"
+
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
 // DefaultDir is the migrations root of every entrypoint (the image carries it next to the binary).
@@ -18,6 +20,8 @@ type UpParams struct {
 	Release  string        // MAJOR.MINOR.PATCH recorded with each applied file
 	LockWait time.Duration // zero means DefaultLockWait
 	Contract bool          // also run contract files, each behind its gate; the boot and deploy entrypoints leave it false
+	Clock    clock.Clock   // the partition step's clock; nil means the system clock
+	Budget   time.Duration // the partition step's time budget; zero means DefaultPartitionBudget
 	open     func(ctx context.Context, dsn string) (store, func(), error)
 }
 
@@ -32,7 +36,8 @@ func ReleaseFromEnv(getenv func(string) string) string {
 	return getenv("RELEASE")
 }
 
-// Up applies the pending migrations of p and returns what it applied. Nothing is applied when the DSN, release or files are invalid, when
+// Up applies the pending migrations of p, then extends the partitions of every registered table to its horizon on the same owner connection (the partition
+// step: it needs the table owner, and it fails the run when it fails, so a deploy never starts the app on a table about to run out of partitions). It returns what it applied. Nothing is applied when the DSN, release or files are invalid, when
 // the advisory lock is not won, or when a checksum or contract gate refuses; a file that fails rolls back and leaves the schema as it was.
 func Up(ctx context.Context, p UpParams) ([]Record, error) {
 	if p.DSN == "" {
@@ -54,7 +59,12 @@ func Up(ctx context.Context, p UpParams) ([]Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.Up(ctx)
+	recs, err := r.Up(ctx)
+	if err != nil {
+		return recs, err
+	}
+	_, err = coverPartitions(ctx, st, p.Clock, p.Budget)
+	return recs, err
 }
 
 // Reason is the text of err that is safe to log: the typed errors of this package (SQLSTATE only, file names, checksums) keep their text and
@@ -62,10 +72,11 @@ func Up(ctx context.Context, p UpParams) ([]Record, error) {
 func Reason(err error) string {
 	var ce *ChecksumError
 	var se *StepError
+	var pe *PartitionError
 	switch {
 	case err == nil:
 		return ""
-	case errors.As(err, &ce), errors.As(err, &se):
+	case errors.As(err, &ce), errors.As(err, &se), errors.As(err, &pe):
 		return err.Error()
 	}
 	for _, s := range []error{ErrLockTimeout, ErrUnknownRelease, ErrDirty, ErrGate, ErrRole, ErrNoDSN, ErrInvalidIndex} {

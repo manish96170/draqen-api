@@ -25,14 +25,31 @@ const (
 	backoffBase        = 200 * time.Millisecond
 )
 
-func (c *Creator) lockTimeout() time.Duration {
-	switch {
-	case c.LockTimeout <= 0:
-		return defaultLockTimeout
-	case c.LockTimeout > maxLockTimeout:
-		return maxLockTimeout
+// step is the time one attempt may take (default ten seconds).
+func (c *Creator) step() time.Duration {
+	if c.Step <= 0 {
+		return 10 * time.Second
 	}
-	return c.LockTimeout
+	return c.Step
+}
+
+// lockTimeout is the lock_timeout of one attempt: LockTimeout (default 2 s, at most 30 s), clamped to half of Step so the server's 55P03 always fires before the
+// attempt's context deadline and the failure is ErrLockTimeout, never a context deadline.
+func (c *Creator) lockTimeout() time.Duration {
+	d := c.LockTimeout
+	switch {
+	case d <= 0:
+		d = defaultLockTimeout
+	case d > maxLockTimeout:
+		d = maxLockTimeout
+	}
+	if limit := c.step() / 2; d > limit {
+		d = limit
+	}
+	if d < time.Millisecond {
+		d = time.Millisecond // lock_timeout 0 would mean no timeout at all
+	}
+	return d
 }
 
 func (c *Creator) attempts() int {
@@ -69,7 +86,7 @@ func isLockTimeout(err error) bool {
 	return errors.As(err, &pe) && pe.Code == "55P03"
 }
 
-// lockSQL returns the statement that bounds lock waits in the DDL transaction: a plain SET inside the transaction, undone by the rollback or by resetSQL.
+// lockMillis is the lock_timeout value in milliseconds; the DDL transaction applies it with SET and undoes it with RESET (a rollback undoes it too).
 func lockMillis(d time.Duration) string { return strconv.FormatInt(d.Milliseconds(), 10) }
 
 // one creates one partition; made is false when it already existed. A lock timeout is retried, then ErrLockTimeout.

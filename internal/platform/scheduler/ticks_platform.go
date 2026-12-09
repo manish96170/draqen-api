@@ -44,7 +44,7 @@ type PlatformDeps struct {
 	// Reap re-queues the running rows whose lease expired (queue.PG.Reap). It is required with Jobs: in SQS mode nothing else runs the reaper, and a
 	// crashed claim would stay running for ever.
 	Reap func(ctx context.Context) error
-	// Partitions is the gate report of internal/platform/partitions (partitions.GateTick); nil registers no tick.
+	// Partitions is the gate report of internal/platform/partitions/gate (gate.GateTick); nil registers no tick.
 	Partitions func(ctx context.Context) error
 }
 
