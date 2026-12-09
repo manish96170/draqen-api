@@ -40,16 +40,16 @@ func (r *router) Translate(ctx context.Context, text string, _ glossary.Request)
 	in := providers.Input{Policy: r.policy, Request: providers.Request{
 		Segments: []string{text}, Source: r.st.j.src, Target: r.st.j.tgt, Markup: r.ref.Caps.Markup}}
 	res, err := r.ref.Chain.Translate(ctx, in)
-	if cerr := ctx.Err(); cerr != nil {
-		return "", cerr
-	}
 	if err == nil && len(res.Errs) == 1 && res.Errs[0] == nil && len(res.Segments) == 1 {
 		var n int64
 		for _, b := range res.Billed {
 			n += int64(b)
 		}
-		r.st.bill(r.ref, n)
-		return res.Segments[0], nil
+		r.st.bill(r.ref, n) // the provider charged it, even if the caller went away meanwhile
+		return res.Segments[0], ctx.Err()
+	}
+	if cerr := ctx.Err(); cerr != nil {
+		return "", cerr
 	}
 	if len(res.Errs) == 1 && res.Errs[0] != nil {
 		err = res.Errs[0]

@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/ids"
+
 	"github.com/manish96170/draqen-api/internal/translation/providers"
 	"github.com/manish96170/draqen-api/internal/translation/segment"
 )
@@ -27,6 +29,9 @@ type job struct {
 	exs  map[segment.Mode]*segment.Extraction
 	doc  []byte
 	mode segment.Mode
+	// ledgerID is the request id of every Budget call of this job: fresh per call, never the client's (a reused id would make the ledger skip
+	// the settle and keep the reservation).
+	ledgerID string
 }
 
 // prepare runs steps 1 to 3 of F24 8.2: settings, languages (RULE-2 to RULE-4), providers (RULE-22), extraction and glossaries.
@@ -45,7 +50,7 @@ func (s *Service) prepare(ctx context.Context, ws uuid.UUID, c callIn) (*job, er
 	if err != nil {
 		return nil, err
 	}
-	j := &job{s: s, ws: ws, ci: c, set: set, tgt: c.target, opts: segment.Options{TeamKeys: keys}, exs: map[segment.Mode]*segment.Extraction{}}
+	j := &job{s: s, ws: ws, ci: c, set: set, tgt: c.target, opts: segment.Options{TeamKeys: keys}, exs: map[segment.Mode]*segment.Extraction{}, ledgerID: ids.New().String()}
 	j.doc = c.doc
 	if len(j.doc) == 0 {
 		if j.doc, err = plainDoc(c.text); err != nil {

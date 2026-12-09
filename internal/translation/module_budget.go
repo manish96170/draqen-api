@@ -94,13 +94,20 @@ func costExceeded(err error) error {
 
 // Commit settles res with the outcome and adds the billed characters to the shared meter, once per request.
 func (b *Budget) Commit(ctx context.Context, res Reservation, o Outcome) error {
+	_, err := b.Settle(ctx, res, o)
+	return err
+}
+
+// Settle is Commit that also reports whether the ledger applied the outcome. applied=false means the (provider, request id) was settled
+// before and the reservation of res is still held: a caller that needs it released must use a fresh request id.
+func (b *Budget) Settle(ctx context.Context, res Reservation, o Outcome) (bool, error) {
 	applied, err := b.d.Ledger.Commit(ctx, res, o)
 	if err != nil || !applied || b.d.Meter == nil || o.Billed <= 0 {
-		return err
+		return applied, err
 	}
 	b.d.Meter.Add(ctx, res.WS, "translation_chars", "", o.Billed)
 	b.d.Meter.Add(ctx, res.WS, "translation_chars", "provider:"+res.Provider, o.Billed)
-	return nil
+	return true, nil
 }
 
 // Release gives res back after a call that failed or was not made; failed counts a failure in the rollup.

@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/ids"
 	"github.com/manish96170/draqen-api/internal/translation/providers"
 )
 
@@ -130,7 +131,8 @@ func (st *state) total() int64 {
 }
 
 // settle commits or releases every reservation, also after a cancel (a held reservation would otherwise count against the cap for the
-// rest of the month). It returns the first ledger error.
+// rest of the month). The ledger id is fresh per call, so a client's request id can never make a settle a no-op; if the ledger still
+// reports applied=false that is an invariant breach: it is counted and the reservation is released under another id.
 func (st *state) settle(ctx context.Context) error {
 	ctx = context.WithoutCancel(ctx)
 	st.mu.Lock()
@@ -140,11 +142,21 @@ func (st *state) settle(ctx context.Context) error {
 		if !sp.ok {
 			continue
 		}
-		var err error
-		if sp.billed > 0 {
-			err = st.j.s.d.Budget.Commit(ctx, sp.res, Outcome{RequestID: st.j.ci.requestID, Billed: sp.billed, Requests: 1})
-		} else {
-			err = st.j.s.d.Budget.Release(ctx, sp.res, st.j.ci.requestID, sp.failed > 0)
+		o := Outcome{RequestID: st.j.ledgerID, Billed: sp.billed, Requests: 1}
+		if sp.billed == 0 {
+			o = Outcome{RequestID: st.j.ledgerID}
+			if sp.failed > 0 {
+				o.Failures = 1
+			}
+		}
+		applied, err := st.j.s.d.Budget.Settle(ctx, sp.res, o)
+		if err == nil && !applied {
+			st.j.s.degraded.Add(1)
+			o.RequestID, o.Requests = ids.New().String(), 0
+			applied, err = st.j.s.d.Budget.Settle(ctx, sp.res, o)
+			if err == nil && !applied {
+				st.j.s.degraded.Add(1)
+			}
 		}
 		if err != nil && first == nil {
 			first = err

@@ -83,18 +83,6 @@ func TestDocWithOnlyProtectedContentCallsNoProvider(t *testing.T) {
 	}
 }
 
-func TestReusedRequestIDDoesNotCountTwice(t *testing.T) {
-	p := newSpy(providers.KindGoogle)
-	r := newRig(t, nil, refOf(t, "p1", p))
-	r.ws.set.CacheIdleDays = 0
-	in := docIn("en", "Hello there friend")
-	mustDoc(t, r, in)
-	mustDoc(t, r, in)
-	if u := r.led.Usage(wsA, month, "p1"); u.Requests != 1 {
-		t.Fatalf("the ledger applies a request id once: %+v", u)
-	}
-}
-
 func TestTargetIDDefaultsToTheRequestID(t *testing.T) {
 	r := newRig(t, nil, refOf(t, "p1", newSpy(providers.KindGoogle)))
 	if _, err := r.svc.TestText(ctx, skActor, translation.TestInput{Text: "Hello there friend", TargetLang: "es", SourceLang: "en", RequestID: "req-9"}); err != nil {

@@ -46,7 +46,7 @@ func (j *job) recordHits(ctx context.Context, segs []seg) {
 	}
 	ctx = context.WithoutCancel(ctx)
 	for p, t := range by {
-		if err := j.s.d.Budget.RecordHits(ctx, j.ws, p, j.ci.requestID, t.n, t.chars); err != nil {
+		if err := j.s.d.Budget.RecordHits(ctx, j.ws, p, j.ledgerID, t.n, t.chars); err != nil {
 			j.s.degraded.Add(1)
 		}
 	}
