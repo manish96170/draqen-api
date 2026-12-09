@@ -1194,7 +1194,7 @@ components:
       required: [expected_version]
       properties:
         expected_version: { type: integer, minimum: 1, description: Required unless the body has only add_* and remove_* arrays (4.4) }
-        comment: { type: string, maxLength: 20000, description: Optional comment created in the same request (needed by the gate comment_required, F06) }
+        comment: { type: string, maxLength: 20000, description: "Optional comment created in the same request (needed by the gate comment_required, F06)" }
         team_id: { type: string, description: Moves the issue; same as POST /move without options }
         issue_type_id: { type: string, format: uuid }
         status_mapping: { type: object, properties: { status_id: { type: string, format: uuid } } }
