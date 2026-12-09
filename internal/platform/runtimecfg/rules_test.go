@@ -61,7 +61,7 @@ func TestRefSchemes(t *testing.T) {
 			t.Errorf("%s: %v %v", v, got, p)
 		}
 	}
-	bad := map[string]string{"": CodeInlineSecret, "hunter2": CodeInlineSecret, "postgres"+"://u:p@h/d": CodeInlineSecret, "ftp://x": CodeBadRef, "env://": CodeBadRef,
+	bad := map[string]string{"": CodeInlineSecret, "hunter2": CodeInlineSecret, "postgres" + "://u:p@h/d": CodeInlineSecret, "ftp://x": CodeBadRef, "env://": CodeBadRef,
 		"env://lower": CodeBadRef, "env://PGPASSWORD": CodeOwnerDSN, "env://DB_MIGRATE_DSN_SSM": CodeOwnerDSN, "file://rel": CodeBadRef, "ssm:///a b": CodeBadRef,
 		"vault://u@h/x": CodeBadRef, "file:///a/../b": CodeBadRef, "ssm:///x?versionId=1": CodeBadRef}
 	for v, code := range bad {

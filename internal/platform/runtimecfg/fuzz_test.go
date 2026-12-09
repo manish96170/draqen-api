@@ -14,7 +14,7 @@ func FuzzParse(f *testing.F) {
 		}
 	}
 	for _, s := range []string{"", "---\n---\n", "a: &x [*x]\n", "<<: {a: 1}\n", "version: !!binary AA==\n", "version: 1\nprofile: vm\nz: *a\n",
-		strings.Repeat("[", 200), "version: 1\ndb: {app_dsn_ref: \"postgres"+"://u:p@h/d\"}\n", "{\"version\":1,\"profile\":\"vm\"}", "version: 1\r\nprofile: vm\r\n"} {
+		strings.Repeat("[", 200), "version: 1\ndb: {app_dsn_ref: \"postgres" + "://u:p@h/d\"}\n", "{\"version\":1,\"profile\":\"vm\"}", "version: 1\r\nprofile: vm\r\n"} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
