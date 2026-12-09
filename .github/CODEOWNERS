@@ -130,6 +130,9 @@
 /cmd/ @manish96170
 /tools/ @manish96170
 /tools/lint-lines/allow.txt @manish96170
+/tools/lint-lines/allow.d/ @manish96170
+/tools/lint/*.allow.d/ @manish96170
+/tools/lint/providerimports/allow.d/ @manish96170
 
 # Contracts (module fragments owned by the feature; merge tooling by F28)
 /contract/_base.yaml @manish96170
@@ -175,5 +178,6 @@
 /internal/platform/testkit/security/allow_test.go @manish96170
 /internal/platform/testkit/security/approvals_test.go @manish96170
 /internal/platform/testkit/security/inventory_test.go @manish96170
+/internal/platform/testkit/security/inventory_*_test.go @manish96170
 /internal/platform/testkit/security/rolepolicy_test.go @manish96170
 /internal/platform/testkit/security/seedplan_test.go @manish96170

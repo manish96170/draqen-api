@@ -31,6 +31,7 @@ Work is split into six lanes. Package ownership follows the feature id (`interna
 - A migration version must be strictly greater than the newest in its module on `origin/main` (`migrationlint -base origin/main`). Use a real `YYYYMMDDHHMMSS` timestamp whose hour band is `HH = lane_index*4 + {0..3}` (A=0 .. F=5), so lanes never collide.
 - Never hand-edit generated files (`internal/gen/*`, `contract/out`). Change the source and run `make gen-platform`.
 - A new module adds `internal/platform/register_<module>.go` (init calls `register`), its own CODEOWNERS lines and a `contract/PASTE-LOG/<fragment>.md`; it does not edit a shared list.
+- Allow-lists are split per lane: add rows only to your lane file `allow.d/<lane>.txt` (`tools/lint/lint.allow.d/`, `smallfiles.allow.d/`, `tools/lint-lines/allow.d/`, `tools/lint/providerimports/allow.d/`), never to the base file. Security-suite definer and view inventories live in `internal/platform/testkit/security/inventory_<module>_test.go` (one file per schema).
 - Lints must be added without editing counts: `internal/platform/devtool` tests assert lint names, not a number.
 - Commits are Conventional Commits `type(scope): summary` with footer `Unit: <id>`. Never push to `main`.
 

@@ -1,0 +1,1 @@
+# Lane F rows of tools/lint-lines/allow.txt: same row format and rules as the base file (CODEOWNERS approval, the list must shrink). Only lane F edits this file.

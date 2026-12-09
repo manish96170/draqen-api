@@ -1,0 +1,1 @@
+# Lane B rows of smallfiles.allow: same row format and rules as the base file (CODEOWNERS approval, the list must shrink). Only lane B edits this file.

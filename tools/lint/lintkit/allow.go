@@ -84,18 +84,40 @@ func LoadAllow(root, file, lint string) (Allow, error) {
 
 // LoadAllowAt reads lint.allow rows `lint | path | site: FUNC | id: FINDING | reason: ... | owner: ... | findings: N | expires: YYYY-MM-DD`
 // or, when lint is "" (smallfiles.allow), `path | reason: ... | owner: ... | findings: N | expires: YYYY-MM-DD`. Every field is mandatory.
-// A malformed row, an expired row, a duplicate, a missing path or an unknown lint is an error. A missing file is an empty list.
+// A malformed row, an expired row, a duplicate, a missing path or an unknown lint is an error. A missing file is an empty list; per-lane files are read too (AllowParts).
 func LoadAllowAt(root, file, lint string, now time.Time) (Allow, error) {
 	a := Allow{Cap: map[string]int{}, hit: map[string]bool{}, sites: map[rowKey]*siteRow{}}
-	f, err := os.Open(filepath.Clean(filepath.Join(root, file)))
-	if os.IsNotExist(err) {
-		return a, nil
+	seen := map[string]bool{}
+	for _, part := range AllowParts(root, file) {
+		if err := loadPart(&a, seen, root, part, lint, now); err != nil {
+			return a, err
+		}
 	}
+	return a, nil
+}
+
+// AllowParts lists the files that make up one allow-list: the list file itself (a missing file is skipped) followed by the
+// per-lane files `<list without .txt>.d/*.txt` in name order (for example allow.d/B.txt next to allow.txt). Paths are relative to root.
+func AllowParts(root, file string) []string {
+	var out []string
+	if _, err := os.Stat(filepath.Join(root, file)); err == nil {
+		out = append(out, file)
+	}
+	dir := strings.TrimSuffix(file, ".txt") + ".d"
+	extra, _ := filepath.Glob(filepath.Join(root, dir, "*.txt"))
+	sort.Strings(extra)
+	for _, e := range extra {
+		out = append(out, filepath.ToSlash(filepath.Join(dir, filepath.Base(e))))
+	}
+	return out
+}
+
+func loadPart(a *Allow, seen map[string]bool, root, file, lint string, now time.Time) error {
+	f, err := os.Open(filepath.Clean(filepath.Join(root, file)))
 	if err != nil {
-		return a, err
+		return err
 	}
 	defer func() { _ = f.Close() }()
-	seen := map[string]bool{}
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
 		line := strings.TrimSpace(sc.Text())
@@ -104,17 +126,17 @@ func LoadAllowAt(root, file, lint string, now time.Time) (Allow, error) {
 		}
 		r, err := parseRow(strings.Split(line, "|"), lint != "", now)
 		if err != nil {
-			return a, fmt.Errorf("%s:%d: %w", file, n, err)
+			return fmt.Errorf("%s:%d: %w", file, n, err)
 		}
 		if r.lint != "" && !Lints[r.lint] {
-			return a, fmt.Errorf("%s:%d: unknown or unsupported lint %q", file, n, r.lint)
+			return fmt.Errorf("%s:%d: unknown or unsupported lint %q", file, n, r.lint)
 		}
 		if _, err := os.Stat(filepath.Join(root, r.rel)); err != nil {
-			return a, fmt.Errorf("%s:%d: path %s does not exist", file, n, r.rel)
+			return fmt.Errorf("%s:%d: path %s does not exist", file, n, r.rel)
 		}
 		key := r.lint + "|" + r.rel + "|" + r.site + "|" + r.id
 		if seen[key] {
-			return a, fmt.Errorf("%s:%d: duplicate row for %s", file, n, r.rel)
+			return fmt.Errorf("%s:%d: duplicate row for %s", file, n, r.rel)
 		}
 		seen[key] = true
 		a.Rows++
@@ -127,7 +149,7 @@ func LoadAllowAt(root, file, lint string, now time.Time) (Allow, error) {
 			a.sites[rowKey{r.rel, r.site, r.id}] = &siteRow{limit: r.limit}
 		}
 	}
-	return a, sc.Err()
+	return sc.Err()
 }
 
 // CheckGrowth fails when the list holds more rows than the approved baseline in tools/lint/allow.baseline

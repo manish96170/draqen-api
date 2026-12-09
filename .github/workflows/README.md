@@ -2,7 +2,7 @@
 
 ## platform-checks.yml
 
-Generates `eventcat`, `permcat`, `registries` and `routes` first and only then runs `-check` (generated files are not committed), then build, vet, `make lint-lines`, all platform lints (`make lint-platform`, `migrationlint -base origin/main`), the bad-fixture job (`make lint-fixtures`: `tenantctxlint` and `cachekeylint` must fail on `testdata/pos`) and `go test -race`. The `dbtest` job runs `-tags dbtest` and removes test containers and volumes at the end. Run the same locally: `make catalog-check gen-platform check-gen lint-platform lint-fixtures`; `make test-db` also runs the `eventcat` tag.
+Regenerates `eventcat`, `permcat`, `registries` and `routes`, runs `-check` and then `git diff --exit-code internal/gen` (the generated files under `internal/gen` are committed, so regeneration must leave no diff), then build, vet, `make lint-lines`, all platform lints (`make lint-platform`, `migrationlint -base origin/main`), the bad-fixture job (`make lint-fixtures`: `tenantctxlint` and `cachekeylint` must fail on `testdata/pos`) and `go test -race`. The `dbtest` job runs `-tags dbtest` and removes test containers and volumes at the end. Run the same locally: `make catalog-check gen-platform check-gen lint-platform lint-fixtures`; `make test-db` also runs the `eventcat` tag.
 
 ### Docs catalogues (vendored snapshot)
 
