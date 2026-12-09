@@ -1,4 +1,4 @@
-# Owner feature: F28 (F28-U01). Pasted from features/F28-sdks-cli-mcp-explorer.md section 4, see PASTE-LOG.md for the adaptations.
+# Owner feature: F28 (F28-U01). Pasted from features/F28-sdks-cli-mcp-explorer.md section 4, see PASTE-LOG/developer-platform.md for the adaptations.
 # Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
 # Paths are absolute (/v1/... and the two root paths /mcp and /.well-known/...): the fragment servers url is / and every path item repeats it, because the merged file declares /v1 once for all fragments.
 # x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).

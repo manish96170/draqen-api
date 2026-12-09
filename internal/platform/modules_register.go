@@ -7,15 +7,10 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/router"
-	ruleshttp "github.com/manish96170/draqen-api/internal/rules/http"
 )
 
 // eventCatalogue is set by modules_eventcat.go when built with the eventcat tag (the generated catalogue is behind that tag).
 var eventCatalogue func() events.Catalogue
-
-// Modules returns the modules every binary registers, in registration order. Each internal/<module>/module.go adds one line here when it
-// lands; rules (F18-04) is the first.
-func Modules() []bootstrap.Module { return []bootstrap.Module{ruleshttp.Module{}} }
 
 // Wire fills the generated catalogues into base: the route table, the permission catalogue and, under the eventcat tag, the event
 // catalogue. Fields the caller already set are kept.

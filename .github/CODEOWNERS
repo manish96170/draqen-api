@@ -1,124 +1,125 @@
 # Module -> feature owner. All paths are owned by the repository owner.
+# Each /internal/<module>/ line names its feature and parallel lane (docs repo docs/build/PARALLEL-LANES.md; CLAUDE.md).
 # Later rules win. Critical paths need owner review (ci-cd.md section 2).
 
 * @manish96170
 
-/internal/auth/ @manish96170   # F01
+/internal/auth/ @manish96170   # F01, lane B
 /db/migrations/auth/ @manish96170
-/internal/identity/ @manish96170   # F02
+/internal/identity/ @manish96170   # F02, lane B
 /db/migrations/identity/ @manish96170
-/internal/config/ @manish96170   # F03
+/internal/config/ @manish96170   # F03, lane B
 /db/migrations/config/ @manish96170
-/internal/issues/ @manish96170   # F04
+/internal/issues/ @manish96170   # F04, lane B
 /db/migrations/issues/ @manish96170
-/internal/issuedetail/ @manish96170   # F05
+/internal/issuedetail/ @manish96170   # F05, lane B
 /db/migrations/issuedetail/ @manish96170
-/internal/comments/ @manish96170   # F05
+/internal/comments/ @manish96170   # F05, lane B
 /db/migrations/comments/ @manish96170
-/internal/timelog/ @manish96170   # F05
+/internal/timelog/ @manish96170   # F05, lane B
 /db/migrations/timelog/ @manish96170
-/internal/attachments/ @manish96170   # F05
+/internal/attachments/ @manish96170   # F05, lane B
 /db/migrations/attachments/ @manish96170
-/internal/richtext/ @manish96170   # F05
+/internal/richtext/ @manish96170   # F05, lane B
 /db/migrations/richtext/ @manish96170
-/internal/workflow/ @manish96170   # F06
+/internal/workflow/ @manish96170   # F06, lane C
 /db/migrations/workflow/ @manish96170
-/internal/fields/ @manish96170   # F06
+/internal/fields/ @manish96170   # F06, lane C
 /db/migrations/fields/ @manish96170
-/internal/gates/ @manish96170   # F06
+/internal/gates/ @manish96170   # F06, lane C
 /db/migrations/gates/ @manish96170
-/internal/filter/ @manish96170   # F07
+/internal/filter/ @manish96170   # F07, lane C
 /db/migrations/filter/ @manish96170
-/internal/views/ @manish96170   # F07
+/internal/views/ @manish96170   # F07, lane C
 /db/migrations/views/ @manish96170
-/internal/search/ @manish96170   # F07
+/internal/search/ @manish96170   # F07, lane C
 /db/migrations/search/ @manish96170
-/internal/issueviews/ @manish96170   # F08
+/internal/issueviews/ @manish96170   # F08, lane C
 /db/migrations/issueviews/ @manish96170
-/internal/sortkey/ @manish96170   # F08
+/internal/sortkey/ @manish96170   # F08, lane C
 /db/migrations/sortkey/ @manish96170
-/internal/triage/ @manish96170   # F09
+/internal/triage/ @manish96170   # F09, lane C
 /db/migrations/triage/ @manish96170
-/internal/navigation/ @manish96170   # F09
+/internal/navigation/ @manish96170   # F09, lane C
 /db/migrations/navigation/ @manish96170
-/internal/myissues/ @manish96170   # F09
+/internal/myissues/ @manish96170   # F09, lane C
 /db/migrations/myissues/ @manish96170
-/internal/home/ @manish96170   # F09
+/internal/home/ @manish96170   # F09, lane C
 /db/migrations/home/ @manish96170
-/internal/planning/ @manish96170   # F10
+/internal/planning/ @manish96170   # F10, lane D
 /db/migrations/planning/ @manish96170
-/internal/cycles/ @manish96170   # F11
+/internal/cycles/ @manish96170   # F11, lane C
 /db/migrations/cycles/ @manish96170
-/internal/releases/ @manish96170   # F11
+/internal/releases/ @manish96170   # F11, lane C
 /db/migrations/releases/ @manish96170
-/internal/docs/ @manish96170   # F12
+/internal/docs/ @manish96170   # F12, lane D
 /db/migrations/docs/ @manish96170
-/internal/collab/ @manish96170   # F12
+/internal/collab/ @manish96170   # F12, lane D
 /db/migrations/collab/ @manish96170
-/internal/kb/ @manish96170   # F13
+/internal/kb/ @manish96170   # F13, lane D
 /db/migrations/kb/ @manish96170
-/internal/customers/ @manish96170   # F14
+/internal/customers/ @manish96170   # F14, lane D
 /db/migrations/customers/ @manish96170
-/internal/sla/ @manish96170   # F15
+/internal/sla/ @manish96170   # F15, lane E
 /db/migrations/sla/ @manish96170
-/internal/desk/ @manish96170   # F16
+/internal/desk/ @manish96170   # F16, lane E
 /db/migrations/desk/ @manish96170
-/internal/email/ @manish96170   # F16
+/internal/email/ @manish96170   # F16, lane E
 /db/migrations/email/ @manish96170
-/internal/notify/ @manish96170   # F17
+/internal/notify/ @manish96170   # F17, lane E
 /db/migrations/notify/ @manish96170
-/internal/realtime/ @manish96170   # F17
+/internal/realtime/ @manish96170   # F17, lane E
 /db/migrations/realtime/ @manish96170
-/internal/syncapi/ @manish96170   # F17
+/internal/syncapi/ @manish96170   # F17, lane E
 /db/migrations/syncapi/ @manish96170
-/internal/rules/ @manish96170   # F18
+/internal/rules/ @manish96170   # F18, lane E
 /db/migrations/rules/ @manish96170
-/internal/webhooks/ @manish96170   # F19
+/internal/webhooks/ @manish96170   # F19, lane E
 /db/migrations/webhooks/ @manish96170
-/internal/oauth/ @manish96170   # F19
+/internal/oauth/ @manish96170   # F19, lane E
 /db/migrations/oauth/ @manish96170
-/internal/apikeys/ @manish96170   # F19
+/internal/apikeys/ @manish96170   # F19, lane E
 /db/migrations/apikeys/ @manish96170
-/internal/incomingwh/ @manish96170   # F19
+/internal/incomingwh/ @manish96170   # F19, lane E
 /db/migrations/incomingwh/ @manish96170
-/internal/integrations/ @manish96170   # F20
+/internal/integrations/ @manish96170   # F20, lane E
 /db/migrations/integrations/ @manish96170
-/internal/importer/ @manish96170   # F21
+/internal/importer/ @manish96170   # F21, lane F
 /db/migrations/importer/ @manish96170
-/internal/syncer/ @manish96170   # F21
+/internal/syncer/ @manish96170   # F21, lane F
 /db/migrations/syncer/ @manish96170
-/internal/exporter/ @manish96170   # F21
+/internal/exporter/ @manish96170   # F21, lane F
 /db/migrations/exporter/ @manish96170
-/internal/audit/ @manish96170   # F22
+/internal/audit/ @manish96170   # F22, lane F
 /db/migrations/audit/ @manish96170
-/internal/security/ @manish96170   # F22
+/internal/security/ @manish96170   # F22, lane F
 /db/migrations/security/ @manish96170
-/internal/retention/ @manish96170   # F22
+/internal/retention/ @manish96170   # F22, lane F
 /db/migrations/retention/ @manish96170
-/internal/reporting/ @manish96170   # F23
+/internal/reporting/ @manish96170   # F23, lane F
 /db/migrations/reporting/ @manish96170
-/internal/dashboards/ @manish96170   # F23
+/internal/dashboards/ @manish96170   # F23, lane F
 /db/migrations/dashboards/ @manish96170
-/internal/analytics/ @manish96170   # F23
+/internal/analytics/ @manish96170   # F23, lane F
 /db/migrations/analytics/ @manish96170
-/internal/translation/ @manish96170   # F24
+/internal/translation/ @manish96170   # F24, lane F
 /db/migrations/translation/ @manish96170
-/internal/billing/ @manish96170   # F25
+/internal/billing/ @manish96170   # F25, lane A
 /db/migrations/billing/ @manish96170
-/internal/instance/ @manish96170   # F25
+/internal/instance/ @manish96170   # F25, lane A
 /db/migrations/instance/ @manish96170
-/internal/usage/ @manish96170   # F25
+/internal/usage/ @manish96170   # F25, lane A
 /db/migrations/usage/ @manish96170
-/internal/licensing/ @manish96170   # F25
+/internal/licensing/ @manish96170   # F25, lane A
 /db/migrations/licensing/ @manish96170
-/internal/shell/ @manish96170   # F26
+/internal/shell/ @manish96170   # F26, lane F
 /db/migrations/shell/ @manish96170
-/internal/devplatform/ @manish96170   # F28
+/internal/devplatform/ @manish96170   # F28, lane A
 /db/migrations/devplatform/ @manish96170
-/internal/mcp/ @manish96170   # F28
+/internal/mcp/ @manish96170   # F28, lane A
 /db/migrations/mcp/ @manish96170
 
-# Platform and shared (F00)
+# Platform and shared (F00, lane A)
 /internal/platform/ @manish96170
 /internal/platform/authz/ @manish96170
 /internal/platform/visibility/ @manish96170
@@ -167,7 +168,7 @@
 /contract/openapi*.yaml @manish96170
 /contract/breaking-allow.yaml @manish96170
 
-# Infra and CI (F27)
+# Infra and CI (F27, lane A)
 /deploy/ @manish96170
 /.github/ @manish96170
 /Makefile @manish96170
