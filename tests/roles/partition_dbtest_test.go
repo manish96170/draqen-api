@@ -101,7 +101,8 @@ func TestMigration520FailsClosedWhenABootstrapPartitionWasDropped(t *testing.T) 
 	}
 	if _, err := e.conn(t, "draqen_migrate", "draqen").Exec(ctx, `GRANT INSERT ON outbox_2026_11_22 TO draqen_app; GRANT SELECT (id, created_at, workspace_id, sync_id, seq, type, ordering_key, topics, relayed_at, attempts, next_attempt_at),
 	  UPDATE (relayed_at, attempts, next_attempt_at), INSERT (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key) ON outbox_2026_11_22 TO draqen_system;
-	  GRANT SELECT (id, created_at, workspace_id, envelope) ON outbox_2026_11_22 TO draqen_definer`); err != nil {
+	  GRANT SELECT (id, created_at, workspace_id, envelope) ON outbox_2026_11_22 TO draqen_definer;
+	  GRANT INSERT (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key) ON outbox_2026_11_22 TO draqen_definer`); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.migrateUp(t); got == 0 {

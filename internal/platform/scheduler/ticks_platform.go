@@ -15,6 +15,9 @@ const (
 	TickReap   = "tick-reap"
 	// TickPartitions reports the write gate of the DEFAULT partitions (F00-U67) every minute.
 	TickPartitions = "tick-partitions"
+	// TickPartitionsCreate is the scheduled owner job that creates partitions between deploys. It is not a tick of this package: it needs the owner
+	// connection, so EventBridge Scheduler targets the migrate-profile function with this name (cmd/lambda) and `dq migrate partitions` is the same job elsewhere.
+	TickPartitionsCreate = "tick-partitions-create"
 
 	jobsBatch   = 200
 	jobsLoops   = 20 // jobs-and-schedulers.md section 2: at most 20 loops per run

@@ -1,6 +1,6 @@
 // Package gate is the write gate of the DEFAULT partitions (data-model/06 14.3). partition_gate counts the rows of each DEFAULT partition, exactly, through the trigger ops.partition_default_guard:
 // no role can read a DEFAULT partition across tenants (FORCE RLS, no policy), so the count is kept at write time. A table with a row in its DEFAULT
-// partition is blocked; moving the rows out clears it. The job never moves rows itself (re-homing is not part of F00-U67).
+// partition is blocked; moving the rows out clears it. The tick never moves rows itself: re-homing is `Creator.Rehome` on the owner connection (`dq migrate rehome`).
 // It is apart from the creator (package partitions) so that the migrate entrypoint, which runs the creator, does not link the request-side packages the gate needs.
 package gate
 
@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,13 +24,14 @@ type State struct {
 	Parent  string
 	Rows    int64
 	Blocked bool
+	Since   time.Time // when the gate last flipped
 }
 
-// Alert is called by Report once per blocked table: the emission of system.partition_default_used (06 14.3) hooks in here.
+// Alert is called by Report once per blocked table: OutboxAlert raises system.partition_default_used (06 14.3) from here.
 type Alert func(ctx context.Context, s State) error
 
 const (
-	statesSQL = `SELECT parent_table, default_rows, state = 'block' FROM partition_gate ORDER BY parent_table`
+	statesSQL = `SELECT parent_table, default_rows, state = 'block', flipped_at FROM partition_gate ORDER BY parent_table`
 	// registered lists the managed tables of the registry that have no gate row: their DEFAULT partition is not watched.
 	unwatchedSQL = `SELECT DISTINCT r.parent_table FROM partition_registry r LEFT JOIN partition_gate g ON g.parent_table = r.parent_table WHERE g.parent_table IS NULL ORDER BY 1`
 )
@@ -39,7 +41,7 @@ func States(ctx context.Context, q sender) ([]State, error) {
 	var out []State
 	err := eachRow(ctx, q, statesSQL, nil, func(r pgx.Rows) error {
 		var s State
-		if err := r.Scan(&s.Parent, &s.Rows, &s.Blocked); err != nil {
+		if err := r.Scan(&s.Parent, &s.Rows, &s.Blocked, &s.Since); err != nil {
 			return err
 		}
 		out = append(out, s)
