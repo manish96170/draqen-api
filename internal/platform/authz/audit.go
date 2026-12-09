@@ -30,7 +30,7 @@ func (a dbAuditor) AuditDenied(ctx context.Context, actor reqctx.Actor, row even
 }
 
 func (e *engine) auditDenied(ctx context.Context, actor reqctx.Actor, r *run, d Decision) error {
-	if r == nil || r.info.Audit != "security" || actor.IsSystem() {
+	if r == nil || r.info.Audit != "security" || r.condDenied || actor.IsSystem() {
 		return nil
 	}
 	if e.d.Auditor == nil {

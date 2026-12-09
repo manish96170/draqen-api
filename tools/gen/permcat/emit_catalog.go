@@ -71,6 +71,9 @@ func validateCatalog(file string, c Catalog) error {
 			return &parseError{File: file, Line: a.Line, Msg: msg}
 		}
 	}
+	if err := validateConditional(file, c); err != nil {
+		return err
+	}
 	for id := range requiredGates {
 		if !ids[id] {
 			return &parseError{File: file, Line: 1, Msg: "gated atom " + id + " is not in the catalogue"}
@@ -93,8 +96,8 @@ func emitCatalog(file string, c Catalog) ([]byte, error) {
 	b.WriteString("// infos is sorted by ID.\nvar infos = []authz.AtomInfo{\n")
 	for _, a := range c.Atoms {
 		s := apiScope(a)
-		fmt.Fprintf(&b, "\t{ID: %q, MemberTypes: %#v, APIScope: %q, Entitlement: %q, Audit: %q, SettingGate: %q, Baseline: %t, Instance: %t, Protected: %t},\n",
-			a.ID, a.MemberTypes, s, a.Plan, a.Audit, a.SettingGate, a.Baseline, a.Instance, slices.Contains(protectedIDs, a.ID))
+		fmt.Fprintf(&b, "\t{ID: %q, MemberTypes: %#v, APIScope: %q, Entitlement: %q, Audit: %q, SettingGate: %q, Baseline: %t, Instance: %t, Protected: %t%s},\n",
+			a.ID, a.MemberTypes, s, a.Plan, a.Audit, a.SettingGate, a.Baseline, a.Instance, slices.Contains(protectedIDs, a.ID), gateLiteral(a.ID))
 	}
 	b.WriteString("}\n")
 	return format.Source(b.Bytes())

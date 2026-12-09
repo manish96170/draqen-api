@@ -389,7 +389,7 @@ var infos = []authz.AtomInfo{
 	{ID: "security.default.manage", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "security_levels", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false},
 	{ID: "security.level.assign", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "security_levels", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false},
 	{ID: "security.level.manage", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "security_levels", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false},
-	{ID: "security.level.override", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "security_levels", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false},
+	{ID: "security.level.override", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "security_levels", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: false, Conditional: authz.ConditionalGate{Setting: "security.admins_see_all", OwnerAlways: true}},
 	{ID: "security.level.read", MemberTypes: []string{"internal"}, APIScope: "read", Entitlement: "security_levels", Audit: "log", SettingGate: "", Baseline: false, Instance: false, Protected: false},
 	{ID: "security_policy.manage", MemberTypes: []string{"internal"}, APIScope: "admin", Entitlement: "core", Audit: "security", SettingGate: "", Baseline: false, Instance: false, Protected: true},
 	{ID: "security_policy.read", MemberTypes: []string{"internal"}, APIScope: "read", Entitlement: "core", Audit: "none", SettingGate: "", Baseline: false, Instance: false, Protected: false},

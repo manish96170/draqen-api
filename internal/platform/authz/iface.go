@@ -44,6 +44,9 @@ type Decision struct {
 	Matched []Match
 	Feature string // set when Reason == entitlement_required
 	Setting string // set when Reason == setting_disabled
+	// OwnerException (additive, F00-U90) is true only when the allow passed the conditional gate through the Owner exception while the gating
+	// setting was off. A catalogue without a conditional gate, or a snapshot without the owner flag, never sets it.
+	OwnerException bool `json:"-"`
 }
 
 type Explanation struct {
@@ -97,6 +100,9 @@ type ActorSnapshot struct {
 	BaseRoleID                 uuid.UUID
 	Assignments                []Assignment
 	GroupIDs                   []uuid.UUID
+	// IsOwner (additive, F00-U92) is true when the member's base role is owner; see snapshot_owner.go. A loader that does not set it denies the
+	// Owner exception of a conditional gate.
+	IsOwner bool
 }
 
 // SnapshotLoader is implemented by module identity (01). In a request the epoch pair comes from db.TxInfo (app.set_context of the current
