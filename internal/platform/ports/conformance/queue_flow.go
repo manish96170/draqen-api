@@ -85,7 +85,7 @@ func groupOrderCase() Case[QueueSubject] {
 	return qCase("a group key delivers one at a time in publish order", func(x qx) {
 		const groups, per = 3, 5
 		var mu sync.Mutex
-		running, maxRun := map[string]int{}, 0
+		running, maxRun, finished := map[string]int{}, 0, 0
 		order := map[string][]string{}
 		ch := x.collect(4, func(d queue.Delivery) error {
 			mu.Lock()
@@ -96,6 +96,7 @@ func groupOrderCase() Case[QueueSubject] {
 			time.Sleep(3 * time.Millisecond)
 			mu.Lock()
 			running[d.GroupKey]--
+			finished++
 			mu.Unlock()
 			return nil
 		})
@@ -110,6 +111,15 @@ func groupOrderCase() Case[QueueSubject] {
 		}
 		for i := 0; i < groups*per; i++ {
 			x.recv(ch)
+		}
+		// recv returns when a handler starts, not when it ends, so wait for every handler to record itself before reading the order.
+		for end := time.Now().Add(queueWait); ; time.Sleep(time.Millisecond) {
+			mu.Lock()
+			done := finished == groups*per
+			mu.Unlock()
+			if done || time.Now().After(end) {
+				break
+			}
 		}
 		mu.Lock()
 		defer mu.Unlock()
