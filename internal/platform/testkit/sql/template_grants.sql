@@ -32,7 +32,7 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
     ELSIF r.base = 'config_versions' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
-    ELSIF r.base IN ('voucher_redemptions', 'workspace_discounts', 'seat_snapshots', 'billing_events', 'subscriptions', 'invoices', 'retention_targets', 'purge_runs') THEN
+    ELSIF r.base IN ('voucher_redemptions', 'workspace_discounts', 'seat_snapshots', 'billing_events', 'subscriptions', 'invoices', 'retention_targets', 'purge_runs', 'partition_gate') THEN
       EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
     ELSIF r.base IN ('glossaries', 'glossary_entries', 'translation_providers', 'translation_cache', 'translation_usage', 'audit_verifications', 'audit_sinks') THEN
       wr := CASE r.base

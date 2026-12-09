@@ -92,10 +92,16 @@ func TestRequestPathAllowed(t *testing.T) {
 }
 
 func TestOutOfScope(t *testing.T) {
-	for _, rel := range []string{"internal/platform/migrate/x.go", "internal/platform/testkit/x.go", "cmd/dq/x.go", "internal/billing/x_test.go", "pkg/x.go"} {
+	for _, rel := range []string{"internal/platform/migrate/x.go", "internal/platform/testkit/x.go", "cmd/dq/x.go", "internal/platform/partitions/create.go", "internal/platform/partitions/lock.go", "internal/platform/partitions/grants.go", "internal/billing/x_test.go", "pkg/x.go"} {
 		if got, _ := fixture(t, map[string]string{rel: "package x\nvar q = \"LISTEN c\"\n"}); len(got) != 0 {
 			t.Errorf("%s flagged: %q", rel, got)
 		}
+	}
+}
+
+func TestPartitionsGateStaysInScope(t *testing.T) {
+	if !inScope("internal/platform/partitions/gate.go") || inScope("internal/platform/partitions/create.go") {
+		t.Error("only create.go, lock.go and grants.go of the partition job are out of scope")
 	}
 }
 

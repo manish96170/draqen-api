@@ -16,6 +16,7 @@ import (
 var exempt = map[string]string{
 	"public.outbox_relay_state":  "relay leader, lag and per-scope position fence state (U107): a fence row is named by its workspace id and holds event ids and positions, never an envelope; system role only (data-model 06)",
 	"public.partition_registry":  "partition inventory of the platform job, no tenant data (U80)",
+	"public.partition_gate":      "write gate of the DEFAULT partitions, one row per PART table, no tenant data (U67)",
 	"platform.schema_migrations": "migration bookkeeping, the app role has no grant",
 	"platform.app_releases":      "release table, read-only for the app role",
 	"public.feature_registry":    "global registry of flag keys, no tenant column, app SELECT only",

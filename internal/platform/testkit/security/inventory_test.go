@@ -22,6 +22,7 @@ var definerAllow = map[string]string{
 	"ops.read_outbox_envelope(uuid,timestamp with time zone)":                                          "app read of the envelope of the context workspace",
 	"ops.claim_consumer_inbox(text,uuid)":                                                              "app inbox claim for the context workspace",
 	"ops.limiter_merge(uuid,jsonb)":                                                                    "app limiter merge of one batch of the context workspace",
+	"ops.partition_default_guard()":                                                                    "trigger of the DEFAULT partitions: counts their rows in partition_gate, no argument",
 }
 
 var viewAllow = map[string]string{
