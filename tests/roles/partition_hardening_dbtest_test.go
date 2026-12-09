@@ -57,7 +57,7 @@ func TestU67LockContentionFailsFastAndDoesNotBlockWritersLong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Rollback(ctx)
+	defer func() { _ = holder.Rollback(ctx) }()
 	if _, err := holder.Exec(ctx, `LOCK TABLE audit_log IN ACCESS SHARE MODE`); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestU67LockContentionFailsFastAndDoesNotBlockWritersLong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer w.Close(ctx)
+	defer func() { _ = w.Close(ctx) }()
 	wstart := time.Now()
 	var n int
 	if err := w.QueryRow(ctx, `SELECT count(*) FROM audit_log`).Scan(&n); err != nil {

@@ -132,7 +132,7 @@ func TestU67ConcurrentRunsCreateEachPartitionOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close(context.Background())
+		defer func() { _ = c.Close(context.Background()) }()
 		cr := u67Creator(e, t, "draqen_migrate", u67Now)
 		cr.DB = c
 		wg.Add(1)
