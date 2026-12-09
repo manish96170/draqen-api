@@ -23,10 +23,10 @@ func inScope(rel string) bool {
 	if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") || strings.Contains(rel, "testdata/") {
 		return false
 	}
-	// the two files of the partition job that run DDL on the owner connection (F00-U67): CREATE TABLE ... PARTITION OF takes literal bounds and GRANT is not a verb a
+	// the files of the partition job that run DDL on the owner connection (F00-U67): CREATE TABLE ... PARTITION OF takes literal bounds and GRANT is not a verb a
 	// run-time chain may start with, so, like internal/platform/migrate, they cannot be proved constant; the rest of the package (the gate) is scanned
 	for _, ex := range []string{"internal/gen/", "internal/platform/migrate/", "internal/platform/testkit/", "internal/testkit/", "cmd/dq/",
-		"internal/platform/partitions/create.go", "internal/platform/partitions/grants.go"} {
+		"internal/platform/partitions/create.go", "internal/platform/partitions/lock.go", "internal/platform/partitions/grants.go"} {
 		if strings.HasPrefix(rel, ex) {
 			return false
 		}

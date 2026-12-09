@@ -54,7 +54,7 @@ func TestU67HorizonIsExactlyThirtyDaysAndRerunIsIdempotent(t *testing.T) {
 	}
 	before := column(t, e, `SELECT count(*)::text FROM partition_registry`)
 	again := u67Run(t, e, u67Now)
-	if len(again.Created) != 0 || again.Existing == 0 || column(t, e, `SELECT count(*)::text FROM partition_registry`)[0] != before[0] {
+	if len(again.Created) != 0 || again.Truncated || again.Existing == 0 || column(t, e, `SELECT count(*)::text FROM partition_registry`)[0] != before[0] {
 		t.Fatalf("a rerun created %v (existing %d)", again.Created, again.Existing)
 	}
 	if got := column(t, e, `SELECT DISTINCT class FROM partition_registry WHERE partition_name = 'change_log_2027_03'`); len(got) != 1 || got[0] != "S" {

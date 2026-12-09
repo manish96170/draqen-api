@@ -11,3 +11,7 @@
   (`partition_default_count`, `partition_default_truncate`), and register its partitions in `partition_registry`. `Report` fails for a registered
   table without a gate row, and `Check` fails for an unknown table name.
 - No DEFAULT partition can be read across tenants (FORCE RLS, no policy), so moving rows out of one needs a path that is not part of this unit (OPEN).
+- **Locks.** The DDL transaction runs under its own `lock_timeout` (default 2 s) and retries a lock timeout up to 3 times with a jittered back-off, then returns `ErrLockTimeout` (writers wait at most the timeout behind it).
+  An existing partition with other bounds is `ErrBoundsMismatch`.
+- **Counter start.** The migration cannot count a DEFAULT partition (FORCE RLS applies to the owner; expand files may not drop a counting policy). A DEFAULT partition with an empty heap starts open, any other starts
+  blocked with at least one row; the owner clears a really empty one with `TRUNCATE` (not subject to RLS; the trigger resets the count).

@@ -68,6 +68,7 @@ func TestCallsAndBodies(t *testing.T) {
 		`CREATE FUNCTION f() RETURNS void LANGUAGE sql AS 'DROP TABLE t';`:                                         "function-body",
 		`CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$; SELECT f();`:                              "",
 		`INSERT INTO t (a, b) VALUES (coalesce(1, 2), now()) ON CONFLICT (a) DO NOTHING;`:                          "",
+		`SELECT pg_relation_size('t'::regclass), pg_stat_get_live_tuples('t'::regclass);`:                          "",
 	} {
 		if got := rules(one(t, fExpand, sql)); got != want {
 			t.Errorf("%s: got %q, want %q", sql, got, want)
