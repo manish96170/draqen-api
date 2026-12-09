@@ -29,7 +29,8 @@ func TestU67ClassesAreReadFromTheRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []partitions.Table{{Parent: "audit_log", Class: "L", Period: "month"}, {Parent: "audit_payloads", Class: "L", Period: "month"},
-		{Parent: "change_log", Class: "S", Period: "month"}, {Parent: "consumer_inbox", Class: "S", Period: "day"}, {Parent: "outbox", Class: "S", Period: "day"}}
+		{Parent: "change_log", Class: "S", Period: "month"}, {Parent: "consumer_inbox", Class: "S", Period: "day"},
+		{Parent: "integration_event_receipts", Class: "M", Period: "month"}, {Parent: "outbox", Class: "S", Period: "day"}, {Parent: "rule_run_actions", Class: "M", Period: "month"}, {Parent: "rule_runs", Class: "M", Period: "month"}}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("registry tables = %v, want %v", got, want)
 	}
@@ -38,8 +39,8 @@ func TestU67ClassesAreReadFromTheRegistry(t *testing.T) {
 func TestU67HorizonIsExactlyThirtyDaysAndRerunIsIdempotent(t *testing.T) {
 	e := setup(t)
 	res := u67Run(t, e, u67Now)
-	// outbox and consumer_inbox: 2026-12-24 to 2027-01-08 (16 each); the monthly tables: 2027-03 (3)
-	if len(res.Created) != 35 || res.Truncated {
+	// outbox and consumer_inbox: 2026-12-24 to 2027-01-08 (16 each); the monthly tables: 2027-03 (6)
+	if len(res.Created) != 38 || res.Truncated {
 		t.Fatalf("created %d: %v", len(res.Created), res.Created)
 	}
 	last := column(t, e, `SELECT max(range_to)::text FROM partition_registry WHERE parent_table = 'outbox' AND range_to < 'infinity'`)
@@ -150,8 +151,8 @@ func TestU67ConcurrentRunsCreateEachPartitionOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if len(made) != 35 {
-		t.Fatalf("created %d distinct partitions, want 35", len(made))
+	if len(made) != 38 {
+		t.Fatalf("created %d distinct partitions, want 38", len(made))
 	}
 	for n, c := range made {
 		if c != 1 {

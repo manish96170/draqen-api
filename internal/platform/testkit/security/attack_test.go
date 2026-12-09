@@ -54,7 +54,7 @@ func deleteProbe(e env, t table, wantA, wantB int, bad func(string, ...any), did
 	if !t.Del {
 		return
 	}
-	control := "DELETE FROM " + t.q() + " WHERE workspace_id = $1"
+	control := deleteWithChildren(e, t, " WHERE workspace_id = $1")
 	n, err := affected(e, wsA, control, wsA)
 	if err != nil || n < 1 {
 		bad("own-workspace control delete affected %d rows of %d (%s): the delete probe cannot succeed", n, wantA, state(err))
@@ -67,7 +67,7 @@ func deleteProbe(e env, t table, wantA, wantB int, bad func(string, ...any), did
 	if n, err := affected(e, wsB, control, wsA); (err != nil && state(err) != "42501") || n != 0 {
 		bad("tenant B deleted %d rows of tenant A (%s)", n, state(err))
 	}
-	if n, err := affected(e, wsB, "DELETE FROM "+t.q()); (err != nil && state(err) != "42501") || n > int64(wantB) {
+	if n, err := affected(e, wsB, deleteWithChildren(e, t, "")); (err != nil && state(err) != "42501") || n > int64(wantB) {
 		bad("tenant B deleted %d rows with no filter, owns %d (%s)", n, wantB, state(err))
 	}
 }

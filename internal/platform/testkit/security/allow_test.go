@@ -27,6 +27,8 @@ var exempt = map[string]string{
 	"public.licenses":            "instance license record, no tenant column, no app privilege",
 	"public.vouchers":            "instance voucher registry (data-model 06 13.11), no tenant column, no app privilege: tenants reach it only through definer functions of the billing unit",
 	"public.retention_targets":   "instance registry of retainable classes (data-model 06 14.0), no tenant column, app and system SELECT only, seeded by migration (F00-U110)",
+	"public.gate_types":          "instance registry of workflow gate types (data-model 06 3.11), no tenant column, app SELECT only, seeded by migration (F00-U108)",
+	"public.rule_templates":      "instance registry of rule templates (data-model 06 3.10), no tenant column, app SELECT only, seeded by migration (F00-U108)",
 	"public.setting_defs":        "instance registry mirror of the settings keys, no tenant column, app SELECT only (data-model 03 3.29)",
 }
 
