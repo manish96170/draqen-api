@@ -22,9 +22,9 @@ import (
 )
 
 const (
-	oauthEndpoint   = "https://oauth2.googleapis.com/token"
-	oauthScope = "https://www.googleapis.com/auth/cloud-translation"
-	tokenSkew  = time.Minute
+	oauthEndpoint = "https://oauth2.googleapis.com/token"
+	oauthScope    = "https://www.googleapis.com/auth/cloud-translation"
+	tokenSkew     = time.Minute
 )
 
 type account struct {

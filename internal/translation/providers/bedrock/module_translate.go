@@ -73,13 +73,14 @@ func (a *Adapter) input(r providers.Request, q []string, chars int) (*bedrockrun
 	if err != nil {
 		return nil, &Error{Class: errBadResponse}
 	}
-	maxTok := min(chars*3/2+64*len(q)+256, maxOutputTokens)
+	// maxTok is capped at maxOutputTokens, so the int32 conversion cannot overflow.
+	maxTok := int32(min(chars*3/2+64*len(q)+256, maxOutputTokens)) //nolint:gosec // G115: capped above
 	return &bedrockruntime.ConverseInput{
 		ModelId: aws.String(a.model),
 		System:  []types.SystemContentBlock{&types.SystemContentBlockMemberText{Value: system(r.Source, r.Target, r.Formality, r.Hint)}},
 		Messages: []types.Message{{Role: types.ConversationRoleUser,
 			Content: []types.ContentBlock{&types.ContentBlockMemberText{Value: msg}}}},
-		InferenceConfig: &types.InferenceConfiguration{Temperature: aws.Float32(0), MaxTokens: aws.Int32(int32(maxTok)) //nolint:gosec // G115: maxTok is capped at maxOutputTokens (32768)},
+		InferenceConfig: &types.InferenceConfiguration{Temperature: aws.Float32(0), MaxTokens: aws.Int32(maxTok)},
 	}, nil
 }
 
