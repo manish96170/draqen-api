@@ -1,0 +1,11 @@
+users	avatar_url:text,claimed_at:timestamptz,created_at:timestamptz,email:citext,email_verified_at:timestamptz,id:uuid,is_instance_admin:bool,kind:text,last_seen_at:timestamptz,merged_into_user_id:uuid,name:text,status:text,updated_at:timestamptz
+workspaces	created_at:timestamptz,created_by_id:uuid,deleted_at:timestamptz,id:uuid,mode:text,name:text,security_policy:jsonb,slug:citext,status:text,suspended_at:timestamptz,suspended_reason:text,updated_at:timestamptz,version:int4
+auth_identities	claims:jsonb,created_at:timestamptz,email_at_provider:citext,id:uuid,issuer:text,last_login_at:timestamptz,provider:text,subject:text,updated_at:timestamptz,user_id:uuid
+organizations	created_at:timestamptz,id:uuid,name:text,slug:citext,status:text,updated_at:timestamptz
+local_credentials	created_at:timestamptz,failed_attempts:int4,locked_until:timestamptz,password_hash:text,password_updated_at:timestamptz,recovery_codes_hash:_text,totp_enabled_at:timestamptz,totp_last_step:int8,totp_secret_enc:bytea,updated_at:timestamptz,user_id:uuid
+auth_signing_keys	alg:text,created_at:timestamptz,kid:text,not_before:timestamptz,private_key_enc:bytea,public_jwk:jsonb,retire_after:timestamptz,status:text
+instance_admins	created_at:timestamptz,granted_at:timestamptz,granted_by_id:uuid,mfa_required:bool,revoked_at:timestamptz,updated_at:timestamptz,user_id:uuid
+instance_auth_realms	allowed_email_domains:_text,audience:text,config:jsonb,created_at:timestamptz,id:uuid,is_enabled:bool,issuer:text,name:text,provider:text,require_email_verified:bool,secret_enc:bytea,updated_at:timestamptz
+instance_sessions	absolute_expires_at:timestamptz,auth_time:timestamptz,created_at:timestamptz,expires_at:timestamptz,id:uuid,ip:inet,realm_id:uuid,revoked_at:timestamptz,session_key:bytea,user_agent:text,user_id:uuid
+permission_atoms	allowed_member_types:_text,api_scope:text,applicable_scopes:_text,atom:text,audit_level:text,deprecated_at:timestamptz,entitlement_key:text,is_baseline:bool,is_instance:bool,is_protected:bool,kind:text,pattern_regex:text,referent:text,since_version:text
+identity.user_reference_columns	column_name:text,conflict:text,domain:text,hook:text,kind:text,polymorphic_type_column:text,polymorphic_type_value:text,table_name:text

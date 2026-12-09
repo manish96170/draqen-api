@@ -1,0 +1,584 @@
+# table, column, type, nullability, default as pg_get_expr prints it, flag. Generated from data-model 01 (schema.json) by the unit author; one line per column.
+workspaces	id	uuid	not null		
+workspaces	slug	citext	not null		
+workspaces	name	text	not null		
+workspaces	status	text	not null	'active'::text	
+workspaces	mode	text	not null	'single_company'::text	
+workspaces	security_policy	jsonb	not null		
+workspaces	suspended_reason	text	null		
+workspaces	suspended_at	timestamp with time zone	null		
+workspaces	created_by_id	uuid	null		
+workspaces	deleted_at	timestamp with time zone	null		
+workspaces	created_at	timestamp with time zone	not null	now()	
+workspaces	updated_at	timestamp with time zone	not null	now()	
+workspaces	version	integer	not null	1	
+users	id	uuid	not null		
+users	kind	text	not null	'human'::text	
+users	email	citext	null		
+users	email_verified_at	timestamp with time zone	null		
+users	name	text	not null		
+users	avatar_url	text	null		
+users	claimed_at	timestamp with time zone	null		
+users	status	text	not null	'active'::text	
+users	is_instance_admin	boolean	not null	false	
+users	merged_into_user_id	uuid	null		
+users	last_seen_at	timestamp with time zone	null		
+users	created_at	timestamp with time zone	not null	now()	
+users	updated_at	timestamp with time zone	not null	now()	
+auth_identities	id	uuid	not null		
+auth_identities	user_id	uuid	not null		
+auth_identities	provider	text	not null		
+auth_identities	issuer	text	not null		
+auth_identities	subject	text	not null		
+auth_identities	email_at_provider	citext	null		
+auth_identities	claims	jsonb	not null	'{}'::jsonb	
+auth_identities	last_login_at	timestamp with time zone	null		
+auth_identities	created_at	timestamp with time zone	not null	now()	
+auth_identities	updated_at	timestamp with time zone	not null	now()	
+local_credentials	user_id	uuid	not null		
+local_credentials	password_hash	text	not null		
+local_credentials	password_updated_at	timestamp with time zone	not null	now()	
+local_credentials	totp_secret_enc	bytea	null		
+local_credentials	totp_enabled_at	timestamp with time zone	null		
+local_credentials	recovery_codes_hash	text[]	not null	'{}'::text[]	
+local_credentials	failed_attempts	integer	not null	0	
+local_credentials	totp_last_step	bigint	null		
+local_credentials	locked_until	timestamp with time zone	null		
+local_credentials	created_at	timestamp with time zone	not null	now()	
+local_credentials	updated_at	timestamp with time zone	not null	now()	
+auth_realms	id	uuid	not null		
+auth_realms	workspace_id	uuid	not null		
+auth_realms	name	text	not null		
+auth_realms	member_type	text	not null		
+auth_realms	provider	text	not null		
+auth_realms	issuer	text	null		
+auth_realms	audience	text	null		
+auth_realms	config	jsonb	not null	'{}'::jsonb	
+auth_realms	secret_enc	bytea	null		
+auth_realms	verified_at	timestamp with time zone	null		
+auth_realms	allowed_email_domains	text[]	not null	'{}'::text[]	
+auth_realms	require_email_verified	boolean	not null	true	
+auth_realms	is_default	boolean	not null	false	
+auth_realms	is_enabled	boolean	not null	true	
+auth_realms	last_tested_at	timestamp with time zone	null		
+auth_realms	last_test_ok	boolean	null		
+auth_realms	created_at	timestamp with time zone	not null	now()	
+auth_realms	updated_at	timestamp with time zone	not null	now()	
+auth_realms	version	integer	not null	1	
+saml_realm_config	realm_id	uuid	not null		
+saml_realm_config	workspace_id	uuid	not null		
+saml_realm_config	idp_entity_id	text	not null		
+saml_realm_config	idp_sso_url	text	not null		
+saml_realm_config	idp_sso_binding	text	not null	'redirect'::text	
+saml_realm_config	idp_slo_url	text	null		
+saml_realm_config	idp_metadata_url	text	null		
+saml_realm_config	idp_metadata_xml	text	null		
+saml_realm_config	sp_entity_id	text	not null		
+saml_realm_config	acs_url	text	not null		
+saml_realm_config	slo_url	text	null		
+saml_realm_config	name_id_format	text	not null	'emailAddress'::text	
+saml_realm_config	sign_authn_requests	boolean	not null	true	
+saml_realm_config	want_assertions_signed	boolean	not null	true	
+saml_realm_config	want_assertions_encrypted	boolean	not null	false	
+saml_realm_config	force_authn	boolean	not null	false	
+saml_realm_config	max_auth_age_s	integer	null		
+saml_realm_config	clock_skew_s	integer	not null	120	
+saml_realm_config	jit_provisioning	boolean	not null	true	
+saml_realm_config	jit_default_role_id	uuid	null		
+saml_realm_config	attribute_map	jsonb	not null		
+saml_realm_config	group_role_map	jsonb	not null	'[]'::jsonb	
+saml_realm_config	slo_enabled	boolean	not null	false	
+saml_realm_config	metadata_refreshed_at	timestamp with time zone	null		
+saml_realm_config	created_at	timestamp with time zone	not null	now()	
+saml_realm_config	updated_at	timestamp with time zone	not null	now()	
+saml_realm_config	version	integer	not null	1	
+saml_realm_config	id	uuid	not null	gen_random_uuid()	surrogate
+saml_certificates	id	uuid	not null		
+saml_certificates	workspace_id	uuid	not null		
+saml_certificates	realm_id	uuid	not null		
+saml_certificates	use	text	not null		
+saml_certificates	status	text	not null	'active'::text	
+saml_certificates	cert_pem	text	not null		
+saml_certificates	fingerprint_sha256	text	not null		
+saml_certificates	not_before	timestamp with time zone	not null		
+saml_certificates	not_after	timestamp with time zone	not null		
+saml_certificates	private_key_enc	bytea	null		
+saml_certificates	rotated_from_id	uuid	null		
+saml_certificates	created_by_id	uuid	null		
+saml_certificates	created_at	timestamp with time zone	not null	now()	
+saml_certificates	updated_at	timestamp with time zone	not null	now()	
+auth_challenges	id	uuid	not null		
+auth_challenges	workspace_id	uuid	null		
+auth_challenges	realm_id	uuid	null		
+auth_challenges	instance_realm_id	uuid	null		
+auth_challenges	email	citext	null		
+auth_challenges	user_id	uuid	null		
+auth_challenges	payload	jsonb	not null	'{}'::jsonb	
+auth_challenges	purpose	text	not null		
+auth_challenges	code_hash	bytea	not null		
+auth_challenges	attempts	smallint	not null	0	
+auth_challenges	expires_at	timestamp with time zone	not null		
+auth_challenges	consumed_at	timestamp with time zone	null		
+auth_challenges	ip	inet	null		
+auth_challenges	created_at	timestamp with time zone	not null	now()	
+session_refresh_tokens	id	uuid	not null		
+session_refresh_tokens	workspace_id	uuid	not null		
+session_refresh_tokens	session_id	uuid	not null		
+session_refresh_tokens	family_id	uuid	not null		
+session_refresh_tokens	token_hash	bytea	not null		
+session_refresh_tokens	expires_at	timestamp with time zone	not null		
+session_refresh_tokens	used_at	timestamp with time zone	null		
+session_refresh_tokens	rotated_to_id	uuid	null		
+session_refresh_tokens	revoked_at	timestamp with time zone	null		
+session_refresh_tokens	created_at	timestamp with time zone	not null	now()	
+auth_signing_keys	kid	text	not null		
+auth_signing_keys	alg	text	not null	'EdDSA'::text	
+auth_signing_keys	public_jwk	jsonb	not null		
+auth_signing_keys	private_key_enc	bytea	null		
+auth_signing_keys	status	text	not null	'pending'::text	
+auth_signing_keys	not_before	timestamp with time zone	not null		
+auth_signing_keys	retire_after	timestamp with time zone	null		
+auth_signing_keys	created_at	timestamp with time zone	not null	now()	
+user_sessions	id	uuid	not null		
+user_sessions	workspace_id	uuid	not null		
+user_sessions	user_id	uuid	not null		
+user_sessions	realm_id	uuid	null		
+user_sessions	session_key	bytea	not null		
+user_sessions	client	text	not null	'web'::text	
+user_sessions	user_agent	text	null		
+user_sessions	ip	inet	null		
+user_sessions	last_ip	inet	null		
+user_sessions	auth_time	timestamp with time zone	null		
+user_sessions	last_seen_at	timestamp with time zone	not null	now()	
+user_sessions	sso_session_ref	text	null		
+user_sessions	amr	text[]	not null	'{}'::text[]	
+user_sessions	mfa_verified_at	timestamp with time zone	null		
+user_sessions	provider	text	not null	''::text	
+user_sessions	revoked_at	timestamp with time zone	null		
+user_sessions	revoked_by_id	uuid	null		
+user_sessions	created_at	timestamp with time zone	not null	now()	
+domain_join_rules	id	uuid	not null		
+domain_join_rules	workspace_id	uuid	not null		
+domain_join_rules	domain	citext	not null		
+domain_join_rules	member_type	text	not null		
+domain_join_rules	customer_id	uuid	null		
+domain_join_rules	role_id	uuid	not null		
+domain_join_rules	realm_id	uuid	null		
+domain_join_rules	team_ids	uuid[]	not null	'{}'::uuid[]	
+domain_join_rules	mode	text	not null	'approval'::text	
+domain_join_rules	create_contacts_from_email	boolean	not null	true	
+domain_join_rules	verified_at	timestamp with time zone	null		
+domain_join_rules	verified_by_id	uuid	null		
+domain_join_rules	is_enabled	boolean	not null	true	
+domain_join_rules	created_by_id	uuid	null		
+domain_join_rules	created_at	timestamp with time zone	not null	now()	
+domain_join_rules	updated_at	timestamp with time zone	not null	now()	
+workspace_members	id	uuid	not null		
+workspace_members	workspace_id	uuid	not null		
+workspace_members	user_id	uuid	not null		
+workspace_members	member_type	text	not null		
+workspace_members	role_id	uuid	not null		
+workspace_members	status	text	not null	'active'::text	
+workspace_members	customer_id	uuid	null		
+workspace_members	organization_id	uuid	null		
+workspace_members	title	text	null		
+workspace_members	expires_at	timestamp with time zone	null		
+workspace_members	invited_by_id	uuid	null		
+workspace_members	joined_at	timestamp with time zone	null		
+workspace_members	last_active_at	timestamp with time zone	null		
+workspace_members	suspended_at	timestamp with time zone	null		
+workspace_members	suspended_by_id	uuid	null		
+workspace_members	removed_at	timestamp with time zone	null		
+workspace_members	removed_by_id	uuid	null		
+workspace_members	counts_as_seat	boolean	not null		generated
+workspace_members	created_at	timestamp with time zone	not null	now()	
+workspace_members	updated_at	timestamp with time zone	not null	now()	
+workspace_members	version	integer	not null	1	
+invitations	id	uuid	not null		
+invitations	workspace_id	uuid	not null		
+invitations	email	citext	not null		
+invitations	member_type	text	not null		
+invitations	role_id	uuid	not null		
+invitations	customer_id	uuid	null		
+invitations	organization_id	uuid	null		
+invitations	realm_id	uuid	null		
+invitations	member_expires_at	timestamp with time zone	null		
+invitations	token_hash	bytea	not null		
+invitations	status	text	not null	'pending'::text	
+invitations	expires_at	timestamp with time zone	not null	(now() + '14 days'::interval)	
+invitations	invited_by_id	uuid	not null		
+invitations	accepted_by_id	uuid	null		
+invitations	accepted_at	timestamp with time zone	null		
+invitations	revoked_at	timestamp with time zone	null		
+invitations	last_sent_at	timestamp with time zone	null		
+invitations	send_count	smallint	not null	1	
+invitations	batch_id	uuid	null		
+invitations	message	text	null		
+invitations	created_at	timestamp with time zone	not null	now()	
+invitations	updated_at	timestamp with time zone	not null	now()	
+invitation_teams	workspace_id	uuid	not null		
+invitation_teams	invitation_id	uuid	not null		
+invitation_teams	team_id	uuid	not null		
+invitation_teams	team_role	text	not null	'member'::text	
+invitation_teams	created_at	timestamp with time zone	not null	now()	
+invitation_teams	id	uuid	not null	gen_random_uuid()	surrogate
+organizations	id	uuid	not null		
+organizations	slug	citext	not null		
+organizations	name	text	not null		
+organizations	status	text	not null	'active'::text	
+organizations	created_at	timestamp with time zone	not null	now()	
+organizations	updated_at	timestamp with time zone	not null	now()	
+workspace_organizations	workspace_id	uuid	not null		
+workspace_organizations	organization_id	uuid	not null		
+workspace_organizations	status	text	not null	'active'::text	
+workspace_organizations	joined_at	timestamp with time zone	not null	now()	
+workspace_organizations	id	uuid	not null	gen_random_uuid()	surrogate
+teams	id	uuid	not null		
+teams	workspace_id	uuid	not null		
+teams	key	citext	not null		
+teams	name	text	not null		
+teams	description	text	null		
+teams	icon	text	null		
+teams	color	text	null		
+teams	sort_key	text	not null		collate_c
+teams	is_private	boolean	not null	false	
+teams	parent_team_id	uuid	null		
+teams	organization_id	uuid	null		
+teams	default_workflow_id	uuid	null		
+teams	key_locked_at	timestamp with time zone	null		
+teams	archived_at	timestamp with time zone	null		
+teams	deleted_at	timestamp with time zone	null		
+teams	created_by_id	uuid	null		
+teams	created_at	timestamp with time zone	not null	now()	
+teams	updated_at	timestamp with time zone	not null	now()	
+teams	version	integer	not null	1	
+team_key_aliases	id	uuid	not null		
+team_key_aliases	workspace_id	uuid	not null		
+team_key_aliases	team_id	uuid	null		
+team_key_aliases	reserved_only	boolean	not null	false	
+team_key_aliases	purged_at	timestamp with time zone	null		
+team_key_aliases	key	citext	not null		
+team_key_aliases	retired_at	timestamp with time zone	not null	now()	
+team_key_aliases	retired_by_id	uuid	null		
+team_key_aliases	created_at	timestamp with time zone	not null	now()	
+team_closure	workspace_id	uuid	not null		
+team_closure	ancestor_id	uuid	not null		
+team_closure	descendant_id	uuid	not null		
+team_closure	depth	smallint	not null		
+team_closure	id	uuid	not null	gen_random_uuid()	surrogate
+team_members	workspace_id	uuid	not null		
+team_members	team_id	uuid	not null		
+team_members	user_id	uuid	not null		
+team_members	team_role	text	not null	'member'::text	
+team_members	added_by_id	uuid	null		
+team_members	created_at	timestamp with time zone	not null	now()	
+team_members	updated_at	timestamp with time zone	not null	now()	
+team_members	id	uuid	not null	gen_random_uuid()	surrogate
+permission_atoms	atom	text	not null		
+permission_atoms	kind	text	not null	'static'::text	
+permission_atoms	pattern_regex	text	null		
+permission_atoms	referent	text	null		
+permission_atoms	is_baseline	boolean	not null	false	
+permission_atoms	is_instance	boolean	not null	false	
+permission_atoms	allowed_member_types	text[]	not null		
+permission_atoms	applicable_scopes	text[]	not null		
+permission_atoms	api_scope	text	not null	'read'::text	
+permission_atoms	is_protected	boolean	not null	false	
+permission_atoms	entitlement_key	text	null		
+permission_atoms	audit_level	text	not null	'none'::text	
+permission_atoms	since_version	text	not null		
+permission_atoms	deprecated_at	timestamp with time zone	null		
+roles	id	uuid	not null		
+roles	workspace_id	uuid	not null		
+roles	system_key	text	null		
+roles	name	text	not null		
+roles	name_i18n	jsonb	not null	'{}'::jsonb	
+roles	description	text	null		
+roles	description_i18n	jsonb	not null	'{}'::jsonb	
+roles	member_type	text	not null		
+roles	base_role_id	uuid	null		
+roles	is_protected	boolean	not null	false	
+roles	blueprint_ref	text	null		
+roles	published_version	integer	not null	1	
+roles	sort_key	text	not null		collate_c
+roles	deleted_at	timestamp with time zone	null		
+roles	created_at	timestamp with time zone	not null	now()	
+roles	updated_at	timestamp with time zone	not null	now()	
+roles	version	integer	not null	1	
+role_permissions	id	uuid	not null		
+role_permissions	workspace_id	uuid	not null		
+role_permissions	role_id	uuid	not null		
+role_permissions	permission	text	not null		
+role_permissions	effect	text	not null		
+role_permissions	condition	jsonb	null		
+role_permissions	scope_type	text	not null	'workspace'::text	
+role_permissions	scope_id	uuid	null		
+role_permissions	orphaned_at	timestamp with time zone	null		
+role_permissions	note	text	null		
+role_permissions	created_by_id	uuid	null		
+role_permissions	created_at	timestamp with time zone	not null	now()	
+role_permissions	updated_at	timestamp with time zone	not null	now()	
+role_assignments	id	uuid	not null		
+role_assignments	workspace_id	uuid	not null		
+role_assignments	subject_type	text	not null		
+role_assignments	user_id	uuid	null		
+role_assignments	group_id	uuid	null		
+role_assignments	subject_member_type	text	not null		
+role_assignments	role_id	uuid	not null		
+role_assignments	scope_type	text	not null	'workspace'::text	
+role_assignments	scope_id	uuid	null		
+role_assignments	access_level	text	null		
+role_assignments	source	text	not null	'direct'::text	
+role_assignments	source_ref_id	uuid	null		
+role_assignments	expires_at	timestamp with time zone	null		
+role_assignments	reason	text	null		
+role_assignments	granted_by_id	uuid	null		
+role_assignments	revoked_at	timestamp with time zone	null		
+role_assignments	revoked_by_id	uuid	null		
+role_assignments	created_at	timestamp with time zone	not null	now()	
+role_assignments	updated_at	timestamp with time zone	not null	now()	
+groups	id	uuid	not null		
+groups	workspace_id	uuid	not null		
+groups	name	text	not null		
+groups	description	text	null		
+groups	member_type	text	not null	'internal'::text	
+groups	source	text	not null	'manual'::text	
+groups	external_id	text	null		
+groups	customer_id	uuid	null		
+groups	organization_id	uuid	null		
+groups	archived_at	timestamp with time zone	null		
+groups	created_at	timestamp with time zone	not null	now()	
+groups	updated_at	timestamp with time zone	not null	now()	
+groups	version	integer	not null	1	
+group_members	workspace_id	uuid	not null		
+group_members	group_id	uuid	not null		
+group_members	user_id	uuid	not null		
+group_members	member_type	text	not null		
+group_members	source	text	not null	'manual'::text	
+group_members	created_at	timestamp with time zone	not null	now()	
+group_members	id	uuid	not null	gen_random_uuid()	surrogate
+app_users	id	uuid	not null		
+app_users	workspace_id	uuid	not null		
+app_users	user_id	uuid	not null		
+app_users	oauth_app_id	uuid	null		
+app_users	name	text	not null		
+app_users	description	text	null		
+app_users	is_active	boolean	not null	true	
+app_users	created_by_id	uuid	not null		
+app_users	created_at	timestamp with time zone	not null	now()	
+app_users	updated_at	timestamp with time zone	not null	now()	
+api_keys	id	uuid	not null		
+api_keys	workspace_id	uuid	not null		
+api_keys	owner_user_id	uuid	not null		
+api_keys	kind	text	not null	'personal'::text	
+api_keys	name	text	not null		
+api_keys	prefix	text	not null		
+api_keys	key_hash	bytea	not null		
+api_keys	scopes	text[]	not null	'{read}'::text[]	
+api_keys	expires_at	timestamp with time zone	null		
+api_keys	last_used_at	timestamp with time zone	null		
+api_keys	last_used_ip	inet	null		
+api_keys	use_count	bigint	not null	0	
+api_keys	rotated_from_id	uuid	null		
+api_keys	session_id	uuid	null		
+api_keys	audience	text	not null	'api'::text	
+api_keys	revoked_at	timestamp with time zone	null		
+api_keys	revoked_by_id	uuid	null		
+api_keys	created_by_id	uuid	not null		
+api_keys	created_at	timestamp with time zone	not null	now()	
+api_keys	updated_at	timestamp with time zone	not null	now()	
+oauth_apps	id	uuid	not null		
+oauth_apps	workspace_id	uuid	not null		
+oauth_apps	client_id	text	not null		
+oauth_apps	client_secret_hash	bytea	null		
+oauth_apps	name	text	not null		
+oauth_apps	description	text	null		
+oauth_apps	developer_name	text	null		
+oauth_apps	logo_file_id	uuid	null		
+oauth_apps	redirect_uris	text[]	not null		
+oauth_apps	scopes	text[]	not null	'{read}'::text[]	
+oauth_apps	is_public_client	boolean	not null	false	
+oauth_apps	status	text	not null	'pending_approval'::text	
+oauth_apps	approved_by_id	uuid	null		
+oauth_apps	approved_at	timestamp with time zone	null		
+oauth_apps	created_by_id	uuid	not null		
+oauth_apps	created_at	timestamp with time zone	not null	now()	
+oauth_apps	updated_at	timestamp with time zone	not null	now()	
+oauth_apps	version	integer	not null	1	
+oauth_grants	id	uuid	not null		
+oauth_grants	workspace_id	uuid	not null		
+oauth_grants	oauth_app_id	uuid	not null		
+oauth_grants	actor	text	not null		
+oauth_grants	grantor_user_id	uuid	not null		
+oauth_grants	acting_user_id	uuid	not null		
+oauth_grants	audience	text	not null	'api'::text	
+oauth_grants	scopes	text[]	not null		
+oauth_grants	team_ids	uuid[]	not null	'{}'::uuid[]	
+oauth_grants	last_used_at	timestamp with time zone	null		
+oauth_grants	revoked_at	timestamp with time zone	null		
+oauth_grants	created_at	timestamp with time zone	not null	now()	
+oauth_grants	updated_at	timestamp with time zone	not null	now()	
+oauth_auth_codes	code_hash	bytea	not null		
+oauth_auth_codes	workspace_id	uuid	not null		
+oauth_auth_codes	oauth_app_id	uuid	not null		
+oauth_auth_codes	grantor_user_id	uuid	not null		
+oauth_auth_codes	actor	text	not null		
+oauth_auth_codes	audience	text	not null	'api'::text	
+oauth_auth_codes	scopes	text[]	not null		
+oauth_auth_codes	redirect_uri	text	not null		
+oauth_auth_codes	code_challenge	text	not null		
+oauth_auth_codes	code_challenge_method	text	not null	'S256'::text	
+oauth_auth_codes	expires_at	timestamp with time zone	not null		
+oauth_auth_codes	consumed_at	timestamp with time zone	null		
+oauth_auth_codes	created_at	timestamp with time zone	not null	now()	
+oauth_auth_codes	id	uuid	not null	gen_random_uuid()	surrogate
+oauth_tokens	id	uuid	not null		
+oauth_tokens	workspace_id	uuid	not null		
+oauth_tokens	grant_id	uuid	not null		
+oauth_tokens	kind	text	not null		
+oauth_tokens	token_hash	bytea	not null		
+oauth_tokens	expires_at	timestamp with time zone	not null		
+oauth_tokens	revoked_at	timestamp with time zone	null		
+oauth_tokens	rotated_to_id	uuid	null		
+oauth_tokens	last_used_at	timestamp with time zone	null		
+oauth_tokens	ip	inet	null		
+oauth_tokens	user_agent	text	null		
+oauth_tokens	created_at	timestamp with time zone	not null	now()	
+oauth_auth_requests	id	uuid	not null		
+oauth_auth_requests	workspace_id	uuid	not null		
+oauth_auth_requests	request_hash	bytea	not null		
+oauth_auth_requests	oauth_app_id	uuid	null		
+oauth_auth_requests	instance_client_id	text	null		
+oauth_auth_requests	audience	text	not null	'api'::text	
+oauth_auth_requests	params	jsonb	not null		
+oauth_auth_requests	session_id	uuid	null		
+oauth_auth_requests	expires_at	timestamp with time zone	not null		
+oauth_auth_requests	consumed_at	timestamp with time zone	null		
+oauth_auth_requests	created_at	timestamp with time zone	not null	now()	
+access_requests	id	uuid	not null		
+access_requests	workspace_id	uuid	not null		
+access_requests	requester_user_id	uuid	not null		
+access_requests	resource_type	text	not null		
+access_requests	resource_id	uuid	null		
+access_requests	resource_key	text	null		
+access_requests	permission	text	null		
+access_requests	requested_role_id	uuid	null		
+access_requests	reason	text	not null		
+access_requests	status	text	not null	'pending'::text	
+access_requests	decided_by_id	uuid	null		
+access_requests	decided_at	timestamp with time zone	null		
+access_requests	decision_note	text	null		
+access_requests	granted_assignment_id	uuid	null		
+access_requests	granted_expires_at	timestamp with time zone	null		
+access_requests	expires_at	timestamp with time zone	not null	(now() + '14 days'::interval)	
+access_requests	created_at	timestamp with time zone	not null	now()	
+access_requests	updated_at	timestamp with time zone	not null	now()	
+elevations	id	uuid	not null		
+elevations	workspace_id	uuid	not null		
+elevations	user_id	uuid	not null		
+elevations	role_id	uuid	not null		
+elevations	scope_type	text	not null	'workspace'::text	
+elevations	scope_id	uuid	null		
+elevations	reason	text	not null		
+elevations	requested_at	timestamp with time zone	not null	now()	
+elevations	approved_by_id	uuid	null		
+elevations	approved_at	timestamp with time zone	null		
+elevations	starts_at	timestamp with time zone	null		
+elevations	expires_at	timestamp with time zone	not null		
+elevations	ended_at	timestamp with time zone	null		
+elevations	ended_reason	text	null		
+elevations	assignment_id	uuid	null		
+elevations	status	text	not null	'pending'::text	
+elevations	created_at	timestamp with time zone	not null	now()	
+elevations	updated_at	timestamp with time zone	not null	now()	
+view_as_sessions	id	uuid	not null		
+view_as_sessions	workspace_id	uuid	not null		
+view_as_sessions	admin_user_id	uuid	not null		
+view_as_sessions	target_kind	text	not null		
+view_as_sessions	target_user_id	uuid	null		
+view_as_sessions	target_role_id	uuid	null		
+view_as_sessions	target_customer_id	uuid	null		
+view_as_sessions	target_member_type	text	not null		
+view_as_sessions	reason	text	null		
+view_as_sessions	started_at	timestamp with time zone	not null	now()	
+view_as_sessions	expires_at	timestamp with time zone	not null		
+view_as_sessions	ended_at	timestamp with time zone	null		
+view_as_sessions	blocked_write_count	integer	not null	0	
+view_as_sessions	jti	text	not null		
+view_as_sessions	ip	inet	null		
+view_as_sessions	created_at	timestamp with time zone	not null	now()	
+access_reviews	id	uuid	not null		
+access_reviews	workspace_id	uuid	not null		
+access_reviews	status	text	not null	'generated'::text	
+access_reviews	trigger	text	not null	'scheduled'::text	
+access_reviews	period_start	timestamp with time zone	not null		
+access_reviews	period_end	timestamp with time zone	not null		
+access_reviews	summary	jsonb	not null	'{}'::jsonb	
+access_reviews	report_file_id	uuid	null		
+access_reviews	reviewer_user_id	uuid	null		
+access_reviews	signed_off_at	timestamp with time zone	null		
+access_reviews	reviewer_note	text	null		
+access_reviews	created_at	timestamp with time zone	not null	now()	
+access_reviews	updated_at	timestamp with time zone	not null	now()	
+issue_shares	id	uuid	not null		
+issue_shares	workspace_id	uuid	not null		
+issue_shares	issue_id	uuid	not null		
+issue_shares	user_id	uuid	null		
+issue_shares	customer_id	uuid	null		
+issue_shares	level	text	not null	'view'::text	
+issue_shares	expires_at	timestamp with time zone	null		
+issue_shares	note	text	null		
+issue_shares	created_by_id	uuid	not null		
+issue_shares	revoked_at	timestamp with time zone	null		
+issue_shares	revoked_by_id	uuid	null		
+issue_shares	created_at	timestamp with time zone	not null	now()	
+issue_shares	updated_at	timestamp with time zone	not null	now()	
+instance_admins	user_id	uuid	not null		
+instance_admins	granted_by_id	uuid	null		
+instance_admins	granted_at	timestamp with time zone	not null	now()	
+instance_admins	revoked_at	timestamp with time zone	null		
+instance_admins	mfa_required	boolean	not null	true	
+instance_admins	created_at	timestamp with time zone	not null	now()	
+instance_admins	updated_at	timestamp with time zone	not null	now()	
+instance_auth_realms	id	uuid	not null		
+instance_auth_realms	name	text	not null		
+instance_auth_realms	provider	text	not null		
+instance_auth_realms	issuer	text	not null		
+instance_auth_realms	audience	text	not null		
+instance_auth_realms	config	jsonb	not null	'{}'::jsonb	
+instance_auth_realms	secret_enc	bytea	null		
+instance_auth_realms	allowed_email_domains	text[]	not null	'{}'::text[]	
+instance_auth_realms	require_email_verified	boolean	not null	true	
+instance_auth_realms	is_enabled	boolean	not null	true	
+instance_auth_realms	created_at	timestamp with time zone	not null	now()	
+instance_auth_realms	updated_at	timestamp with time zone	not null	now()	
+instance_sessions	id	uuid	not null		
+instance_sessions	user_id	uuid	not null		
+instance_sessions	realm_id	uuid	not null		
+instance_sessions	session_key	bytea	not null		
+instance_sessions	ip	inet	null		
+instance_sessions	user_agent	text	null		
+instance_sessions	auth_time	timestamp with time zone	not null		
+instance_sessions	expires_at	timestamp with time zone	not null		
+instance_sessions	absolute_expires_at	timestamp with time zone	not null		
+instance_sessions	revoked_at	timestamp with time zone	null		
+instance_sessions	created_at	timestamp with time zone	not null	now()	
+organization_grants	id	uuid	not null		
+organization_grants	workspace_id	uuid	not null		
+organization_grants	grantor_org_id	uuid	not null		
+organization_grants	grantee_org_id	uuid	not null		
+organization_grants	scope_type	text	not null		
+organization_grants	scope_id	uuid	not null		
+organization_grants	level	text	not null	'view'::text	
+organization_grants	expires_at	timestamp with time zone	not null	(now() + '90 days'::interval)	
+organization_grants	granted_by_id	uuid	not null		
+organization_grants	note	text	null		
+organization_grants	revoked_at	timestamp with time zone	null		
+organization_grants	revoked_by_id	uuid	null		
+organization_grants	version	integer	not null	1	
+organization_grants	created_at	timestamp with time zone	not null	now()	
+organization_grants	updated_at	timestamp with time zone	not null	now()	
+api_key_teams	workspace_id	uuid	not null		
+api_key_teams	api_key_id	uuid	not null		
+api_key_teams	team_id	uuid	not null		
+api_key_teams	id	uuid	not null	gen_random_uuid()	surrogate

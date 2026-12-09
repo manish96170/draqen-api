@@ -17,6 +17,13 @@ var allowedStmts = []struct{ sql, owner, reason string }{
 	{"SELECT ops.check_roles(true)", "F00-U35 (migrations 500 and 520)", "the same check at the end of the roles and limiter-grants migrations"},
 }
 
+// allowedCreates are reviewed CREATE statements of kinds the lint does not model: the two extensions the identity base migration needs (F02-48). Both are trusted
+// contrib extensions of PostgreSQL 16 that define no SECURITY DEFINER function, so they cannot change the security state this lint guards.
+var allowedCreates = []struct{ sql, owner, reason string }{
+	{"CREATE EXTENSION IF NOT EXISTS citext", "F02-48 (identity 20261210040000)", "citext columns of users, workspaces, teams, invitations and domain rules; no definer function"},
+	{"CREATE EXTENSION IF NOT EXISTS pg_trgm", "F02-48 (identity 20261210040000)", "gin trigram indexes of the people pickers; no definer function"},
+}
+
 // The role window of the authz-epoch migration: the only role switch the lint accepts. Functions created inside it are owned by the
 // definer role; the window ends at RESET ROLE or at the end of the file (SET LOCAL ends with the transaction).
 func isDefinerWindow(src string) bool {
@@ -55,6 +62,9 @@ func checkForm(rel string, st sqlscan.Stmt) error {
 	switch word(t, 0) {
 	case "create":
 		ok = createForm(t)
+		for _, a := range allowedCreates {
+			ok = ok || norm(st.Src) == a.sql
+		}
 	case "alter":
 		ok = alterForm(t)
 	case "drop":
@@ -88,6 +98,8 @@ func createForm(t tokens) bool {
 	switch w := word(t, i); {
 	case oneOf(w, "function", "procedure", "table", "index", "policy", "schema", "trigger", "view"):
 		return true
+	case w == "constraint":
+		return word(t, i+1) == "trigger"
 	case oneOf(w, "unlogged", "temp", "temporary"):
 		return word(t, i+1) == "table"
 	case w == "unique":
