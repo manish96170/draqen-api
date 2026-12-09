@@ -7,6 +7,7 @@ import (
 	"github.com/manish96170/draqen-api/cmd/internal/boot"
 	"github.com/manish96170/draqen-api/internal/platform/audit"
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
+	"github.com/manish96170/draqen-api/internal/platform/partitions/gate"
 	"github.com/manish96170/draqen-api/internal/platform/scheduler"
 )
 
@@ -18,7 +19,7 @@ const outboxAge = 5 * time.Second
 var ErrNoObjectStore error = &boot.SafeError{Class: "config", Msg: "scheduler: the audit anchor needs an object store with object_lock and conditional_put; " +
 	"configure OBJECT_STORE=s3 (with S3_BUCKET_AUDIT and S3_LOCK_BUCKETS=audit) or inject Options.Objects; the scheduler does not start without it"}
 
-// build assembles the App and one Scheduler with the platform ticks (tick-outbox, tick-jobs) and the audit chain ticks. The scheduler is
+// build assembles the App and one Scheduler with the platform ticks (tick-outbox, tick-jobs, tick-partitions) and the audit chain ticks. The scheduler is
 // never built without the audit ticks (a gate test of the audit package pins it).
 func build(ctx context.Context, plan *boot.Plan) (*bootstrap.App, *scheduler.Scheduler, error) {
 	if plan.Options.Objects == nil {
@@ -40,7 +41,7 @@ func newScheduler(app *bootstrap.App, plan *boot.Plan) (*scheduler.Scheduler, er
 	platform, err := scheduler.Platform(scheduler.PlatformDeps{Jobs: boot.TickJobsDispatcher(app, plan), Reap: boot.TickReapFunc(app, plan), Outbox: func(ctx context.Context) error {
 		_, err := app.Events.Sweep(ctx, outboxAge)
 		return err
-	}})
+	}, Partitions: gate.GateTick(app.DB, app.Clock, gate.Alerts{Default: gate.OutboxAlert(app.DB, app.Clock)})})
 	if err != nil {
 		return nil, err
 	}

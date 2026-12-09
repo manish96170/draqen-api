@@ -38,6 +38,7 @@ var rolePins = map[string]pin{
 	"public.jobs|system_insert_nil_only":           {"a", sys, "", isNull, false},
 	"public.outbox|definer_instance_envelope":      {"r", def, isNull, "", true},
 	"public.outbox|definer_tenant_envelope":        {"r", def, canonPredicate, "", true},
+	"public.outbox|definer_partition_alert_insert": {"a", def, "", `((workspace_id IS NULL) AND (type = 'system.partition_default_used'::text))`, true},
 	"public.outbox|system_relay_read":              {"r", sys, "true", "", true},
 	"public.outbox|system_relay_write":             {"w", sys, "true", "true", true},
 	"public.outbox|system_alert_insert":            {"a", sys, "", alert, true},

@@ -16,27 +16,41 @@ Creating a partition needs the table owner (`draqen_migrate` or `draqen_owner`);
 - `migrate.Up` runs it after the migration files, on the same owner connection. `dq migrate up`, the Lambda custom-resource profile and `MIGRATE_ON_BOOT` all end in `migrate.Up`, so **every deploy extends coverage before the app starts**.
 - It runs even when no file is pending. It is idempotent (one advisory lock per table, existence checked again under it), skips quietly when `partition_registry` does not exist yet, and has a time budget (two minutes).
 - A failure **fails the migrate run** (fail closed) with the code `partition_step_failed` and the coded cause: `partition_lock_timeout` (the table lock was not granted; retry), `partition_bounds_mismatch` (a relation of the expected name exists with other bounds; a person must fix it), or the database error.
-- `dq migrate partitions` runs only this step (DSN from `DB_MIGRATE_DSN`, the owner role). Run it from a scheduled owner job between deploys if deploys can be more than two weeks apart. It is allowed in every stage, like `up`.
+- `dq migrate partitions` runs only this step (DSN from `DB_MIGRATE_DSN`, the owner role). It is allowed in every stage, like `up`.
 
-## The coverage alert
+### The scheduled owner job (between deploys)
 
-`tick-partitions` (every minute, the system role, read only) runs `gate.GateTick` (package `partitions/gate`): the write gate report and `ReportCoverage`. For every daily table with fewer than **14** whole days of partitions ahead of now it calls the coverage alert and the tick returns `partition_low_coverage`.
-A healthy system shows 30 days after each deploy. Under 14 days means no deploy and no `dq migrate partitions` ran for about two weeks. Fix: run `dq migrate partitions` with the owner DSN (or deploy).
+Deploys can be weeks apart, so the same step also runs on a schedule, **daily**, by an owner job. The runtime roles cannot do it, so it never runs in the scheduler or worker process (those hold no owner DSN):
+
+- **Lambda (EventBridge Scheduler):** target the function of the migrate profile (`DB_PROFILE=migrate`, the one the deploy's custom resource calls) with the payload `{"tick":"tick-partitions-create","due":"<RFC 3339 slot>"}` (the shape of every other tick, `adapters.TickEvent`). The function runs `migrate.Partitions` and answers `{"Created": n, "Existing": n}`. Any other tick name, a missing or bad `due`, or a payload that also carries a custom-resource `RequestType` is refused without touching the database. A failure fails the invocation, so the scheduler retries; the job is idempotent, so a retry or a duplicate is harmless.
+- **Container, VM, local:** run `dq migrate partitions` from the platform's scheduler (cron, a Kubernetes CronJob, a systemd timer) once a day, with `DB_MIGRATE_DSN` in that job's environment only. Exit code non-zero means the step failed (same codes as above).
+
+Cadence: daily is far inside the 14-day alert threshold and cheap (the step reads the registry and creates nothing when coverage is full). The `tick-partitions` coverage alert below is the backstop when this job stops.
+
+## The alerts
+
+`tick-partitions` (every minute, the system role, registered in `cmd/scheduler`) runs `gate.GateTick` (package `partitions/gate`): the write gate report and `ReportCoverage`, then raises the alerts after its read-only transaction has ended.
+
+- **Rows in a DEFAULT partition.** For every blocked table the tick calls `ops.raise_partition_default_used(table)` (a definer function, `draqen_system` only, migration `20261210010000`). It writes the instance event **`system.partition_default_used`** (no workspace, action `alarm_only`, `row_count` and `since` read from `partition_gate`, so a caller cannot forge them) into the outbox, **once per table and UTC day** (idempotency key `system.partition_default_used:{table}:{day}`); the minute tick does not repeat it. The audit consumer and any alert route read it from the outbox like the lag alert. `oldest_created_at` is null: no role can read a DEFAULT partition across tenants, so the oldest row is not known. A failed write fails the tick.
+- **Low coverage.** For every daily table with fewer than **14** whole days of partitions ahead of now the tick returns `partition_low_coverage` naming the table and the days left (the scheduler reports a failed tick; no event is defined for it in the catalogue). A healthy system shows 30 days after each deploy or owner job run. Under 14 days means neither a deploy nor the scheduled owner job ran for about two weeks. Fix: run `dq migrate partitions` with the owner DSN, then find out why the job stopped.
 
 ## Rows are in a DEFAULT partition
 
 Symptom: `system.partition_default_used`, `partition_gate.state = 'block'` for a table, writers get `partition.gate.block` (503). Postgres also refuses `CREATE TABLE ... PARTITION OF` for a range that the DEFAULT partition holds rows for, so the creator fails with a database error until the rows are moved.
 
-No runtime role and not the owner can read a DEFAULT partition across tenants (FORCE RLS, no policy), so re-homing is a superuser procedure (outline; do it in a maintenance window, one table at a time):
+Re-home the rows with **`dq migrate rehome <table>`** (owner DSN in `DB_MIGRATE_DSN`; library: `migrate.Rehome`, `partitions.Creator.Rehome`). One table at a time, no superuser needed:
 
-1. Note the table, the range of the rows (`SELECT min(created_at), max(created_at)` as the superuser) and the gate count.
-2. As the superuser, in one transaction: `LOCK TABLE <parent>_default IN ACCESS EXCLUSIVE MODE`; copy the rows to a scratch table (`CREATE TABLE scratch AS SELECT * FROM <parent>_default`); `DELETE FROM <parent>_default` (or `TRUNCATE`, which also resets the gate count).
-3. Run `dq migrate partitions` as the owner: the partitions for the freed range are created.
-4. Insert the scratch rows back through the parent (`INSERT INTO <parent> SELECT * FROM scratch`); they land in the new partitions. Check `tableoid::regclass` of a sample and that `partition_gate` is `open` and the count is 0.
-5. Drop the scratch table, record the incident, and find why coverage ended (see the alert above).
+1. One transaction takes the table's advisory lock (the creator waits for it) and `ACCESS EXCLUSIVE` on the parent table.
+2. It lifts `FORCE ROW LEVEL SECURITY` on the DEFAULT partition (the owner cannot read it otherwise), copies every row to a temporary table, and empties the DEFAULT partition with `TRUNCATE`; the trigger of the TRUNCATE resets the gate count, which also clears a stale count left by the migration's guess.
+3. For every day (daily tables) or month (monthly tables) the rows fall in, it creates the missing partition exactly as the creator does (RLS enabled and forced, grants of the parent, registry row) or reuses an existing one, and inserts the rows straight into it, lifting FORCE on that partition for the insert only.
+4. It checks that the number of rows inserted equals the number copied, restores FORCE on the DEFAULT partition and checks that the gate count is 0. Any error rolls back the whole transaction: nothing moves, nothing is lost.
 
-The job never moves rows itself.
+Output: the partitions created and `rehome <table> moved <n> existing <n>`. The gate clears in the same transaction. More than 400 new partitions are refused (`partition_rehome_too_wide`): rows that scattered are a sign of something else, and a person decides.
+
+Concurrency, as built and tested (`TestU67RehomeWithConcurrentInserts`): writers to the table **queue behind the move** (they wait on the table lock, they are not refused and no acknowledged row is lost); after the commit they route into the new partitions. Writers to other tables are not affected. The wait is as long as the copy, so run it for a table with many rows in a quiet period; the lock itself is requested under `lock_timeout` (2 s, three retries), so a long-running transaction on the table makes the command fail cleanly with `partition_lock_timeout` instead of blocking everyone. The whole move is one transaction, so a table with tens of millions of rows in DEFAULT needs a maintenance window (not a case this job was sized for: the DEFAULT partition is an alarm state, not storage).
+
+After it: check `tableoid::regclass` of a sample row as the owner or a superuser, that `partition_gate` is `open` with count 0 (the next minute's tick does not alert again), record the incident, and find why coverage ended (see the alerts above). Re-homing never runs by itself and is not part of the scheduled job.
 
 ## Checks after a change
 
-`tests/roles` (`TestU67...`, dbtest) covers the creator, the gate, the owner-only rule, the deploy-on-2026-12-22 scenario and the coverage tick.
+`tests/roles` (`TestU67...`, dbtest) covers the creator, the gate, the owner-only rule, the deploy-on-2026-12-22 scenario, the coverage tick, the re-homing (daily and monthly tables, no loss, stale gate count, concurrent inserts, non-owner refused) and the alert through the outbox. `cmd/lambda` tests the scheduled owner job.
