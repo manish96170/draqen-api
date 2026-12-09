@@ -1,4 +1,8 @@
-package partitions
+// Package gate is the write gate of the DEFAULT partitions (data-model/06 14.3). partition_gate counts the rows of each DEFAULT partition, exactly, through the trigger ops.partition_default_guard:
+// no role can read a DEFAULT partition across tenants (FORCE RLS, no policy), so the count is kept at write time. A table with a row in its DEFAULT
+// partition is blocked; moving the rows out clears it. The job never moves rows itself (re-homing is not part of F00-U67).
+// It is apart from the creator (package partitions) so that the migrate entrypoint, which runs the creator, does not link the request-side packages the gate needs.
+package gate
 
 import (
 	"context"
@@ -10,10 +14,6 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 )
-
-// The write gate (data-model/06 14.3). partition_gate counts the rows of each DEFAULT partition, exactly, through the trigger ops.partition_default_guard:
-// no role can read a DEFAULT partition across tenants (FORCE RLS, no policy), so the count is kept at write time. A table with a row in its DEFAULT
-// partition is blocked; moving the rows out clears it. The job never moves rows itself (re-homing is not part of F00-U67).
 
 // ErrMaintenance is the 503 a writer returns while the gate of a table it writes is blocked. Callers wrap with errors.Is.
 var ErrMaintenance = apperr.New(apperr.CodeServiceUnavailable, "partition.gate.block")

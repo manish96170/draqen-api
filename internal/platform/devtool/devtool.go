@@ -72,7 +72,7 @@ func (e Env) withDefaults() Env {
 const usage = `usage: dq <command> [flags]
   dev [--profile tiny|small|large] [--no-seed] [--reset] [--stub] [--timeout 60s]
   up [--down]
-  migrate up|down|status|repair|new ...
+  migrate up|down|status|repair|new|partitions ...
   gen [--check] [--catalogs dir]
   contract merge [--check] [--dir dir] [--out-dir dir]
   seed --profile tiny|small|large|xl [--seed N] [--workspace slug]

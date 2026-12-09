@@ -1,8 +1,8 @@
 # Roles and grants of the partition job (F00-U67)
 
 - **Creating a partition** is DDL on a table owned by the schema owner (`draqen_migrate` or `draqen_owner`). Postgres demands ownership of the parent, so no definer
-  function can do it and no runtime role can (`TestU67RuntimeRolesCannotCreatePartitions`). `Creator` runs on an owner connection that the deploy wires in; the job
-  never runs on the worker's system pool.
+  function can do it and no runtime role can (`TestU67RuntimeRolesCannotCreatePartitions`). `Creator` runs on the owner connection of `migrate.Up` (see "Who runs the creator" in `docs/runbooks/partitions.md`); it never runs on the worker's system pool,
+  and `tick-partitions` only reads (`partition_gate`, `partition_registry`).
 - Every created partition gets `ENABLE` and `FORCE ROW LEVEL SECURITY`, no policy of its own, and exactly the table and column grants of its parent (the parent's
   ACL is read and copied; a PUBLIC entry, a grant option or a privilege other than SELECT, INSERT, UPDATE, DELETE is refused, not copied).
 - **`partition_gate`**: `draqen_app`, `draqen_worker` and `draqen_system` have SELECT; nobody writes it except the trigger function `ops.partition_default_guard()`
@@ -15,3 +15,5 @@
   An existing partition with other bounds is `ErrBoundsMismatch`.
 - **Counter start.** The migration cannot count a DEFAULT partition (FORCE RLS applies to the owner; expand files may not drop a counting policy). A DEFAULT partition with an empty heap starts open, any other starts
   blocked with at least one row; the owner clears a really empty one with `TRUNCATE` (not subject to RLS; the trigger resets the count).
+- **Who runs the creator.** `migrate.Up` runs it after the files, on the `draqen_migrate` connection, so `dq migrate up`, the Lambda custom-resource profile and `MIGRATE_ON_BOOT` all get it;
+  `dq migrate partitions` runs only that step. The system role reads `partition_registry` for the coverage check and gains no other privilege.
