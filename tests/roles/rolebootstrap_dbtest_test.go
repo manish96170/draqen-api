@@ -22,7 +22,7 @@ type bootEnv struct {
 	refs   map[string]string
 }
 
-var loginRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"}
+var loginRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"}
 
 func newBootEnv(t *testing.T) *bootEnv {
 	t.Helper()

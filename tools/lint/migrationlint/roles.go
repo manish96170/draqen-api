@@ -17,7 +17,7 @@ var memberships = map[string][]string{
 }
 
 var noLogin = map[string]bool{"draqen_bulk_import": true, "draqen_security_assign": true, "draqen_security_override": true, "draqen_support_access": true, "draqen_definer": true}
-var noInherit = map[string]bool{"draqen_worker": true, "draqen_system": true}
+var noInherit = map[string]bool{"draqen_worker": true, "draqen_system": true, "draqen_rollup": true}
 var plainOpts = map[string]bool{"nosuperuser": true, "nobypassrls": true, "nocreatedb": true, "nocreaterole": true, "noreplication": true, "login": true, "nologin": true, "inherit": true, "noinherit": true, "with": true}
 
 func allowedGrant(role, member string) bool {

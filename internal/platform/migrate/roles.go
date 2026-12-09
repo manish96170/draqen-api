@@ -14,7 +14,7 @@ const DefaultRolesScript = "deploy/sql/draqen_roles.sql"
 
 // LoginRoles are the only roles whose credentials the bootstrap sets (the LOGIN roles of deploy/sql/draqen_roles.sql). The set is fixed: a role name
 // from configuration is only ever looked up here, never spliced into SQL.
-var LoginRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"}
+var LoginRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"}
 
 // Resolver turns a secret reference (a name or an ARN, never a value) into the secret. The caller supplies it (Secrets Manager in the Lambda,
 // DefaultResolver for env: and file: references on a workstation).

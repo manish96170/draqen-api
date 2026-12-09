@@ -21,7 +21,7 @@ func TestRoleBootstrapCreatesExactRolesAndIsIdempotent(t *testing.T) {
 	for _, r := range []string{"draqen_app", "draqen_authn", "draqen_public", "draqen_reporting"} {
 		want = append(want, r+" login=true inherit=true super=false createrole=false createdb=false repl=false bypass=false")
 	}
-	for _, r := range []string{"draqen_system", "draqen_worker"} {
+	for _, r := range []string{"draqen_system", "draqen_worker", "draqen_rollup"} {
 		want = append(want, r+" login=true inherit=false super=false createrole=false createdb=false repl=false bypass=false")
 	}
 	for _, r := range []string{"draqen_bulk_import", "draqen_definer", "draqen_security_assign", "draqen_security_override", "draqen_support_access"} {
