@@ -10,12 +10,21 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       WHERE c.relkind IN ('r', 'p') AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
       /*fixture-only*/ AND c.relacl IS NULL LOOP
     CONTINUE WHEN r.base IN ('support_access_grants', 'instance_operator_scopes', 'local_credentials', 'permission_atoms', 'schema_migrations', 'app_releases',
-      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads', 'vouchers');
+      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads', 'vouchers',
+      'auth_challenges', 'auth_signing_keys', 'instance_auth_realms', 'instance_admins', 'instance_sessions', 'oauth_instance_clients');
     SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
       WHERE attrelid = r.oid AND attnum > 0 AND NOT attisdropped
-        AND attname NOT IN ('secret_enc', 'private_key_enc') AND attname !~ '(token|key|verifier).*hash';
+        AND attname NOT IN ('secret_enc', 'private_key_enc') AND attname !~ '(token|key|verifier).*hash|^(client_secret|code|request)_hash$';
     EXECUTE format('REVOKE ALL ON TABLE %I.%I FROM draqen_app', r.nspname, r.relname);
-    IF r.base = 'workspace_account_state' THEN
+    IF r.base = 'workspaces' THEN
+      EXECUTE format('GRANT SELECT (%s), UPDATE (name, security_policy, version, updated_at) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
+    ELSIF r.base = 'users' THEN
+      EXECUTE format('GRANT SELECT (%s), UPDATE (name, avatar_url, last_seen_at, updated_at) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
+    ELSIF r.base IN ('auth_identities', 'organizations', 'workspace_organizations') THEN
+      EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
+    ELSIF r.base IN ('roles', 'teams', 'workspace_members', 'oauth_apps') THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (%s) ON %I.%I TO draqen_app', cols, cols, cols, r.nspname, r.relname);
+    ELSIF r.base = 'workspace_account_state' THEN
       EXECUTE format('GRANT SELECT (state, scope_type, scope_id, effective_from, expires_at) ON %I.%I TO draqen_app', r.nspname, r.relname);
     ELSIF r.base IN ('job_kinds', 'plans', 'feature_registry', 'plan_entitlements', 'workspace_plans', 'workspace_entitlement_overrides',
         'rate_limit_overrides', 'workspace_sync', 'audit_log', 'audit_payloads', 'audit_anchors', 'setting_defs') THEN

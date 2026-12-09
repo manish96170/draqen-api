@@ -14,7 +14,7 @@ const insPolicy = `INSERT INTO retention_policies (id, workspace_id, target, tea
 // F00-U110: retention_policies as the app role writes them: only configurable classes, value bounds, team and action rules.
 func TestRetentionPolicyConstraints(t *testing.T) {
 	e := setup(t)
-	tm := uuid.New()
+	tm := seedTeam
 	runSeq(t, e, wsA, []cfgTry{
 		{"fixed class rule_runs", insPolicy, []any{wsA, "rule_runs", nil, 90, "purge"}, 0, "23503"},
 		{"fixed class audit_payloads", insPolicy, []any{wsA, "audit_payloads", nil, 90, "purge"}, 0, "23503"},

@@ -92,6 +92,8 @@ func createForm(t tokens) bool {
 		return word(t, i+1) == "table"
 	case w == "unique":
 		return word(t, i+1) == "index"
+	case w == "constraint":
+		return word(t, i+1) == "trigger"
 	}
 	return false
 }

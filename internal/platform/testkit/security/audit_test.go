@@ -21,7 +21,7 @@ func ownerAs(e env, ws, stmt string) error {
 	if e.owner == nil {
 		return errors.New("no owner step in this environment")
 	}
-	return e.owner(`SELECT set_config('app.workspace_id', '` + ws + `', true); ` + stmt)
+	return e.owner(`SELECT set_config('app.workspace_id', '` + ws + `', true), set_config('app.user_id', '` + suiteUser + `', true); ` + stmt)
 }
 
 func TestAuditLogIsAppendOnly(t *testing.T) {

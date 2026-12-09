@@ -20,6 +20,9 @@ func runSuite(ctx context.Context, e env) report {
 			r.fails = append(r.fails, "the suite is not running as the plain draqen_app role: "+err.Error())
 		}
 	}
+	if err := seedIdentityParents(e); err != nil {
+		r.fails = append(r.fails, "identity parents: "+err.Error())
+	}
 	tabs, err := loadCatalog(ctx, e)
 	if err != nil {
 		r.fails = append(r.fails, err.Error())

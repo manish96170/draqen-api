@@ -69,6 +69,8 @@ func newRigWith(t *testing.T, ent entitlements.Service, async bool) *rig {
 		ent = allowEnt{}
 	}
 	d := testkit.NewDB(t)
+	// workspaces is a global table with no insert policy: the owner seeds it with FORCE lifted for the statement (config_epochs references it).
+	d.OwnerExec(t, `ALTER TABLE workspaces NO FORCE ROW LEVEL SECURITY; INSERT INTO workspaces (id, slug, name) VALUES ('`+wsA.String()+`', 'ws-a', 'A'), ('`+wsB.String()+`', 'ws-b', 'B'); ALTER TABLE workspaces FORCE ROW LEVEL SECURITY`)
 	dbh, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: d.DSN(), PoolMax: 8, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
 		t.Fatal(err)

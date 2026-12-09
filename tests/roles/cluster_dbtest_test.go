@@ -143,6 +143,9 @@ func setupFS(t *testing.T, mig fs.FS) *env {
 		}
 	}
 	e.migrateUp(t)
+	if mig == nil {
+		e.seedParents(t)
+	}
 	return e
 }
 

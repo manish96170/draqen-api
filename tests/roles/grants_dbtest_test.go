@@ -54,7 +54,7 @@ func TestEveryRelationIsAccountedFor(t *testing.T) {
 		known[strings.TrimPrefix(w.rel, "platform.")] = true
 	}
 	for _, r := range rels {
-		if !known[r] && r != "schema_migrations" && r != "plan_entitlements" && r != "feature_registry" && r != "workspace_entitlement_overrides" && r != "rate_limit_overrides" && r != "api_usage_hourly" && r != "audit_payloads" {
+		if !known[r] && r != "schema_migrations" && r != "plan_entitlements" && r != "feature_registry" && r != "workspace_entitlement_overrides" && r != "rate_limit_overrides" && r != "api_usage_hourly" && r != "audit_payloads" && !isIdentityRelation(r) {
 			t.Errorf("relation %s has no row in the grant matrix test", r)
 		}
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-var moduleTables = []string{"teams", "issues", "comments", "issue_shares"}
+var moduleTables = []string{"mod_teams", "issues", "comments", "mod_shares"}
 
 // moduleSQL is the sample module (the shape of the U11 fixture tables): declared owner DDL; rows are created through the app role only.
 func moduleSQL() string {

@@ -17,8 +17,8 @@ const (
 	insGlossary = `INSERT INTO glossaries (id, workspace_id, name, scope, team_id, customer_id) VALUES (` + idExpr + `, $1, $2, $3, $4, $5)`
 	insEntry    = `INSERT INTO glossary_entries (id, workspace_id, glossary_id, source_lang, term, term_normalized, match_mode, action, replacements) VALUES (` + idExpr + `, $1, $2, 'en', $3, $4, $5, $6, $7::jsonb)`
 	insSink     = `INSERT INTO audit_sinks (id, workspace_id, kind, name, config, min_level, filter_restricted) VALUES (` + idExpr + `, $1, $2, 'n', '{}', $3, $4)`
-	insVerify   = `INSERT INTO audit_verifications (id, workspace_id, requested_by_id, seq_from, seq_to, status) VALUES (` + idExpr + `, $1, gen_random_uuid(), $2, $3, $4)`
-	insVoucher  = `INSERT INTO vouchers (id, code, kind, value, currency, scope, valid_from, valid_to, max_redemptions, redeemed_count, created_by_id) VALUES (` + idExpr + `, $1, $2, $3, $4, 'plan', now(), $5, $6, $7, gen_random_uuid())`
+	insVerify   = `INSERT INTO audit_verifications (id, workspace_id, requested_by_id, seq_from, seq_to, status) VALUES (` + idExpr + `, $1, '00000000-0000-0000-0000-0000000000f1'::uuid, $2, $3, $4)`
+	insVoucher  = `INSERT INTO vouchers (id, code, kind, value, currency, scope, valid_from, valid_to, max_redemptions, redeemed_count, created_by_id) VALUES (` + idExpr + `, $1, $2, $3, $4, 'plan', now(), $5, $6, $7, '00000000-0000-0000-0000-0000000000f1'::uuid)`
 )
 
 // runSeq is runTries in one transaction where a statement that succeeded stays (a later try may collide with it); a failed one is rolled back.
@@ -52,7 +52,7 @@ func TestBaseTablesAppConstraints(t *testing.T) {
 	if err := su.QueryRow(ctx, `INSERT INTO glossaries (id, workspace_id, name) VALUES (`+idExpr+`, $1, 'a') RETURNING id`, wsA).Scan(&gA); err != nil {
 		t.Fatal(err)
 	}
-	tm, cu := uuid.New(), uuid.New()
+	tm, cu := seedTeam, uuid.New()
 	runSeq(t, e, wsA, []cfgTry{
 		{"second workspace glossary", insGlossary, []any{wsA, "x", "workspace", nil, nil}, 0, "23505"},
 		{"unknown glossary scope", insGlossary, []any{wsA, "x", "bogus", nil, nil}, 0, "23514"},

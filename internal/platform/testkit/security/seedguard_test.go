@@ -56,7 +56,7 @@ const (
 var seedProbes = map[string]seedProbe{
 	"public.glossary_entries": {
 		fks:     []string{"workspace_id,glossary_id->glossaries(workspace_id,id)"},
-		parent:  `INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES ('` + glossaryProbeID + `', '{WS}', 'probe', 'team', gen_random_uuid())`,
+		parent:  `INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES ('` + glossaryProbeID + `', '{WS}', 'probe', 'team', (SELECT id FROM public.teams WHERE workspace_id = '{WS}' ORDER BY key OFFSET 11 LIMIT 1))`,
 		child:   `INSERT INTO public.glossary_entries (id, workspace_id, glossary_id, source_lang, term, term_normalized) VALUES (gen_random_uuid(), '{WS}', '` + glossaryProbeID + `', 'en', 'probe', 'probe')`,
 		cleanup: `DELETE FROM public.glossary_entries WHERE glossary_id = '` + glossaryProbeID + `'; DELETE FROM public.glossaries WHERE id = '` + glossaryProbeID + `'`,
 	},
@@ -105,6 +105,9 @@ func appWritableSeedCheck(name string) func(context.Context, env, []table) error
 		t, err := find(tabs, name)
 		if err != nil {
 			return err
+		}
+		if err := seedIdentityParents(e); err != nil {
+			return fmt.Errorf("identity parents: %w", err)
 		}
 		pr := seedProbes[name]
 		have, err := fkSignatures(ctx, e, t.q())
