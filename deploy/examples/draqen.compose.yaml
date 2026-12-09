@@ -1,0 +1,24 @@
+# Local development and single-host compose profile: MinIO for objects, key file on a mounted volume. Nothing here is a real credential.
+version: 1
+profile: compose
+stage: dev
+public_base_url: http://localhost:8080
+db:
+  mode: pg
+  app_dsn_ref: file:///run/secrets/db_app_dsn
+  system_dsn_ref: file:///run/secrets/db_system_dsn
+  ssl_mode: disable
+queue: { provider: postgres }
+scheduler: { source: inproc }
+objects:
+  provider: s3compat
+  endpoint: http://minio:9000
+  region: us-east-1
+  path_style: true
+  credentials_ref: file:///run/secrets/minio
+  buckets: { files: dq-files, exports: dq-exports }
+  audit_anchor_mode: witness
+keys: { provider: localfile, kek_ref: file:///run/secrets/master.key }
+secrets: { provider: file }
+realtime: { push: inproc-sse, collab: off }
+observability: { level: minimal, metrics: prometheus, traces: none }

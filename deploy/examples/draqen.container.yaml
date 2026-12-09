@@ -1,0 +1,32 @@
+# Managed container profile (Cloud Run, OCI Container Instances, Azure Container Apps) on an S3-compatible store and the Postgres queue.
+# Hostnames use the reserved example domains. Secrets are env references the platform injects from its own secret store.
+version: 1
+profile: container
+stage: staging
+public_base_url: https://app.example.com
+replicas: 2
+db:
+  mode: pg
+  app_dsn_ref: env://DRAQEN_DB_APP_DSN
+  system_dsn_ref: env://DRAQEN_DB_SYSTEM_DSN
+  ssl_mode: require
+queue: { provider: postgres }
+scheduler:
+  source: http
+  tick_secret_ref: env://DRAQEN_TICK_SECRET
+objects:
+  provider: s3compat
+  endpoint: https://objects.example.com
+  region: example-region-1
+  path_style: true
+  credentials_ref: env://DRAQEN_OBJECTS_CREDENTIALS
+  buckets: { files: dq-example-files, exports: dq-example-exports }
+  audit_anchor_mode: witness
+mail:
+  out: { provider: smtp, host: smtp.example.com, port: 587, starttls: true, credentials_ref: env://DRAQEN_SMTP_CREDENTIALS }
+  in: { provider: imap }
+keys: { provider: localfile, kek_ref: env://DRAQEN_KEK }
+secrets: { provider: env }
+realtime: { push: inproc-sse, collab: off }
+observability: { level: standard, metrics: none, traces: otlp }
+edge: { trusted_proxies: [10.0.0.0/8], verify_header: X-Edge-Verify }
