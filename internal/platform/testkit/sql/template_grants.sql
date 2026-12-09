@@ -55,6 +55,33 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
     ELSIF r.base = 'managed_secret_versions' THEN
       EXECUTE format('GRANT SELECT (id, workspace_id, secret_id, version_no, status, public_cert_pem, fingerprint_sha256, not_before, not_after, created_by_type, created_by_id, activated_at, retired_at, created_at, updated_at), INSERT (%s), UPDATE (status, private_enc, private_dek_wrapped, private_kek_id, activated_at, retired_at, updated_at) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base IN ('gate_types', 'rule_templates') THEN
+      EXECUTE format('GRANT SELECT (%s) ON %I.%I TO draqen_app', cols, r.nspname, r.relname);
+    ELSIF r.base IN ('rule_scope_items', 'rule_references', 'rule_chain_visits', 'rule_run_actions') THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'integrations' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (name, scope_type, team_id, variant, base_url, custom_ca_pem, auth_method, config, config_enc, config_dek_wrapped, config_kek_id, config_enc_version, secret_expires_at, status, status_detail, external_account_id, external_account_name, last_checked_at, last_event_at, last_error_at, next_check_at, error_count_24h, connected_by_id, version, deleted_at, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+    ELSIF r.base = 'user_integration_accounts' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (external_handle, token_enc, token_dek_wrapped, token_kek_id, scopes, status, linked_at, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'integration_event_receipts' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (status, error) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+    ELSIF r.base = 'rules' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (name, description, kind, managed_by_type, managed_by_id, is_enabled, pause_reason, paused_at, trigger_type, definition, definition_schema, definition_hash, config_version_id, published_version_no, has_draft, sort_key, stop_processing, run_as_type, run_as_role_id, owner_id, owner_lost_at, max_chain_depth, allow_rule_origin_events, consecutive_failures, auto_disable_after, debug_until, last_run_at, last_run_status, is_template, template_key, step_count, action_count, version, deleted_at, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'rule_schedules' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (kind, cron, timezone, interval_s, relative, next_fire_at, last_tick_at, claimed_by, claimed_until) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'rule_delays' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (rule_version_no, resume_path, context, recheck, resume_at, state, claimed_by, claimed_until, fired_at, cancel_reason, external_schedule_id, updated_at) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'rule_stats_daily' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (runs, errors, blocked, actions, total_ms) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
+    ELSIF r.base = 'rule_runs' THEN
+      EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (status, skip_reason, conditions_trace, duration_ms, error_code, error_message, finished_at, counted_toward_quota) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
+      EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
     ELSIF r.base = 'settings' THEN
       EXECUTE format('GRANT SELECT (%s), INSERT (%s), UPDATE (value, is_locked, locked_by_id, version, updated_by_id) ON %I.%I TO draqen_app', cols, cols, r.nspname, r.relname);
       EXECUTE format('GRANT DELETE ON %I.%I TO draqen_app', r.nspname, r.relname);
