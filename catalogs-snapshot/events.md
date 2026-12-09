@@ -37,6 +37,7 @@ relay: SELECT ... FROM outbox WHERE relayed_at IS NULL ORDER BY workspace_id, sy
 | GCP serverless | Cloud Tasks (or Pub/Sub) -> Cloud Run | no native ordering: consumers use version guards |
 The relay publishes the **envelope reference** (`outbox.id`, `type`, `workspace_id`, `ordering_key`) when the envelope is above 200 KB or the queue has a smaller limit; consumers load the row. Envelopes above 200 KB never occur on the hot path: rich-text bodies travel as `{text}` truncated to 16 KB (`text_truncated=true`), bigger payloads spill to S3 (`payload_ref`).
 Publishing is **at-least-once**: if the relay crashes after publishing and before `relayed_at`, the row is published again. Every consumer is idempotent (section 1.5).
+**External transport fence (as built, batch 6, F00-U13):** a transaction lock cannot stop a network send that is already in flight, so a stale relay can resend an older event after a newer one. The Postgres adapter is atomic with the mark (the `event.dispatch` job rows are written in the relay's own transaction). Any other transport (SQS, Cloud Tasks) must fence per (workspace, destination queue) on the position `(sync_id, seq, created_at)`, accept only a greater position (equal only for the same dedupe key) and drop a stale resend; the relay refuses a publisher that declares neither atomic nor fenced mode.
 Outbox rows are deleted by the `retention` timer 7 days after `relayed_at` (daily partitions, drop partition). DLQ messages raise `system.dlq_message_received`.
 
 ### 1.3 Consumers
@@ -626,7 +627,7 @@ All notification rows are user-private (`scope.user_id` set, `visibility = inter
 
 | Event | Trigger · emitter | Payload extras · `updated_from` | Vis | WH | NT · RL | Other | Keys |
 |---|---|---|---|---|---|---|---|
-| `notification.created` | `notifications` consumer for a source event | `notification {id, user_id, type, issue_id?, project_id?, customer_id?, actor {type, id}, summary_key, params json, group_key, source_event_id, channels_planned str[], is_locked bool}` | C:P-NOTIF (own, customer notification types) | — | — | RT (user channel) channel dispatchers AN | `notif:{user_id}:{source_event_id}:{type}` · U · `notifications` (read: 90 d) |
+| `notification.created` | `notifications` consumer for a source event | `notification {id, user_id, type, issue_id?, project_id?, customer_id?, actor {type, id}, summary_key, params json, group_key, source_event_id, channels_planned str[], is_locked bool}` | C:P-NOTIF (own, customer notification types) | — | — | RT (user channel) channel dispatchers AN | `notif:{user_id}:{source_event_id}:{type}` · U · `notifications` (read: 60 d) |
 | `notification.read` | open row, `U`, preview opened | `notification_ids uuid[], via enum(open,key,preview)` | I | — | — | RT (user channel) | N · U · OB |
 | `notification.unread` | `U` toggle | `notification_ids uuid[]` | I | — | — | RT (user channel) | N · U · OB |
 | `notification.all_read` | `Alt+U` mark all read | `count int, before ts` | I | — | — | RT (user channel) | N · U · OB |
@@ -685,7 +686,7 @@ Rule configuration changes use draft/publish: only publish-level events exist. R
 | `webhook.enabled` / `webhook.disabled` | manual toggle or re-enable | `webhook_id, by enum(user,system)` | I | — | — | AU | V · W · AL |
 | `webhook.auto_disabled` | repeated delivery failure | `webhook_id, consecutive_failures int, last_status int?` | I | — | NT: system_notice (admins, creator) | AU | V · W · AL |
 | `webhook.test_sent` | "Test event" button | `webhook_id, delivery_id, status_code int?` | I | — | — | — | N · W · `webhook_deliveries` |
-| `webhook_delivery.succeeded` | 2xx within 5 s | `delivery {id, webhook_id, event_id, resource_type, action, attempt int, status_code int, latency_ms int}` | I | — | — | — | `delivery:{id}:{attempt}` · E · `webhook_deliveries` (30 d, retention policy) |
+| `webhook_delivery.succeeded` | 2xx within 5 s | `delivery {id, webhook_id, event_id, resource_type, action, attempt int, status_code int, latency_ms int}` | I | — | — | — | `delivery:{id}:{attempt}` · E · `webhook_deliveries` (90 d, fixed class M) |
 | `webhook_delivery.failed` | non-2xx, timeout; schedules next attempt (1 min, 1 h, 6 h) | `delivery …, error str, next_attempt_at ts?` | I | — | — | — | `delivery:{id}:{attempt}` · E · `webhook_deliveries` |
 | `webhook_delivery.dead` | all attempts exhausted | `delivery …, attempts int` | I | — | NT: system_notice (admins) | AN | `delivery:{id}:dead` · E · `webhook_deliveries` |
 | `webhook_delivery.redelivered` | "Redeliver" button | `delivery_id, new_delivery_id, by` | I | — | — | AU | N · E · `webhook_deliveries` |
@@ -1262,7 +1263,7 @@ Every action in the page docs maps to at least one event, or is marked **read** 
 | Access request routed to Inbox, approve/deny | `access_request.created`, `access_request.approved`, `access_request.denied` |
 | Triage keys `1..` in triage inbox | `issue.triage_accepted`, `issue.triage_declined`, `issue.duplicate_marked` |
 | Group by issue, filter chips, search in inbox, preview | read |
-| Retention of read notifications (90 d) | `notification.deleted` (retention) |
+| Retention of read notifications (60 d) | `notification.deleted` (retention) |
 
 ### 8.6 `ui/planning.md`
 | Action | Event(s) |
@@ -1470,7 +1471,7 @@ Each decision lists options, the **recommended default (already used in this cat
 | D-evt-6 | Queue ordering | (a) standard queues plus per-consumer version guards and group keys in Postgres mode; (b) SQS FIFO for sync-out and rules per issue | (a), FIFO only for audit/SIEM | (b) costs more (300 msg/s per group limits, 10 msg/s without batching in some regions) but removes the need for guards; wrong choice shows as out-of-order writes to Linear/Jira (mitigated by `entity_version` guard) |
 | D-evt-7 | Audit write path | (a) in-transaction `audit_log` insert with hash chain (serialises on the chain head per workspace); (b) async single-writer FIFO consumer | (a), admin/security volume is low | (a) adds a row lock per audited mutation; (b) risks audit lag and a window where a committed change has no audit row |
 | D-evt-8 | Extra webhook resource types beyond 12-api (Issue, Comment, Reaction, IssueLabel, Attachment, Project, ProjectUpdate, Document, Cycle, Customer, CustomerRequest, User, IssueSLA, OAuthApp + Release, Component, RuleRun, Member) | (a) add Worklog, IssueRelation, Milestone, KbArticle; (b) none | (a) | (b) integrators poll for relations/worklogs/milestones; (a) enlarges the contract surface (OpenAPI `ResourceType` enum) |
-| D-evt-9 | Retention windows | outbox 7 days after relay, `change_log` 30 days (`/v1/sync` window), `issue_events` life of issue, `rule_runs` 90 days, `webhook_deliveries` 30 days, read `notifications` 90 days, `audit_log` per plan | as listed | Shorter `change_log` forces more full resyncs for offline clients; longer costs storage (about 100 bytes per changed entity per transaction) |
+| D-evt-9 | Retention windows | outbox 7 days after relay, `change_log` 30 days (`/v1/sync` window), `issue_events` life of issue, `rule_runs` 90 days, `webhook_deliveries` 90 days (fixed), read `notifications` 60 days (setting `retention.notification_days`), `audit_log` per plan | as listed | Shorter `change_log` forces more full resyncs for offline clients; longer costs storage (about 100 bytes per changed entity per transaction) |
 | D-evt-10 | Notification types beyond the inbox list | (a) add `access_request`, `project_update`, `view_match`, `reminder` plus customer `ticket_reply`, `ticket_status`, `ticket_survey`, `release_notes`; (b) fold them into `system_notice`/`reply` | (a) | (b) loses per-type preference control; (a) adds preference rows and translations |
 | D-evt-11 | Are SLA events ever customer-visible? | (a) internal only; (b) expose due time/state to customers via a field config | (a) | (b) needs an SLA projection in `P-ISSUE` and a customer-facing breach notion |
 | D-evt-12 | Realtime source in Lambda-only mode | (a) `stream` Lambda tails `change_log` with 1 s polling while at least one SSE client is connected, clients reconnect with `Last-Event-ID` at the Function URL time limit; (b) SNS/SQS fan-out to a connection registry; (c) client polling only | (a) in Lambda mode, `LISTEN/NOTIFY` in container mode | (a) adds up to ~1 s latency and one polling query per open workspace stream; (b) adds infra; (c) is the fallback (`/v1/events/poll`) and is always available |

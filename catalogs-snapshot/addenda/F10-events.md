@@ -18,12 +18,12 @@ Consumer notes: `project.template_applied` is consumed by `analytics` only. `pro
 |---|---|---|---|---|---|---|---|
 | `initiative.created` | create in initiative list or detail · `planning` | `initiative {id, name, slug, status, owner_id?, target_date?}` | I | Initiative/create | NT: mention | RT AN | V · P · `planning_events` [initiative] |
 | `initiative.updated` | edit fields or membership of projects · `planning` | `initiative {...}, changed[] (incl. project_ids)` · `{name, summary, owner_id, start_date, target_date}` | I | →Initiative/update | - | RT | V · P · `planning_events` [initiative] |
-| `initiative.status_changed` | status picker · `planning` | `from, to enum(planned,started,completed,canceled)` | I | →Initiative/update | NT: initiative_update (owner, subscribers) | AN | V · P · `planning_events` [initiative] |
+| `initiative.status_changed` | status picker · `planning` | `from, to enum(proposed,planned,active,completed,canceled)` (owner-approved Dec 3 2026, W1B7-P8; replaces the four-value set) | I | →Initiative/update | NT: initiative_update (owner, subscribers) | AN | V · P · `planning_events` [initiative] |
 | `initiative.health_changed` | update post · `planning` | `from?, to enum(on_track,at_risk,off_track)` | I | →Initiative/update | NT: initiative_update | AN | V · P · `planning_events` [initiative] |
 | `initiative.owner_changed` | owner picker · `planning` | `from_owner_id?, to_owner_id?` | I | →Initiative/update | NT: assignment (new owner) | AN | V · P · `planning_events` [initiative] |
 | `initiative.archived` | archive · `planning` | `initiative_id` | I | →Initiative/update | - | RT | V · P · `planning_events` [initiative] |
 | `initiative.unarchived` | unarchive · `planning` | `initiative_id` | I | →Initiative/update | - | RT | V · P · `planning_events` [initiative] |
-| `initiative.deleted` | delete (projects detached) · `planning` | `initiative_id, detached_project_count int` | I | Initiative/remove | - | RT AU | V · P · `planning_events` [initiative] |
+| `initiative.deleted` | delete (projects detached) · `planning` | `initiative_id, detached_project_count int, converted_to_label_id?` (`converted_to_label_id` only when the delete used Convert to a label, F10 RULE-87, after first release) | I | Initiative/remove | - | RT AU | V · P · `planning_events` [initiative] |
 | `initiative.restored` | undo delete · `planning` | `initiative {id, name, slug}` | I | →Initiative/update | - | RT | V · P · `planning_events` [initiative] |
 | `initiative_update.created` | post update · `planning` | `update {id, initiative_id, author_id, health, body {text}, mention_user_ids}` | I | InitiativeUpdate/create | NT: initiative_update (owner, subscribers), mention | RT AN | V · P · `planning_events` [initiative] |
 | `initiative_update.updated` | edit own update · `planning` | `update {...}` · `{body, health}` | I | →InitiativeUpdate/update | - | RT | V · P · `planning_events` [initiative] |
