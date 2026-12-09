@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
@@ -19,9 +19,10 @@ type CLI struct {
 	Out    io.Writer                                                    // nil means discard
 	Clock  clock.Clock                                                  // nil means the system clock; used by `new`
 	Open   func(ctx context.Context, dsn string) (store, func(), error) // nil dials PostgreSQL with Dial
+	Verify func(ctx context.Context, c *pgx.Conn) error                 // the role check of the bootstrap (db.AssertRoles); wired by cmd/dq
 }
 
-const usage = "usage: migrate up [-contract] | partitions | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN)"
+const usage = "usage: migrate up [-contract] [-bootstrap | -bootstrap-plan] [-roles-script F] | partitions | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN; -bootstrap reads DB_BOOTSTRAP_DSN and DRAQEN_ROLE_SECRET_REFS)"
 
 // ErrUsage is matched (errors.Is) by a wrong command, an unknown subcommand or a bad flag; the message is unchanged.
 var ErrUsage = errors.New("migrate usage")
@@ -55,6 +56,8 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	yes := fl.Bool("yes", false, "confirm a down")
 	n := fl.Int("n", 1, "steps for down")
 	phase := fl.String("phase", "expand", "phase for new")
+	rf := rolesFlags{}
+	rf.register(fl)
 	if err := fl.Parse(reorder(args[1:])); err != nil {
 		return usageError{fmt.Sprintf("migrate: %v\n%s", err, usage)}
 	}
@@ -71,17 +74,29 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	if args[0] == "down" && !*yes {
 		return errors.New("migrate: down needs -yes (dev and staging only; production is forward-only)")
 	}
+	if (rf.run || rf.plan || rf.script != "") && args[0] != "up" {
+		return usageError{"migrate: the bootstrap flags belong to `up`\n" + usage}
+	}
+	ra := runArgs{dir: *dir, release: *rel, contract: *contract, n: *n}
+	if rf.run || rf.plan {
+		rp, err := c.rolesParams(getenv, rf)
+		if err != nil || rf.plan {
+			return planOrErr(rp, err, out)
+		}
+		ra.roles = rp
+	}
 	dsn := getenv("DB_MIGRATE_DSN")
 	if dsn == "" {
 		return ErrNoDSN
 	}
-	return c.execute(ctx, args[0], dsn, runArgs{*dir, *rel, *contract, *n}, out)
+	return c.execute(ctx, args[0], dsn, ra, out)
 }
 
 type runArgs struct {
 	dir, release string
 	contract     bool
 	n            int
+	roles        *RolesParams
 }
 
 func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Writer) error {
@@ -94,7 +109,7 @@ func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Wri
 		return err
 	}
 	if cmd == "up" {
-		recs, err := Up(ctx, UpParams{DSN: dsn, Dir: a.dir, Release: a.release, Contract: a.contract, Clock: c.Clock, open: c.Open})
+		recs, err := Up(ctx, UpParams{DSN: dsn, Dir: a.dir, Release: a.release, Contract: a.contract, Clock: c.Clock, Roles: a.roles, open: c.Open})
 		printRecords(out, "up", recs)
 		return err
 	}
@@ -133,28 +148,6 @@ func (c CLI) dispatch(ctx context.Context, r *Runner, cmd string, n int, out io.
 	}
 	printRecords(out, cmd, recs)
 	return err
-}
-
-func printRecords(out io.Writer, cmd string, recs []Record) {
-	for _, rec := range recs {
-		_, _ = fmt.Fprintf(out, "%s %s %d %s\n", cmd, rec.Module, rec.Version, rec.Name)
-	}
-}
-
-// reorder moves flags after positional arguments to the front so `new issues add_x -phase expand` works.
-func reorder(a []string) []string {
-	var flags, pos []string
-	for i := 0; i < len(a); i++ {
-		switch {
-		case strings.HasPrefix(a[i], "-") && (a[i] == "-phase" || a[i] == "-dir" || a[i] == "-release" || a[i] == "-n") && i+1 < len(a):
-			flags, i = append(flags, a[i], a[i+1]), i+1
-		case strings.HasPrefix(a[i], "-"):
-			flags = append(flags, a[i])
-		default:
-			pos = append(pos, a[i])
-		}
-	}
-	return append(flags, pos...)
 }
 
 func openPg(ctx context.Context, dsn string) (store, func(), error) {
