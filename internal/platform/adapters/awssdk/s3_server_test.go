@@ -104,11 +104,13 @@ func (f *s3Server) object(w http.ResponseWriter, r *http.Request, k string) {
 		}
 		data := o.data
 		if rg := r.Header.Get("Range"); rg != "" {
-			var a, b int
-			if _, err := fmt.Sscanf(rg, "bytes=%d-%d", &a, &b); err == nil {
-				data = data[a : b+1]
-				w.WriteHeader(http.StatusPartialContent)
+			a, b, ok := parseRange(rg, len(data))
+			if !ok {
+				s3Err(w, http.StatusRequestedRangeNotSatisfiable, "InvalidRange")
+				return
 			}
+			data = data[a : b+1]
+			w.WriteHeader(http.StatusPartialContent)
 		}
 		w.Header().Set("ETag", `"abc123"`)
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))

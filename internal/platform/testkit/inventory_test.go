@@ -16,6 +16,7 @@ var notFaked = map[string]string{
 	"sqlb.Fragment":      "satisfied by Fragment",
 	"events.Unit":        "concrete type",
 	"visibility.Layer":   "string type",
+	"conformance.T":      "the *testing.T subset the conformance suites use; *testing.T satisfies it",
 	"ratelimit.Reserver": "additive capability next to Store that a caller asserts for; only *PgStore implements it",
 }
 
