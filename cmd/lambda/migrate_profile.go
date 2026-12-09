@@ -46,6 +46,9 @@ func runMigrateProfile(ctx context.Context, in boot.Inputs, hc *http.Client, run
 // handleEvent: only Create and Update reach the database, and only after the properties parsed. Delete is a no-op that answers with the
 // incoming physical id and never reads the properties. Any other or missing RequestType is an error that touches nothing.
 func handleEvent(ctx context.Context, in boot.Inputs, run boot.MigrateRun, ev customResourceEvent) (customResourceResult, error) {
+	if ev.Tick != "" {
+		return handleTick(ctx, in, nil, ev)
+	}
 	id := ev.PhysicalResourceID
 	if id == "" {
 		id = physicalID

@@ -40,6 +40,7 @@ func builtInventory() []entry {
 		{Name: "ops.read_outbox_envelope", Shipped: true, Sig: "ops.read_outbox_envelope(uuid,timestamp with time zone)", Grantees: g(app)},
 		{Name: "ops.claim_consumer_inbox", Shipped: true, Sig: "ops.claim_consumer_inbox(text,uuid)", Grantees: g(app)},
 		{Name: "ops.partition_default_guard", Shipped: true, Sig: "ops.partition_default_guard()", Grantees: g("draqen_definer")},
+		{Name: "ops.raise_partition_default_used", Shipped: true, Sig: "ops.raise_partition_default_used(text)", Grantees: g(system)},
 		{Name: "ops.limiter_merge", Shipped: true, Sig: "ops.limiter_merge(uuid,jsonb)", Grantees: g(app)},
 	}
 }

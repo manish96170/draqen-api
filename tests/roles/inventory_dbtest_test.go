@@ -23,6 +23,7 @@ var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"ops.limiter_read_bucket(uuid,text,text,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "the one bucket (workspace, kind, id, dimension); a key of another workspace returns no row"},
 	{"ops.read_outbox_envelope(uuid,timestamp with time zone)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "envelope and topics of the row whose workspace is the context workspace; no context: 42501"},
 	{"ops.claim_consumer_inbox(text,uuid)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "claims for the context workspace; no context: 42501"},
+	{"ops.raise_partition_default_used(text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "writes the instance event system.partition_default_used for one table from its partition_gate row, once per table and day; no workspace, no caller-supplied count"},
 	{"ops.partition_default_guard()", "draqen_definer", "draqen_definer", "pg_catalog, pg_temp", "trigger on the DEFAULT partitions: counts their rows in partition_gate, refuses inserts while blocked; no argument, no workspace"},
 	{"ops.limiter_merge(uuid,jsonb)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "merges the buckets of ONE batch of the context workspace (items of another workspace: 42501, nothing written); no context: 42501"},
 }

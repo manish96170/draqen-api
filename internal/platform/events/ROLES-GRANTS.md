@@ -11,6 +11,7 @@ Owner decision D4 (binding): the system role marks relay state; `draqen_app` has
 |---|---|
 | Relay loads and marks rows of every workspace | `draqen_system`: column SELECT of the metadata columns, UPDATE of `relayed_at, attempts, next_attempt_at` only, never `envelope`, `payload_ref`, `workspace_id` |
 | Instance alert row (`workspace_id` NULL) | `draqen_system` INSERT, pinned by a permissive and a RESTRICTIVE policy to `workspace_id IS NULL AND type = 'system.outbox_lag_alert'` |
+| Instance alert `system.partition_default_used` (`tick-partitions`) | `ops.raise_partition_default_used(text)`, EXECUTE for `draqen_system` only; `draqen_definer` holds INSERT on the outbox and its partitions and the policy `definer_partition_alert_insert` (no workspace, that type); the system role's own insert policies stay pinned to the lag alert |
 | Consumer of an instance event reads its envelope | `ops.system_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_system` only |
 | Consumer of a tenant event reads its envelope and topics | `ops.read_outbox_envelope(uuid, timestamptz)`, EXECUTE for `draqen_app` only; answers only for the row whose workspace is the workspace of the context (policy `definer_tenant_envelope` and the body), no context: 42501 |
 | Consumer claims (consumer, event) once | `ops.claim_consumer_inbox(text, uuid)`, EXECUTE for `draqen_app` only; lock, 48 h idempotency check (the 2-day retention, U85) and insert for the context workspace; READ COMMITTED required (25000) |

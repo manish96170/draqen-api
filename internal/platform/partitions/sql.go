@@ -54,3 +54,15 @@ func eachRow(ctx context.Context, q sender, sql string, args []any, fn func(pgx.
 	}
 	return err
 }
+
+// execRows is exec that also returns the number of rows the statement affected.
+func execRows(ctx context.Context, q sender, sql string, args ...any) (int64, error) {
+	b := &pgx.Batch{}
+	b.Queue(sql, args...)
+	br := q.SendBatch(ctx, b)
+	tag, err := br.Exec()
+	if cerr := br.Close(); err == nil {
+		err = cerr
+	}
+	return tag.RowsAffected(), err
+}

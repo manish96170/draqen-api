@@ -13,7 +13,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
-// CLI backs `dq migrate up|down|status|repair|new|partitions` (F00 section 11; wired into cmd/dq by F28-U19).
+// CLI backs `dq migrate up|down|status|repair|new|partitions|rehome` (F00 section 11; wired into cmd/dq by F28-U19).
 type CLI struct {
 	Getenv func(string) string                                          // nil means os.Getenv
 	Out    io.Writer                                                    // nil means discard
@@ -22,7 +22,7 @@ type CLI struct {
 	Verify func(ctx context.Context, c *pgx.Conn) error                 // the role check of the bootstrap (db.AssertRoles); wired by cmd/dq
 }
 
-const usage = "usage: migrate up [-contract] [-bootstrap | -bootstrap-plan] [-roles-script F] | partitions | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN; -bootstrap reads DB_BOOTSTRAP_DSN and DRAQEN_ROLE_SECRET_REFS)"
+const usage = "usage: migrate up [-contract] [-bootstrap | -bootstrap-plan] [-roles-script F] | partitions | rehome <table> | down -yes [-n N] | status | repair | new <module> <name> [-phase expand|contract]  (flags: -dir, -release; DSN from DB_MIGRATE_DSN; -bootstrap reads DB_BOOTSTRAP_DSN and DRAQEN_ROLE_SECRET_REFS)"
 
 // ErrUsage is matched (errors.Is) by a wrong command, an unknown subcommand or a bad flag; the message is unchanged.
 var ErrUsage = errors.New("migrate usage")
@@ -37,7 +37,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 		return usageError{usage}
 	}
 	switch args[0] {
-	case "up", "down", "status", "repair", "new", "partitions":
+	case "up", "down", "status", "repair", "new", "partitions", "rehome":
 	default:
 		return usageError{usage} // before any connection is made
 	}
@@ -61,10 +61,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	if err := fl.Parse(reorder(args[1:])); err != nil {
 		return usageError{fmt.Sprintf("migrate: %v\n%s", err, usage)}
 	}
-	want := 0
-	if args[0] == "new" {
-		want = 2 // <module> <name>
-	}
+	want := operands(args[0])
 	if n := fl.NArg(); n != want {
 		return usageError{fmt.Sprintf("migrate: %s takes %d operand(s), got %d (%q)\n%s", args[0], want, n, fl.Args(), usage)} // before any connection
 	}
@@ -77,7 +74,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	if (rf.run || rf.plan || rf.script != "") && args[0] != "up" {
 		return usageError{"migrate: the bootstrap flags belong to `up`\n" + usage}
 	}
-	ra := runArgs{dir: *dir, release: *rel, contract: *contract, n: *n}
+	ra := runArgs{dir: *dir, release: *rel, contract: *contract, n: *n, table: fl.Arg(0)}
 	if rf.run || rf.plan {
 		rp, err := c.rolesParams(getenv, rf)
 		if err != nil || rf.plan {
@@ -96,10 +93,14 @@ type runArgs struct {
 	dir, release string
 	contract     bool
 	n            int
+	table        string
 	roles        *RolesParams
 }
 
 func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Writer) error {
+	if cmd == "rehome" {
+		return c.rehome(ctx, dsn, a.table, out)
+	}
 	if cmd == "partitions" {
 		res, err := Partitions(ctx, PartitionParams{DSN: dsn, Clock: c.Clock, open: c.Open})
 		for _, n := range res.Created {

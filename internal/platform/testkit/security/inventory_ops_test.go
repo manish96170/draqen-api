@@ -15,6 +15,7 @@ var _ = addDefiner(map[string]string{
 	"ops.claim_consumer_inbox(text,uuid)":                                                              "app inbox claim for the context workspace",
 	"ops.limiter_merge(uuid,jsonb)":                                                                    "app limiter merge of one batch of the context workspace",
 	"ops.partition_default_guard()":                                                                    "trigger of the DEFAULT partitions: counts their rows in partition_gate, no argument",
+	"ops.raise_partition_default_used(text)":                                                           "system role only: the instance event system.partition_default_used for one table, from partition_gate",
 }, map[string]string{
 	"ops.next_sync_id(integer)":         "draqen_definer|draqen_app,draqen_definer,draqen_worker|search_path=pg_catalog, ops",
 	"ops.system_job_payload(uuid,text)": "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog",
@@ -26,4 +27,5 @@ var _ = addDefiner(map[string]string{
 	"ops.claim_consumer_inbox(text,uuid)":                                                              "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
 	"ops.limiter_merge(uuid,jsonb)":                                                                    "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
 	"ops.partition_default_guard()":                                                                    "draqen_definer|draqen_definer|search_path=pg_catalog, pg_temp",
+	"ops.raise_partition_default_used(text)":                                                           "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
 })

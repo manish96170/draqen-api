@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,6 +54,11 @@ func (c *Creator) Run(ctx context.Context) (Result, error) {
 			break
 		}
 		if err := c.cover(ctx, t, now, &res); err != nil {
+			errs = append(errs, err)
+		}
+		n, err := c.healGrants(ctx, t)
+		res.Regranted += n
+		if err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -124,22 +128,7 @@ func (c *Creator) once(ctx context.Context, t Table, sp Span) (made bool, err er
 	if !hasDefault {
 		return false, fmt.Errorf("%s has no DEFAULT partition (migrations create it)", t.Parent)
 	}
-	child, parent := pgx.Identifier{"public", sp.Name}, pgx.Identifier{"public", t.Parent}
-	f, u := sp.From.UTC(), sp.To.UTC() // always UTC midnights; the DDL takes literals, so the bounds are written from integers
-	if err = exec(ctx, tx, "CREATE TABLE "+child.Sanitize()+" PARTITION OF "+parent.Sanitize()+" FOR VALUES FROM ('"+strconv.Itoa(f.Year())+"-"+strconv.Itoa(int(f.Month()))+"-"+strconv.Itoa(f.Day())+
-		" 00:00:00+00') TO ('"+strconv.Itoa(u.Year())+"-"+strconv.Itoa(int(u.Month()))+"-"+strconv.Itoa(u.Day())+" 00:00:00+00')"); err != nil {
-		return false, err
-	}
-	if err = exec(ctx, tx, "ALTER TABLE "+child.Sanitize()+" ENABLE ROW LEVEL SECURITY"); err != nil {
-		return false, err
-	}
-	if err = exec(ctx, tx, "ALTER TABLE "+child.Sanitize()+" FORCE ROW LEVEL SECURITY"); err != nil {
-		return false, err
-	}
-	if err = copyGrants(ctx, tx, "public."+t.Parent, sp.Name); err != nil {
-		return false, err
-	}
-	if err = exec(ctx, tx, registerSQL, sp.Name, t.Parent, string(t.Class), sp.From, sp.To); err != nil {
+	if err = createPartition(ctx, tx, t, sp); err != nil {
 		return false, err
 	}
 	if err = exec(ctx, tx, "RESET lock_timeout"); err != nil {
