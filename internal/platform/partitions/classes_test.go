@@ -88,7 +88,7 @@ func TestBuildReadsClassAndPeriodFromTheNewestPartition(t *testing.T) {
 }
 
 func TestClassValidity(t *testing.T) {
-	if !(Class("S").Valid() && Class("M").Valid() && Class("L").Valid()) || Class("").Valid() || Class("s").Valid() {
+	if !Class("S").Valid() || !Class("M").Valid() || !Class("L").Valid() || Class("").Valid() || Class("s").Valid() {
 		t.Fatal("class validity")
 	}
 }
