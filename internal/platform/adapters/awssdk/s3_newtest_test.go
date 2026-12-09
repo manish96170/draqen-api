@@ -3,7 +3,6 @@ package awssdk
 import (
 	"context"
 	"net/http/httptest"
-	"testing"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -14,7 +13,14 @@ import (
 )
 
 // newS3Test returns an adapter wired to a fresh s3Server through the real SDK, a clock fixed at 2026-12-08, and the server.
-func newS3Test(t *testing.T, cfg S3Config) (*S3, *s3Server, *clock.FakeClock) {
+// tbLike is the part of testing.TB that newS3Test uses, so the conformance factory (a conformance.T) can call it too.
+type tbLike interface {
+	Helper()
+	Cleanup(func())
+	Fatalf(format string, args ...any)
+}
+
+func newS3Test(t tbLike, cfg S3Config) (*S3, *s3Server, *clock.FakeClock) {
 	t.Helper()
 	srv := &s3Server{objs: map[string]*s3obj{}, lockOn: true}
 	ts := httptest.NewServer(srv)
@@ -29,7 +35,7 @@ func newS3Test(t *testing.T, cfg S3Config) (*S3, *s3Server, *clock.FakeClock) {
 	}
 	a, err := NewS3(cl, s3.NewPresignClient(cl), clk, cfg)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("%v", err)
 	}
 	return a, srv, clk
 }
