@@ -10,12 +10,12 @@ modules:
   - name: identity
     owner: F02
     depends: [platform]
-  - name: config
-    owner: F03
-    depends: [platform]
+  - name: planning
+    owner: F10
+    depends: [platform, identity]
   - name: issues
     owner: F04
-    depends: [platform]
+    depends: [platform, identity, planning]
   - name: issuedetail
     owner: F05
     depends: [platform]
@@ -33,7 +33,16 @@ modules:
     depends: [platform]
   - name: workflow
     owner: F06
-    depends: [platform]
+    depends: [platform, identity, planning, issues]
+  - name: sla
+    owner: F15
+    depends: [platform, identity, issues, workflow]
+  - name: config
+    owner: F03
+    depends: [platform, identity, issues, workflow, sla]
+  - name: customers
+    owner: F14
+    depends: [platform, identity, issues, sla, config]
   - name: fields
     owner: F06
     depends: [platform]
@@ -45,7 +54,7 @@ modules:
     depends: [platform]
   - name: views
     owner: F07
-    depends: [platform]
+    depends: [platform, identity, issues, customers]
   - name: search
     owner: F07
     depends: [platform]
@@ -67,36 +76,27 @@ modules:
   - name: home
     owner: F09
     depends: [platform]
-  - name: planning
-    owner: F10
-    depends: [platform]
   - name: cycles
     owner: F11
-    depends: [platform]
+    depends: [platform, identity, issues, workflow]
   - name: releases
     owner: F11
-    depends: [platform]
+    depends: [platform, identity, planning, issues]
   - name: docs
     owner: F12
-    depends: [platform]
+    depends: [platform, identity, planning, customers, cycles]
   - name: collab
     owner: F12
-    depends: [platform]
+    depends: [platform, identity, docs]
   - name: kb
     owner: F13
-    depends: [platform]
-  - name: customers
-    owner: F14
-    depends: [platform]
-  - name: sla
-    owner: F15
-    depends: [platform]
-  - name: desk
-    owner: F16
-    depends: [platform]
+    depends: [platform, identity, issues, releases]
   - name: email
     owner: F16
-    depends: [platform]
+    depends: [platform, identity, issues, customers]
+  - name: desk
+    owner: F16
+    depends: [platform, identity, issues, config, customers, email]
   - name: notify
     owner: F17
     depends: [platform]
