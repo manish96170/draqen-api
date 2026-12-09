@@ -56,6 +56,11 @@ func (c *Creator) Run(ctx context.Context) (Result, error) {
 		if err := c.cover(ctx, t, now, &res); err != nil {
 			errs = append(errs, err)
 		}
+		n, err := c.healGrants(ctx, t)
+		res.Regranted += n
+		if err != nil {
+			errs = append(errs, err)
+		}
 	}
 	return res, errors.Join(errs...)
 }

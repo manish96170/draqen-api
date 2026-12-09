@@ -22,5 +22,6 @@ func (t Table) Spans(now time.Time) []Span {
 type Result struct {
 	Created   []string
 	Existing  int
+	Regranted int // grants the parent holds that an older partition lacked, applied by healGrants
 	Truncated bool
 }

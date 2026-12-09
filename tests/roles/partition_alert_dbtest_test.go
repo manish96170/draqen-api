@@ -87,3 +87,42 @@ func TestU67AlertFunctionIsSystemOnlyAndTakesNoForgedData(t *testing.T) {
 		t.Fatal("the system role inserts the event itself")
 	}
 }
+
+// An upgraded database has partitions the OLD creator made after the migration's bootstrap list (here: every child of outbox, stripped of the definer
+// grant). The alert works through the parent regardless (PostgreSQL checks the privilege on the named table only), and the next creator run restores the
+// grant on those children, so grant parity holds again. A partition the creator makes later copies the parent's ACL, definer included.
+func TestU67AlertWorksOnPartitionsCreatedBeforeTheGrantAndHealsThem(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	u67Run(t, e, u67Now.AddDate(0, 0, 14)) // late partitions, made after the migration
+	u67Run(t, e, time.Now())
+	su := e.conn(t, "postgres", "draqen")
+	if _, err := su.Exec(ctx, `DO $$ DECLARE r regclass; BEGIN FOR r IN SELECT inhrelid::regclass FROM pg_inherits WHERE inhparent = 'outbox'::regclass LOOP
+	  EXECUTE 'REVOKE INSERT ON ' || r || ' FROM draqen_definer'; EXECUTE 'REVOKE INSERT (id, created_at, workspace_id, sync_id, seq, type, entity_type, entity_id, ordering_key, topics, envelope, idempotency_key) ON ' || r || ' FROM draqen_definer'; END LOOP; END $$`); err != nil {
+		t.Fatal(err)
+	}
+	if len(partitionDiffs(t, e)) == 0 {
+		t.Fatal("the simulation left the children equal to the parent")
+	}
+	if err := u67Insert(e, t, time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	var wrote bool
+	if err := e.conn(t, "draqen_system", "draqen").QueryRow(ctx, `SELECT ops.raise_partition_default_used('outbox')`).Scan(&wrote); err != nil || !wrote {
+		t.Fatalf("the alert on children without the definer grant: wrote=%v err=%v", wrote, err)
+	}
+	res := u67Run(t, e, u67Now)
+	if res.Regranted == 0 {
+		t.Fatal("the creator did not restore the grants")
+	}
+	if d := partitionDiffs(t, e); len(d) > 0 {
+		t.Fatalf("grant parity after the creator ran: %v", d)
+	}
+	if again := u67Run(t, e, u67Now); again.Regranted != 0 {
+		t.Fatalf("a second run regranted %d", again.Regranted)
+	}
+	u67Run(t, e, u67Now.AddDate(0, 0, 40))
+	if d := partitionDiffs(t, e); len(d) > 0 {
+		t.Fatalf("a partition made by the creator differs from its parent: %v", d)
+	}
+}
