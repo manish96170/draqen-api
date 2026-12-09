@@ -12,6 +12,7 @@ import (
 var definerAllow = map[string]string{
 	"app.set_context(uuid,uuid,text,text,uuid,boolean)":                                                "sets the context GUCs for the caller's workspace",
 	"audit.write(text,text,text,text,uuid,jsonb)":                                                      "app write path of the audit log (context workspace)",
+	"audit.write(text,text,text,text,uuid,jsonb,uuid,text,text,inet,text,jsonb,jsonb)":                 "app write path of the audit log with the personal payload (context workspace, U69)",
 	"ops.next_sync_id(integer)":                                                                        "app allocation of the sync id (context workspace)",
 	"ops.system_job_payload(uuid,text)":                                                                "system role only: payload of a running instance job",
 	"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)":                 "system role only: claim of one job by id (SQS pointer runner), payload to the claimant",

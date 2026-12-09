@@ -28,6 +28,7 @@ func builtInventory() []entry {
 	return []entry{
 		{Name: "app.set_context", Shipped: true, Sig: "app.set_context(uuid,uuid,text,text,uuid,boolean)", WSArg: "sets the context GUCs, so it must receive the workspace", Grantees: g(app, worker)},
 		{Name: "audit.write", Shipped: true, Sig: "audit.write(text,text,text,text,uuid,jsonb)", Grantees: g(app, worker)},
+		{Name: "audit.write", Shipped: true, Sig: "audit.write(text,text,text,text,uuid,jsonb,uuid,text,text,inet,text,jsonb,jsonb)", Grantees: g(app)},
 		{Name: "ops.next_sync_id", Shipped: true, Sig: "ops.next_sync_id(integer)", Grantees: g(app, worker)},
 		{Name: "ops.system_job_payload", Shipped: true, Sig: "ops.system_job_payload(uuid,text)", Grantees: g(system)},
 		{Name: "ops.claim_job_by_id", Shipped: true, Sig: "ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)", Grantees: g(system)},

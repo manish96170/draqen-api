@@ -90,7 +90,7 @@ func TestRoleCatalogue(t *testing.T) {
 		t.Fatalf("draqen_migrate must not be able to create roles: %v", got)
 	}
 	for _, f := range definerInventory {
-		if got := column(t, e, `SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname || '.' || p.proname = $1`, f); len(got) != 1 {
+		if got := column(t, e, `SELECT n.nspname || '.' || p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE p.prosecdef AND n.nspname || '.' || p.proname = $1`, f); len(got) != map[bool]int{false: 1, true: 2}[f == "audit.write"] { // audit.write has the payload overload (U69)
 			t.Errorf("definer function %s missing", f)
 		}
 	}

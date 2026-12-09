@@ -17,6 +17,8 @@ import (
 // cannot reproduce byte for byte.
 var ErrNotCanonical = errors.New("audit: value has no canonical form")
 
+// maxDepth is the deepest level a value may sit at (a payload's before and after are level 1, the keys of a root object hold level 2). A container at
+// that level must be empty. Documented once here; Redact applies it, audit.canon_json (migration 810) enforces `p_depth > 8`, and a test compares both.
 const maxDepth = 8
 
 // TimeLayout is the one timestamp form inside a hash: UTC, six fractional digits (the precision of timestamptz).

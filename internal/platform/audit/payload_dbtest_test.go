@@ -77,7 +77,7 @@ func TestPayloadHashIsRecomputed(t *testing.T) {
 	}
 }
 
-// Erasure leaves the chain valid; a tombstone that still holds data, a dropped payload row and a before/after payload are counted, never verified.
+// Erasure leaves the chain valid; a tombstone that still holds data, a dropped payload row and are counted, never verified.
 func TestPayloadErasureAndUnavailable(t *testing.T) {
 	r := newRig(t)
 	ws := filled(t, r, 3)
@@ -111,8 +111,8 @@ func TestPayloadErasureAndUnavailable(t *testing.T) {
 	if _, err := r3.e.admin.Exec(ctx, `UPDATE audit_payloads SET after = '{"x":1}' WHERE workspace_id = $1`, w3); err != nil {
 		t.Fatal(err)
 	}
-	if rep, err := appVerify(t, r3, w3, payloadVerifier(r3)); !errors.Is(err, audit.ErrIncomplete) || rep.OK() || rep.PayloadsUnavailable != 2 || rep.PayloadsVerified != 0 {
-		t.Fatalf("before/after has no canonical form yet: counted as unavailable and the result is incomplete, never a success: %v %+v", err, rep)
+	if rep, err := appVerify(t, r3, w3, payloadVerifier(r3)); err == nil || rep.OK() || rep.FirstBadSeq != 1 || errors.Is(err, audit.ErrIncomplete) {
+		t.Fatalf("an after added behind the hash is a finding at its sequence (U69: before and after are recomputed): %v %+v", err, rep)
 	}
 }
 
@@ -124,7 +124,10 @@ func TestPayloadCanonicalEqualsTheSQLFunction(t *testing.T) {
 	if _, err := r.e.admin.Exec(ctx, `UPDATE audit_payloads SET erased_at = '2026-12-03 10:00:00.123456+00', actor_label = NULL WHERE id = (SELECT id FROM audit_log WHERE workspace_id = $1 AND workspace_seq = 2)`, ws); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := r.e.admin.Query(ctx, `SELECT id, created_at, actor_label, target_label, host(ip), user_agent, erased_at, audit.payload_canonical(p) FROM audit_payloads p WHERE workspace_id = $1`, ws)
+	if _, err := r.e.admin.Exec(ctx, `UPDATE audit_payloads SET before = '{"b":[1,{"z":"é\u0001","a":null}],"a":true}', after = '[]' WHERE workspace_id = $1 AND erased_at IS NULL`, ws); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := r.e.admin.Query(ctx, `SELECT id, created_at, actor_label, target_label, host(ip), user_agent, erased_at, before, after, audit.payload_canonical(p) FROM audit_payloads p WHERE workspace_id = $1`, ws)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,18 +139,19 @@ func TestPayloadCanonicalEqualsTheSQLFunction(t *testing.T) {
 			created            time.Time
 			actor, tgt, ip, ua *string
 			erased             *time.Time
+			before, after      []byte
 			sql                string
 		}
-		if err := rows.Scan(&p.id, &p.created, &p.actor, &p.tgt, &p.ip, &p.ua, &p.erased, &p.sql); err != nil {
+		if err := rows.Scan(&p.id, &p.created, &p.actor, &p.tgt, &p.ip, &p.ua, &p.erased, &p.before, &p.after, &p.sql); err != nil {
 			t.Fatal(err)
 		}
-		got, err := audit.PayloadCanonical(ws, p.id, p.created, p.actor, p.tgt, p.ip, p.ua, p.erased)
+		got, err := audit.PayloadCanonical(ws, p.id, p.created, p.actor, p.tgt, p.ip, p.ua, p.erased, p.before, p.after)
 		if err != nil || string(got) != p.sql {
 			t.Fatalf("Go and SQL differ\n go %s\nsql %s (%v)", got, p.sql, err)
 		}
 		n++
 	}
-	if n != 2 {
-		t.Fatalf("%d rows", n)
+	if err := rows.Err(); err != nil || n != 2 {
+		t.Fatalf("%d rows: %v", n, err)
 	}
 }

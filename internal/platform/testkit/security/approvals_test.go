@@ -101,6 +101,7 @@ var registryCols = map[string]string{
 var definerPins = map[string]string{
 	"app.set_context(uuid,uuid,text,text,uuid,boolean)":                                                "draqen_definer|draqen_app,draqen_definer,draqen_worker|search_path=pg_catalog",
 	"audit.write(text,text,text,text,uuid,jsonb)":                                                      "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, audit",
+	"audit.write(text,text,text,text,uuid,jsonb,uuid,text,text,inet,text,jsonb,jsonb)":                 "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, audit",
 	"ops.next_sync_id(integer)":                                                                        "draqen_definer|draqen_app,draqen_definer,draqen_worker|search_path=pg_catalog, ops",
 	"ops.system_job_payload(uuid,text)":                                                                "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog",
 	"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)":                 "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",

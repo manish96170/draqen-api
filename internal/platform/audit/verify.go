@@ -157,7 +157,7 @@ func (v Verifier) Verify(ctx context.Context, q db.Querier, ws uuid.UUID) (Repor
 		if !more {
 			rep, err = v.finish(ctx, q, rep, anchors, ws, prev)
 			if err == nil && v.CheckPayloads && rep.PayloadsUnavailable > 0 {
-				rep.IncompleteReason = fmt.Sprintf("%d payloads cannot be recomputed (dropped or with before/after): their content is not verified", rep.PayloadsUnavailable)
+				rep.IncompleteReason = fmt.Sprintf("%d payloads cannot be recomputed (dropped by the plan setting): their content is not verified", rep.PayloadsUnavailable)
 			}
 			return rep, orBroken(rep, err)
 		}

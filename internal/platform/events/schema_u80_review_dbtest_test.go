@@ -5,6 +5,7 @@ package events
 import (
 	"context"
 	"crypto/sha256"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -109,7 +110,14 @@ func TestU80PayloadCanonicalGolden(t *testing.T) {
 	if got != want {
 		t.Fatalf("canonical form\n got %s\nwant %s", got, want)
 	}
-	if _, err := admin.Exec(context.Background(), `SELECT audit.payload_canonical(ROW(gen_random_uuid(), now(), gen_random_uuid(), NULL, NULL, NULL, NULL, '{"a":1}', NULL, NULL)::audit_payloads)`); err == nil {
-		t.Fatal("a payload with before/after was canonicalised without the U64 encoder")
+	// before and after are canonicalised by audit.canon_json since U69 (keys in UTF-16 order, integers only); a fraction has no canonical form
+	if err := admin.QueryRow(context.Background(), `SELECT audit.payload_canonical(ROW('11111111-1111-4111-8111-111111111111', '2026-11-22 10:00:00.123456+00', '22222222-2222-4222-8222-222222222222', NULL, NULL, NULL, NULL, '{"b":[1,2.0],"a":"x"}', NULL, NULL)::audit_payloads)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, `"after":null,"before":{"a":"x","b":[1,2]}`) {
+		t.Fatalf("before not canonicalised: %s", got)
+	}
+	if _, err := admin.Exec(context.Background(), `SELECT audit.payload_canonical(ROW(gen_random_uuid(), now(), gen_random_uuid(), NULL, NULL, NULL, NULL, '{"a":1.5}', NULL, NULL)::audit_payloads)`); err == nil {
+		t.Fatal("a fraction was canonicalised")
 	}
 }

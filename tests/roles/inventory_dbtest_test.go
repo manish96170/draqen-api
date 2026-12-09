@@ -14,6 +14,7 @@ import (
 var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"app.set_context(uuid,uuid,text,text,uuid,boolean)", "draqen_definer", "draqen_app,draqen_definer,draqen_worker", "pg_catalog", "sets the context GUCs for p_ws (the nil workspace is refused)"},
 	{"audit.write(text,text,text,text,uuid,jsonb)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, audit", "writes an unsealed row for the context workspace"},
+	{"audit.write(text,text,text,text,uuid,jsonb,uuid,text,text,inet,text,jsonb,jsonb)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, audit", "writes an unsealed row and its personal payload for the context workspace (U69); the id is an idempotency key scoped to that workspace"},
 	{"ops.next_sync_id(integer)", "draqen_definer", "draqen_app,draqen_definer,draqen_worker", "pg_catalog, ops", "allocates for the context workspace"},
 	{"ops.system_job_payload(uuid,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog", "payload of a running job with workspace NULL and the caller's lock token"},
 	{"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "claims the ONE job of the id for the caller (the workspace is the row's, never an argument); the payload only with the outcome claimed"},
