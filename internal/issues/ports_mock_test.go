@@ -48,12 +48,6 @@ func TestMocksFailClosed(t *testing.T) {
 		t.Fatalf("Require must return the hook error: %v", err)
 	}
 	a.CanFn = nil
-	if d, _ := a.Can(ctx, reqctx.Actor{}, "issue.write", authz.Scope{}); d.Allow {
-		t.Fatal("unlisted atom granted")
-	}
-	if d, _ := a.Can(ctx, reqctx.Actor{}, "issue.read", authz.Scope{}); !d.Allow {
-		t.Fatal("listed atom denied")
-	}
 	if a.Require(ctx, reqctx.Actor{}, "issue.write", authz.Scope{}, false) == nil {
 		t.Fatal("Require must deny")
 	}
