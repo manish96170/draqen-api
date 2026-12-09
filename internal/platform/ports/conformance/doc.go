@@ -3,5 +3,6 @@
 // A case that needs a flag the adapter does not declare is skipped; a case that checks the refusal of an undeclared flag runs only when
 // the flag is absent. Cases use ports.Kind, never provider error text.
 //
-// Ports without a Go interface yet (queue, scheduler, mail out, mail in) have no suite here: see doc.go of each port when it lands.
+// The queue suite targets the existing internal/platform/queue port, which has no capability list: the subject declares what it supports.
+// Ports without a Go interface yet (scheduler, mail out, mail in) have no suite here: see doc.go of each port when it lands.
 package conformance
