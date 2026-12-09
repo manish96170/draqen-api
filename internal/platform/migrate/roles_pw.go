@@ -56,7 +56,8 @@ func passwordOK(pw string) bool {
 	if len(pw) < 16 || len(pw) > 256 {
 		return false
 	}
-	return strings.IndexFunc(pw, func(r rune) bool { return r < 0x20 || r > 0x7e }) < 0
+	// the 16-character floor stays; a repeated single byte passes it and carries no entropy. Real strength is the generator's job (32 random bytes).
+	return strings.IndexFunc(pw, func(r rune) bool { return r < 0x20 || r > 0x7e }) < 0 && strings.Count(pw, pw[:1]) != len(pw)
 }
 
 func scramVerifier(pw string) (string, error) {

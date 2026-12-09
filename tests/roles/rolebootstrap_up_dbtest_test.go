@@ -29,7 +29,7 @@ func TestUpRunsTheRoleBootstrapFirst(t *testing.T) {
 	if _, err := b.up(bad); err == nil {
 		t.Fatal("a refused bootstrap must stop the run")
 	} else {
-		wantCode(t, err, "principal")
+		_ = wantCode(t, err, "principal")
 	}
 	var reg *string
 	if err := b.conn(t, "postgres", "draqen").QueryRow(ctx, `SELECT to_regclass('platform.schema_migrations')::text`).Scan(&reg); err != nil || reg != nil {
@@ -48,7 +48,7 @@ func TestUpRunsTheRoleBootstrapFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer app.Close(ctx)
+	defer func() { _ = app.Close(ctx) }()
 	if err := db.AssertRoleGraph(ctx, connQuerier{app}); err != nil {
 		t.Errorf("the process-start audit: %v", err)
 	}

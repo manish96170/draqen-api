@@ -89,8 +89,8 @@ func (p RolesParams) validate() error {
 		if !isLoginRole(role) {
 			return rolesErr("params", "a secret reference names a role outside the login set", nil)
 		}
-		if !refPattern.MatchString(ref) {
-			return rolesErr("params", "a secret reference of role "+role+" is not scheme:name", nil)
+		if !refPattern.MatchString(ref) || !refAllowed(ref) {
+			return rolesErr("params", "a secret reference of role "+role+" is not scheme:name (env: names must start with DRAQEN_ or DQ_)", nil)
 		}
 	}
 	return nil

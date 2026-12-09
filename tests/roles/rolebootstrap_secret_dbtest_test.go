@@ -36,10 +36,10 @@ func TestRoleBootstrapSecretsNeverReachLogsErrorsOrTheServer(t *testing.T) {
 	}
 	collect(migrate.Roles(ctx, p))
 	short := b.params("boot")
-	short.Refs = map[string]string{"draqen_app": "env:SHORT"}
+	short.Refs = map[string]string{"draqen_app": "env:DRAQEN_SHORT"}
 	short.Resolve = func(context.Context, string) (string, error) { return "tooshort", nil }
 	collect(migrate.Roles(ctx, short))
-	wantCode(t, migrate.Roles(ctx, short), "password")
+	_ = wantCode(t, migrate.Roles(ctx, short), "password")
 	if len(errs) != 4 {
 		t.Fatalf("expected 2 failures with both texts, got %v", errs)
 	}

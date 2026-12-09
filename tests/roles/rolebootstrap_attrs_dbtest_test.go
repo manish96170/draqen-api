@@ -97,7 +97,7 @@ func TestRoleBootstrapRefusesRuntimeRolesAndOrdinaryLogins(t *testing.T) {
 			p.DSN = fmt.Sprintf("postgres://%s:%s@%s/draqen?sslmode=disable", r, b.secret[r], b.addr)
 		}
 		before := b.catalog(t)
-		wantCode(t, migrate.Roles(ctx, p), "principal")
+		_ = wantCode(t, migrate.Roles(ctx, p), "principal")
 		if b.catalog(t) != before {
 			t.Errorf("%s changed the catalogue", r)
 		}

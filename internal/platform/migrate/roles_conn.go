@@ -38,6 +38,21 @@ func dialBootstrap(ctx context.Context, dsn string) (*pgx.Conn, error) {
 	return conn, nil
 }
 
+// principalProblem is the identity rule of the bootstrap, apart from the connection so it can be tested alone. CheckDSN already refuses role= and
+// options= in the DSN; the cur != sess test is the second layer for a session that changed identity by other means (a pooler, a connection-level
+// default), and is kept because the first layer cannot see it.
+func principalProblem(cur, sess string, super, createRole bool) string {
+	switch {
+	case cur != sess:
+		return "the session runs under SET ROLE or SET SESSION AUTHORIZATION"
+	case strings.HasPrefix(cur, "draqen_") && cur != "draqen_owner" && cur != "draqen_migrate":
+		return "a draqen runtime or privileged-mode role cannot run the bootstrap"
+	case !super && !createRole:
+		return "the bootstrap principal must have CREATEROLE"
+	}
+	return ""
+}
+
 func checkPrincipal(ctx context.Context, c *pgx.Conn) error {
 	var cur, sess string
 	var super, createRole bool
@@ -45,13 +60,8 @@ func checkPrincipal(ctx context.Context, c *pgx.Conn) error {
 	if err != nil {
 		return rolesErr("principal", "the session identity cannot be read", nil)
 	}
-	switch {
-	case cur != sess:
-		return rolesErr("principal", "the session runs under SET ROLE or SET SESSION AUTHORIZATION", nil)
-	case strings.HasPrefix(cur, "draqen_") && cur != "draqen_owner" && cur != "draqen_migrate":
-		return rolesErr("principal", "a draqen runtime or privileged-mode role cannot run the bootstrap", nil)
-	case !super && !createRole:
-		return rolesErr("principal", "the bootstrap principal must have CREATEROLE", nil)
+	if msg := principalProblem(cur, sess, super, createRole); msg != "" {
+		return rolesErr("principal", msg, nil)
 	}
 	_, err = c.Exec(ctx, `SET statement_timeout = 300000; SET lock_timeout = 30000`)
 	if err != nil {

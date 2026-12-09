@@ -9,7 +9,7 @@ import (
 )
 
 func okParams() RolesParams {
-	return RolesParams{DSN: "postgres://boot@127.0.0.1/draqen", Refs: map[string]string{"draqen_app": "env:APP_PW", "draqen_system": "file:/run/secrets/sys"},
+	return RolesParams{DSN: "postgres://boot@127.0.0.1/draqen", Refs: map[string]string{"draqen_app": "env:DRAQEN_APP_PW", "draqen_system": "file:/run/secrets/sys"},
 		Resolve: func(context.Context, string) (string, error) { return "x", nil }}
 }
 
@@ -40,7 +40,7 @@ func TestRolesValidateRefusesBadInputBeforeAnyConnection(t *testing.T) {
 }
 
 func TestPasswordPolicyAndVerifierShape(t *testing.T) {
-	for pw, want := range map[string]bool{"": false, "short": false, strings.Repeat("a", 15): false, strings.Repeat("a", 16): true,
+	for pw, want := range map[string]bool{"": false, "short": false, strings.Repeat("a", 15): false, "abcdefghijklmnop": true, strings.Repeat("a", 16): false,
 		strings.Repeat("a", 257): false, "caf\u00e9-caf\u00e9-caf\u00e9-caf\u00e9": false, "tab\there-and-more-chars": false, "with space but long enough": true} {
 		if passwordOK(pw) != want {
 			t.Errorf("%q: want %v", pw, want)
@@ -75,7 +75,7 @@ func TestResolverFailureAndPolicyErrorsNeverEchoTheSecret(t *testing.T) {
 }
 
 func TestParseRefsAcceptsReferencesOnly(t *testing.T) {
-	m, err := ParseRefs("draqen_app=env:A_PW, draqen_system=file:/run/s/sys,draqen_worker=sm:arn:aws:secretsmanager:r:1:secret:n")
+	m, err := ParseRefs("draqen_app=env:DRAQEN_A_PW, draqen_system=file:/run/s/sys,draqen_worker=sm:arn:aws:secretsmanager:r:1:secret:n")
 	if err != nil || len(m) != 3 {
 		t.Fatalf("%v %v", m, err)
 	}
@@ -92,7 +92,7 @@ func TestPlanListsStepsWithoutSecretsOrConnection(t *testing.T) {
 	if err := printRolesPlan(p, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"draqen_app from env:APP_PW", "draqen_system from file:/run/secrets/sys", "NOBYPASSRLS", "advisory lock"} {
+	for _, want := range []string{"draqen_app from env:DRAQEN_APP_PW", "draqen_system from file:/run/secrets/sys", "NOBYPASSRLS", "advisory lock"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("plan lacks %q:\n%s", want, out.String())
 		}
@@ -104,7 +104,7 @@ func TestPlanListsStepsWithoutSecretsOrConnection(t *testing.T) {
 
 func TestCLIBootstrapFlagsBelongToUpAndPlanOpensNothing(t *testing.T) {
 	opened := false
-	env := map[string]string{"DB_BOOTSTRAP_DSN": "postgres://boot@127.0.0.1/d", "DRAQEN_ROLE_SECRET_REFS": "draqen_app=env:APP_PW"}
+	env := map[string]string{"DB_BOOTSTRAP_DSN": "postgres://boot@127.0.0.1/d", "DRAQEN_ROLE_SECRET_REFS": "draqen_app=env:DRAQEN_APP_PW"}
 	c := CLI{Getenv: func(k string) string { return env[k] }, Out: &bytes.Buffer{},
 		Open: func(context.Context, string) (store, func(), error) {
 			opened = true

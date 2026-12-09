@@ -37,7 +37,7 @@ func newBootEnv(t *testing.T) *bootEnv {
 		}
 	}
 	for _, r := range loginRoles {
-		b.secret[r], b.refs[r] = "pw-"+r+"-"+randHex(10), "env:PW_"+strings.ToUpper(r)
+		b.secret[r], b.refs[r] = "pw-"+r+"-"+randHex(10), "env:DRAQEN_PW_"+strings.ToUpper(r)
 	}
 	return b
 }
@@ -103,7 +103,7 @@ func TestRoleBootstrapTakesItsAdvisoryLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer holder.Close(ctx)
+	defer func() { _ = holder.Close(ctx) }()
 	if _, err := holder.Exec(ctx, `SELECT pg_advisory_lock(hashtext('draqen-roles-bootstrap'))`); err != nil {
 		t.Fatal(err)
 	}
