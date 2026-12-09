@@ -60,7 +60,7 @@ func TestTopologicalOrder(t *testing.T) {
 	}
 }
 
-func TestRepoModuleOrderR1(t *testing.T) {
+func TestRepoModuleOrderR1Prime(t *testing.T) {
 	data, err := os.ReadFile("../../../db/migrations/modules.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +73,8 @@ func TestRepoModuleOrderR1(t *testing.T) {
 	for _, m := range mods[:32] {
 		names = append(names, m.Name)
 	}
-	const want = "platform auth identity planning issues issuedetail comments timelog attachments richtext workflow sla config customers " +
-		"fields gates filter views search issueviews sortkey triage navigation myissues home cycles releases docs collab kb email desk"
+	const want = "platform auth identity config issues issuedetail comments timelog attachments richtext workflow fields gates filter views " +
+		"search issueviews sortkey triage navigation myissues home planning cycles releases docs collab kb sla customers email desk"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("module order changed:\n%s\nwant\n%s", got, want)
 	}
