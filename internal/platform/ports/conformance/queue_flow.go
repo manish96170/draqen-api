@@ -113,12 +113,15 @@ func groupOrderCase() Case[QueueSubject] {
 			x.recv(ch)
 		}
 		// recv returns when a handler starts, not when it ends, so wait for every handler to record itself before reading the order.
-		for end := time.Now().Add(queueWait); ; time.Sleep(time.Millisecond) {
+		deadline := time.After(queueWait)
+		for done := false; !done; {
 			mu.Lock()
-			done := finished == groups*per
+			done = finished == groups*per
 			mu.Unlock()
-			if done || time.Now().After(end) {
-				break
+			select {
+			case <-deadline:
+				done = true
+			case <-time.After(time.Millisecond):
 			}
 		}
 		mu.Lock()
