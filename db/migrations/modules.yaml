@@ -12,10 +12,10 @@ modules:
     depends: [platform]
   - name: config
     owner: F03
-    depends: [platform]
+    depends: [platform, identity]
   - name: issues
     owner: F04
-    depends: [platform]
+    depends: [platform, identity]
   - name: issuedetail
     owner: F05
     depends: [platform]
@@ -33,7 +33,7 @@ modules:
     depends: [platform]
   - name: workflow
     owner: F06
-    depends: [platform]
+    depends: [platform, identity, issues]
   - name: fields
     owner: F06
     depends: [platform]
@@ -45,7 +45,7 @@ modules:
     depends: [platform]
   - name: views
     owner: F07
-    depends: [platform]
+    depends: [platform, identity, issues]
   - name: search
     owner: F07
     depends: [platform]
@@ -69,34 +69,34 @@ modules:
     depends: [platform]
   - name: planning
     owner: F10
-    depends: [platform]
+    depends: [platform, identity]
   - name: cycles
     owner: F11
-    depends: [platform]
+    depends: [platform, identity, issues, workflow]
   - name: releases
     owner: F11
-    depends: [platform]
+    depends: [platform, identity, planning, issues]
   - name: docs
     owner: F12
-    depends: [platform]
+    depends: [platform, identity, planning, cycles]
   - name: collab
     owner: F12
-    depends: [platform]
+    depends: [platform, identity, docs]
   - name: kb
     owner: F13
-    depends: [platform]
+    depends: [platform, identity, issues, releases]
   - name: customers
     owner: F14
-    depends: [platform]
+    depends: [platform, identity, issues, sla, config]
   - name: sla
     owner: F15
-    depends: [platform]
+    depends: [platform, identity, issues, workflow]
   - name: desk
     owner: F16
-    depends: [platform]
+    depends: [platform, identity, issues, config, customers, email]
   - name: email
     owner: F16
-    depends: [platform]
+    depends: [platform, identity, issues, customers]
   - name: notify
     owner: F17
     depends: [platform]
