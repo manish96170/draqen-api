@@ -31,7 +31,7 @@ type claims struct {
 	NX     bool   `json:"n,omitempty"`
 }
 
-var enc = base64.RawURLEncoding
+var enc = base64.RawURLEncoding.Strict() // strict: one canonical text per token, no ignored trailing bits
 
 func (s *Store) mac(payload string) []byte {
 	h := hmac.New(sha256.New, s.cfg.SigningKey)
