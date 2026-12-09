@@ -121,7 +121,24 @@ func blockedHost(h string) bool {
 	return err == nil && blockedAddr(a)
 }
 
+var metadataAddrs = []netip.Addr{netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("100.100.100.200"), netip.MustParseAddr("168.63.129.16")}
+
+var nat64 = netip.MustParsePrefix("64:ff9b::/96")
+
+// blockedAddr is true for link-local addresses and the known metadata services, also when they are IPv4-mapped or NAT64 mapped.
 func blockedAddr(a netip.Addr) bool {
 	a = a.Unmap()
-	return a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() || a == netip.MustParseAddr("fd00:ec2::254") || a == netip.MustParseAddr("100.100.100.200")
+	if nat64.Contains(a) {
+		b := a.As16()
+		return blockedAddr(netip.AddrFrom4([4]byte(b[12:])))
+	}
+	if a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() {
+		return true
+	}
+	for _, m := range metadataAddrs {
+		if a == m {
+			return true
+		}
+	}
+	return false
 }

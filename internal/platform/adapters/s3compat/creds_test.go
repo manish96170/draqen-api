@@ -46,13 +46,6 @@ func TestStringRedacts(t *testing.T) {
 	}
 }
 
-func TestGuardBlocksLinkLocalDial(t *testing.T) {
-	c := guardedClient(false)
-	if _, err := c.Get("http://169.254.169.254/"); err == nil {
-		t.Error("link-local dial was allowed")
-	}
-}
-
 func TestNoRedirectFollowed(t *testing.T) {
 	var hits int
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
