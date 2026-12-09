@@ -1,0 +1,29 @@
+# Single VM profile: files on local disk, key file, systemd ticks, Prometheus metrics. One replica only (localfs).
+version: 1
+profile: vm
+stage: prod
+public_base_url: https://app.example.com
+db:
+  mode: pg
+  app_dsn_ref: file:///etc/draqen/secrets/db_app_dsn
+  system_dsn_ref: file:///etc/draqen/secrets/db_system_dsn
+  ssl_mode: verify-full
+  pool: { max: 10 }
+queue: { provider: postgres }
+scheduler:
+  source: systemd
+  tick_secret_ref: file:///etc/draqen/secrets/tick_secret
+objects:
+  provider: localfs
+  path: /var/lib/draqen/objects
+  buckets: { files: dq-files, exports: dq-exports, mail: dq-mail, audit: dq-audit }
+  audit_anchor_mode: witness
+mail:
+  out: { provider: smtp, host: smtp.example.com, port: 587, starttls: true, credentials_ref: file:///etc/draqen/secrets/smtp }
+  in: { provider: imap }
+keys: { provider: localfile, kek_ref: file:///etc/draqen/secrets/master.key }
+secrets: { provider: file }
+realtime: { push: inproc-sse, collab: off }
+ai: { provider: none }
+observability: { level: minimal, metrics: prometheus, traces: none }
+edge: { trusted_proxies: [127.0.0.1/32] }
