@@ -5,6 +5,7 @@ go 1.26.11
 ignore ./deploy/cdk/node_modules
 
 require (
+	github.com/abadojack/whatlanggo v1.0.1
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.26
 	github.com/aws/aws-sdk-go-v2/service/bedrockruntime v1.64.4
