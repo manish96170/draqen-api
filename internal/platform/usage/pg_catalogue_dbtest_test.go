@@ -38,7 +38,7 @@ func catalogueKeys(t *testing.T) map[string]bool {
 }
 
 // registryOnly are the seeded registry keys the permission catalogue does not list: the numeric limits and quotas of 06 section 25 and the
-// features modelled separately later (docs.collab is its own key, 06 24.1 amendment). The catalogue lists 95 keys, the registry seeds 120:
+// features modelled separately later (docs.collab is its own key, 06 24.1 amendment). The catalogue lists 96 keys, the registry seeds 120:
 // both are right for what they are, and this test pins the difference so a rename, deletion or unreviewed addition on either side fails.
 var registryOnly = []string{"ai.tokens_per_month", "api.rate_multiplier", "api_keys.max_per_user", "audit.retention_days", "custom_fields.max",
 	"customers.max", "docs.collab", "email.addresses.max", "email.custom_domains.max", "export.max_bytes", "groups.max", "integrations.max_count",
@@ -47,7 +47,9 @@ var registryOnly = []string{"ai.tokens_per_month", "api.rate_multiplier", "api_k
 	"webhooks.max_count", "workflows.max"}
 
 // instance_admin is an instance role (06 section 25), not a plan feature, so it is the one catalogue key without a registry row.
-const catalogueOnly = "instance_admin"
+//
+// view_insights (Plus, catalogue addendum M01) is catalogue-only until a platform seed adds its registry row: TODO owner of F00/F21 to seed it.
+var catalogueOnly = []string{"instance_admin", "view_insights"}
 
 func TestRegistryAndCatalogueAgreeExceptTheReviewedDifference(t *testing.T) {
 	d := testkit.NewDB(t)
@@ -69,12 +71,12 @@ func TestRegistryAndCatalogueAgreeExceptTheReviewedDifference(t *testing.T) {
 		}
 	}
 	cat := catalogueKeys(t)
-	if len(cat) != 95 || len(reg) != 120 {
-		t.Fatalf("catalogue lists %d keys (want 95), registry seeds %d (want 120)", len(cat), len(reg))
+	if len(cat) != 96 || len(reg) != 120 {
+		t.Fatalf("catalogue lists %d keys (want 96), registry seeds %d (want 120)", len(cat), len(reg))
 	}
 	var missing, extra []string
 	for k := range cat {
-		if !reg[k] && !byAlias[k] && k != catalogueOnly {
+		if !reg[k] && !byAlias[k] && !slices.Contains(catalogueOnly, k) {
 			missing = append(missing, k)
 		}
 	}
