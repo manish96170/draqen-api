@@ -1,6 +1,7 @@
 package localkey
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"encoding/base64"
@@ -8,11 +9,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 
 	"github.com/manish96170/draqen-api/internal/platform/ports"
 	"github.com/manish96170/draqen-api/internal/platform/ports/keybox"
+	"github.com/manish96170/draqen-api/internal/platform/runtimecfg"
 )
 
 const maxMasterFile = 4096
@@ -40,14 +43,26 @@ func loadMaster(cfg Config) ([]byte, error) {
 	var err error
 	if cfg.MasterKeyFile != "" {
 		raw, err = readMasterFile(cfg.MasterKeyFile)
-	} else {
+	} else if err = checkEnvName(cfg.MasterKeyEnv); err == nil {
 		raw = []byte(os.Getenv(cfg.MasterKeyEnv))
+		_ = os.Unsetenv(cfg.MasterKeyEnv)
 	}
 	defer clear(raw)
 	if err != nil {
 		return nil, err
 	}
 	return parseMaster(raw, cfg.MasterKeyFile != "")
+}
+
+var envName = regexp.MustCompile(`^DRAQEN_[A-Z0-9_]{1,100}$`)
+
+// checkEnvName allows only DRAQEN_* names that are not a database credential name (runtimecfg.Denied: DB_MIGRATE_DSN*, PG*) and not an
+// AWS_ credential name, so a config cannot turn this adapter into a reader of arbitrary process secrets.
+func checkEnvName(name string) error {
+	if !envName.MatchString(name) || runtimecfg.Denied(name) || strings.HasPrefix(name, "AWS_") || strings.HasPrefix(name, "DRAQEN_DB_") {
+		return perr(ports.KindInvalid, "New", "master key variable must be named DRAQEN_* and not be a database or cloud credential name")
+	}
+	return nil
 }
 
 func readMasterFile(path string) ([]byte, error) {
@@ -84,14 +99,23 @@ func readMasterFile(path string) ([]byte, error) {
 // parseMaster accepts exactly 32 raw bytes (files only; an environment value is text), or 64 hex characters, or base64 of 32 bytes (surrounding white space is ignored for the text forms).
 func parseMaster(raw []byte, allowRaw bool) ([]byte, error) {
 	if allowRaw && len(raw) == keybox.DEKBytes {
-		return append([]byte(nil), raw...), nil
+		return weakCheck(append([]byte(nil), raw...))
 	}
 	txt := strings.TrimSpace(string(raw))
 	if k, err := hex.DecodeString(txt); err == nil && len(k) == keybox.DEKBytes {
-		return k, nil
+		return weakCheck(k)
 	}
 	if k, err := base64.StdEncoding.DecodeString(txt); err == nil && len(k) == keybox.DEKBytes {
-		return k, nil
+		return weakCheck(k)
 	}
 	return nil, perr(ports.KindInvalid, "New", "master key must be 32 bytes (raw, 64 hex characters or base64)")
+}
+
+// weakCheck refuses a key whose bytes are all equal (all zero, all 0xff, ...), the usual placeholder value.
+func weakCheck(k []byte) ([]byte, error) {
+	if bytes.Count(k, k[:1]) == len(k) {
+		clear(k)
+		return nil, perr(ports.KindInvalid, "New", "master key is a placeholder (all bytes equal); generate 32 random bytes")
+	}
+	return k, nil
 }

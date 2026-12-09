@@ -32,8 +32,14 @@ func openDir(dir string) (*os.Root, error) {
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, perr(ports.KindInvalid, "New", "key directory must be a clean absolute path")
 	}
+	_, statErr := os.Lstat(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, perr(ports.KindUnavailable, "New", "key directory unavailable")
+	}
+	if statErr != nil {
+		if err := syncParent(dir); err != nil {
+			return nil, err
+		}
 	}
 	st, err := os.Lstat(dir)
 	if err != nil || !st.IsDir() {
@@ -109,4 +115,14 @@ func newNonce() []byte {
 	n := make([]byte, nonceBytes)
 	_, _ = rand.Read(n)
 	return n
+}
+
+// syncParent fsyncs the parent of a directory this process just created.
+func syncParent(dir string) error {
+	p, err := os.OpenRoot(filepath.Dir(dir))
+	if err != nil {
+		return perr(ports.KindUnavailable, "New", "key directory not synced")
+	}
+	defer func() { _ = p.Close() }()
+	return syncDir(p, ".")
 }

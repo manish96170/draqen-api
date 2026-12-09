@@ -16,7 +16,11 @@ func (s *Store) Delete(ctx context.Context, b objectstore.Bucket, key string) er
 	}
 	dir, name := relPath(b, key)
 	defer s.lock(name)()
-	if m, exists := s.current(b, key); exists && m.locked(s.clk.Now()) {
+	m, st := s.current(b, key)
+	if st == damaged && s.cfg.BestEffortRetention {
+		return perr(ports.KindIntegrity, "Delete", "object is damaged, retention unknown")
+	}
+	if st == present && m.locked(s.clk.Now()) {
 		return perr(ports.KindConflict, "Delete", "object locked")
 	}
 	if err := s.root.Remove(dir + "/" + name); err != nil && !errors.Is(err, fs.ErrNotExist) {

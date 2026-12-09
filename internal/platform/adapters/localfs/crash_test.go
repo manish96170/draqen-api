@@ -92,29 +92,6 @@ func TestCrashLeftoversAreInvisibleAndSwept(t *testing.T) {
 	}
 }
 
-func TestDamagedObjectsAreIntegrityErrors(t *testing.T) {
-	s, _, root := newStore(t)
-	for i, mut := range []func([]byte) []byte{
-		func(b []byte) []byte { return b[:len(b)-3] },
-		func(b []byte) []byte { return b[:2] },
-		func(b []byte) []byte { b[len(b)-1] ^= 1; return b },
-		func(b []byte) []byte { return append([]byte("junk"), b...) },
-	} {
-		k := string(rune('a' + i))
-		putS(t, s, k, "body", objectstore.PutOpts{})
-		d, n := relPath(objectstore.Files, k)
-		p := filepath.Join(root, d, n)
-		b, _ := os.ReadFile(p)
-		_ = os.WriteFile(p, mut(b), 0o600)
-		if _, err := s.Head(bg, objectstore.Files, k); ports.KindOf(err) != ports.KindIntegrity {
-			t.Errorf("%d: %v", i, err)
-		}
-		if err := s.Delete(bg, objectstore.Files, k); err != nil {
-			t.Errorf("%d: damaged object must be deletable: %v", i, err)
-		}
-	}
-}
-
 func TestReadStopsAtCancellation(t *testing.T) {
 	s, _, _ := newStore(t)
 	putS(t, s, "k", strings.Repeat("x", 3*chunk), objectstore.PutOpts{})

@@ -29,6 +29,9 @@ type Config struct {
 	// SigningKey (at least 32 random bytes from the secret store) and BaseURL enable PresignGet and PresignUpload; the URLs point at Handler.
 	SigningKey []byte
 	BaseURL    string
+	// UploadCreateOnly marks every signed upload create-only: the handler refuses a second upload to the key (409), so a leaked upload URL
+	// cannot replace the object. Without it, a leaked upload URL can overwrite the object until it expires.
+	UploadCreateOnly bool
 }
 
 // Store implements objectstore.Store on a directory tree.
@@ -64,7 +67,12 @@ func New(cfg Config, clk clock.Clock) (*Store, error) {
 		}
 	}
 	flags := []ports.Cap{objectstore.CapConditionalPut, objectstore.CapRangeGet}
-	return &Store{root: root, clk: clk, cfg: cfg, caps: ports.NewCaps(flags, nil)}, nil
+	s := &Store{root: root, clk: clk, cfg: cfg, caps: ports.NewCaps(flags, nil)}
+	if err := s.syncDir("."); err != nil {
+		_ = root.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func checkSigning(cfg *Config) error {

@@ -62,7 +62,7 @@ func (s *Store) servePut(w http.ResponseWriter, r *http.Request, tok string) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	q := putReq{b: objectstore.Bucket(c.Bucket), key: c.Key, r: r.Body, o: objectstore.PutOpts{ContentType: c.CT},
+	q := putReq{b: objectstore.Bucket(c.Bucket), key: c.Key, r: r.Body, o: objectstore.PutOpts{ContentType: c.CT, IfNoneMatch: c.NX},
 		max: min(c.Max, s.cfg.MaxPutBytes), wantSHA: c.SHA}
 	if _, err := s.ingest(r.Context(), q); err != nil {
 		fail(w, err)

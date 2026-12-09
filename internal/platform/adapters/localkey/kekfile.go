@@ -4,8 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
 	"io"
 	"os"
+	"syscall"
 
 	"github.com/manish96170/draqen-api/internal/platform/ports"
 	"github.com/manish96170/draqen-api/internal/platform/ports/keybox"
@@ -67,15 +69,28 @@ func (b *Box) writeKEK(id string, version uint32, kek []byte) error {
 	if err := b.root.Link(tmp, file); err != nil {
 		return perr(ports.KindConflict, "kek", "key version exists")
 	}
-	if d, err := b.root.Open("."); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
-	}
-	return nil
+	return syncDir(b.root, ".")
 }
 
 func hexRand() string {
 	var r [8]byte
 	_, _ = rand.Read(r[:])
 	return hex.EncodeToString(r[:])
+}
+
+// syncDir fsyncs a directory below root so a new entry survives a crash. EINVAL and ENOTSUP (no directory fsync on this file system) are fine.
+func syncDir(root *os.Root, dir string) error {
+	d, err := root.Open(dir)
+	if err != nil {
+		return perr(ports.KindUnavailable, "kek", "key directory not synced")
+	}
+	defer func() { _ = d.Close() }()
+	return syncErr(d.Sync())
+}
+
+func syncErr(err error) error {
+	if err == nil || errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.ENOTSUP) {
+		return nil
+	}
+	return perr(ports.KindUnavailable, "kek", "key directory not synced")
 }

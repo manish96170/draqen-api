@@ -39,8 +39,8 @@ func (s *Store) ingest(ctx context.Context, q putReq) (objectstore.Info, error) 
 		return objectstore.Info{}, err
 	}
 	dir, name := relPath(q.b, q.key)
-	if err := s.root.MkdirAll(dir, 0o700); err != nil {
-		return objectstore.Info{}, mapErr("Put", err)
+	if err := s.ensureDir(dir); err != nil {
+		return objectstore.Info{}, err
 	}
 	tmp := dir + "/" + tmpPrefix + randHex()
 	defer func() { _ = s.root.Remove(tmp) }()
@@ -115,49 +115,5 @@ func copyBody(ctx context.Context, f *os.File, q putReq) (sum []byte, n int64, e
 		if rerr != nil {
 			return nil, n, rerr
 		}
-	}
-}
-
-// commit puts the finished temp file in place under the name lock.
-func (s *Store) commit(q putReq, m meta, tmp, dir, name string) error {
-	defer s.lock(name)()
-	old, exists := s.current(q.b, q.key)
-	createOnly := q.o.IfNoneMatch || m.Retain != 0
-	switch {
-	case exists && createOnly:
-		return perr(ports.KindConflict, "Put", "object exists")
-	case exists && old.locked(s.clk.Now()):
-		return perr(ports.KindConflict, "Put", "object locked")
-	}
-	final := dir + "/" + name
-	var err error
-	if createOnly {
-		err = s.root.Link(tmp, final)
-	} else {
-		err = s.root.Rename(tmp, final)
-	}
-	if err != nil {
-		return mapErr("Put", err)
-	}
-	s.syncDir(dir)
-	return nil
-}
-
-// current reports whether an object file exists and, when it can be read, its metadata. A damaged file counts as existing and unlocked.
-func (s *Store) current(b objectstore.Bucket, key string) (meta, bool) {
-	f, m, err := s.openObject("Head", b, key)
-	if err == nil {
-		_ = f.Close()
-		return m, true
-	}
-	dir, name := relPath(b, key)
-	_, lerr := s.root.Lstat(dir + "/" + name)
-	return meta{}, lerr == nil
-}
-
-func (s *Store) syncDir(dir string) {
-	if d, err := s.root.Open(dir); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
 	}
 }

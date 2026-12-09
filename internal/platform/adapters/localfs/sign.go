@@ -28,6 +28,7 @@ type claims struct {
 	Max    int64  `json:"m,omitempty"`
 	CT     string `json:"c,omitempty"`
 	SHA    string `json:"h,omitempty"`
+	NX     bool   `json:"n,omitempty"`
 }
 
 var enc = base64.RawURLEncoding
@@ -106,6 +107,6 @@ func (s *Store) PresignUpload(ctx context.Context, b objectstore.Bucket, key str
 	if c.ContentType != "" {
 		u.Headers["Content-Type"] = c.ContentType
 	}
-	u.URL = s.url(claims{Op: opPut, Bucket: string(b), Key: key, Exp: s.clk.Now().Add(ttl).Unix(), Max: c.MaxBytes, CT: c.ContentType, SHA: c.SHA256})
+	u.URL = s.url(claims{Op: opPut, Bucket: string(b), Key: key, Exp: s.clk.Now().Add(ttl).Unix(), Max: c.MaxBytes, CT: c.ContentType, SHA: c.SHA256, NX: s.cfg.UploadCreateOnly})
 	return u, nil
 }

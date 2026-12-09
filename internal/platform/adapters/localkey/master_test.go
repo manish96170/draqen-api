@@ -36,7 +36,7 @@ func TestMasterKeyFileForms(t *testing.T) {
 }
 
 func TestMasterKeyFileChecks(t *testing.T) {
-	k := []byte(strings.Repeat("ab", 32))
+	k := []byte(strings.Repeat("ab12", 16))
 	cfg := func(f string) Config { return Config{Dir: filepath.Join(t.TempDir(), "d"), MasterKeyFile: f} }
 	bad := map[string]string{
 		"relative":  "master.key",
@@ -60,7 +60,7 @@ func TestMasterKeyFileChecks(t *testing.T) {
 		if b, err := New(cfg(f)); err == nil {
 			_ = b.Close()
 			t.Errorf("%s accepted", name)
-		} else if strings.Contains(err.Error(), "abab") {
+		} else if strings.Contains(err.Error(), "ab12") {
 			t.Errorf("%s: error shows key", name)
 		}
 	}
@@ -74,20 +74,24 @@ func TestMasterKeyFileChecks(t *testing.T) {
 func TestMasterKeyFromEnv(t *testing.T) {
 	k := make([]byte, 32)
 	_, _ = rand.Read(k)
-	t.Setenv("DQ_TEST_MASTER", hex.EncodeToString(k))
-	t.Setenv("DQ_TEST_RAW", strings.Repeat("x", 32))
-	t.Setenv("DQ_TEST_EMPTY", "")
+	t.Setenv("DRAQEN_TEST_MASTER", hex.EncodeToString(k))
+	t.Setenv("DRAQEN_TEST_RAW", strings.Repeat("x", 32))
+	t.Setenv("DRAQEN_TEST_EMPTY", "")
 	dir := func() string { return filepath.Join(t.TempDir(), "d") }
-	if b, err := New(Config{Dir: dir(), MasterKeyEnv: "DQ_TEST_MASTER"}); err != nil {
+	if b, err := New(Config{Dir: dir(), MasterKeyEnv: "DRAQEN_TEST_MASTER"}); err != nil {
 		t.Fatal(err)
 	} else {
 		_ = b.Close()
 	}
+	if _, ok := os.LookupEnv("DRAQEN_TEST_MASTER"); ok {
+		t.Fatal("master key variable not unset after reading")
+	}
+	t.Setenv("DRAQEN_TEST_MASTER", hex.EncodeToString(k))
 	for name, c := range map[string]Config{
-		"raw env text": {Dir: dir(), MasterKeyEnv: "DQ_TEST_RAW"},
-		"empty":        {Dir: dir(), MasterKeyEnv: "DQ_TEST_EMPTY"},
-		"unset":        {Dir: dir(), MasterKeyEnv: "DQ_TEST_UNSET"},
-		"both":         {Dir: dir(), MasterKeyEnv: "DQ_TEST_MASTER", MasterKeyFile: "/x"},
+		"raw env text": {Dir: dir(), MasterKeyEnv: "DRAQEN_TEST_RAW"},
+		"empty":        {Dir: dir(), MasterKeyEnv: "DRAQEN_TEST_EMPTY"},
+		"unset":        {Dir: dir(), MasterKeyEnv: "DRAQEN_TEST_UNSET"},
+		"both":         {Dir: dir(), MasterKeyEnv: "DRAQEN_TEST_MASTER", MasterKeyFile: "/x"},
 		"neither":      {Dir: dir()},
 	} {
 		if b, err := New(c); err == nil {
