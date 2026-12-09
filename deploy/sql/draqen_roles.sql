@@ -16,7 +16,7 @@ DECLARE
   r record;
   v_bad text;
   v_mig text[];
-  v_roles text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_definer',
+  v_roles text[] := ARRAY['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_rollup', 'draqen_definer',
     'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access'];
 BEGIN
   FOR r IN SELECT * FROM (VALUES
@@ -26,6 +26,7 @@ BEGIN
     ('draqen_authn',             'LOGIN INHERIT'),
     ('draqen_public',            'LOGIN INHERIT'),
     ('draqen_reporting',         'LOGIN INHERIT'),
+    ('draqen_rollup',            'LOGIN NOINHERIT'),
     ('draqen_definer',           'NOLOGIN'),
     ('draqen_bulk_import',       'NOLOGIN'),
     ('draqen_security_assign',   'NOLOGIN'),
@@ -40,8 +41,8 @@ BEGIN
   SELECT string_agg(x.rolname, ', ') INTO v_bad FROM pg_roles x WHERE x.rolname = ANY (v_roles)
     AND (x.rolsuper OR x.rolbypassrls OR x.rolcreaterole OR x.rolcreatedb OR x.rolreplication
       OR (x.rolname IN ('draqen_definer', 'draqen_bulk_import', 'draqen_security_assign', 'draqen_security_override', 'draqen_support_access') AND x.rolcanlogin)
-      OR (x.rolname IN ('draqen_worker', 'draqen_system') AND x.rolinherit)
-      OR (x.rolname IN ('draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting') AND NOT x.rolcanlogin));
+      OR (x.rolname IN ('draqen_worker', 'draqen_system', 'draqen_rollup') AND x.rolinherit)
+      OR (x.rolname IN ('draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_rollup') AND NOT x.rolcanlogin));
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION 'draqen_roles: existing roles with the wrong attributes: %; fix or drop them deliberately, this script never alters a role', v_bad USING ERRCODE = '42501';
   END IF;

@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-var runtimeRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"}
+var runtimeRoles = []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"}
 var modeRoles = []string{"draqen_bulk_import", "draqen_security_assign", "draqen_security_override", "draqen_support_access"}
 
 // the definer inventory of data-model/01 3.0.3 as far as it exists in the platform module

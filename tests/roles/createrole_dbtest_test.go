@@ -36,8 +36,8 @@ func TestNonSuperuserCreateRoleBootstrap(t *testing.T) {
 	}
 	var edges int
 	if err := su.QueryRow(ctx, `SELECT count(*) FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles u ON u.oid = m.member
-	  WHERE g.rolname LIKE 'draqen\_%' AND u.rolname = 'boot' AND m.admin_option AND NOT m.set_option AND NOT m.inherit_option`).Scan(&edges); err != nil || edges != 11 {
-		t.Fatalf("expected the 11 creator edges (admin only): %d %v", edges, err)
+	  WHERE g.rolname LIKE 'draqen\_%' AND u.rolname = 'boot' AND m.admin_option AND NOT m.set_option AND NOT m.inherit_option`).Scan(&edges); err != nil || edges != 12 {
+		t.Fatalf("expected the 12 creator edges (admin only): %d %v", edges, err)
 	}
 	// an outsider is refused even while the creator edges are tolerated
 	if _, err := su.Exec(ctx, `CREATE ROLE outsider NOLOGIN; GRANT draqen_definer TO outsider WITH SET TRUE, INHERIT FALSE`); err != nil {

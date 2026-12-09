@@ -36,7 +36,7 @@ func TestCheckDSN(t *testing.T) {
 }
 
 func TestCheckRoleRefusesRuntimeRoles(t *testing.T) {
-	for _, r := range []string{"draqen_app", "draqen_system", "draqen_worker", "DRAQEN_AUTH", "draqen_authn", "draqen_reporting", "draqen_instance"} {
+	for _, r := range []string{"draqen_app", "draqen_system", "draqen_worker", "DRAQEN_AUTH", "draqen_authn", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
 		if !errors.Is(CheckRole(r, "draqen_migrate"), ErrRole) || !errors.Is(CheckRole("draqen_migrate", r), ErrRole) {
 			t.Errorf("%s must be refused as current or session user", r)
 		}

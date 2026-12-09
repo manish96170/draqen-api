@@ -133,10 +133,10 @@ func setupFS(t *testing.T, mig fs.FS) *env {
 		`CREATE DATABASE draqen OWNER draqen_migrate`,
 		e.rolesScript(t),
 	}
-	for _, l := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting"} {
+	for _, l := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"} {
 		steps = append(steps, fmt.Sprintf(`ALTER ROLE %s PASSWORD '%s'`, l, e.pw))
 	}
-	steps = append(steps, `GRANT CONNECT ON DATABASE draqen TO draqen_app, draqen_worker, draqen_system, draqen_authn, draqen_public, draqen_reporting`)
+	steps = append(steps, `GRANT CONNECT ON DATABASE draqen TO draqen_app, draqen_worker, draqen_system, draqen_authn, draqen_public, draqen_reporting, draqen_rollup`)
 	for _, s := range steps {
 		if _, err := su.Exec(ctx, s, pgx.QueryExecModeSimpleProtocol); err != nil {
 			t.Fatalf("setup step failed: %v", err)
