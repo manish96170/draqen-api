@@ -1,0 +1,8 @@
+package x
+
+import (
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	. "github.com/minio/minio-go/v7"
+)
+
+var _ azcore.Policy

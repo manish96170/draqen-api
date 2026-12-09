@@ -11,7 +11,7 @@ import (
 func lints() [][]string {
 	return [][]string{
 		{"smallfiles"}, {"authzlint"}, {"visibilitylint", "-require-registry"}, {"rawsqllint"}, {"clocklint"},
-		{"flaglint"}, {"tenantctxlint"}, {"cachekeylint"}, {"lockorderlint"}, {"neonlint"},
+		{"flaglint"}, {"tenantctxlint"}, {"cachekeylint"}, {"lockorderlint"}, {"neonlint"}, {"providerimports"},
 	}
 }
 

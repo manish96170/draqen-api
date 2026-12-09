@@ -75,7 +75,7 @@ func TestLintRunsAllAndReportsEveryFailure(t *testing.T) {
 	if c := Main(context.Background(), env, []string{"lint", "--base", "main"}); c != ExitFail {
 		t.Fatalf("exit %d", c)
 	}
-	if len(r.lines()) != 11 || !hasLine(r.lines(), "migrationlint -base main") || !hasLine(r.lines(), "visibilitylint -require-registry") {
+	if len(r.lines()) != 12 || !hasLine(r.lines(), "providerimports") || !hasLine(r.lines(), "migrationlint -base main") || !hasLine(r.lines(), "visibilitylint -require-registry") {
 		t.Fatalf("%v", r.lines())
 	}
 	if !strings.Contains(errb.String(), "clocklint, migrationlint") || !strings.Contains(errb.String(), "spectral not installed") {

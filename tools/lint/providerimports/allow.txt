@@ -1,0 +1,11 @@
+# Provider SDK allow list (portability.md 7.4, F27 I59). One entry per line:
+#   package-prefix -> allowed-prefix[, allowed-prefix] | reason: ... | owner: ... [| expires: YYYY-MM-DD]
+# package-prefix is a slash path from the repository root; it covers every file below it, tests included, and a segment may use * or ?.
+# An allowed prefix must start with a forbidden key of rules.go: an import path prefix, env:<PREFIX> or events:<Name>.
+# An entry or item that covers no finding fails the lint (remove it). This file needs CODEOWNERS approval.
+#
+# The lint is true on main with exactly the rows below. A unit that adds an adapter adds its row in the same change. The remaining
+# allowances of portability.md 7.4 are added by the unit that first needs them, not before (an unused row fails):
+#   internal/platform/adapters/<provider>/ (gcp, oci, s3compat, vault, ...), internal/*/providers/<provider>/ (F16, F24),
+#   internal/billing/<provider>/, cmd/lambda/ (the Lambda runtime import only), tools/, deploy/.
+internal/platform/adapters/awssdk -> github.com/aws/, env:AWS_ | reason: the AWS adapter (S3, SQS, SSM) is the only place the AWS SDK and AWS_* variables are used, tests included | owner: platform

@@ -43,6 +43,7 @@ lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/cachekeylint
 	$(LINT)/lockorderlint
 	$(LINT)/neonlint
+	$(LINT)/providerimports
 	$(LINT)/migrationlint -base $(or $(BASE),origin/main)
 
 # Compiled lints must exit 1 with the expected rule on the bad fixtures and 0 on the clean ones; build or tool errors fail.
