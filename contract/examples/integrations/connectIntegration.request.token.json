@@ -1,0 +1,11 @@
+{
+  "provider": "github",
+  "auth_method": "token",
+  "name": "Acme GitHub",
+  "scope_type": "workspace",
+  "token": "replace-me",
+  "config": {
+    "webhook_mode": "auto",
+    "org": "acme"
+  }
+}

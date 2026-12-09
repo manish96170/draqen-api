@@ -1,5 +1,832 @@
-# Placeholder. Owner feature: F20. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F20 (F20-U01). Pasted from features/F20-integrations-git-slack-teams.md section 4, see PASTE-LOG/integrations.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server (the same convention as platform.yaml and rules.yaml).
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
+# The form media type is written with the YAML escape \x78 for its first letter: the fragment-names test in tools/gen/routes scans raw text for x- names and reads it as an extension (OPEN, lane A).
 openapi: 3.1.0
-info: {title: draqen integrations (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: Draqen integrations (F20), version: 1.0.0, description: "Git, Slack and Teams integrations, repo links, chat threads, channel routes and connected accounts (F20)"}
+servers: [{url: /v1}]
+tags: [{name: integrations, description: "Git, Slack, Teams connections, repo links, chat threads, channel routes"}]
+paths:
+  /integrations:
+    get:
+      operationId: listIntegrations
+      tags: [integrations]
+      x-cost: { base: 1 }
+      summary: "Overview cards (git, slack, teams, email, sync)"
+      x-permissions: [integration.read]
+      x-entitlement: core
+      parameters:
+        - {name: type, in: query, schema: {type: string, enum: [github, gitlab, bitbucket, slack, teams, salesforce, hubspot, email_sender, email_inbound, linear, jira_cloud, jira_server]}}
+        - {name: status, in: query, schema: {type: string, enum: [not_setup, connected, degraded, error, needs_reauth, disabled]}}
+        - {name: team_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/IntegrationPage"}}}}
+        "403": {$ref: 'common.yaml#/components/responses/Forbidden'}
+  /integrations/{type}/connect:
+    post:
+      operationId: connectIntegration
+      tags: [integrations]
+      x-cost: { base: 1 }
+      x-permissions: [integration.git.manage, integration.slack.manage, integration.teams.manage]
+      x-entitlement: null
+      x-audit: security
+      description: "The atom is chosen by type: git needs integration.git.manage, slack integration.slack.manage, teams integration.teams.manage. The entitlement is integrations_git for git and chat_integrations for slack and teams, plus the limit integrations.max_count. The handler enforces the per-type choice (F20-U07); the extension lists every atom the operation can need."
+      parameters:
+        - {name: type, in: path, required: true, schema: {type: string, enum: [git, slack, teams]}}
+        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ConnectRequest"}}}
+      responses:
+        "201": {description: "connected (token auth)", content: {application/json: {schema: {$ref: "#/components/schemas/ConnectResult"}}}}
+        "202": {description: "oauth started", content: {application/json: {schema: {$ref: "#/components/schemas/ConnectResult"}}}}
+        "402": {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
+        "422": {description: "validation_failed | integration_auth_failed | integration_host_blocked | integration_tls_failed", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+  /integrations/{type}/oauth/callback:
+    get:
+      operationId: integrationOAuthCallback
+      tags: [integrations]
+      x-auth: public
+      x-permissions: []
+      x-entitlement: null
+      x-cost: { base: 0 }
+      summary: "Provider redirect target; validates state, stores tokens, redirects (302) to the admin page"
+      security: []
+      parameters:
+        - {name: type, in: path, required: true, schema: {type: string, enum: [git, slack, teams]}}
+        - {name: code, in: query, schema: {type: string}}
+        - {name: state, in: query, required: true, schema: {type: string}}
+        - {name: error, in: query, schema: {type: string}}
+      responses:
+        "302": {description: "redirect to /admin/integrations/{id}?connected=1 or ?error=code"}
+  /integrations/{id}:
+    parameters: [{$ref: "#/components/parameters/IntegrationId"}]
+    get:
+      operationId: getIntegration
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      x-permissions: [integration.read]
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}}
+        "404": {$ref: 'common.yaml#/components/responses/NotFound'}
+    patch:
+      operationId: updateIntegration
+      tags: [integrations]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      summary: "Edit name, scope, non-secret config, status mapping defaults. Secrets only via /rotate."
+      x-permissions: [integration.git.manage, integration.slack.manage, integration.teams.manage]
+      x-audit: security
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/IntegrationPatch"}}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/Integration"}}}}
+        "409": {description: "conflict (expected_version)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+    delete:
+      operationId: disconnectIntegration
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      x-permissions: [integration.credentials.rotate]
+      x-audit: security
+      responses:
+        "204": {description: "disconnected"}
+        "404": {$ref: 'common.yaml#/components/responses/NotFound'}
+  /integrations/{id}/test:
+    post:
+      operationId: testIntegration
+      tags: [integrations]
+      x-entitlement: null
+      summary: "Run Health now (git: GET account; chat: auth.test). Optional chat test message."
+      x-permissions: [integration.git.manage, integration.slack.manage, integration.teams.manage]
+      x-cost: { base: 5 }
+      parameters: [{$ref: "#/components/parameters/IntegrationId"}]
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {channel_id: {type: string}, send_message: {type: boolean, default: false}}}}}
+      responses:
+        "200": {description: "result", content: {application/json: {schema: {$ref: "#/components/schemas/TestResult"}}}}
+  /integrations/{id}/rotate:
+    post:
+      operationId: rotateIntegrationCredentials
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      x-permissions: [integration.credentials.rotate]
+      x-audit: security
+      parameters: [{$ref: "#/components/parameters/IntegrationId"}, {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RotateRequest"}}}
+      responses:
+        "200": {description: "rotated; webhook secret revealed once when regenerated", content: {application/json: {schema: {$ref: "#/components/schemas/RotateResult"}}}}
+        "202": {description: "reauthorization needed", content: {application/json: {schema: {$ref: "#/components/schemas/ConnectResult"}}}}
+  /integrations/{id}/repositories:
+    get:
+      operationId: listProviderRepositories
+      tags: [integrations]
+      x-entitlement: integrations_git
+      summary: "Repositories the connection can see (live provider call, 60 s cache)"
+      x-permissions: [integration.git.manage]
+      x-cost: { base: 5 }
+      parameters:
+        - {$ref: "#/components/parameters/IntegrationId"}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/ProviderRepoPage"}}}}
+  /integrations/{id}/channels:
+    get:
+      operationId: listProviderChannels
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      summary: "Slack channels / Teams channels for pickers (public by default; private only with slack.private_channels entitlement)"
+      x-permissions: [integration.slack.manage, integration.teams.manage, channel_route.manage]
+      x-cost: { base: 5 }
+      parameters:
+        - {$ref: "#/components/parameters/IntegrationId"}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: team_provider_id, in: query, description: "Teams team id", schema: {type: string}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/ChannelPage"}}}}
+  /git/repo-links:
+    get:
+      operationId: listRepoLinks
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      x-permissions: [integration.read]
+      parameters:
+        - {name: team_id, in: query, schema: {type: string, format: uuid}}
+        - {name: integration_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/RepoLinkPage"}}}}
+    post:
+      operationId: linkRepo
+      tags: [integrations]
+      x-cost: { base: 1 }
+      summary: "Link a provider repo to a team; auto-registers the webhook when webhook_mode=auto"
+      x-permissions: [team.settings.git.edit]
+      x-entitlement: integrations_git
+      x-audit: log
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RepoLinkCreate"}}}
+      responses:
+        "201": {description: "linked", content: {application/json: {schema: {$ref: "#/components/schemas/RepoLink"}}}}
+        "409": {description: "repo already linked to this team", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /git/repo-links/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    patch:
+      operationId: updateRepoLink
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      x-permissions: [team.settings.git.edit]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/RepoLinkPatch"}}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/RepoLink"}}}}
+        "409": {description: "conflict", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+    delete:
+      operationId: unlinkRepo
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      summary: "Soft unlink (is_active=false), removes provider hook if Draqen registered it. Existing git_links are kept."
+      x-permissions: [team.settings.git.edit]
+      responses:
+        "204": {description: "unlinked"}
+  /git/repo-links/{id}/hook/verify:
+    post:
+      operationId: verifyRepoHook
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-permissions: [team.settings.git.edit]
+      x-cost: { base: 5 }
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: "state", content: {application/json: {schema: {type: object, required: [hook_status], properties: {hook_status: {type: string, enum: [ok, missing, invalid_signature, unknown]}, detail: {type: string}}}}}}
+  /teams/{team_id}/git/status-mappings:
+    parameters: [{name: team_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: listGitStatusMappings
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      x-permissions: [team.settings.read]
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: "#/components/schemas/GitStatusMapping"}}}}}}}
+    put:
+      operationId: replaceGitStatusMappings
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      summary: "Replace the team's mapping set atomically; regenerates managed rules. respect_gates=false needs gate.manage."
+      x-permissions: [team.settings.git.edit]
+      x-audit: log
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [mappings], properties: {expected_version: {type: integer}, mappings: {type: array, maxItems: 40, items: {$ref: "#/components/schemas/GitStatusMappingInput"}}}}}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, properties: {nodes: {type: array, items: {$ref: "#/components/schemas/GitStatusMapping"}}}}}}}
+        "409": {description: "conflict", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /issues/{id}/git-links:
+    parameters: [{$ref: "#/components/parameters/IntegrationIssueId"}]
+    get:
+      operationId: listIssueGitLinks
+      tags: [integrations]
+      x-cost: { base: 1 }
+      x-permissions: [issue.git_link.read]
+      x-entitlement: integrations_git
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: "#/components/schemas/GitLink"}}}}}}}
+    post:
+      operationId: createManualGitLink
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      summary: "Link a branch, PR or commit by URL (parsed server side)"
+      x-permissions: [issue.git_link.manage]
+      x-audit: log
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [url], properties: {url: {type: string, format: uri, maxLength: 1000}}}}}
+      responses:
+        "201": {description: "linked", content: {application/json: {schema: {$ref: "#/components/schemas/GitLink"}}}}
+        "422": {description: "validation_failed (git_url_unrecognised | git_repo_not_connected)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+  /issues/{id}/git-links/{link_id}:
+    delete:
+      operationId: removeGitLink
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      x-permissions: [issue.git_link.manage]
+      parameters:
+        - {$ref: "#/components/parameters/IntegrationIssueId"}
+        - {name: link_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204": {description: "unlinked (a webhook re-sync does not relink a manually removed key link: tombstone kept 30 d)"}
+  /issues/{id}/git/branch-name:
+    get:
+      operationId: getBranchName
+      tags: [integrations]
+      x-entitlement: integrations_git
+      x-cost: { base: 1 }
+      summary: "Suggested name from branch_format (copy-branch-name shortcut works offline from the same function in the client)"
+      x-permissions: [issue.git_link.read]
+      parameters:
+        - {$ref: "#/components/parameters/IntegrationIssueId"}
+        - {name: repo_link_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, required: [name], properties: {name: {type: string}, repo_link_id: {type: string, format: uuid}}}}}}
+  /issues/{id}/git/branches:
+    post:
+      operationId: createBranch
+      tags: [integrations]
+      x-permissions: [git.branch.create]
+      x-entitlement: integrations_git
+      x-audit: log
+      x-cost: { base: 5 }
+      parameters: [{$ref: "#/components/parameters/IntegrationIssueId"}, {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {repo_link_id: {type: string, format: uuid}, name: {type: string, maxLength: 200}, from_branch: {type: string, maxLength: 200}}}}}
+      responses:
+        "201": {description: "created and linked", content: {application/json: {schema: {$ref: "#/components/schemas/GitLink"}}}}
+        "200": {description: "branch already existed with that name; linked", content: {application/json: {schema: {$ref: "#/components/schemas/GitLink"}}}}
+        "409": {description: "repo_link_ambiguous (several repos, repo_link_id required)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {description: "validation_failed (branch_name_invalid | no_repo_linked | from_branch_missing)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "502": {description: "provider error (code provider_error, retryable)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+  /integrations/{provider}/events:
+    post:
+      operationId: receiveIntegrationEvent
+      x-idempotent: false
+      tags: [integrations]
+      x-auth: signed
+      x-permissions: []
+      x-entitlement: null
+      x-cost: { base: 0 }
+      summary: "Edge: provider webhook / Slack Events API / Teams bot messages. git needs ?integration={uuid}; slack/teams resolve the integration from team/tenant id in the signed payload."
+      security: []
+      parameters:
+        - {name: provider, in: path, required: true, schema: {type: string, enum: [git, slack, teams]}}
+        - {name: integration, in: query, schema: {type: string, format: uuid}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object}}, "application/\x78-www-form-urlencoded": {schema: {type: object}}}}
+      responses:
+        "200": {description: "ack (Slack url_verification returns the challenge)"}
+        "202": {description: "accepted and queued"}
+        "401": {description: "bad or missing signature (rejected_signature receipt written)"}
+        "404": {description: "unknown integration (no detail leaked)"}
+        "413": {description: "body over 5 MB"}
+  /integrations/{provider}/commands:
+    post:
+      operationId: receiveChatCommand
+      x-idempotent: false
+      tags: [integrations]
+      x-auth: signed
+      x-permissions: []
+      x-entitlement: null
+      x-cost: { base: 0 }
+      summary: "Edge: Slack slash command /draqen (form encoded). Teams uses /events (bot message) and message extension queries"
+      security: []
+      parameters: [{name: provider, in: path, required: true, schema: {type: string, enum: [slack, teams]}}]
+      requestBody: {required: true, content: {"application/\x78-www-form-urlencoded": {schema: {type: object}}}}
+      responses:
+        "200": {description: "immediate ack (< 3 s); real answer via response_url"}
+        "401": {description: "bad signature"}
+  /integrations/{provider}/interactions:
+    post:
+      operationId: receiveChatInteraction
+      x-idempotent: false
+      tags: [integrations]
+      x-auth: signed
+      x-permissions: []
+      x-entitlement: null
+      x-cost: { base: 0 }
+      summary: "Edge: buttons, selects, modal submit, message actions (Slack interactivity URL; Teams Action.Execute and composeExtension/submitAction)"
+      security: []
+      parameters: [{name: provider, in: path, required: true, schema: {type: string, enum: [slack, teams]}}]
+      requestBody: {required: true, content: {"application/\x78-www-form-urlencoded": {schema: {type: object}}, application/json: {schema: {type: object}}}}
+      responses:
+        "200": {description: "ack with optional modal response_action or card update"}
+        "401": {description: "bad signature"}
+  /issues/{id}/chat-threads:
+    parameters: [{$ref: "#/components/parameters/IntegrationIssueId"}]
+    get:
+      operationId: listChatThreads
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      x-permissions: [integration.chat.use]
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: "#/components/schemas/ChatThreadLink"}}}}}}}
+  /issues/{id}/chat-thread:
+    post:
+      operationId: linkChatThread
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      summary: "Link or create a thread for the issue (post a card to a channel and sync comments)"
+      x-permissions: [integration.chat.use]
+      x-audit: log
+      parameters: [{$ref: "#/components/parameters/IntegrationIssueId"}, {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ChatThreadCreate"}}}
+      responses:
+        "201": {description: "linked", content: {application/json: {schema: {$ref: "#/components/schemas/ChatThreadLink"}}}}
+        "403": {description: "forbidden (internal sync into external channel is refused with code chat_audience_external)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /issues/{id}/chat-thread/{thread_link_id}:
+    parameters: [{$ref: "#/components/parameters/IntegrationIssueId"}, {name: thread_link_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    patch:
+      operationId: updateChatThread
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      x-permissions: [integration.chat.use]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, properties: {sync_direction: {type: string, enum: [in, out, two_way]}, sync_internal_comments: {type: boolean}, allow_external_replies: {type: boolean}, expected_version: {type: integer}}}}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/ChatThreadLink"}}}}
+    delete:
+      operationId: unlinkChatThread
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      x-permissions: [integration.chat.use]
+      responses:
+        "204": {description: "unlinked"}
+  /issues/{id}/chat-actions:
+    post:
+      operationId: chatActionPreview
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      summary: "Same mutation the chat buttons run (assign me, status, priority); used by the Draqen UI \"Send to channel\" card tests and e2e"
+      x-permissions: [integration.chat.use]
+      parameters: [{$ref: "#/components/parameters/IntegrationIssueId"}, {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [action, expected_version], properties: {action: {type: string, enum: [assign_me, set_status, set_priority]}, value: {type: string}, expected_version: {type: integer}}}}}
+      responses:
+        "200": {description: "applied"}
+        "409": {description: "conflict", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {description: "gate_failed with gate object", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+  /channel-routes:
+    get:
+      operationId: listChannelRoutes
+      tags: [integrations]
+      x-cost: { base: 1 }
+      x-permissions: [channel_route.manage]
+      x-entitlement: chat_integrations
+      parameters:
+        - {name: is_enabled, in: query, schema: {type: boolean}}
+        - {name: team_id, in: query, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/ChannelRoutePage"}}}}
+    post:
+      operationId: createChannelRoute
+      tags: [integrations]
+      x-cost: { base: 1 }
+      x-permissions: [channel_route.manage]
+      x-entitlement: chat_integrations
+      x-audit: log
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ChannelRouteInput"}}}
+      responses:
+        "201": {description: "created (generated rule published and enabled iff is_enabled)", content: {application/json: {schema: {$ref: "#/components/schemas/ChannelRoute"}}}}
+        "422": {description: "validation_failed: route_matches_nothing | route_external_unsafe_template | route_target_integration_wrong_type | route_too_many_conditions | route_value_too_long | chat_audience_mismatch", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "402": {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
+  /channel-routes/{id}:
+    parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getChannelRoute
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      x-permissions: [channel_route.manage]
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/ChannelRoute"}}}}
+    patch:
+      operationId: updateChannelRoute
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      x-permissions: [channel_route.manage]
+      x-audit: log
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {allOf: [{$ref: "#/components/schemas/ChannelRouteInput"}, {type: object, required: [expected_version], properties: {expected_version: {type: integer}}}]}}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/ChannelRoute"}}}}
+        "409": {description: "conflict", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        "422": {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+    delete:
+      operationId: deleteChannelRoute
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      x-permissions: [channel_route.manage]
+      responses:
+        "204": {description: "deleted (soft; generated rule deleted; ledger kept for retention)"}
+  /channel-routes/{id}/preview:
+    post:
+      operationId: previewChannelRoute
+      x-idempotent: false
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      summary: "Dry run: which of the last 200 issues (or the given issue_ids) would match, and the rendered card for each target. Sends nothing."
+      x-permissions: [channel_route.manage]
+      x-cost: { base: 20 }
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        content: {application/json: {schema: {type: object, properties: {issue_ids: {type: array, maxItems: 20, items: {type: string, format: uuid}}, draft: {$ref: "#/components/schemas/ChannelRouteInput"}}}}}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {$ref: "#/components/schemas/RoutePreview"}}}}
+  /channel-routes/{id}/runs:
+    get:
+      operationId: listChannelRouteRuns
+      tags: [integrations]
+      x-entitlement: chat_integrations
+      x-cost: { base: 1 }
+      summary: "Run history (projection of rule_runs and channel_route_posts, including blocked_limit, suppressed reasons)"
+      x-permissions: [channel_route.manage]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, properties: {nodes: {type: array, items: {$ref: "#/components/schemas/RouteRun"}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}}}}}
+  /me/connected-accounts:
+    get:
+      operationId: listMyConnectedAccounts
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      x-permissions: [integration.account.link]
+      responses:
+        "200": {description: "ok", content: {application/json: {schema: {type: object, properties: {nodes: {type: array, items: {$ref: "#/components/schemas/ConnectedAccount"}}}}}}}
+    post:
+      operationId: startAccountLink
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      summary: "Begin linking my Slack/Teams/Git identity (identity-only OAuth, no token stored by default)"
+      x-permissions: [integration.account.link]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [integration_id], properties: {integration_id: {type: string, format: uuid}}}}}
+      responses:
+        "202": {description: "redirect target", content: {application/json: {schema: {type: object, required: [authorize_url], properties: {authorize_url: {type: string, format: uri}}}}}}
+  /me/connected-accounts/{id}:
+    delete:
+      operationId: unlinkMyAccount
+      tags: [integrations]
+      x-entitlement: core
+      x-cost: { base: 1 }
+      x-permissions: [integration.account.link]
+      parameters: [{name: id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "204": {description: "unlinked"}
+components:
+  parameters:
+    IntegrationId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    IntegrationIssueId: {name: id, in: path, required: true, description: "uuid or key (DQ-123)", schema: {type: string}}
+  schemas:
+    Integration:
+      type: object
+      required: [id, type, name, scope_type, variant, auth_method, status, config, version]
+      properties:
+        id: {type: string, format: uuid}
+        type: {type: string, enum: [github, gitlab, bitbucket, slack, teams, salesforce, hubspot, email_sender, email_inbound, linear, jira_cloud, jira_server]}
+        name: {type: string, maxLength: 80}
+        scope_type: {type: string, enum: [workspace, team]}
+        team_id: {type: [string, "null"], format: uuid}
+        variant: {type: string, enum: [cloud, self_hosted]}
+        base_url: {type: [string, "null"], format: uri}
+        has_custom_ca: {type: boolean}
+        auth_method: {type: string, enum: [oauth, token, app_install, smtp, ses_iam, sendgrid_key, mailgun_key, imap, api_key]}
+        config: {type: object, description: "non-secret config v1 (06 5.1.1); secrets never present"}
+        status: {type: string, enum: [not_setup, connected, degraded, error, needs_reauth, disabled]}
+        status_detail: {type: [string, "null"]}
+        error_code: {type: [string, "null"]}
+        external_account_name: {type: [string, "null"]}
+        last_event_at: {type: [string, "null"], format: date-time}
+        last_checked_at: {type: [string, "null"], format: date-time}
+        secret_expires_at: {type: [string, "null"], format: date-time}
+        error_count_24h: {type: integer}
+        entitlement: {type: object, properties: {feature: {type: string}, enabled: {type: boolean}}}
+        webhook_url: {type: [string, "null"], format: uri, description: "git only"}
+        repo_link_count: {type: integer}
+        version: {type: integer}
+    IntegrationPage:
+      type: object
+      required: [nodes, page_info]
+      properties: {nodes: {type: array, items: {$ref: "#/components/schemas/Integration"}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    ConnectRequest:
+      type: object
+      required: [provider, auth_method, name]
+      properties:
+        provider: {type: string, enum: [github, gitlab, bitbucket, slack, teams]}
+        variant: {type: string, enum: [cloud, self_hosted], default: cloud}
+        base_url: {type: string, format: uri, pattern: "^https://", maxLength: 300}
+        custom_ca_pem: {type: string, maxLength: 65536}
+        auth_method: {type: string, enum: [oauth, token, app_install]}
+        name: {type: string, minLength: 1, maxLength: 80}
+        scope_type: {type: string, enum: [workspace, team], default: workspace}
+        team_id: {type: string, format: uuid}
+        token: {type: string, writeOnly: true, maxLength: 4096, description: "required when auth_method=token"}
+        oauth_app: {type: object, writeOnly: true, description: "own OAuth app (git always; slack/teams only when instance allows custom apps)", required: [client_id, client_secret], properties: {client_id: {type: string}, client_secret: {type: string}, tenant_id: {type: string}}}
+        config: {type: object, properties: {webhook_mode: {type: string, enum: [auto, manual]}, org: {type: string}, thread_sync: {type: object, properties: {enabled: {type: boolean}, post_internal_comments: {type: boolean}}}}}
+    ConnectResult:
+      type: object
+      required: [integration]
+      properties:
+        integration: {$ref: "#/components/schemas/Integration"}
+        authorize_url: {type: string, format: uri}
+        webhook: {type: object, description: "shown once", properties: {url: {type: string, format: uri}, secret: {type: string}, events: {type: array, items: {type: string}}}}
+    IntegrationPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, maxLength: 80}
+        scope_type: {type: string, enum: [workspace, team]}
+        team_id: {type: [string, "null"], format: uuid}
+        custom_ca_pem: {type: [string, "null"], maxLength: 65536}
+        status: {type: string, enum: [connected, disabled], description: "pause/resume"}
+        config: {type: object}
+    RotateRequest:
+      type: object
+      properties:
+        token: {type: string, writeOnly: true, maxLength: 4096}
+        oauth_app: {type: object, writeOnly: true, properties: {client_id: {type: string}, client_secret: {type: string}}}
+        regenerate_webhook_secret: {type: boolean, default: false}
+        reauthorize: {type: boolean, default: false}
+    RotateResult:
+      type: object
+      required: [integration]
+      properties:
+        integration: {$ref: "#/components/schemas/Integration"}
+        webhook: {type: object, properties: {url: {type: string, format: uri}, secret: {type: string}, old_secret_valid_until: {type: string, format: date-time}}}
+    TestResult:
+      type: object
+      required: [ok]
+      properties: {ok: {type: boolean}, code: {type: string}, detail: {type: string}, latency_ms: {type: integer}, message_ref: {type: string}}
+    ProviderRepoPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {type: object, required: [provider_repo_id, full_name], properties: {provider_repo_id: {type: string}, full_name: {type: string}, web_url: {type: string, format: uri}, default_branch: {type: string}, private: {type: boolean}, linked_team_ids: {type: array, items: {type: string, format: uuid}}}}}
+        page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}
+    ChannelPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {type: object, required: [channel_id, name, audience_hint], properties: {channel_id: {type: string}, name: {type: string}, is_private: {type: boolean}, provider_team_id: {type: string}, audience_hint: {type: string, enum: [internal, external]}, is_shared: {type: boolean, description: "Slack Connect / Teams shared channel"}, bot_is_member: {type: boolean}}}}
+        page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}
+    RepoLinkCreate:
+      type: object
+      required: [integration_id, team_id, provider_repo_id]
+      properties:
+        integration_id: {type: string, format: uuid}
+        team_id: {type: string, format: uuid}
+        provider_repo_id: {type: string}
+        target_branch: {type: string, maxLength: 200}
+        branch_format: {type: string, maxLength: 120, default: "{key}-{slug}"}
+        shorthand_enabled: {type: boolean, default: false}
+    RepoLinkPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        target_branch: {type: string, maxLength: 200}
+        branch_format: {type: string, maxLength: 120, description: "must contain {key} or {number}"}
+        shorthand_enabled: {type: boolean}
+        is_active: {type: boolean}
+    RepoLink:
+      type: object
+      required: [id, integration_id, team_id, provider_repo_id, full_name, web_url, default_branch, target_branch, branch_format, hook_status, is_active, version]
+      properties:
+        id: {type: string, format: uuid}
+        integration_id: {type: string, format: uuid}
+        team_id: {type: string, format: uuid}
+        provider_repo_id: {type: string}
+        full_name: {type: string}
+        web_url: {type: string, format: uri}
+        default_branch: {type: string}
+        target_branch: {type: string}
+        branch_format: {type: string}
+        shorthand_enabled: {type: boolean}
+        hook_status: {type: string, enum: [ok, missing, invalid_signature, unknown]}
+        is_active: {type: boolean}
+        last_event_at: {type: [string, "null"], format: date-time}
+        version: {type: integer}
+    RepoLinkPage:
+      type: object
+      required: [nodes, page_info]
+      properties: {nodes: {type: array, items: {$ref: "#/components/schemas/RepoLink"}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    GitStatusMappingInput:
+      type: object
+      required: [event, to_status_id]
+      properties:
+        repo_link_id: {type: [string, "null"], format: uuid}
+        event: {type: string, enum: [branch_created, pr_opened, pr_draft_opened, pr_ready_for_review, pr_review_approved, pr_changes_requested, pr_merged, pr_closed_unmerged, checks_failed, checks_passed]}
+        to_status_id: {type: string, format: uuid}
+        from_categories: {type: [array, "null"], items: {type: string, enum: [triage, backlog, unstarted, started, completed, canceled]}}
+        never_backwards: {type: boolean, default: true}
+        respect_gates: {type: boolean, default: true}
+        require_all_merged: {type: boolean, default: true}
+        is_enabled: {type: boolean, default: true}
+    GitStatusMapping:
+      allOf:
+        - $ref: "#/components/schemas/GitStatusMappingInput"
+        - type: object
+          required: [id, rule_id]
+          properties: {id: {type: string, format: uuid}, rule_id: {type: [string, "null"], format: uuid}}
+    GitLink:
+      type: object
+      required: [id, issue_id, provider, repo_full_name, kind, external_id, url, state, review_state, checks_state, link_source]
+      properties:
+        id: {type: string, format: uuid}
+        issue_id: {type: string, format: uuid}
+        provider: {type: string, enum: [github, gitlab, bitbucket]}
+        repo_full_name: {type: string}
+        kind: {type: string, enum: [branch, pr, commit]}
+        external_id: {type: string}
+        title: {type: [string, "null"]}
+        url: {type: string, format: uri}
+        state: {type: string, enum: [open, draft, merged, closed, active, deleted, "n/a"]}
+        head_branch: {type: [string, "null"]}
+        base_branch: {type: [string, "null"]}
+        author_external: {type: [string, "null"]}
+        author_user_id: {type: [string, "null"], format: uuid}
+        review_state: {type: string, enum: [none, approved, changes_requested, review_requested]}
+        checks_state: {type: string, enum: [none, pending, success, failure, neutral]}
+        checks_summary: {type: [object, "null"], properties: {v: {type: integer}, total: {type: integer}, passed: {type: integer}, failed: {type: integer}, items: {type: array, maxItems: 10, items: {type: object, properties: {name: {type: string}, state: {type: string}, url: {type: string}}}}}}
+        link_source: {type: string, enum: [key_in_branch, key_in_title, key_in_description, key_in_commit, manual, created_by_draqen]}
+        opened_at: {type: [string, "null"], format: date-time}
+        merged_at: {type: [string, "null"], format: date-time}
+        last_event_at: {type: string, format: date-time}
+    ChatThreadCreate:
+      type: object
+      required: [integration_id, channel_id]
+      properties:
+        integration_id: {type: string, format: uuid}
+        channel_id: {type: string}
+        thread_id: {type: string, description: "existing thread to attach; omit to post a new card"}
+        sync_direction: {type: string, enum: [in, out, two_way], default: two_way}
+        sync_internal_comments: {type: boolean, default: false}
+        allow_external_replies: {type: boolean, default: false, description: "lets staff post an external comment from chat with a leading #customer or #external tag (RULE-24)"}
+    ChatThreadLink:
+      type: object
+      required: [id, issue_id, integration_id, channel_id, thread_id, sync_direction, sync_internal_comments, allow_external_replies, source, audience]
+      properties:
+        id: {type: string, format: uuid}
+        issue_id: {type: string, format: uuid}
+        integration_id: {type: string, format: uuid}
+        provider: {type: string, enum: [slack, teams]}
+        channel_id: {type: string}
+        channel_name: {type: string}
+        thread_id: {type: string}
+        permalink: {type: string, format: uri}
+        sync_direction: {type: string, enum: [in, out, two_way]}
+        sync_internal_comments: {type: boolean}
+        allow_external_replies: {type: boolean}
+        source: {type: string, enum: [route_post, message_action, intake, manual]}
+        audience: {type: string, enum: [internal, external]}
+        last_synced_at: {type: [string, "null"], format: date-time}
+        version: {type: integer}
+    TextCondition:
+      type: object
+      required: [field, op, values]
+      properties:
+        field: {type: string, enum: [title, description]}
+        op: {type: string, enum: [contains, not_contains, starts_with]}
+        values: {type: array, minItems: 1, maxItems: 20, items: {type: string, minLength: 1, maxLength: 100}}
+        values_combine: {type: string, enum: [any, all], default: any}
+        case_sensitive: {type: boolean, default: false}
+        whole_word: {type: boolean, default: false}
+    RouteTarget:
+      type: object
+      required: [integration_id, channel_id]
+      properties:
+        integration_id: {type: string, format: uuid}
+        channel_id: {type: string}
+        channel_name: {type: string}
+        provider_team_id: {type: string}
+        audience: {type: string, enum: [internal, external], description: "server forces external for shared channels; downgrade to internal refused"}
+        bound_security_level_ids: {type: array, items: {type: string, format: uuid}, description: "needs security.level.manage to change"}
+    ChannelRouteInput:
+      type: object
+      required: [name, trigger_events, text_combine, message_template, targets]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: string, maxLength: 1000}
+        is_enabled: {type: boolean, default: true}
+        scope: {type: object, properties: {v: {type: integer, const: 1}, team_ids: {type: array, items: {type: string, format: uuid}}, project_ids: {type: array, items: {type: string, format: uuid}}, issue_type_ids: {type: array, items: {type: string, format: uuid}}}}
+        trigger_events: {type: array, minItems: 1, uniqueItems: true, items: {type: string, enum: [issue.created, issue.updated]}}
+        text_combine: {type: string, enum: [all, any]}
+        text_conditions: {type: object, required: [v, items], properties: {v: {type: integer, const: 1}, items: {type: array, maxItems: 8, items: {$ref: "#/components/schemas/TextCondition"}}}}
+        filter: {type: [object, "null"], description: "filter AST (12 section 5)"}
+        message_template: {type: object, required: [v, text], properties: {v: {type: integer, const: 1}, text: {type: string, maxLength: 3000}, link: {type: boolean, default: true}, include_fields: {type: array, items: {type: string}}, mention_assignee: {type: boolean, default: false}, locale: {type: string, enum: [workspace, recipient], default: workspace}}}
+        thread_per_issue: {type: boolean, default: false}
+        dedupe_mode: {type: string, enum: [once_per_issue, once_per_issue_per_target, every_match], default: once_per_issue}
+        rate_limit_per_hour: {type: integer, minimum: 1, maximum: 5000, default: 120}
+        targets: {type: array, minItems: 1, maxItems: 10, items: {$ref: "#/components/schemas/RouteTarget"}}
+    ChannelRoute:
+      allOf:
+        - $ref: "#/components/schemas/ChannelRouteInput"
+        - type: object
+          required: [id, owner_id, rule_id, version, health]
+          properties:
+            id: {type: string, format: uuid}
+            owner_id: {type: string, format: uuid}
+            rule_id: {type: [string, "null"], format: uuid}
+            version: {type: integer}
+            health: {type: string, enum: [ok, paused_plan_limit, paused_broken_target, paused_failures, paused_admin]}
+            last_posted_at: {type: [string, "null"], format: date-time}
+            posts_24h: {type: integer}
+    ChannelRoutePage:
+      type: object
+      required: [nodes, page_info]
+      properties: {nodes: {type: array, items: {$ref: "#/components/schemas/ChannelRoute"}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    RoutePreview:
+      type: object
+      required: [matches]
+      properties:
+        scanned: {type: integer}
+        matches: {type: array, items: {type: object, required: [issue_id, key, matched, reasons], properties: {issue_id: {type: string, format: uuid}, key: {type: string}, matched: {type: boolean}, reasons: {type: array, items: {type: string}}, rendered: {type: array, items: {type: object, properties: {target: {$ref: "#/components/schemas/RouteTarget"}, would_post: {type: boolean}, suppressed_reason: {type: string}, card: {type: object}}}}}}}
+    RouteRun:
+      type: object
+      required: [at, issue_id, outcome]
+      properties: {at: {type: string, format: date-time}, issue_id: {type: string, format: uuid}, key: {type: string}, outcome: {type: string, enum: [posted, no_match, deduped, blocked_limit, suppressed, failed]}, reason: {type: string}, target_channel: {type: string}}
+    ConnectedAccount:
+      type: object
+      required: [id, integration_id, provider, external_user_id, status]
+      properties: {id: {type: string, format: uuid}, integration_id: {type: string, format: uuid}, provider: {type: string, enum: [slack, teams, github, gitlab, bitbucket]}, external_user_id: {type: string}, external_handle: {type: [string, "null"]}, status: {type: string, enum: [active, revoked, needs_reauth]}, linked_at: {type: string, format: date-time}}

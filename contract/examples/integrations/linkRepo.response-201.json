@@ -1,0 +1,16 @@
+{
+  "id": "0198f2a0-0000-7000-8000-000000000020",
+  "integration_id": "0198f2a0-0000-7000-8000-000000000001",
+  "team_id": "0198f2a0-0000-7000-8000-000000000010",
+  "provider_repo_id": "1001",
+  "full_name": "acme/api",
+  "web_url": "https://github.com/acme/api",
+  "default_branch": "main",
+  "target_branch": "main",
+  "branch_format": "{key}-{slug}",
+  "shorthand_enabled": false,
+  "hook_status": "ok",
+  "is_active": true,
+  "last_event_at": null,
+  "version": 1
+}

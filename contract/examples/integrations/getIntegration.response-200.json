@@ -1,0 +1,30 @@
+{
+  "id": "0198f2a0-0000-7000-8000-000000000001",
+  "type": "github",
+  "name": "Acme GitHub",
+  "scope_type": "workspace",
+  "team_id": null,
+  "variant": "cloud",
+  "base_url": null,
+  "has_custom_ca": false,
+  "auth_method": "token",
+  "config": {
+    "webhook_mode": "auto",
+    "org": "acme"
+  },
+  "status": "connected",
+  "status_detail": null,
+  "error_code": null,
+  "external_account_name": "acme",
+  "last_event_at": "2026-12-09T08:30:00Z",
+  "last_checked_at": "2026-12-09T08:35:00Z",
+  "secret_expires_at": null,
+  "error_count_24h": 0,
+  "entitlement": {
+    "feature": "integrations_git",
+    "enabled": true
+  },
+  "webhook_url": "https://api.example.com/v1/integrations/git/events?integration=0198f2a0-0000-7000-8000-000000000001",
+  "repo_link_count": 2,
+  "version": 3
+}

@@ -1,0 +1,51 @@
+{
+  "name": "Urgent bugs to eng-alerts",
+  "is_enabled": true,
+  "scope": {
+    "v": 1,
+    "team_ids": [
+      "0198f2a0-0000-7000-8000-000000000010"
+    ]
+  },
+  "trigger_events": [
+    "issue.created"
+  ],
+  "text_combine": "any",
+  "text_conditions": {
+    "v": 1,
+    "items": [
+      {
+        "field": "title",
+        "op": "contains",
+        "values": [
+          "outage",
+          "down"
+        ],
+        "values_combine": "any"
+      }
+    ]
+  },
+  "filter": null,
+  "message_template": {
+    "v": 1,
+    "text": "New issue: {{issue.title}}",
+    "link": true
+  },
+  "dedupe_mode": "once_per_issue",
+  "rate_limit_per_hour": 120,
+  "targets": [
+    {
+      "integration_id": "0198f2a0-0000-7000-8000-000000000002",
+      "channel_id": "C0123",
+      "channel_name": "eng-alerts",
+      "audience": "internal"
+    }
+  ],
+  "id": "0198f2a0-0000-7000-8000-000000000070",
+  "owner_id": "0198f2a0-0000-7000-8000-000000000080",
+  "rule_id": "0198f2a0-0000-7000-8000-000000000090",
+  "version": 1,
+  "health": "ok",
+  "last_posted_at": null,
+  "posts_24h": 0
+}

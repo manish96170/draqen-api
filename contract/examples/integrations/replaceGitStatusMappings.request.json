@@ -1,0 +1,14 @@
+{
+  "expected_version": 1,
+  "mappings": [
+    {
+      "event": "pr_merged",
+      "to_status_id": "0198f2a0-0000-7000-8000-000000000030",
+      "from_categories": [
+        "started"
+      ],
+      "never_backwards": true,
+      "respect_gates": true
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "nodes": [
+    {
+      "id": "0198f2a0-0000-7000-8000-000000000100",
+      "integration_id": "0198f2a0-0000-7000-8000-000000000002",
+      "provider": "slack",
+      "external_user_id": "U0123",
+      "external_handle": "alex",
+      "status": "active",
+      "linked_at": "2026-12-01T09:00:00Z"
+    }
+  ]
+}
