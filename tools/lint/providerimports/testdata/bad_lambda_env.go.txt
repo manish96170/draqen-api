@@ -1,0 +1,10 @@
+package x
+
+import (
+	"os"
+
+	"example.com/lambdaevents/events"
+)
+
+var _ events.APIGatewayV2HTTPRequest
+var _ = os.Getenv("GOOGLE_APPLICATION_CREDENTIALS")

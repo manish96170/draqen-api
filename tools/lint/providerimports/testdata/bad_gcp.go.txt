@@ -1,0 +1,8 @@
+package x
+
+import (
+	"cloud.google.com/go/storage"
+	_ "google.golang.org/api/option"
+)
+
+var _ storage.Client

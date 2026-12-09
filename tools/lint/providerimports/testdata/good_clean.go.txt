@@ -1,0 +1,21 @@
+package x
+
+import (
+	"os"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/yuin/goldmark"
+)
+
+type events struct{ APIGatewayV2 int }
+
+func f(os fake, e events) (any, any, any) {
+	_ = e.APIGatewayV2
+	return os.Getenv("AWS_REGION"), pgx.ErrNoRows, goldmark.New
+}
+
+var _ = os.Getenv("HOME")
+
+type fake struct{}
+
+func (fake) Getenv(string) string { return "" }

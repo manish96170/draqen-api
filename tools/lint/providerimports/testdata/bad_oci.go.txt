@@ -1,0 +1,10 @@
+package x
+
+import (
+	"os"
+
+	oci "github.com/oracle/oci-go-sdk/v65/common"
+)
+
+var _ = oci.String
+var _, _ = os.LookupEnv("OCI_TENANCY")

@@ -1,0 +1,10 @@
+package x
+
+import (
+	"os"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+)
+
+var _ = aws.String("a")
+var _ = os.Getenv("AWS_ENDPOINT_URL")
