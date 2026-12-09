@@ -1,5 +1,840 @@
-# Placeholder. Owner feature: F19. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F19 (F19-01). Pasted from features/F19-webhooks-api-keys-oauth.md section 4.2, see PASTE-LOG/webhooks-apikeys-oauth.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen webhooks-apikeys-oauth (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: { title: Draqen webhooks, API keys and OAuth, version: 1.0.0, description: "Outbound and incoming webhooks, API keys, OAuth applications and grants (F19)" }
+servers: [{ url: /v1 }]
+tags: [{ name: webhooks }, { name: incoming-webhooks }, { name: api-keys }, { name: oauth }]
+paths:
+  /webhooks:
+    get:
+      tags: [webhooks]
+      operationId: listWebhooks
+      x-slice: a
+      x-permissions: [webhook.read]
+      x-entitlement: webhooks
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
+        {name: status, in: query, schema: {type: string, enum: [active, disabled_manual, disabled_failures]}},
+        {name: team_id, in: query, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/WebhookPage'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+    post:
+      tags: [webhooks]
+      operationId: createWebhook
+      x-slice: a
+      x-cost: { base: 5 }
+      description: "Permission: webhook.manage; +webhook.internal.enable if include_internal; +level visibility if include_restricted"
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-permissions: [webhook.manage]
+      x-entitlement: webhooks        # limit webhooks.max_count
+      x-audit: log
+      x-reveal-once: true            # D-01: response never stored; replay -> 409 replay_unavailable
+      x-idempotent: claim-only       # key prevents a second create, body is not replayed
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/WebhookCreate'}}}}
+      responses:
+        '201': {description: created; secret shown once, content: {application/json: {schema: {$ref: '#/components/schemas/WebhookCreated'}}}}
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /webhooks/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [webhooks]
+      operationId: getWebhook
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [webhook.read]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/Webhook'}}}}
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+    patch:
+      tags: [webhooks]
+      operationId: updateWebhook
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      description: "Permission: webhook.manage; include_internal change needs webhook.internal.enable; include_restricted change: see rules"
+      x-write-envelope: bare
+      x-permissions: [webhook.manage]
+      x-audit: log
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/WebhookPatch'}}}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/Webhook'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+    delete:
+      tags: [webhooks]
+      operationId: deleteWebhook
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [webhook.manage]
+      responses:
+        '204': {description: soft deleted (30 d purge)}
+  /webhooks/{id}/enable:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [webhooks]
+      operationId: enableWebhook
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Re-enable (also after auto-disable); resets consecutive_failures
+      x-permissions: [webhook.manage]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/Webhook'}}}}
+  /webhooks/{id}/disable:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [webhooks]
+      operationId: disableWebhook
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [webhook.manage]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/Webhook'}}}}
+  /webhooks/{id}/rotate:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [webhooks]
+      operationId: rotateWebhookSecret
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-permissions: [webhook.secret.rotate]
+      x-audit: security
+      x-reveal-once: true
+      responses:
+        '200': {description: new secret shown once; old secret valid 24 h as second signature, content: {application/json: {schema: {$ref: '#/components/schemas/SecretRevealed'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /webhooks/{id}/test:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [webhooks]
+      operationId: sendTestEvent
+      x-slice: a
+      x-entitlement: null
+      x-write-envelope: bare
+      x-permissions: [webhook.manage]
+      x-cost: { base: 10 }
+      requestBody: {content: {application/json: {schema: {type: object, properties: {resource_type: {type: string}}}}}}
+      responses:
+        '200': {description: result of the single synchronous attempt, content: {application/json: {schema: {$ref: '#/components/schemas/Delivery'}}}}
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /webhooks/{id}/deliveries:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [webhooks]
+      operationId: listDeliveries
+      x-slice: a
+      x-entitlement: null
+      summary: Never includes payload or response_excerpt (list rows only)
+      x-permissions: [webhook.read]
+      x-cost: { base: 0, per_item: 2, item_param: first }
+      parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
+        {name: state, in: query, schema: {type: string, enum: [pending, delivering, succeeded, retry_scheduled, dead, canceled]}},
+        {name: failed_only, in: query, schema: {type: boolean}},
+        {name: event_id, in: query, schema: {type: string, format: uuid}},
+        {name: resource_type, in: query, schema: {type: string}}]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryPage'}}}}
+  /webhooks/{id}/deliveries/{delivery_id}:
+    parameters: [{$ref: '#/components/parameters/Id'}, {name: delivery_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      tags: [webhooks]
+      operationId: getDelivery
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 1 }
+      description: "Permission: webhook.read; + webhook.internal.enable for includes_internal rows; + visibility of the level for includes_restricted rows"
+      summary: Includes payload (blanked after 7 d if policy), attempt_log, response_excerpt; payload and response_excerpt are REDACTED (null, redacted true) unless the reader holds the opt-in atoms and level access the delivery was projected under (D-03)
+      x-permissions: [webhook.read]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/DeliveryDetail'}}}}
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /webhooks/{id}/redeliver:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [webhooks]
+      operationId: redeliver
+      x-slice: a
+      x-entitlement: null
+      x-write-envelope: bare
+      x-permissions: [webhook.redeliver]
+      x-audit: log
+      x-cost: { base: 10 }
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [delivery_id], properties: {delivery_id: {type: string, format: uuid}}}}}}
+      responses:
+        '202': {description: queued, content: {application/json: {schema: {type: object, properties: {delivery_id: {type: string, format: uuid}}}}}}
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '410': { $ref: 'common.yaml#/components/responses/Gone' }
+  /webhooks/samples:
+    get:
+      tags: [webhooks]
+      operationId: listWebhookSamples
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 1 }
+      summary: Sample body per resource_type and action (static, versioned with the spec)
+      x-permissions: [webhook.read]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {type: object, properties: {nodes: {type: array, items: {type: object, properties: {resource_type: {type: string}, action: {type: string}, body: {type: object}}}}}}}}}
+  /webhooks/in/{rule_id}:
+    post:
+      tags: [incoming-webhooks]
+      operationId: receiveIncomingWebhook
+      x-slice: a
+      x-permissions: [none]
+      x-entitlement: null
+      description: "Permission: Own limiter (rate_limit_per_min), not charged to the credential buckets."
+      x-write-envelope: bare
+      summary: Edge endpoint, Bearer secret of the endpoint (not a user token); returns 202
+      security: [{endpointSecret: []}]
+      x-cost: { base: 0 }
+      parameters:
+        - {name: rule_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Webhook-Id, in: header, schema: {type: string, maxLength: 200}}
+      requestBody: {required: true, content: {application/json: {schema: {type: object}}}}
+      responses:
+        '202': {description: accepted (also for duplicates), content: {application/json: {schema: {type: object, properties: {receipt_id: {type: string, format: uuid}, duplicate: {type: boolean}}}}}}
+        '400': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '401': {description: "uniform for unknown rule, disabled rule, IP not allowed, wrong secret (RULE-20)", content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        '413': {description: body over max_body_bytes, content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /rules/{id}/incoming-webhook:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [incoming-webhooks]
+      operationId: getIncomingEndpoint
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 1 }
+      summary: Config without secret (secret_prefix only)
+      x-permissions: [rule.webhook_in.manage]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpoint'}}}}
+    put:
+      tags: [incoming-webhooks]
+      operationId: putIncomingEndpoint
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      summary: Create or update; first creation returns the secret once (update never returns it)
+      x-reveal-once: true
+      x-permissions: [rule.webhook_in.manage]
+      x-audit: security
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpointInput'}}}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpoint'}}}}
+        '201': {description: created with secret, content: {application/json: {schema: {$ref: '#/components/schemas/IncomingEndpoint'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [incoming-webhooks]
+      operationId: deleteIncomingEndpoint
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [rule.webhook_in.manage]
+      responses:
+        '204': {description: deleted}
+  /rules/{id}/incoming-webhook/rotate:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [incoming-webhooks]
+      operationId: rotateIncomingSecret
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-reveal-once: true
+      x-permissions: [rule.webhook_in.manage]
+      x-audit: security
+      responses:
+        '200': {description: new secret once; previous valid 24 h, content: {application/json: {schema: {$ref: '#/components/schemas/SecretRevealed'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /rules/{id}/incoming-webhook/receipts:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [incoming-webhooks]
+      operationId: listIncomingReceipts
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [rule.webhook_in.manage]
+      parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
+        {name: status, in: query, schema: {type: string}}]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {type: object, properties: {nodes: {type: array, items: {$ref: '#/components/schemas/IncomingReceipt'}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}}}}}
+  /api-keys:
+    get:
+      tags: [api-keys]
+      operationId: listApiKeys
+      x-slice: a
+      x-cost: { base: 1 }
+      description: "Permission: apikey.personal.manage | apikey.read.all"
+      summary: Own personal keys by default; all=true needs apikey.read.all; kind=workspace needs apikey.workspace.manage or apikey.read.all
+      x-permissions: [apikey.personal.manage, apikey.read.all]
+      x-entitlement: api
+      parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
+        {name: kind, in: query, schema: {type: string, enum: [personal, workspace]}},
+        {name: all, in: query, schema: {type: boolean}},
+        {name: owner_user_id, in: query, schema: {type: string, format: uuid}},
+        {name: include_revoked, in: query, schema: {type: boolean}}]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKeyPage'}}}}
+    post:
+      tags: [api-keys]
+      operationId: createApiKey
+      x-slice: a
+      x-cost: { base: 5 }
+      description: "Permission: apikey.personal.manage (kind=personal) | apikey.workspace.manage (kind=workspace); Audit class log for personal keys, security for workspace keys."
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-permissions: [apikey.personal.manage, apikey.workspace.manage]
+      x-entitlement: api   # limit api_keys.max_per_user
+      x-audit: security
+      x-reveal-once: true            # D-01
+      x-idempotent: claim-only
+      x-escalation-check: true       # D-02: role of a new app user and scopes must not exceed the creator (escalation_forbidden); refused for api_key/app/oauth credentials unless allow_key_minting_via_api
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKeyCreate'}}}}
+      responses:
+        '201': {description: key shown once, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKeyCreated'}}}}
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /api-keys/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [api-keys]
+      operationId: getApiKey
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 1 }
+      description: "Permission: apikey.personal.manage (own) | apikey.read.all"
+      x-permissions: [apikey.personal.manage, apikey.read.all]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKey'}}}}
+    patch:
+      tags: [api-keys]
+      operationId: updateApiKey
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      description: "Permission: apikey.personal.manage (own) | apikey.workspace.manage"
+      x-write-envelope: bare
+      summary: Only name and team_ids (scopes and expiry are immutable; rotate instead)
+      x-permissions: [apikey.personal.manage, apikey.workspace.manage]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 80}, team_ids: {type: array, items: {type: string, format: uuid}}}}}}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKey'}}}}
+    delete:
+      tags: [api-keys]
+      operationId: revokeApiKey
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      description: "Permission: apikey.personal.manage (own) | apikey.revoke.any"
+      x-write-envelope: bare
+      x-permissions: [apikey.personal.manage, apikey.revoke.any]
+      x-audit: security
+      responses:
+        '204': {description: revoked; cache purged within 30 s}
+  /api-keys/{id}/rotate:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [api-keys]
+      operationId: rotateApiKey
+      x-slice: a
+      x-entitlement: null
+      x-cost: { base: 5 }
+      description: "Permission: apikey.personal.manage (own) | apikey.workspace.manage"
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-escalation-check: true          # R2-S1: rotator atoms versus the key current effective atoms (role of the app user, scope, teams); for rotateOauthSecret only when the app consent has actor=app
+      x-permissions: [apikey.personal.manage, apikey.workspace.manage]
+      x-reveal-once: true
+      requestBody: {content: {application/json: {schema: {type: object, properties: {grace_hours: {type: integer, minimum: 0, maximum: 24, default: 0}}}}}}
+      responses:
+        '201': {description: new key once; old key valid until grace ends, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKeyCreated'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /oauth-apps:
+    get:
+      tags: [oauth]
+      operationId: listOauthApps
+      x-slice: b
+      x-cost: { base: 1 }
+      x-permissions: [oauth_app.read]
+      x-entitlement: oauth_apps
+      parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
+        {name: status, in: query, schema: {type: string, enum: [pending_approval, active, suspended, revoked]}}]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/OauthAppPage'}}}}
+    post:
+      tags: [oauth]
+      operationId: createOauthApp
+      x-slice: b
+      x-cost: { base: 5 }
+      description: "Permission: oauth_app.manage; policy oauth_policy.app_creation (admins | members); status active iff creator holds oauth_app.approve"
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-permissions: [oauth_app.manage]
+      x-reveal-once: true              # client secret in the response (D-01)
+      x-escalation-check: true         # D-02: app_user_role_id must not exceed the creator's atoms
+      x-entitlement: oauth_apps        # limit oauth_apps.max
+      x-audit: security
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/OauthAppInput'}}}}
+      responses:
+        '201': {description: created; client_secret once (absent for public clients), content: {application/json: {schema: {$ref: '#/components/schemas/OauthAppCreated'}}}}
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /oauth-apps/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      tags: [oauth]
+      operationId: getOauthApp
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [oauth_app.read]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/OauthApp'}}}}
+    patch:
+      tags: [oauth]
+      operationId: updateOauthApp
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [oauth_app.manage]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/OauthAppPatch'}}}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/OauthApp'}}}}
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [oauth]
+      operationId: deleteOauthApp
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [oauth_app.manage]
+      responses:
+        '204': {description: deleted; all grants revoked}
+  /oauth-apps/{id}/rotate-secret:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [oauth]
+      operationId: rotateOauthSecret
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
+      x-escalation-check: true          # R2-S1: rotator atoms versus the key current effective atoms (role of the app user, scope, teams); for rotateOauthSecret only when the app consent has actor=app
+      x-permissions: [oauth_app.manage]
+      x-audit: security
+      x-reveal-once: true
+      responses:
+        '200': {description: new secret once; old invalid immediately, content: {application/json: {schema: {$ref: '#/components/schemas/SecretRevealed'}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /oauth-apps/{id}/approve:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [oauth]
+      operationId: approveOauthApp
+      x-slice: b
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [oauth_app.approve]
+      x-entitlement: third_party_apps
+      x-audit: security
+      responses:
+        '200': {description: status active, content: {application/json: {schema: {$ref: '#/components/schemas/OauthApp'}}}}
+  /oauth-apps/{id}/suspend:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [oauth]
+      operationId: suspendOauthApp
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [oauth_app.approve]
+      requestBody: {content: {application/json: {schema: {type: object, properties: {suspended: {type: boolean, default: true}}}}}}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/OauthApp'}}}}
+  /oauth-apps/{id}/revoke:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      tags: [oauth]
+      operationId: revokeOauthApp
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Status revoked (terminal), revokes all grants and tokens, emits oauth_app.revoked (webhook OAuthApp/revoked)
+      x-permissions: [oauth_app.manage]
+      x-audit: security
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/OauthApp'}}}}
+  /oauth-grants:
+    get:
+      tags: [oauth]
+      operationId: listOauthGrants
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [oauth_app.read]
+      parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
+        {name: oauth_app_id, in: query, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/OauthGrantPage'}}}}
+  /oauth-grants/{id}:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    delete:
+      tags: [oauth]
+      operationId: revokeOauthGrant
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      description: "Permission: oauth_grant.revoke; or own grant (oauth.authorize)"
+      x-write-envelope: bare
+      x-permissions: [oauth_grant.revoke]
+      x-audit: security
+      responses:
+        '204': {description: revoked with all tokens}
+  /me/oauth-grants:
+    get:
+      tags: [oauth]
+      operationId: listMyOauthGrants
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [oauth.authorize]
+      responses:
+        '200': {description: connected apps, content: {application/json: {schema: {$ref: '#/components/schemas/OauthGrantPage'}}}}
+  /oauth/authorize:
+    get:
+      tags: [oauth]
+      operationId: oauthAuthorize
+      x-slice: b
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      summary: Browser endpoint. Validates the request then 302 to the SPA consent page /oauth/consent?request=<id>
+      security: []
+      parameters:
+        - {name: response_type, in: query, required: true, schema: {type: string, enum: [code]}}
+        - {name: client_id, in: query, required: true, schema: {type: string}}
+        - {name: redirect_uri, in: query, required: true, schema: {type: string, format: uri}}
+        - {name: scope, in: query, required: true, schema: {type: string, description: space separated read write admin app:actor}}
+        - {name: state, in: query, schema: {type: string, maxLength: 512}}
+        - {name: code_challenge, in: query, required: true, schema: {type: string, minLength: 43, maxLength: 128}}
+        - {name: code_challenge_method, in: query, required: true, schema: {type: string, enum: [S256]}}
+        - {name: actor, in: query, schema: {type: string, enum: [user, app], default: user}}
+        - {name: workspace, in: query, schema: {type: string, description: slug or id; required if the user belongs to several}}
+      responses:
+        '302': {description: "redirect to consent, or to redirect_uri with error=... when redirect_uri already validated"}
+        '400': {description: invalid client or redirect_uri (never redirected), content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+  /oauth/authorization-requests/{request_id}:
+    parameters: [{name: request_id, in: path, required: true, schema: {type: string}}]
+    get:
+      tags: [oauth]
+      operationId: getAuthorizationRequest
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [oauth.authorize]
+      responses:
+        '200': {description: data for the consent screen, content: {application/json: {schema: {$ref: '#/components/schemas/AuthorizationRequest'}}}}
+    post:
+      tags: [oauth]
+      operationId: decideAuthorizationRequest
+      x-slice: b
+      x-entitlement: null
+      x-cost: { base: 5 }
+      description: "Permission: oauth.authorize (actor=user) | oauth_app.manage (actor=app)"
+      x-write-envelope: bare
+      x-permissions: [oauth.authorize, oauth_app.manage]
+      x-audit: log
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [approve], properties: {approve: {type: boolean}, team_ids: {type: array, items: {type: string, format: uuid}}}}}}}
+      responses:
+        '200': {description: redirect target (code or access_denied), content: {application/json: {schema: {type: object, properties: {redirect_to: {type: string, format: uri}}}}}}
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+  /oauth/token:
+    post:
+      tags: [oauth]
+      operationId: oauthToken
+      x-slice: b
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type: {type: string, enum: [authorization_code, refresh_token, client_credentials]}
+                code: {type: string}
+                redirect_uri: {type: string}
+                code_verifier: {type: string}
+                refresh_token: {type: string}
+                client_id: {type: string}
+                client_secret: {type: string}
+                scope: {type: string}
+      responses:
+        '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/TokenResponse'}}}}
+        '400': {description: RFC 6749 error, content: {application/json: {schema: {$ref: '#/components/schemas/OauthError'}}}}
+        '401': {description: invalid_client, content: {application/json: {schema: {$ref: '#/components/schemas/OauthError'}}}}
+  /oauth/revoke:
+    post:
+      tags: [oauth]
+      operationId: oauthRevoke
+      x-slice: b
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: RFC 7009; always 200
+      security: []
+      requestBody: {required: true, content: {application/x-www-form-urlencoded: {schema: {type: object, required: [token], properties: {token: {type: string}, token_type_hint: {type: string}, client_id: {type: string}, client_secret: {type: string}}}}}}
+      responses:
+        '200': {description: ok}
+components:
+  securitySchemes:
+    endpointSecret: {type: http, scheme: bearer, description: "incoming webhook endpoint secret"}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    ResourceType:
+      type: string
+      enum: [Issue, Comment, Reaction, IssueLabel, Attachment, Project, ProjectUpdate, Document, Cycle, Customer, CustomerRequest, User, IssueSLA, OAuthApp, Release, Component, RuleRun, Member, Worklog, IssueRelation, Milestone, KbArticle]
+    Webhook:
+      type: object
+      required: [id, name, url, resource_types, status, is_enabled, include_internal, include_restricted, version]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 80}
+        description: {type: [string, 'null']}
+        url: {type: string, maxLength: 2048}
+        resource_types: {type: array, minItems: 1, items: {$ref: '#/components/schemas/ResourceType'}}
+        all_public_teams: {type: boolean}
+        team_ids: {type: array, items: {type: string, format: uuid}}
+        include_internal: {type: boolean}
+        include_internal_enabled_by_id: {type: [string, 'null'], format: uuid}
+        include_restricted: {type: boolean}
+        include_restricted_enabled_by_id: {type: [string, 'null'], format: uuid}
+        suppressed_restricted_count: {type: integer}
+        restricted_enabler_lost_access: {type: boolean}
+        is_enabled: {type: boolean}
+        status: {type: string, enum: [active, disabled_manual, disabled_failures]}
+        disabled_reason: {type: [string, 'null']}
+        secret_last4: {type: string}
+        secret_rotated_at: {type: string, format: date-time}
+        custom_header_names: {type: array, items: {type: string}}
+        timeout_ms: {type: integer, minimum: 1000, maximum: 5000}
+        consecutive_failures: {type: integer}
+        auto_disable_after: {type: integer}
+        owner_id: {type: string, format: uuid}
+        oauth_app_id: {type: [string, 'null'], format: uuid}
+        last_delivery_at: {type: [string, 'null'], format: date-time}
+        last_success_at: {type: [string, 'null'], format: date-time}
+        last_failure_at: {type: [string, 'null'], format: date-time}
+        version: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        archived_at: {type: [string, 'null'], format: date-time}
+    WebhookCreate:
+      type: object
+      required: [name, url, resource_types]
+      properties:
+        name: {type: string, maxLength: 80}
+        description: {type: string}
+        url: {type: string, maxLength: 2048}
+        resource_types: {type: array, minItems: 1, items: {$ref: '#/components/schemas/ResourceType'}}
+        all_public_teams: {type: boolean, default: true}
+        team_ids: {type: array, items: {type: string, format: uuid}, description: "non-empty => all_public_teams=false"}
+        include_internal: {type: boolean, default: false}
+        include_restricted: {type: boolean, default: false}
+        acknowledge_warning: {type: boolean, description: "required true when either opt-in is true"}
+        custom_headers: {type: object, additionalProperties: {type: string}, maxProperties: 5}
+        timeout_ms: {type: integer, minimum: 1000, maximum: 5000, default: 5000}
+        oauth_app_id: {type: string, format: uuid}
+    WebhookPatch:   # explicit partial schema (C4): every field optional, expected_version required; omitted = unchanged
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, maxLength: 80}
+        description: {type: [string, 'null']}
+        url: {type: string, maxLength: 2048, description: "changing url or custom_headers clears include_internal and include_restricted (RULE-11); re-enabling needs the enabling atoms and acknowledge_warning"}
+        resource_types: {type: array, minItems: 1, items: {$ref: '#/components/schemas/ResourceType'}}
+        all_public_teams: {type: boolean}
+        team_ids: {type: array, items: {type: string, format: uuid}}
+        include_internal: {type: boolean}
+        include_restricted: {type: boolean}
+        acknowledge_warning: {type: boolean}
+        custom_headers: {type: object, additionalProperties: {type: string}, maxProperties: 5}
+        timeout_ms: {type: integer, minimum: 1000, maximum: 5000}
+        is_enabled: {type: boolean}
+        auto_disable_after: {type: integer, minimum: 3, maximum: 20}
+    WebhookCreated:
+      allOf: [{$ref: '#/components/schemas/Webhook'}, {type: object, properties: {secret: {type: string}, reveal_once: {type: boolean}}}]
+    WebhookPage:
+      type: object
+      properties: {nodes: {type: array, items: {$ref: '#/components/schemas/Webhook'}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    SecretRevealed:
+      type: object
+      properties: {secret: {type: string}, reveal_once: {type: boolean}, previous_valid_until: {type: [string, 'null'], format: date-time}}
+    Delivery:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        webhook_id: {type: string, format: uuid}
+        redacted: {type: boolean, description: "R2-S7: true on a stub row; event_id, event_type, resource_type, error and response_status are null when the row includes internal or restricted data the reader may not see; state and timestamps stay"}
+        event_id: {type: [string, 'null'], format: uuid}
+        event_type: {type: [string, 'null']}
+        resource_type: {type: [string, 'null']}
+        action: {type: string, enum: [create, update, remove, set, high_risk, breached, revoked]}
+        state: {type: string, enum: [pending, delivering, succeeded, retry_scheduled, dead, canceled]}
+        attempt: {type: integer}
+        max_attempts: {type: integer}
+        next_attempt_at: {type: [string, 'null'], format: date-time}
+        is_test: {type: boolean}
+        redelivery_of: {type: [string, 'null'], format: uuid}
+        response_status: {type: [integer, 'null']}
+        response_ms: {type: [integer, 'null']}
+        error: {type: [string, 'null']}
+        delivered_at: {type: [string, 'null'], format: date-time}
+        created_at: {type: string, format: date-time}
+    DeliveryDetail:
+      allOf: [{$ref: '#/components/schemas/Delivery'}, {type: object, properties: {payload: {type: [object, 'null']}, payload_blanked: {type: boolean}, redacted: {type: boolean, description: "D-03: true when payload and response_excerpt were withheld for this reader"}, response_excerpt: {type: [string, 'null']}, attempt_log: {type: array, items: {type: object, properties: {n: {type: integer}, at: {type: string, format: date-time}, status: {type: [integer, 'null']}, ms: {type: integer}, error: {type: [string, 'null']}}}}}}]
+    DeliveryPage:
+      type: object
+      properties: {nodes: {type: array, items: {$ref: '#/components/schemas/Delivery'}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    IncomingEndpointInput:
+      type: object
+      required: [payload_mapping]
+      properties:
+        payload_mapping: {type: object, description: "v:1 schema of data-model/06 4.4"}
+        ip_allowlist: {type: array, items: {type: string, description: CIDR}, maxItems: 50}
+        is_enabled: {type: boolean}
+        rate_limit_per_min: {type: integer, minimum: 1, maximum: 600, default: 60}
+        max_body_bytes: {type: integer, minimum: 1024, maximum: 1048576, default: 262144}
+    IncomingEndpoint:
+      allOf: [{$ref: '#/components/schemas/IncomingEndpointInput'}, {type: object, properties: {rule_id: {type: string, format: uuid}, url: {type: string}, secret_prefix: {type: string}, secret: {type: string, description: "only on first creation"}, last_received_at: {type: [string, 'null'], format: date-time}}}]
+    IncomingReceipt:
+      type: object
+      properties: {id: {type: string, format: uuid}, created_at: {type: string, format: date-time}, webhook_id: {type: [string, 'null']}, status: {type: string}, http_status: {type: integer}, source_ip: {type: [string, 'null']}, run_id: {type: [string, 'null'], format: uuid}}
+    ApiKey:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string, enum: [personal, workspace]}
+        name: {type: string}
+        prefix: {type: string}
+        owner_user_id: {type: string, format: uuid}
+        scopes: {type: array, items: {type: string, enum: [read, write, admin]}}
+        team_ids: {type: array, items: {type: string, format: uuid}}
+        expires_at: {type: [string, 'null'], format: date-time}
+        last_used_at: {type: [string, 'null'], format: date-time}
+        last_used_ip: {type: [string, 'null']}
+        use_count: {type: integer}
+        revoked_at: {type: [string, 'null'], format: date-time}
+        created_at: {type: string, format: date-time}
+    ApiKeyCreate:
+      type: object
+      required: [name, scopes]
+      properties:
+        name: {type: string, maxLength: 80}
+        kind: {type: string, enum: [personal, workspace], default: personal}
+        scopes: {type: array, minItems: 1, items: {type: string, enum: [read, write, admin]}}
+        team_ids: {type: array, items: {type: string, format: uuid}}
+        expires_at: {type: [string, 'null'], format: date-time}
+        app_user: {type: object, description: "kind=workspace: existing app_user_id or new {name, role_id}", properties: {app_user_id: {type: string, format: uuid}, name: {type: string}, role_id: {type: string, format: uuid, description: "approver-only assignment; must not exceed the creator's atoms (escalation_forbidden, D-02)"}}}
+    ApiKeyCreated:
+      allOf: [{$ref: '#/components/schemas/ApiKey'}, {type: object, properties: {key: {type: string, description: "dq_<prefix>_<secret>, shown once"}}}]
+    ApiKeyPage:
+      type: object
+      properties: {nodes: {type: array, items: {$ref: '#/components/schemas/ApiKey'}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    OauthAppInput:
+      type: object
+      required: [name, redirect_uris, scopes]
+      properties:
+        name: {type: string, maxLength: 80}
+        description: {type: string}
+        developer_name: {type: string}
+        logo_file_id: {type: string, format: uuid}
+        redirect_uris: {type: array, minItems: 1, maxItems: 10, items: {type: string, format: uri}}
+        scopes: {type: array, items: {type: string, enum: [read, write, admin, 'app:actor']}}
+        is_public_client: {type: boolean, default: false}
+        app_user_role_id: {type: string, format: uuid, description: "role of the app user when scopes contain app:actor; approver-only, escalation check (D-02), never above the creator"}
+    OauthAppPatch:   # explicit partial schema (C4)
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, maxLength: 80}
+        description: {type: [string, 'null']}
+        developer_name: {type: [string, 'null']}
+        logo_file_id: {type: [string, 'null'], format: uuid}
+        redirect_uris: {type: array, minItems: 1, maxItems: 10, items: {type: string, format: uri}}
+        scopes: {type: array, items: {type: string, enum: [read, write, admin, 'app:actor']}}
+        app_user_role_id: {type: string, format: uuid, description: "escalation check applies (D-02)"}
+    OauthApp:
+      allOf: [{$ref: '#/components/schemas/OauthAppInput'}, {type: object, properties: {id: {type: string, format: uuid}, client_id: {type: string}, status: {type: string, enum: [pending_approval, active, suspended, revoked]}, approved_by_id: {type: [string, 'null'], format: uuid}, approved_at: {type: [string, 'null'], format: date-time}, grant_count: {type: integer}, version: {type: integer}, created_at: {type: string, format: date-time}}}]
+    OauthAppCreated:
+      allOf: [{$ref: '#/components/schemas/OauthApp'}, {type: object, properties: {client_secret: {type: [string, 'null']}}}]
+    OauthAppPage:
+      type: object
+      properties: {nodes: {type: array, items: {$ref: '#/components/schemas/OauthApp'}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    OauthGrant:
+      type: object
+      properties: {id: {type: string, format: uuid}, oauth_app_id: {type: string, format: uuid}, app_name: {type: string}, actor: {type: string, enum: [user, app]}, grantor_user_id: {type: string, format: uuid}, acting_user_id: {type: string, format: uuid}, scopes: {type: array, items: {type: string}}, team_ids: {type: array, items: {type: string, format: uuid}}, last_used_at: {type: [string, 'null'], format: date-time}, created_at: {type: string, format: date-time}, revoked_at: {type: [string, 'null'], format: date-time}}
+    OauthGrantPage:
+      type: object
+      properties: {nodes: {type: array, items: {$ref: '#/components/schemas/OauthGrant'}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}
+    AuthorizationRequest:
+      type: object
+      properties: {app: {$ref: '#/components/schemas/OauthApp'}, scopes: {type: array, items: {type: string}}, actor: {type: string}, workspace: {type: object, properties: {id: {type: string}, name: {type: string}}}, teams: {type: array, items: {type: object, properties: {id: {type: string}, name: {type: string}}}}, expires_at: {type: string, format: date-time}, can_approve: {type: boolean}, blocked_reason: {type: [string, 'null'], enum: [app_not_active, pending_approval, scope_not_allowed, null]}}
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties: {access_token: {type: string}, token_type: {type: string, enum: [Bearer]}, expires_in: {type: integer, example: 3600}, refresh_token: {type: string}, scope: {type: string}, workspace_id: {type: string, format: uuid}}
+    OauthError:
+      type: object
+      required: [error]
+      properties: {error: {type: string, enum: [invalid_request, invalid_client, invalid_grant, unauthorized_client, unsupported_grant_type, invalid_scope, access_denied, server_error]}, error_description: {type: string}}
