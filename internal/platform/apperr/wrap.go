@@ -45,6 +45,9 @@ func Wrap(err error) *Error {
 	if errors.As(err, &ae) {
 		return ae
 	}
+	if e, ok := fromRequired(err); ok {
+		return e
+	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) {
 		return wrapPg(pg, err)

@@ -56,11 +56,7 @@ func (r *run) condGroups(alts []group, conds []Cond, deny bool) []group {
 				next = append(next, append(slices.Clone(a), Term{Kind: TermIs, Col: ColCreatedBy, IDs: []uuid.UUID{u}}),
 					append(slices.Clone(a), Term{Kind: TermIs, Col: ColAssignee, IDs: []uuid.UUID{u}}))
 			case "same_customer":
-				if cu != uuid.Nil {
-					next = append(next, append(slices.Clone(a), Term{Kind: TermIs, Col: ColCustomer, IDs: []uuid.UUID{cu}}))
-				} else if deny {
-					next = append(next, a)
-				}
+				next = append(next, sameCustomerAlts(a, cu, deny)...)
 			case "status_category_in":
 				next = append(next, append(slices.Clone(a), Term{Kind: TermIn, Col: ColStatusCat, Strs: slices.Clone(k.Values)}))
 			default:
