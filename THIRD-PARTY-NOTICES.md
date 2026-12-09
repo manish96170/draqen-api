@@ -8,22 +8,24 @@ This file is an inventory. It does not replace the licence and permission texts 
 
 | Module | Version | Licence | Copyright | Direct |
 |---|---|---|---|---|
-| github.com/aws/aws-sdk-go-v2 | v1.49.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
+| github.com/aws/aws-sdk-go-v2 | v1.49.1 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/aws/aws-sdk-go-v2/config | v1.33.26 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/aws/aws-sdk-go-v2/credentials | v1.21.7 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
 | github.com/aws/aws-sdk-go-v2/feature/ec2/imds | v1.20.12 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
-| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.5.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
-| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.8.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/internal/configsources | v1.5.16 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 | v2.8.16 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
 | github.com/aws/aws-sdk-go-v2/internal/v4a | v1.5.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
 | github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding | v1.13.27 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
 | github.com/aws/aws-sdk-go-v2/service/internal/presigned-url | v1.14.15 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/bedrockruntime | v1.64.4 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/aws/aws-sdk-go-v2/service/signin | v1.14.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
 | github.com/aws/aws-sdk-go-v2/service/sqs | v1.53.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/aws/aws-sdk-go-v2/service/ssm | v1.84.3 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/aws/aws-sdk-go-v2/service/sso | v1.39.8 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
+| github.com/aws/aws-sdk-go-v2/service/translate | v1.43.13 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/aws/aws-sdk-go-v2/service/ssooidc | v1.44.8 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
 | github.com/aws/aws-sdk-go-v2/service/sts | v1.54.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | no |
-| github.com/aws/smithy-go | v1.28.11 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
+| github.com/aws/smithy-go | v1.29.0 | Apache-2.0 | Copyright Amazon.com, Inc. or its affiliates (NOTICE below) | yes |
 | github.com/cespare/xxhash/v2 | v2.3.0 | MIT | Copyright (c) 2016 Caleb Spare | no |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | Copyright (c) 2009,2014 Google Inc. | yes |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT | Copyright (c) 2019 Jack Christensen | no |
@@ -140,3 +142,6 @@ Direct dependencies. `aws-cdk-lib`, `constructs` and `zod` are used by the app a
 | jest, ts-jest, @types/jest, @types/node | 30.5.2, 29.4.15, 30.0.0, 22.20.7 | MIT | tests, dev |
 
 Transitive tree (313 packages, dev and bundled): MIT, ISC, Apache-2.0, BSD-2/3-Clause, BlueOak-1.0.0, `(MIT OR CC0-1.0)`; two need a note: `case` 1.6.3 (bundled in aws-cdk-lib) is `MIT OR GPL-3.0-or-later` and is used under MIT; `caniuse-lite` (CC-BY-4.0 data, dev only via the Jest toolchain) is not distributed. No GPL-only, AGPL or SSPL package.
+
+## Added by F24-07 and F24-08
+`service/translate` v1.43.13 and `service/bedrockruntime` v1.64.4 (both direct, Apache-2.0, LICENSE.txt byte-identical to the one of `aws-sdk-go-v2`, read from the module cache on Dec 9, 2026) for the Amazon Translate and Bedrock adapters under `internal/translation/providers/`. Adding them raised `aws-sdk-go-v2` to v1.49.1, `smithy-go` to v1.29.0, `aws/protocol/eventstream` to v1.7.30 and `internal/configsources` and `internal/endpoints/v2` to v1.5.16 and v2.8.16 (same licence and NOTICE as before). The Google adapter uses plain HTTPS and adds no module.
