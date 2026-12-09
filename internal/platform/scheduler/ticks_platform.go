@@ -13,6 +13,8 @@ const (
 	TickOutbox = "tick-outbox"
 	TickJobs   = "tick-jobs"
 	TickReap   = "tick-reap"
+	// TickPartitions reports the write gate of the DEFAULT partitions (F00-U67) every minute.
+	TickPartitions = "tick-partitions"
 
 	jobsBatch   = 200
 	jobsLoops   = 20 // jobs-and-schedulers.md section 2: at most 20 loops per run
@@ -42,6 +44,8 @@ type PlatformDeps struct {
 	// Reap re-queues the running rows whose lease expired (queue.PG.Reap). It is required with Jobs: in SQS mode nothing else runs the reaper, and a
 	// crashed claim would stay running for ever.
 	Reap func(ctx context.Context) error
+	// Partitions is the gate report of internal/platform/partitions (partitions.GateTick); nil registers no tick.
+	Partitions func(ctx context.Context) error
 }
 
 // Platform returns tick-outbox and, when Jobs is set, tick-jobs, both every minute, for New. tick-jobs does its database work in the
@@ -63,6 +67,9 @@ func Platform(d PlatformDeps) ([]Tick, error) {
 			return republish(ctx, tx, d.Jobs)
 		}})
 		ts = append(ts, Tick{Name: TickReap, Cadence: time.Minute, Run: func(ctx context.Context, _ time.Time) error { return d.Reap(ctx) }})
+	}
+	if d.Partitions != nil {
+		ts = append(ts, Tick{Name: TickPartitions, Cadence: time.Minute, Run: func(ctx context.Context, _ time.Time) error { return d.Partitions(ctx) }})
 	}
 	return ts, nil
 }
