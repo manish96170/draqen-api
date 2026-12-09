@@ -59,3 +59,23 @@ func TestTopologicalOrder(t *testing.T) {
 		t.Fatalf("closure %v", cl)
 	}
 }
+
+func TestRepoModuleOrderR1Prime(t *testing.T) {
+	data, err := os.ReadFile("../../../db/migrations/modules.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mods, err := LoadModules(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, m := range mods[:32] {
+		names = append(names, m.Name)
+	}
+	const want = "platform auth identity config issues issuedetail comments timelog attachments richtext workflow fields gates filter views " +
+		"search issueviews sortkey triage navigation myissues home planning cycles releases docs collab kb sla customers email desk"
+	if got := strings.Join(names, " "); got != want {
+		t.Fatalf("module order changed:\n%s\nwant\n%s", got, want)
+	}
+}

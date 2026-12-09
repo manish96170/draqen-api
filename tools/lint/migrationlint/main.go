@@ -6,7 +6,8 @@
 // runner loads it (duplicate versions fail); role creation and grants follow the closed DEC-1 matrix; function bodies and calls are
 // analysed fail-closed; timeouts must be positive; every table with workspace_id needs ENABLE and FORCE ROW
 // LEVEL SECURITY, a policy on workspace_id, UNIQUE (workspace_id, id) and composite foreign keys to tenant tables; partitioned
-// tables must be registered in partition_registry; `-base REF` also refuses edited, removed or out-of-order merged files.
+// tables must be registered in partition_registry; a foreign key must point to the same module, platform or a declared
+// dependency that runs earlier, and platform files reference only platform tables (fk-module-order); `-base REF` also refuses edited, removed or out-of-order merged files.
 //
 // There is no pg_query_go (cgo): statements are classified by a conservative tokenizer (internal/platform/migrate/sqlscan) and
 // any statement it cannot classify is a finding, never a pass.
@@ -95,6 +96,7 @@ func run(root, base string) ([]finding, error) {
 		}
 	}
 	out = append(out, ts.finish()...)
+	out = append(out, fkOrder(items, mods)...)
 	if base != "" {
 		g, err := gitFindings(root, base)
 		if err != nil {
