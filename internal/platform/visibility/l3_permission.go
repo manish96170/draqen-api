@@ -29,6 +29,11 @@ func colSQL(c ColSpec, alias string, ws uuid.UUID, b *sqlb.Builder, cond func(co
 
 func termFrag(t authz.Term, spec Spec, alias string, ws uuid.UUID, st *sets, deny bool) func(b *sqlb.Builder) string {
 	c := spec.Cols[t.Col]
+	if t.Kind == authz.TermUnset {
+		return func(b *sqlb.Builder) string {
+			return "NOT (" + colSQL(c, alias, ws, b, func(col string) string { return col + " IS NOT NULL" }) + ")"
+		}
+	}
 	var cond func(col string, b *sqlb.Builder) string
 	switch {
 	case t.Kind == authz.TermIn && strsCol(t.Col):

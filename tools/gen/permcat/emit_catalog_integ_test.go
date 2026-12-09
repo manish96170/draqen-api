@@ -73,8 +73,8 @@ func TestEngineOnRealCatalogue(t *testing.T) {
 	if dir == "" {
 		t.Skip("set DRAQEN_CATALOGS to the docs/catalogs directory")
 	}
-	protectedIDs, requiredGates = defaultProtected, defaultGates
-	defer func() { protectedIDs, requiredGates = nil, nil }()
+	protectedIDs, requiredGates, conditionalGates = defaultProtected, defaultGates, defaultConditional
+	defer func() { protectedIDs, requiredGates, conditionalGates = nil, nil, nil }()
 	file := filepath.Join(dir, "permissions.merged.yaml")
 	src, err := os.ReadFile(file)
 	if err != nil {

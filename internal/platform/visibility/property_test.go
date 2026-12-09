@@ -105,13 +105,15 @@ func TestPinnedComposedAgreesWithCan(t *testing.T) {
 	}
 }
 
-// Members without a customer: authz's Terms drop the same_customer condition of a deny cell (it applies to the whole scope) while Can
-// evaluates it, so the composed predicate may hide rows Can allows (U10 finding, safe direction) but never shows a row Can denies.
+// Members without a customer (F00-U93): the same_customer deny of Terms matches only the rows without a customer (TermUnset), as Can does,
+// so the composed predicate neither shows a row Can denies nor hides a row Can allows.
 func TestNoLeakWhenTheActorHasNoCustomer(t *testing.T) {
-	var over int
+	var over, n int
 	for seed := int64(11); seed <= 14; seed++ {
-		_, _, o := checkPopulation(t, seed, false, true)
-		over += o
+		a, _, o := checkPopulation(t, seed, false, true)
+		n, over = n+a, over+o
 	}
-	t.Logf("%d rows hidden by the stricter Terms and allowed by Can", over)
+	if over != 0 || n < 5000 {
+		t.Fatalf("%d rows hidden by the stricter Terms and allowed by Can (%d agreeing decisions)", over, n)
+	}
 }

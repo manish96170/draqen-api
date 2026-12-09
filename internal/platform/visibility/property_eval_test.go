@@ -32,6 +32,8 @@ func (x row) termTri(t authz.Term) tri {
 		return triYes
 	case authz.TermNone:
 		return triNo
+	case authz.TermUnset:
+		return b2t(x.customer == uuid.Nil)
 	}
 	one := func(v uuid.UUID) bool { return in(t.IDs, v) }
 	switch t.Col {
