@@ -103,7 +103,7 @@ func validateEndpoint(raw string, allowHTTP, allowLinkLocal bool) (string, error
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
 		return "", bad("endpoint must be scheme://host[:port] without credentials, path or query")
 	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && allowHTTP) {
+	if u.Scheme != "https" && (u.Scheme != "http" || !allowHTTP) {
 		return "", bad("endpoint must be https (plain http needs the explicit dev flag)")
 	}
 	if !allowLinkLocal && blockedHost(u.Hostname()) {

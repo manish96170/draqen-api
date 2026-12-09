@@ -63,7 +63,7 @@ func TestNoRedirectFollowed(t *testing.T) {
 	if err != nil || resp.StatusCode != http.StatusFound || hits != 0 {
 		t.Errorf("redirect followed: %v %v hits=%d", resp, err, hits)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 }
 
 func TestMaxPutCeiling(t *testing.T) {
