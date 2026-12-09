@@ -79,7 +79,7 @@ func (a *Adapter) input(r providers.Request, q []string, chars int) (*bedrockrun
 		System:  []types.SystemContentBlock{&types.SystemContentBlockMemberText{Value: system(r.Source, r.Target, r.Formality, r.Hint)}},
 		Messages: []types.Message{{Role: types.ConversationRoleUser,
 			Content: []types.ContentBlock{&types.ContentBlockMemberText{Value: msg}}}},
-		InferenceConfig: &types.InferenceConfiguration{Temperature: aws.Float32(0), MaxTokens: aws.Int32(int32(maxTok))},
+		InferenceConfig: &types.InferenceConfiguration{Temperature: aws.Float32(0), MaxTokens: aws.Int32(int32(maxTok)) //nolint:gosec // G115: maxTok is capped at maxOutputTokens (32768)},
 	}, nil
 }
 

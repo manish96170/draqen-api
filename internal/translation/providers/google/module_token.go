@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	tokenURL   = "https://oauth2.googleapis.com/token"
-	tokenScope = "https://www.googleapis.com/auth/cloud-translation"
+	oauthEndpoint   = "https://oauth2.googleapis.com/token"
+	oauthScope = "https://www.googleapis.com/auth/cloud-translation"
 	tokenSkew  = time.Minute
 )
 
@@ -89,7 +89,7 @@ func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
 func (s *ServiceAccount) assertion(now time.Time) (string, error) {
 	hdr, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT"})
-	claims, _ := json.Marshal(map[string]any{"iss": s.email, "scope": tokenScope, "aud": tokenURL,
+	claims, _ := json.Marshal(map[string]any{"iss": s.email, "scope": oauthScope, "aud": oauthEndpoint,
 		"iat": now.Unix(), "exp": now.Add(time.Hour).Unix()})
 	in := b64(hdr) + "." + b64(claims)
 	h := sha256.Sum256([]byte(in))
@@ -106,7 +106,7 @@ func (s *ServiceAccount) exchange(ctx context.Context, doer Doer, now time.Time)
 		return "", 0, &Error{Class: providers.ErrAuth}
 	}
 	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {jwt}}
-	req, err := http.NewRequestWithContext(ctx, "POST", tokenURL, bytes.NewReader([]byte(form.Encode())))
+	req, err := http.NewRequestWithContext(ctx, "POST", oauthEndpoint, bytes.NewReader([]byte(form.Encode())))
 	if err != nil {
 		return "", 0, &Error{Class: providers.ErrAuth}
 	}
