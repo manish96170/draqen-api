@@ -1,0 +1,30 @@
+{
+  "integration": {
+    "id": "0198f2a0-0000-7000-8000-000000000002",
+    "type": "slack",
+    "name": "Acme Slack",
+    "scope_type": "workspace",
+    "team_id": null,
+    "variant": "cloud",
+    "base_url": null,
+    "has_custom_ca": false,
+    "auth_method": "oauth",
+    "config": {},
+    "status": "not_setup",
+    "status_detail": null,
+    "error_code": null,
+    "external_account_name": null,
+    "last_event_at": "2026-12-09T08:30:00Z",
+    "last_checked_at": "2026-12-09T08:35:00Z",
+    "secret_expires_at": null,
+    "error_count_24h": 0,
+    "entitlement": {
+      "feature": "chat_integrations",
+      "enabled": true
+    },
+    "webhook_url": null,
+    "repo_link_count": 0,
+    "version": 3
+  },
+  "authorize_url": "https://slack.com/oauth/v2/authorize?client_id=example&state=example"
+}

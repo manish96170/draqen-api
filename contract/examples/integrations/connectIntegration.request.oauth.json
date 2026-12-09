@@ -1,0 +1,11 @@
+{
+  "provider": "slack",
+  "auth_method": "oauth",
+  "name": "Acme Slack",
+  "config": {
+    "thread_sync": {
+      "enabled": true,
+      "post_internal_comments": false
+    }
+  }
+}

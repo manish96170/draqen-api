@@ -1,0 +1,21 @@
+{
+  "nodes": [
+    {
+      "id": "0198f2a0-0000-7000-8000-000000000060",
+      "issue_id": "0198f2a0-0000-7000-8000-000000000050",
+      "integration_id": "0198f2a0-0000-7000-8000-000000000002",
+      "provider": "slack",
+      "channel_id": "C0123",
+      "channel_name": "eng-alerts",
+      "thread_id": "1733740000.000100",
+      "permalink": "https://acme.slack.com/archives/C0123/p1733740000000100",
+      "sync_direction": "two_way",
+      "sync_internal_comments": false,
+      "allow_external_replies": false,
+      "source": "manual",
+      "audience": "internal",
+      "last_synced_at": null,
+      "version": 1
+    }
+  ]
+}

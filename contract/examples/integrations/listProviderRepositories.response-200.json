@@ -1,0 +1,18 @@
+{
+  "nodes": [
+    {
+      "provider_repo_id": "1001",
+      "full_name": "acme/api",
+      "web_url": "https://github.com/acme/api",
+      "default_branch": "main",
+      "private": true,
+      "linked_team_ids": [
+        "0198f2a0-0000-7000-8000-000000000010"
+      ]
+    }
+  ],
+  "page_info": {
+    "has_next_page": false,
+    "end_cursor": null
+  }
+}

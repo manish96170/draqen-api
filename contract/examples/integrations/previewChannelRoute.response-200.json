@@ -1,0 +1,25 @@
+{
+  "scanned": 1,
+  "matches": [
+    {
+      "issue_id": "0198f2a0-0000-7000-8000-000000000050",
+      "key": "DQ-12",
+      "matched": true,
+      "reasons": [
+        "title contains outage"
+      ],
+      "rendered": [
+        {
+          "target": {
+            "integration_id": "0198f2a0-0000-7000-8000-000000000002",
+            "channel_id": "C0123",
+            "channel_name": "eng-alerts",
+            "audience": "internal"
+          },
+          "would_post": true,
+          "card": {}
+        }
+      ]
+    }
+  ]
+}

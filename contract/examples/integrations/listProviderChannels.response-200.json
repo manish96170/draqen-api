@@ -1,0 +1,16 @@
+{
+  "nodes": [
+    {
+      "channel_id": "C0123",
+      "name": "eng-alerts",
+      "is_private": false,
+      "audience_hint": "internal",
+      "is_shared": false,
+      "bot_is_member": true
+    }
+  ],
+  "page_info": {
+    "has_next_page": false,
+    "end_cursor": null
+  }
+}
