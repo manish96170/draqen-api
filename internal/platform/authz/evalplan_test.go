@@ -26,6 +26,8 @@ func (r row) holds(t authz.Term) bool {
 		return true
 	case authz.TermNone:
 		return false
+	case authz.TermUnset:
+		return t.Col == authz.ColCustomer && r.customer == uuid.Nil
 	}
 	switch t.Col {
 	case authz.ColTeam:

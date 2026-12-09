@@ -35,6 +35,8 @@ func expressible(t authz.Term, spec Spec) bool {
 			return len(t.Strs) > 0 && len(t.IDs) == 0
 		}
 		return len(t.Strs) == 0
+	case authz.TermUnset:
+		return t.Col == authz.ColCustomer && len(t.IDs) == 0 && len(t.Strs) == 0
 	case authz.TermIs:
 		if strsCol(t.Col) {
 			return len(t.Strs) == 1 && len(t.IDs) == 0

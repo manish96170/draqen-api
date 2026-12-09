@@ -10,6 +10,9 @@ const (
 	TermIs   TermKind = "is"   // Col equals the single value in IDs[0]; assignee: the actor is among the assignees
 	TermAll  TermKind = "all"  // true
 	TermNone TermKind = "none" // false
+	// TermUnset: Col is unknown (NULL) for the row. Only a deny group carries it: a deny condition counts as matched on an unknown attribute
+	// (the reading of Can), so a same_customer deny of an actor without a customer matches exactly the rows without a customer.
+	TermUnset TermKind = "unset"
 )
 
 // LogicalCol is the closed set of logical columns of data-model 01 4.3/4.4; the last three are additive (scopes issue_type and label
