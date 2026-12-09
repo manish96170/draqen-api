@@ -1,0 +1,38 @@
+{
+  "nodes": [
+    {
+      "id": "0198f2a0-0000-7000-8000-000000000040",
+      "issue_id": "0198f2a0-0000-7000-8000-000000000050",
+      "provider": "github",
+      "repo_full_name": "acme/api",
+      "kind": "pr",
+      "external_id": "42",
+      "title": "Fix login",
+      "url": "https://github.com/acme/api/pull/42",
+      "state": "open",
+      "head_branch": "dq-12-fix-login",
+      "base_branch": "main",
+      "author_external": "octocat",
+      "author_user_id": null,
+      "review_state": "review_requested",
+      "checks_state": "pending",
+      "checks_summary": {
+        "v": 1,
+        "total": 2,
+        "passed": 1,
+        "failed": 0,
+        "items": [
+          {
+            "name": "build",
+            "state": "success",
+            "url": "https://github.com/acme/api/runs/1"
+          }
+        ]
+      },
+      "link_source": "key_in_branch",
+      "opened_at": "2026-12-09T07:00:00Z",
+      "merged_at": null,
+      "last_event_at": "2026-12-09T08:00:00Z"
+    }
+  ]
+}

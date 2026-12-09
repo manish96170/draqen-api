@@ -1,0 +1,6 @@
+{
+  "integration_id": "0198f2a0-0000-7000-8000-000000000001",
+  "team_id": "0198f2a0-0000-7000-8000-000000000010",
+  "provider_repo_id": "1001",
+  "branch_format": "{key}-{slug}"
+}

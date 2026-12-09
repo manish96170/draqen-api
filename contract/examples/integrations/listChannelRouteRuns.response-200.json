@@ -1,0 +1,15 @@
+{
+  "nodes": [
+    {
+      "at": "2026-12-09T08:00:00Z",
+      "issue_id": "0198f2a0-0000-7000-8000-000000000050",
+      "key": "DQ-12",
+      "outcome": "posted",
+      "target_channel": "eng-alerts"
+    }
+  ],
+  "page_info": {
+    "has_next_page": false,
+    "end_cursor": null
+  }
+}
