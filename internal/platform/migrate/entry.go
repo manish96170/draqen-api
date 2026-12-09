@@ -22,6 +22,7 @@ type UpParams struct {
 	Contract bool          // also run contract files, each behind its gate; the boot and deploy entrypoints leave it false
 	Clock    clock.Clock   // the partition step's clock; nil means the system clock
 	Budget   time.Duration // the partition step's time budget; zero means DefaultPartitionBudget
+	Roles    *RolesParams  // when set, the roles bootstrap runs first, on its own connection (F27-I02)
 	open     func(ctx context.Context, dsn string) (store, func(), error)
 }
 
@@ -45,6 +46,11 @@ func Up(ctx context.Context, p UpParams) ([]Record, error) {
 	}
 	if p.Dir == "" {
 		p.Dir = DefaultDir
+	}
+	if p.Roles != nil {
+		if err := Roles(ctx, *p.Roles); err != nil {
+			return nil, err
+		}
 	}
 	open := p.open
 	if open == nil {
@@ -73,10 +79,11 @@ func Reason(err error) string {
 	var ce *ChecksumError
 	var se *StepError
 	var pe *PartitionError
+	var re *RolesError
 	switch {
 	case err == nil:
 		return ""
-	case errors.As(err, &ce), errors.As(err, &se), errors.As(err, &pe):
+	case errors.As(err, &ce), errors.As(err, &se), errors.As(err, &pe), errors.As(err, &re):
 		return err.Error()
 	}
 	for _, s := range []error{ErrLockTimeout, ErrUnknownRelease, ErrDirty, ErrGate, ErrRole, ErrNoDSN, ErrInvalidIndex} {
