@@ -3,6 +3,7 @@ package issues
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -14,15 +15,30 @@ import (
 	"github.com/manish96170/draqen-api/internal/richtext"
 )
 
-func TestMockPortsValidate(t *testing.T) {
+func TestPortsValidate(t *testing.T) {
 	if err := MockPorts().Validate(); err != nil {
 		t.Fatal(err)
 	}
-	p := MockPorts()
-	p.Gates = nil
-	err := p.Validate()
-	if !errors.Is(err, ErrMissingPort) || err.Error() == ErrMissingPort.Error() {
-		t.Fatalf("want wrapped ErrMissingPort naming the port, got %v", err)
+	cases := []struct {
+		name          string
+		untyped, typd func(*Ports)
+	}{
+		{"Authz", func(p *Ports) { p.Authz = nil }, func(p *Ports) { p.Authz = (*MockAuthorizer)(nil) }},
+		{"Gates", func(p *Ports) { p.Gates = nil }, func(p *Ports) { p.Gates = (*MockGates)(nil) }},
+		{"Fields", func(p *Ports) { p.Fields = nil }, func(p *Ports) { p.Fields = (*MockFields)(nil) }},
+		{"SLA", func(p *Ports) { p.SLA = nil }, func(p *Ports) { p.SLA = (*MockSLA)(nil) }},
+		{"Security", func(p *Ports) { p.Security = nil }, func(p *Ports) { p.Security = (*MockSecurity)(nil) }},
+		{"RichText", func(p *Ports) { p.RichText = nil }, func(p *Ports) { p.RichText = RichTextFunc(nil) }},
+	}
+	for _, c := range cases {
+		for kind, mutate := range map[string]func(*Ports){"nil": c.untyped, "typed-nil": c.typd} {
+			p := MockPorts()
+			mutate(&p)
+			err := p.Validate()
+			if !errors.Is(err, ErrMissingPort) || !strings.Contains(err.Error(), c.name) {
+				t.Errorf("%s %s: want ErrMissingPort naming the port, got %v", c.name, kind, err)
+			}
+		}
 	}
 	if (Ports{}).Validate() == nil {
 		t.Fatal("zero Ports must not validate")
