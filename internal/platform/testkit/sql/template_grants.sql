@@ -10,7 +10,9 @@ DO $$ DECLARE r record; cols text; wr text; BEGIN
       WHERE c.relkind IN ('r', 'p') AND n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
       /*fixture-only*/ AND c.relacl IS NULL LOOP
     CONTINUE WHEN r.base IN ('support_access_grants', 'instance_operator_scopes', 'local_credentials', 'permission_atoms', 'schema_migrations', 'app_releases',
-      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads', 'vouchers');
+      'instance_config', 'daily_job_runs', 'rate_limit_buckets', 'feature_flags', 'consumer_inbox', 'outbox_relay_state', 'partition_registry', 'licenses', 'audit_chain_heads', 'vouchers',
+      -- identity base tables (F02-48): their grants exist in the migration and are column-exact, the generic matrix below would widen them
+      'access_requests', 'access_reviews', 'api_key_teams', 'api_keys', 'app_users', 'auth_challenges', 'auth_identities', 'auth_realms', 'auth_signing_keys', 'domain_join_rules', 'elevations', 'group_members', 'groups', 'instance_admins', 'instance_auth_realms', 'instance_sessions', 'invitation_teams', 'invitations', 'issue_shares', 'oauth_apps', 'oauth_auth_codes', 'oauth_auth_requests', 'oauth_grants', 'oauth_tokens', 'organization_grants', 'organizations', 'role_assignments', 'role_permissions', 'roles', 'saml_certificates', 'saml_realm_config', 'session_refresh_tokens', 'team_closure', 'team_key_aliases', 'team_members', 'teams', 'user_reference_columns', 'user_sessions', 'users', 'view_as_sessions', 'workspace_members', 'workspace_organizations', 'workspaces');
     SELECT string_agg(quote_ident(attname), ', ' ORDER BY attnum) INTO cols FROM pg_attribute
       WHERE attrelid = r.oid AND attnum > 0 AND NOT attisdropped
         AND attname NOT IN ('secret_enc', 'private_key_enc') AND attname !~ '(token|key|verifier).*hash';

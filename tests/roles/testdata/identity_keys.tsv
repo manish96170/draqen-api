@@ -1,0 +1,183 @@
+# kind, table, columns, target (fk), target columns (fk), delete action (fk). From schema.json; foreign keys into later modules are left out (their unit adds them).
+pk	access_requests	id			
+uq	access_requests	workspace_id,id			
+fk	access_requests	decided_by_id	users	id	no action
+fk	access_requests	workspace_id,requester_user_id	workspace_members	workspace_id,user_id	no action
+fk	access_requests	workspace_id,granted_assignment_id	role_assignments	workspace_id,id	no action
+pk	access_reviews	id			
+uq	access_reviews	workspace_id,id			
+fk	access_reviews	reviewer_user_id	users	id	no action
+pk	api_keys	id			
+uq	api_keys	workspace_id,id			
+uq	api_keys	key_hash			
+fk	api_keys	created_by_id	users	id	no action
+fk	api_keys	revoked_by_id	users	id	no action
+fk	api_keys	workspace_id,owner_user_id	workspace_members	workspace_id,user_id	no action
+fk	api_keys	workspace_id,session_id	user_sessions	workspace_id,id	cascade
+pk	app_users	id			
+uq	app_users	workspace_id,id			
+uq	app_users	user_id			
+fk	app_users	created_by_id	users	id	no action
+fk	app_users	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	app_users	workspace_id,oauth_app_id	oauth_apps	workspace_id,id	set null
+pk	auth_challenges	id			
+uq	auth_challenges	code_hash			
+fk	auth_challenges	user_id	users	id	no action
+fk	auth_challenges	workspace_id,realm_id	auth_realms	workspace_id,id	cascade
+fk	auth_challenges	instance_realm_id	instance_auth_realms	id	cascade
+pk	auth_identities	id			
+uq	auth_identities	provider,issuer,subject			
+fk	auth_identities	user_id	users	id	cascade
+pk	auth_realms	id			
+uq	auth_realms	workspace_id,id			
+pk	auth_signing_keys	kid			
+pk	domain_join_rules	id			
+uq	domain_join_rules	workspace_id,domain,member_type			
+fk	domain_join_rules	created_by_id	users	id	no action
+fk	domain_join_rules	verified_by_id	users	id	no action
+fk	domain_join_rules	workspace_id,role_id,member_type	roles	workspace_id,id,member_type	no action
+pk	elevations	id			
+uq	elevations	workspace_id,id			
+fk	elevations	approved_by_id	users	id	no action
+fk	elevations	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	elevations	workspace_id,role_id	roles	workspace_id,id	no action
+pk	group_members	group_id,user_id			
+fk	group_members	workspace_id,group_id,member_type	groups	workspace_id,id,member_type	cascade
+fk	group_members	workspace_id,user_id,member_type	workspace_members	workspace_id,user_id,member_type	cascade
+pk	groups	id			
+uq	groups	workspace_id,id			
+uq	groups	workspace_id,id,member_type			
+fk	groups	workspace_id,organization_id	workspace_organizations	workspace_id,organization_id	no action
+pk	instance_admins	user_id			
+fk	instance_admins	granted_by_id	users	id	no action
+fk	instance_admins	user_id	users	id	no action
+pk	instance_auth_realms	id			
+pk	instance_sessions	id			
+uq	instance_sessions	session_key			
+fk	instance_sessions	user_id	users	id	no action
+fk	instance_sessions	realm_id	instance_auth_realms	id	no action
+pk	invitation_teams	invitation_id,team_id			
+fk	invitation_teams	workspace_id,invitation_id	invitations	workspace_id,id	cascade
+fk	invitation_teams	workspace_id,team_id	teams	workspace_id,id	cascade
+pk	invitations	id			
+uq	invitations	workspace_id,id			
+uq	invitations	token_hash			
+fk	invitations	accepted_by_id	users	id	no action
+fk	invitations	invited_by_id	users	id	no action
+fk	invitations	organization_id	organizations	id	no action
+fk	invitations	workspace_id,role_id,member_type	roles	workspace_id,id,member_type	no action
+fk	invitations	workspace_id,realm_id	auth_realms	workspace_id,id	no action
+pk	issue_shares	id			
+uq	issue_shares	workspace_id,id			
+fk	issue_shares	revoked_by_id	users	id	no action
+fk	issue_shares	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	issue_shares	workspace_id,created_by_id	workspace_members	workspace_id,user_id	no action
+pk	local_credentials	user_id			
+fk	local_credentials	user_id	users	id	cascade
+pk	oauth_apps	id			
+uq	oauth_apps	workspace_id,id			
+uq	oauth_apps	client_id			
+fk	oauth_apps	approved_by_id	users	id	no action
+fk	oauth_apps	created_by_id	users	id	no action
+pk	oauth_auth_codes	code_hash			
+fk	oauth_auth_codes	workspace_id,oauth_app_id	oauth_apps	workspace_id,id	no action
+fk	oauth_auth_codes	grantor_user_id	users	id	no action
+pk	oauth_auth_requests	id			
+uq	oauth_auth_requests	workspace_id,id			
+uq	oauth_auth_requests	request_hash			
+fk	oauth_auth_requests	workspace_id,oauth_app_id	oauth_apps	workspace_id,id	no action
+fk	oauth_auth_requests	workspace_id,session_id	user_sessions	workspace_id,id	cascade
+pk	oauth_grants	id			
+uq	oauth_grants	workspace_id,id			
+fk	oauth_grants	acting_user_id	users	id	no action
+fk	oauth_grants	grantor_user_id	users	id	no action
+fk	oauth_grants	workspace_id,oauth_app_id	oauth_apps	workspace_id,id	no action
+pk	oauth_tokens	id			
+uq	oauth_tokens	token_hash			
+uq	oauth_tokens	workspace_id,id			
+fk	oauth_tokens	workspace_id,grant_id	oauth_grants	workspace_id,id	cascade
+fk	oauth_tokens	workspace_id,rotated_to_id	oauth_tokens	workspace_id,id	no action
+pk	organization_grants	id			
+uq	organization_grants	workspace_id,id			
+fk	organization_grants	workspace_id,grantor_org_id	workspace_organizations	workspace_id,organization_id	no action
+fk	organization_grants	granted_by_id	users	id	no action
+fk	organization_grants	revoked_by_id	users	id	no action
+pk	organizations	id			
+pk	permission_atoms	atom			
+pk	role_assignments	id			
+uq	role_assignments	workspace_id,id			
+fk	role_assignments	workspace_id,user_id,subject_member_type	workspace_members	workspace_id,user_id,member_type	no action
+fk	role_assignments	workspace_id,group_id,subject_member_type	groups	workspace_id,id,member_type	no action
+fk	role_assignments	granted_by_id	users	id	no action
+fk	role_assignments	revoked_by_id	users	id	no action
+fk	role_assignments	workspace_id,role_id,subject_member_type	roles	workspace_id,id,member_type	no action
+pk	role_permissions	id			
+uq	role_permissions	workspace_id,id			
+fk	role_permissions	created_by_id	users	id	no action
+fk	role_permissions	workspace_id,role_id	roles	workspace_id,id	cascade
+pk	roles	id			
+uq	roles	workspace_id,id			
+uq	roles	workspace_id,id,member_type			
+pk	saml_certificates	id			
+uq	saml_certificates	workspace_id,id			
+fk	saml_certificates	created_by_id	users	id	no action
+fk	saml_certificates	workspace_id,realm_id	auth_realms	workspace_id,id	no action
+pk	saml_realm_config	realm_id			
+uq	saml_realm_config	sp_entity_id			
+fk	saml_realm_config	workspace_id,realm_id	auth_realms	workspace_id,id	cascade
+pk	session_refresh_tokens	id			
+uq	session_refresh_tokens	token_hash			
+uq	session_refresh_tokens	workspace_id,id			
+fk	session_refresh_tokens	workspace_id,session_id	user_sessions	workspace_id,id	cascade
+pk	team_closure	ancestor_id,descendant_id			
+fk	team_closure	workspace_id,ancestor_id	teams	workspace_id,id	cascade
+fk	team_closure	workspace_id,descendant_id	teams	workspace_id,id	cascade
+pk	team_key_aliases	id			
+uq	team_key_aliases	workspace_id,key			
+fk	team_key_aliases	retired_by_id	users	id	no action
+fk	team_key_aliases	workspace_id,team_id	teams	workspace_id,id	set null
+pk	team_members	team_id,user_id			
+uq	team_members	workspace_id,team_id,user_id			
+fk	team_members	added_by_id	users	id	no action
+fk	team_members	workspace_id,team_id	teams	workspace_id,id	cascade
+fk	team_members	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+pk	teams	id			
+uq	teams	workspace_id,id			
+uq	teams	workspace_id,key			
+fk	teams	created_by_id	users	id	no action
+fk	teams	organization_id	organizations	id	no action
+fk	teams	workspace_id,parent_team_id	teams	workspace_id,id	no action
+pk	user_sessions	id			
+uq	user_sessions	workspace_id,user_id,session_key			
+uq	user_sessions	workspace_id,id			
+fk	user_sessions	revoked_by_id	users	id	no action
+fk	user_sessions	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	user_sessions	workspace_id,realm_id	auth_realms	workspace_id,id	set null
+pk	users	id			
+fk	users	merged_into_user_id	users	id	no action
+pk	view_as_sessions	id			
+uq	view_as_sessions	jti			
+uq	view_as_sessions	workspace_id,id			
+fk	view_as_sessions	workspace_id,target_role_id	roles	workspace_id,id	no action
+fk	view_as_sessions	target_user_id	users	id	no action
+fk	view_as_sessions	workspace_id,admin_user_id	workspace_members	workspace_id,user_id	no action
+pk	workspace_members	id			
+uq	workspace_members	workspace_id,user_id			
+uq	workspace_members	workspace_id,id			
+uq	workspace_members	workspace_id,user_id,member_type			
+fk	workspace_members	workspace_id,organization_id	workspace_organizations	workspace_id,organization_id	no action
+fk	workspace_members	invited_by_id	users	id	no action
+fk	workspace_members	removed_by_id	users	id	no action
+fk	workspace_members	suspended_by_id	users	id	no action
+fk	workspace_members	user_id	users	id	no action
+fk	workspace_members	workspace_id,role_id,member_type	roles	workspace_id,id,member_type	no action
+pk	workspace_organizations	workspace_id,organization_id			
+fk	workspace_organizations	organization_id	organizations	id	no action
+pk	workspaces	id			
+uq	workspaces	slug			
+fk	workspaces	created_by_id	users	id	no action
+fk	roles	workspace_id,base_role_id,member_type	roles	workspace_id,id,member_type	no action
+fk	api_key_teams	workspace_id,api_key_id	api_keys	workspace_id,id	cascade
+fk	api_key_teams	workspace_id,team_id	teams	workspace_id,id	no action
+fk	saml_certificates	workspace_id,rotated_from_id	saml_certificates	workspace_id,id	no action
+fk	organization_grants	workspace_id,grantee_org_id	workspace_organizations	workspace_id,organization_id	no action

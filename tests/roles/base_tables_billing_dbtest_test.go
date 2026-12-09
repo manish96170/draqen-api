@@ -35,7 +35,7 @@ func TestBaseTablesBilling(t *testing.T) {
 	if err := su.QueryRow(ctx, `SELECT id FROM vouchers WHERE code = 'SPRING-26'`).Scan(&v); err != nil {
 		t.Fatal(err)
 	}
-	red := `INSERT INTO voucher_redemptions (id, workspace_id, voucher_id, redeemed_by_id, status) VALUES (` + idExpr + `, $1, $2, gen_random_uuid(), $3)`
+	red := `INSERT INTO voucher_redemptions (id, workspace_id, voucher_id, redeemed_by_id, status) VALUES (` + idExpr + `, $1, $2, '` + seedUser + `', $3)`
 	in("redemption", red, "", wsA, v, "active")
 	in("redemption twice in a workspace", red, "23505", wsA, v, "active")
 	in("redemption in another workspace", red, "", wsB, v, "active")

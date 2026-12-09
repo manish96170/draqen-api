@@ -15,6 +15,7 @@ const insPolicy = `INSERT INTO retention_policies (id, workspace_id, target, tea
 func TestRetentionPolicyConstraints(t *testing.T) {
 	e := setup(t)
 	tm := uuid.New()
+	e.seedTeam(t, wsA, tm)
 	runSeq(t, e, wsA, []cfgTry{
 		{"fixed class rule_runs", insPolicy, []any{wsA, "rule_runs", nil, 90, "purge"}, 0, "23503"},
 		{"fixed class audit_payloads", insPolicy, []any{wsA, "audit_payloads", nil, 90, "purge"}, 0, "23503"},

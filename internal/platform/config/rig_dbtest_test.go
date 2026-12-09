@@ -69,6 +69,8 @@ func newRigWith(t *testing.T, ent entitlements.Service, async bool) *rig {
 		ent = allowEnt{}
 	}
 	d := testkit.NewDB(t)
+	// config_epochs.workspace_id references workspaces since F02-48
+	d.OwnerExec(t, `ALTER TABLE workspaces NO FORCE ROW LEVEL SECURITY; INSERT INTO workspaces (id, slug, name, security_policy) VALUES ('`+wsA.String()+`', 'rig-a', 'A', '{}'), ('`+wsB.String()+`', 'rig-b', 'B', '{}'); ALTER TABLE workspaces FORCE ROW LEVEL SECURITY`)
 	dbh, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: d.DSN(), PoolMax: 8, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
 		t.Fatal(err)
