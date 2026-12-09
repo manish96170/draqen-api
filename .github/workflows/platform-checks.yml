@@ -26,6 +26,8 @@ jobs:
         run: make catalog-check
       - name: generate, then check
         run: make gen-platform check-gen
+      - name: generated code is committed and deterministic
+        run: git diff --exit-code internal/gen
       - name: build, vet
         run: |
           go build ./...

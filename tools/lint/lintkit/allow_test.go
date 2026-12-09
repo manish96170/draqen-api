@@ -3,6 +3,7 @@ package lintkit
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -107,5 +108,32 @@ func TestExpiryIsUTCDate(t *testing.T) {
 	}
 	if _, err := LoadAllowAt(root, "l.allow", "clocklint", last.Add(time.Second)); err == nil {
 		t.Fatal("expired row accepted")
+	}
+}
+
+func TestAllowPartsReadLaneFiles(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "a.go", "package a\n")
+	write(t, root, "b.go", "package b\n")
+	row := func(p string) string { return "clocklint | " + p + mid + "\n" }
+	write(t, root, "x/lint.allow", row("a.go"))
+	write(t, root, "x/lint.allow.d/B.txt", "# lane B\n"+row("b.go"))
+	write(t, root, "x/lint.allow.d/notes.md", "ignored")
+	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	a, err := LoadAllowAt(root, "x/lint.allow", "clocklint", now)
+	if err != nil || a.Rows != 2 || !a.Match("a.go", "F", "x") || !a.Match("b.go", "F", "x") {
+		t.Fatalf("base and lane rows must both load: rows=%d err=%v", a.Rows, err)
+	}
+	write(t, root, "x/lint.allow.d/C.txt", row("a.go"))
+	if _, err := LoadAllowAt(root, "x/lint.allow", "clocklint", now); err == nil {
+		t.Fatal("a row repeated across the base file and a lane file must fail as a duplicate")
+	}
+	parts := AllowParts(root, "x/lint.allow")
+	if len(parts) != 3 || parts[0] != "x/lint.allow" || parts[1] != "x/lint.allow.d/B.txt" {
+		t.Fatalf("unexpected parts %v", parts)
+	}
+	write(t, root, "x/lint.allow.d/C.txt", "clocklint | a.go | bad row\n")
+	if _, err := LoadAllowAt(root, "x/lint.allow", "clocklint", now); err == nil || !strings.Contains(err.Error(), "C.txt:1") {
+		t.Fatalf("an error must name the lane file, got %v", err)
 	}
 }

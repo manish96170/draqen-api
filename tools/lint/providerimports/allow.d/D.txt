@@ -1,0 +1,1 @@
+# Lane D rows of tools/lint/providerimports/allow.txt: same row format and rules as the base file (CODEOWNERS approval, the list must shrink). Only lane D edits this file.

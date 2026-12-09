@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -96,5 +98,23 @@ func TestRealAllowEntriesAreNarrow(t *testing.T) {
 		if !ok || e.Pkg == "internal/platform/adapters/*" || strings.Contains(e.Pkg, "**") {
 			t.Errorf("allow.txt:%d: %q is outside the locations portability.md 7.4 allows", e.Line, e.Pkg)
 		}
+	}
+}
+
+func TestLaneFilesAreLoaded(t *testing.T) {
+	root := t.TempDir()
+	row := "internal/a -> github.com/aws/ | reason: r | owner: o\n"
+	for name, body := range map[string]string{"allow.txt": row, "allow.d/B.txt": strings.Replace(row, "internal/a", "internal/b", 1)} {
+		p := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := loadAllow(root, "allow.txt", now)
+	if err != nil || len(a) != 2 || a[1].File != "allow.d/B.txt" {
+		t.Fatalf("want a base and a lane entry, got %d err=%v", len(a), err)
 	}
 }

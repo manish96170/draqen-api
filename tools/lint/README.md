@@ -30,3 +30,5 @@ go run ./tools/lint/flaglint
 ```
 
 Stage 1 (lint) of ci-cd.md runs them in this order; `dq lint` wraps the same commands. `tools/lint-lines` stays and `make lint-lines` still uses it until a later unit retargets the Makefile to `smallfiles`; both give 0 findings on this repository. `lint-lines` does not resolve import aliases or implement the one-handler, name and dumping-ground rules, and can panic on a handler file with a non-selector parameter type; `smallfiles` does.
+
+Each allow-list also reads per-lane files `<list>.d/<lane>.txt` (for example `lint.allow.d/B.txt`, `providerimports/allow.d/E.txt`) with the same row format; a lane adds rows only to its own file. A row may not repeat across files and the approved row count in `allow.baseline` covers the sum.

@@ -97,20 +97,3 @@ var registryCols = map[string]string{
 	"setting_defs":      "affects_authz:bool,category:text,default_value:jsonb,deprecated_at:timestamptz,feature_key:text,inherit_group:text,instance_max:jsonb,is_sensitive:bool,json_schema:jsonb,key:text,lockable:bool,min_plan:text,scopes:_text,since_version:text,value_type:text,writer:text",
 	"plans":             "description_i18n:jsonb,is_public:bool,key:text,name:text,rank:int2",
 }
-
-// definerPins: owner|EXECUTE grantees|search_path of the pinned inventory (tests/roles definerTable).
-var definerPins = map[string]string{
-	"app.set_context(uuid,uuid,text,text,uuid,boolean)":                                                "draqen_definer|draqen_app,draqen_definer,draqen_worker|search_path=pg_catalog",
-	"audit.write(text,text,text,text,uuid,jsonb)":                                                      "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, audit",
-	"audit.write(text,text,text,text,uuid,jsonb,uuid,text,text,inet,text,jsonb,jsonb)":                 "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, audit",
-	"ops.next_sync_id(integer)":                                                                        "draqen_definer|draqen_app,draqen_definer,draqen_worker|search_path=pg_catalog, ops",
-	"ops.system_job_payload(uuid,text)":                                                                "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog",
-	"ops.claim_job_by_id(uuid,text,timestamp with time zone,timestamp with time zone)":                 "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
-	"ops.system_outbox_envelope(uuid,timestamp with time zone)":                                        "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
-	"ops.limiter_merge_bucket(uuid,text,text,text,double precision,double precision,double precision)": "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
-	"ops.limiter_read_bucket(uuid,text,text,text)":                                                     "draqen_definer|draqen_definer,draqen_system|search_path=pg_catalog, pg_temp",
-	"ops.read_outbox_envelope(uuid,timestamp with time zone)":                                          "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
-	"ops.claim_consumer_inbox(text,uuid)":                                                              "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
-	"ops.limiter_merge(uuid,jsonb)":                                                                    "draqen_definer|draqen_app,draqen_definer|search_path=pg_catalog, pg_temp",
-	"ops.partition_default_guard()":                                                                    "draqen_definer|draqen_definer|search_path=pg_catalog, pg_temp",
-}

@@ -14,6 +14,7 @@ import (
 
 // entry is one line of allow.txt: files under Pkg (a slash path; a segment may hold * or ?) may trigger findings whose key starts with an item.
 type entry struct {
+	File string
 	Line int
 	Pkg  string
 	Seg  []string
@@ -57,7 +58,7 @@ func (a allowList) unused(file string) []finding {
 	for _, e := range a {
 		for item, used := range e.Used {
 			if !used {
-				out = append(out, finding{File: file, Line: e.Line, Rule: "allow", Msg: fmt.Sprintf("unused allow entry %s -> %s covers no finding; remove it", e.Pkg, item)})
+				out = append(out, finding{File: first(e.File, file), Line: e.Line, Rule: "allow", Msg: fmt.Sprintf("unused allow entry %s -> %s covers no finding; remove it", e.Pkg, item)})
 			}
 		}
 	}
@@ -68,13 +69,25 @@ func (a allowList) unused(file string) []finding {
 // Reason and owner are mandatory, an item must start with a forbidden key (an item such as `github.com/` is too broad), a package
 // may appear once, and an expired row is an error. A missing file is an error: the list is part of the lint.
 func loadAllow(root, file string, now time.Time) (allowList, error) {
-	f, err := os.Open(filepath.Clean(filepath.Join(root, file)))
-	if err != nil {
+	if _, err := os.Stat(filepath.Join(root, file)); err != nil {
 		return nil, err
 	}
-	defer func() { _ = f.Close() }()
 	var a allowList
 	seen := map[string]bool{}
+	for _, part := range lintkit.AllowParts(root, file) {
+		if err := loadAllowFile(&a, seen, root, part, now); err != nil {
+			return nil, err
+		}
+	}
+	return a, nil
+}
+
+func loadAllowFile(a *allowList, seen map[string]bool, root, file string, now time.Time) error {
+	f, err := os.Open(filepath.Clean(filepath.Join(root, file)))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	for n := 1; sc.Scan(); n++ {
 		line := strings.TrimSpace(sc.Text())
@@ -83,15 +96,16 @@ func loadAllow(root, file string, now time.Time) (allowList, error) {
 		}
 		e, err := parseEntry(line, n, now)
 		if err != nil {
-			return nil, fmt.Errorf("%s:%d: %w", file, n, err)
+			return fmt.Errorf("%s:%d: %w", file, n, err)
 		}
+		e.File = file
 		if seen[e.Pkg] {
-			return nil, fmt.Errorf("%s:%d: duplicate entry for %s", file, n, e.Pkg)
+			return fmt.Errorf("%s:%d: duplicate entry for %s", file, n, e.Pkg)
 		}
 		seen[e.Pkg] = true
-		a = append(a, e)
+		*a = append(*a, e)
 	}
-	return a, sc.Err()
+	return sc.Err()
 }
 
 func parseEntry(line string, n int, now time.Time) (*entry, error) {
@@ -128,4 +142,11 @@ func parseEntry(line string, n int, now time.Time) (*entry, error) {
 		}
 	}
 	return e, nil
+}
+
+func first(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
 }

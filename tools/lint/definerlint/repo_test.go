@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -65,16 +66,26 @@ func TestInventoryMissingWhenAFileIsGone(t *testing.T) {
 
 var suiteKey = regexp.MustCompile(`(?m)^\t"([a-z_]+\.[a-z_]+\([^"]*\))":`)
 
-// The security suite pins the same shipped functions (definerAllow); a function in one list and not the other fails here.
+// The security suite pins the same shipped functions (definerAllow in inventory_<module>_test.go); a function in one list and not the other fails here.
 func TestInventoryMatchesSecuritySuite(t *testing.T) {
-	b, err := os.ReadFile(repoRoot + "/internal/platform/testkit/security/inventory_test.go")
-	if err != nil {
-		t.Fatal(err)
+	files, err := filepath.Glob(repoRoot + "/internal/platform/testkit/security/inventory_*_test.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no per-module inventory files: %v", err)
 	}
-	block, _, _ := strings.Cut(strings.SplitN(string(b), "var definerAllow", 2)[1], "\n}\n")
 	suite := map[string]bool{}
-	for _, m := range suiteKey.FindAllStringSubmatch(block, -1) {
-		suite[m[1]] = true
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, rest, found := strings.Cut(string(b), "addDefiner(")
+		if !found {
+			continue
+		}
+		block, _, _ := strings.Cut(rest, "\n}, map")
+		for _, m := range suiteKey.FindAllStringSubmatch(block, -1) {
+			suite[m[1]] = true
+		}
 	}
 	mine := map[string]bool{}
 	for _, e := range inventory {
