@@ -55,6 +55,8 @@ type run struct {
 	depth int
 	// planning: compile for Plan, where the resource is a row column and a team restriction becomes a term.
 	planning bool
+	// ownerExc: the conditional gate passed through the Owner exception with its setting off. condDenied: the conditional gate denied.
+	ownerExc, condDenied bool
 }
 
 func (r *run) step(s string) { r.steps = append(r.steps, s) }
@@ -83,7 +85,9 @@ func (e *engine) decide(ctx context.Context, actor reqctx.Actor, atom string, re
 	if err != nil {
 		return Decision{}, r, err
 	}
-	return r.live(d), r, nil
+	d = r.live(d)
+	d.OwnerException = d.Allow && r.ownerExc
+	return d, r, nil
 }
 
 func (e *engine) Can(ctx context.Context, actor reqctx.Actor, atom string, res Scope) (Decision, error) {

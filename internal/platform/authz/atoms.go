@@ -16,6 +16,7 @@ type AtomInfo struct {
 	APIScope                        string // read, write, admin
 	Entitlement, Audit, SettingGate string
 	Baseline, Instance, Protected   bool
+	Conditional                     ConditionalGate // additive (F00-U90); the zero value is no conditional gate
 }
 
 // Catalog is a Registry that also describes its atoms; a plain Registry (no metadata) denies every atom.

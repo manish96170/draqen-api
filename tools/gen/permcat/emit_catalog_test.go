@@ -11,7 +11,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	protectedIDs, requiredGates = nil, nil
+	protectedIDs, requiredGates, conditionalGates = nil, nil, nil
 	treeguard.Main(m, "../../..")
 }
 

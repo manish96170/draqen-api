@@ -21,7 +21,8 @@ func humanSession(a reqctx.Actor) bool {
 
 // LevelOverride is $level_override of L1b: true only for an internal member that holds security.level.override while the workspace
 // setting security.admins_see_all is true. Any error, a missing setting or a value that is not a JSON true is false (fail closed).
-// With the setting off nobody keeps the override here: the Owner exception of 01 4.4 needs the role identity (open question).
+// With the setting off only an Owner keeps it, and only when the engine says so (Decision.OwnerException, F00-U90 and U92); a catalogue
+// without the conditional gate or a snapshot without the owner flag leaves the override off.
 func LevelOverride(ctx context.Context, a authz.Authorizer, st settings.Service, q db.Querier, actor reqctx.Actor) (bool, error) {
 	if isNil(a) || isNil(st) || actor.MemberType != "internal" || actor.IsSystem() || !humanSession(actor) {
 		return false, nil
@@ -29,6 +30,9 @@ func LevelOverride(ctx context.Context, a authz.Authorizer, st settings.Service,
 	d, err := a.Can(ctx, actor, "security.level.override", authz.Scope{})
 	if err != nil || !d.Allow {
 		return false, err
+	}
+	if d.OwnerException {
+		return true, nil
 	}
 	r, err := st.Resolve(ctx, q, actor.WorkspaceID, "security.admins_see_all", settings.Context{UserID: actor.UserID})
 	if err != nil {

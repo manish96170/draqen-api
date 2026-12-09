@@ -62,7 +62,7 @@ func (r *run) gates() (Decision, bool, error) {
 			return d, true, nil
 		}
 	}
-	return Decision{}, false, nil
+	return r.conditional()
 }
 
 func (r *run) settingOn(key string) (bool, error) {
