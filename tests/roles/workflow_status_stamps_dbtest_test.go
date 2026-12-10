@@ -3,6 +3,7 @@
 package roles
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
@@ -21,7 +22,13 @@ func TestStatusGuardCategoryAndStamps(t *testing.T) {
 	e, _ := guardEnv(t)
 	tx, done := issTx(e, t, wsA, iq(wsA, "u1"), "internal")
 	defer done()
-	i := newIssue(t, tx, wsA, 430, "it1", "completed", "", "") // the writer says completed, the status st1 is backlog
+	if err := guardInsert(t, tx, 430, gq("t1"), gq("it1"), gq("st1"), "completed", true); err != nil { // the writer says completed, the status st1 is backlog
+		t.Fatal(err)
+	}
+	var i uuid.UUID
+	if err := tx.QueryRow(context.Background(), `SELECT id FROM issues WHERE workspace_id = $1 AND number = 430`, wsA).Scan(&i); err != nil {
+		t.Fatal(err)
+	}
 	if got := stamps(t, tx, i); got != "backlog nnn" {
 		t.Errorf("the category of the status wins on insert: %s", got)
 	}
