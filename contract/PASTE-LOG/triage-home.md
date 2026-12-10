@@ -52,4 +52,4 @@ Not done (OPEN):
 - No mock server and no `draqen-ui/mocks/f09/*.json` (UI repo, not this PR); the row's "mock server serves every path" is open. No `contract/examples/triage-home`.
 - No Go or TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`).
 - `redocly lint` was not run (not in the repo tooling).
-- Merge with the unmerged F07-U01 branch is checked locally only: see the commit message of this unit.
+- The F07-U01 branch (not on `main` yet) was merged locally into this one for a throwaway check: `contract merge --check` and the contract and merge tests passed with no path, operationId or component clash. Re-run after F07-U01 lands.
