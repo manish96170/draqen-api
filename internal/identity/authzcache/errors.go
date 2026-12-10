@@ -5,6 +5,9 @@ import "errors"
 var (
 	// ErrTenantMismatch: the transaction in ctx belongs to another workspace than the one asked for (never answered from either cache).
 	ErrTenantMismatch = errors.New("authzcache: the transaction is not the tenant of the requested workspace")
+	// ErrQuerierMismatch: the querier is not the transaction in ctx; a read through another transaction (for example a writing one of the same
+	// workspace) could publish uncommitted state to the shared cache, so it is refused before any statement (F02-03 follow-up, as F00-U66 round 2).
+	ErrQuerierMismatch = errors.New("authzcache: the querier is not the transaction of the context")
 	// ErrWorkspaceNotVisible: the workspace row is not visible to the transaction (unknown workspace or RLS).
 	ErrWorkspaceNotVisible = errors.New("authzcache: workspace not visible")
 	// ErrEpochRaced: an epoch bump raced every load attempt; the caller retries the request.
