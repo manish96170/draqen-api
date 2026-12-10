@@ -190,3 +190,4 @@ fk	issues	workspace_id,project_id	projects	workspace_id,id	set null
 fk	issues	workspace_id,milestone_id	milestones	workspace_id,id	set null
 fk	issues	workspace_id,cycle_id	cycles	workspace_id,id	set null
 fk	security_default_rules	workspace_id,project_id	projects	workspace_id,id	cascade
+fk	issues	workspace_id,status_id	statuses	workspace_id,id	restrict

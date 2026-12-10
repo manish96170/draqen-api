@@ -194,3 +194,4 @@ fk	access_review_items	workspace_id,role_id	roles	workspace_id,id	no action
 fk	access_review_items	user_id	users	id	no action
 fk	access_review_items	decided_by_id	users	id	no action
 fk	invitation_shares	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	teams	workspace_id,default_workflow_id	workflows	workspace_id,id	no action

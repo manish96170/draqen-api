@@ -1,7 +1,8 @@
 -- One workspace of the issues fixture on top of the identity fixture (which creates the issue type it1 and the issues is1 and issue1) (:WS: is the workspace uuid; u1 is the owner, u2 the guest, u3 an internal member, t1 the team ENG). Ids are md5(workspace || tag)::uuid.
--- The status of an issue and the foreign keys into later modules (statuses, projects, cycles, customers, import jobs) are plain uuids because those keys do not exist yet.
+-- The statuses come from the identity fixture; the foreign keys into later modules (projects, cycles, customers, import jobs) are plain uuids because those keys do not exist yet.
 INSERT INTO issue_types (id, workspace_id, key, name, plural_name, level, allow_top_level) VALUES
   (md5(':WS:' || 'it2')::uuid, ':WS:', 'sub_issue', '{"en": "Sub-issue"}', '{"en": "Sub-issues"}', 0, false);
+INSERT INTO team_issue_types (workspace_id, team_id, issue_type_id, workflow_id) VALUES (':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'it2')::uuid, md5(':WS:' || 'wf1')::uuid);
 INSERT INTO issue_type_rules (workspace_id, parent_type_id, child_type_id) VALUES (':WS:', md5(':WS:' || 'it1')::uuid, md5(':WS:' || 'it2')::uuid);
 INSERT INTO resolutions (id, workspace_id, key, name) VALUES (md5(':WS:' || 'res1')::uuid, ':WS:', 'fixed', '{"en": "Fixed"}');
 INSERT INTO team_counters (workspace_id, team_id, next_number) VALUES (':WS:', md5(':WS:' || 't1')::uuid, 5);
@@ -15,7 +16,7 @@ UPDATE issues SET created_by_id = md5(':WS:' || 'u1')::uuid, reporter_id = md5('
 INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key, created_by_id, reporter_id) VALUES
   (md5(':WS:' || 'is3')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 3, md5(':WS:' || 'it1')::uuid, 'Second', md5(':WS:' || 'st1')::uuid, 'backlog', 'c', md5(':WS:' || 'u1')::uuid, NULL);
 INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key, parent_id) VALUES
-  (md5(':WS:' || 'is2')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 2, md5(':WS:' || 'it2')::uuid, 'Child', md5(':WS:' || 'st1')::uuid, 'unstarted', 'b', md5(':WS:' || 'is1')::uuid);
+  (md5(':WS:' || 'is2')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 2, md5(':WS:' || 'it2')::uuid, 'Child', md5(':WS:' || 'st5')::uuid, 'unstarted', 'b', md5(':WS:' || 'is1')::uuid);
 INSERT INTO issue_support (workspace_id, issue_id, team_id) VALUES (':WS:', md5(':WS:' || 'is1')::uuid, md5(':WS:' || 't1')::uuid);
 INSERT INTO issue_assignees (workspace_id, issue_id, user_id) VALUES (':WS:', md5(':WS:' || 'is1')::uuid, md5(':WS:' || 'u3')::uuid);
 INSERT INTO issue_labels (workspace_id, issue_id, label_id) VALUES (':WS:', md5(':WS:' || 'is1')::uuid, md5(':WS:' || 'l1')::uuid);

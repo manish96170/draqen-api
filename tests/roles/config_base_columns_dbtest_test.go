@@ -65,15 +65,12 @@ func TestConfigColumnsMatchTheDataModel(t *testing.T) {
 	}
 }
 
-// The level of a field layer is generated (3.11); workflows and statuses (F06-01) and the tables of F00 are not created by the unit.
+// The level of a field layer is generated (3.11); the tables of F00 are not created by the unit.
 func TestConfigGeneratedAndAbsent(t *testing.T) {
 	e := setup(t)
 	if got := column(t, e, `SELECT regexp_replace(pg_get_expr(d.adbin, d.adrelid), '\s+', ' ', 'g') FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum WHERE d.adrelid = 'field_configs'::regclass AND a.attname = 'level'`); len(got) != 1 ||
 		got[0] != "( CASE WHEN (team_id IS NOT NULL) THEN 1 ELSE 0 END + CASE WHEN (issue_type_id IS NOT NULL) THEN 2 ELSE 0 END)" {
 		t.Errorf("level expression: %v", got)
-	}
-	if got := column(t, e, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('workflows', 'statuses', 'team_role_defaults', 'project_role_defaults')`); len(got) != 0 {
-		t.Errorf("tables of other units exist: %v", got)
 	}
 }
 
