@@ -18,7 +18,8 @@ const (
 var approvals = map[string]approval{}
 
 // appWritableSeed: tables the app role can write, seeded by one reviewed statement because a generated INSERT cannot satisfy their foreign keys (F00-U112).
-var appWritableSeed = map[string]bool{"public.managed_secrets": true, "public.managed_secret_versions": true, "public.glossary_entries": true}
+var appWritableSeed = map[string]bool{"public.managed_secrets": true, "public.managed_secret_versions": true, "public.glossary_entries": true,
+	"public.user_integration_accounts": true, "public.rule_schedules": true, "public.rule_references": true, "public.rule_delays": true, "public.rule_chain_visits": true}
 
 func init() {
 	reg := func(name, owner, cols string) {
@@ -35,6 +36,8 @@ func init() {
 	reg("public.setting_defs", f00, registryCols["setting_defs"])
 	reg("public.retention_targets", f00, registryCols["retention_targets"])
 	reg("public.vouchers", f00, registryCols["vouchers"])
+	reg("public.gate_types", f00, registryCols["gate_types"])
+	reg("public.rule_templates", f00, registryCols["rule_templates"])
 	approvals["exempt:public.vouchers"] = approval{f00, review, registryCols["vouchers"], func(ctx context.Context, e env, tabs []table) error {
 		if err := plainRegistry("public.vouchers")(ctx, e, tabs); err != nil {
 			return err
@@ -87,6 +90,8 @@ var events = map[string]event{}
 
 // registryCols: the reviewed columns of the global registries.
 var registryCols = map[string]string{
+	"gate_types":        "applicable_on:_text,is_builtin:bool,key:text,message_key:text,params_schema:jsonb,requires_entitlement:text,schema_version:int4",
+	"rule_templates":    "category:text,definition:jsonb,description_i18n:jsonb,key:text,min_plan:text,name_i18n:jsonb,params_schema:jsonb,position:int4",
 	"retention_targets": "class:text,default_days:int4,description:text,is_workspace_configurable:bool,key:text,max_days:int4,mechanism:text,min_days:int4,owner_domain:text,plan_limit_key:text,purge_fn:text,supports_importance:bool",
 	"vouchers":          "active:bool,code:text,created_at:timestamptz,created_by_id:uuid,currency:text,duration_months:int4,id:uuid,kind:text,max_redemptions:int4,notes:text,plan_keys:_text,program:text,redeemed_count:int4,scope:text,updated_at:timestamptz,valid_from:timestamptz,valid_to:timestamptz,value:numeric,version:int4",
 	"feature_registry":  "aliases:_text,category:text,default_value:jsonb,description:text,enforced_in:_text,key:text,kind:text,licensable:bool,lock_mode:text,owner_domain:text,unit:text",
