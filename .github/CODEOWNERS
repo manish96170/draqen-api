@@ -114,6 +114,8 @@
 /db/migrations/licensing/ @manish96170
 /internal/shell/ @manish96170   # F26, lane F
 /db/migrations/shell/ @manish96170
+/internal/reviews/ @manish96170   # F29, lane F
+/db/migrations/reviews/ @manish96170
 /internal/devplatform/ @manish96170   # F28, lane A
 /db/migrations/devplatform/ @manish96170
 /internal/mcp/ @manish96170   # F28, lane A
@@ -152,6 +154,7 @@
 /contract/issue-detail.yaml @manish96170
 /contract/issue-views.yaml @manish96170
 /contract/issues.yaml @manish96170
+/contract/reviews.yaml @manish96170
 /contract/kb.yaml @manish96170
 /contract/kb-public.yaml @manish96170
 /contract/notifications-realtime.yaml @manish96170
