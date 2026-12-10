@@ -1,0 +1,108 @@
+package contract
+
+import (
+	"strings"
+	"testing"
+)
+
+const customersFile = "customers.yaml"
+
+func customersOps(t *testing.T) []opRef {
+	t.Helper()
+	paths, _ := load(t, customersFile)["paths"].(map[string]any)
+	var out []opRef
+	for p, item := range paths {
+		for _, m := range httpMethods {
+			if op, ok := item.(map[string]any)[m].(map[string]any); ok {
+				id, _ := op["operationId"].(string)
+				out = append(out, opRef{p, m, id, op})
+			}
+		}
+	}
+	if len(out) != 67 {
+		t.Fatalf("operations = %d, want 67 (F14 section 4.3)", len(out))
+	}
+	return out
+}
+
+func TestCustomersOperationsCarryTheExtensions(t *testing.T) {
+	staff := map[string]bool{"customers": true, "customer-requests": true}
+	shell := map[string]bool{"customer-admin": true, "customer-shell": true}
+	seen := map[string]bool{}
+	for _, o := range customersOps(t) {
+		where := o.method + " " + o.path
+		if o.id == "" || seen[o.id] {
+			t.Errorf("%s: operationId %q missing or duplicate", where, o.id)
+		}
+		seen[o.id] = true
+		if strings.HasPrefix(o.path, "/v1") {
+			t.Errorf("%s: paths are relative to the /v1 server", where)
+		}
+		for _, bad := range []string{"x-permission", "x-rate-cost", "x-rate-limit", "x-source"} {
+			if _, has := o.op[bad]; has {
+				t.Errorf("%s: %s is not a canonical extension", where, bad)
+			}
+		}
+		tags, _ := o.op["tags"].([]any)
+		if len(tags) != 1 || !(staff[tags[0].(string)] || shell[tags[0].(string)]) {
+			t.Errorf("%s: tags = %v", where, o.op["tags"])
+			continue
+		}
+		perms, _ := o.op["x-permissions"].([]any)
+		if len(perms) != 1 {
+			t.Errorf("%s: x-permissions = %v, want exactly the first atom", where, perms)
+		}
+		for _, p := range perms {
+			s := p.(string)
+			if !(strings.HasPrefix(s, "customer") || s == "issue.read" || s == "issue.create") || !catalogHas(t, "permissions.merged.yaml", s) {
+				t.Errorf("%s: atom %q is not an atom of the permission catalogue", where, s)
+			}
+		}
+		checkEntitlement(t, where, o, staff[tags[0].(string)])
+		if _, ok := o.op["x-cost"].(map[string]any)["base"]; !ok {
+			t.Errorf("%s: x-cost.base missing", where)
+		}
+		checkErrorRefs(t, where, o)
+	}
+}
+
+func checkEntitlement(t *testing.T, where string, o opRef, isStaff bool) {
+	t.Helper()
+	ent, has := o.op["x-entitlement"]
+	if !has {
+		t.Errorf("%s: x-entitlement missing", where)
+	}
+	if isStaff && ent != "customers" {
+		t.Errorf("%s: staff operation without entitlement customers: %v", where, ent)
+	}
+	if s, ok := ent.(string); ok && !catalogHas(t, "permissions.merged.yaml", s) {
+		t.Errorf("%s: entitlement %q is not in the catalogue", where, s)
+	}
+}
+
+func checkErrorRefs(t *testing.T, where string, o opRef) {
+	t.Helper()
+	resp, _ := o.op["responses"].(map[string]any)
+	want := []string{"401", "403", "422", "429"}
+	if strings.Contains(o.path, "{") {
+		want = append(want, "404")
+	}
+	if o.method != "get" {
+		want = append(want, "409")
+	}
+	if o.op["x-entitlement"] == "customers" {
+		want = append(want, "402")
+	}
+	for _, c := range want {
+		r, _ := resp[c].(map[string]any)
+		if ref, _ := r["$ref"].(string); !strings.HasPrefix(ref, "common.yaml#/components/responses/") {
+			t.Errorf("%s: response %s is not a shared common.yaml response", where, c)
+		}
+	}
+	if _, bad := resp["default"]; bad {
+		t.Errorf("%s: a local default Problem response survived", where)
+	}
+	if (o.method == "post" || o.method == "patch") && !strings.Contains(refsOf(o.op["parameters"]), "IdempotencyKey") {
+		t.Errorf("%s: Idempotency-Key parameter missing", where)
+	}
+}
