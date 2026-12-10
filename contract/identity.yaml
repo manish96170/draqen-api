@@ -1703,7 +1703,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
-        description: "{ type: [string, \"null\"] }"
+        description: { type: [string, "null"], maxLength: 2000 }
         member_type: { enum: [internal, customer, guest] }
         source: { enum: [manual, scim, oidc, saml] }
         customer_id: { type: [string, "null"], format: uuid }
@@ -1761,7 +1761,7 @@ components:
         system_key: { type: [string, "null"] }
         name: { type: string }
         name_i18n: { type: object, additionalProperties: { type: string } }
-        description: "{ type: [string, \"null\"] }"
+        description: { type: [string, "null"], maxLength: 2000 }
         description_i18n: { type: object, additionalProperties: { type: string } }
         member_type: { enum: [internal, customer, guest] }
         base_role_id: { type: [string, "null"], format: uuid }
@@ -1984,7 +1984,7 @@ components:
         trigger: { enum: [scheduled, manual] }
         period_start: { type: string, format: date-time }
         period_end: { type: string, format: date-time }
-        summary: "{ type: object, description: \"01 3.26 summary v1\" }"
+        summary: { type: object, description: "01 3.26 summary v1" }
         undecided_count: { type: integer }
         reviewer_user_id: { type: [string, "null"] }
         signed_off_at: { type: [string, "null"], format: date-time }

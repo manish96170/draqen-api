@@ -30,3 +30,5 @@ Not done (OPEN):
 - Spectral and `redocly lint` were not run locally (CI has them).
 
 Checked: canonical extension names only (`x-permissions`, `x-cost`, `x-entitlement`, `x-idempotent`, `x-reveal-once`); no `x-internal`, YAML merge keys, aliases, `$dynamicRef`, `$anchor`, `externalValue` or `externalDocs`; every permission atom and entitlement key exists in the catalogue (`tools/gen/routes` test and `contract/identity_ops_test.go`); no request or response schema exposes a secret outside a read-only `*Created` schema.
+
+Source defects fixed in the paste: `Group.description`, `Role.description` and `AccessReview.summary` were quoted strings holding flow text (`"{ type: ... }"`) and did not parse as schemas; they are now real schemas (`description` gets `maxLength: 2000`).
