@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const modulesYAML = "modules:\n- {name: platform, depends: []}\n- {name: m, depends: [platform]}\n- {name: n, depends: [m]}\n- {name: o, depends: [platform]}\n- {name: issues, depends: [platform]}\n- {name: identity, depends: [platform]}\n"
+const modulesYAML = "modules:\n- {name: platform, depends: []}\n- {name: m, depends: [platform]}\n- {name: n, depends: [m]}\n- {name: o, depends: [platform]}\n- {name: issues, depends: [platform]}\n- {name: identity, depends: [platform]}\n- {name: planning, depends: [platform]}\n- {name: dashboards, depends: [platform]}\n- {name: analytics, depends: [platform]}\n- {name: collab, depends: [platform]}\n- {name: kb, depends: [platform]}\n"
 
 // lintTree writes a migrations tree and lints it. Keys are `module/version_name.sql`; the header is added unless the body starts with `-- +`.
 func lintTree(t *testing.T, files map[string]string) []finding {

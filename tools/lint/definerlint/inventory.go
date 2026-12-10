@@ -46,6 +46,10 @@ func builtInventory() []entry {
 		{Name: "config.list_blueprints", Shipped: true, Sig: "config.list_blueprints()", Grantees: g(app)},
 		{Name: "config.resolve_custom_domain", Shipped: true, Sig: "config.resolve_custom_domain(text)", PRE: true, Grantees: g(app)},
 		{Name: "issues.reassign_user", Shipped: true, Sig: "issues.reassign_user(uuid,uuid,uuid,integer)", WSArg: "rewrites the user references of ONE workspace for the placeholder merge (01 section 11); the argument must equal the context workspace", Grantees: g(app)},
+		{Name: "planning.claim_due_view_subscriptions", Shipped: true, Sig: "planning.claim_due_view_subscriptions(integer)", Grantees: g(system)},
+		{Name: "planning.claim_due_schedules", Shipped: true, Sig: "planning.claim_due_schedules(integer)", Grantees: g(system)},
+		{Name: "planning.claim_idle_rooms", Shipped: true, Sig: "planning.claim_idle_rooms(integer,integer,text)", Grantees: g(system)},
+		{Name: "planning.claim_due_kb_publications", Shipped: true, Sig: "planning.claim_due_kb_publications(integer)", Grantees: g(system)},
 	}
 }
 

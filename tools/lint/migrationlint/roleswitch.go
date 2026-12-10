@@ -32,7 +32,16 @@ func u119File(f migrate.File) bool {
 func guardLendFile(f migrate.File) bool {
 	late := f.Module == "platform" && f.Version == 20261210020400 && f.Name == "partition_default_guards_late"
 	events := f.Module == "issues" && f.Version == 20261210060600 && f.Name == "issue_events" // F04-U50: the owning module attaches the guard to issue_events_default (design note rule H)
-	return (late || events) && f.Phase == migrate.Expand
+	return (late || events || f10Guard(f)) && f.Phase == migrate.Expand
+}
+
+// f10Guard lists the files of F10-92 that attach the guard to the DEFAULT partitions of their partitioned tables (design note rule H): the owning module's own file, bound to module, version and name.
+func f10Guard(f migrate.File) bool {
+	switch f.Module + "/" + f.Name {
+	case "planning/planning_events", "dashboards/dashboards", "analytics/rollups", "collab/collab", "kb/kb_feedback_stats":
+		return f.Version == 20261210120400 && f.Module == "planning" || f.Version == 20261210120000 && f.Module != "planning" && f.Module != "kb" || f.Version == 20261210120200 && f.Module == "kb"
+	}
+	return false
 }
 
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.

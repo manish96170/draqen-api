@@ -66,7 +66,7 @@ func TestIssuesColumnsMatchTheDataModel(t *testing.T) {
 	if n := len(issuesTables()); n != 33 {
 		t.Errorf("%d tables in the expectation, want the 33 of the row", n)
 	}
-	if got := column(t, e, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('rich_text_file_refs', 'statuses', 'projects', 'customers', 'import_jobs')`); len(got) != 0 {
+	if got := column(t, e, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('rich_text_file_refs', 'statuses', 'customers', 'import_jobs')`); len(got) != 0 {
 		t.Errorf("tables of other units exist: %v", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestIssuesIndexesMatchTheDataModel(t *testing.T) {
 	}
 }
 
-// The foreign keys of the module's tables into later modules are NOT created here (the module of the parent adds each one), the foreign keys of config and identity into this module are.
+// F10-92 adds the foreign keys into projects, milestones and cycles (option (b) of the base migrations note). The foreign keys of the module's tables into the other later modules are NOT created here (the module of the parent adds each one), the foreign keys of config and identity into this module are.
 func TestIssuesCrossDomainKeys(t *testing.T) {
 	e := setup(t)
 	want := []string{"team_issue_types|fk_team_issue_types_issue_type_id|issue_types", "team_issue_types|fk_team_issue_types_default_template_id|issue_templates", "field_configs|fk_field_configs_issue_type_id|issue_types",
@@ -161,7 +161,7 @@ func TestIssuesCrossDomainKeys(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("validated cross-domain keys:\n got  %v\n want %v", got, want)
 	}
-	if n := column(t, e, `SELECT count(*)::text FROM pg_constraint WHERE contype = 'f' AND conrelid::regclass::text = ANY($1) AND confrelid::regclass::text IN ('statuses', 'projects', 'milestones', 'cycles', 'customers', 'customer_contacts', 'intake_sources', 'email_messages', 'import_jobs', 'sync_connectors')`, issuesTables()); n[0] != "0" {
+	if n := column(t, e, `SELECT count(*)::text FROM pg_constraint WHERE contype = 'f' AND conrelid::regclass::text = ANY($1) AND confrelid::regclass::text IN ('statuses', 'customers', 'customer_contacts', 'intake_sources', 'email_messages', 'import_jobs', 'sync_connectors')`, issuesTables()); n[0] != "0" {
 		t.Errorf("%s foreign keys into later modules were created", n[0])
 	}
 }

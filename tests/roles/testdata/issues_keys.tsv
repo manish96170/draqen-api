@@ -185,3 +185,8 @@ uq	security_levels	workspace_id,key
 uq	team_counters	workspace_id,id			
 uq	team_issue_counts	workspace_id,id			
 uq	worklogs	workspace_id,id			
+# added by F10-92 (planning and cycles modules, option (b) of the base migrations note)
+fk	issues	workspace_id,project_id	projects	workspace_id,id	set null
+fk	issues	workspace_id,milestone_id	milestones	workspace_id,id	set null
+fk	issues	workspace_id,cycle_id	cycles	workspace_id,id	set null
+fk	security_default_rules	workspace_id,project_id	projects	workspace_id,id	cascade
