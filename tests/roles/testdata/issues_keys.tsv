@@ -1,0 +1,187 @@
+# kind, table, columns, target (fk), target columns (fk), delete action (fk). From schema.json, the DB fix pass ddl and the table texts of data-model 02 section 3; foreign keys into later modules (statuses, projects, milestones, cycles, customers,
+# customer_contacts, intake_sources, email_messages, import_jobs, sync_connectors) are left out (their module adds them). Deviations from the generated schema.json (OPEN items of the PR): user references point at workspace_members (workspace_id, user_id),
+# not at the member id (data-model 02 conventions, D-DB-1, as in identity and config); issue_merges.source_issue_id is RESTRICT and issues.merged_into_issue_id is SET NULL as 3.26a and 3.6 write them (schema.json says cascade and restrict);
+# security_level_members and owners carry subject_member_type in their user, group and role keys (3.28.2, 3.28.3); the primary key of issue_events is (created_at, id) and its tenant key (workspace_id, id, created_at) (partitioned table);
+# surrogate id keys of the ten tables without id; issue_support.team_id, components.default_assignee_id and issue_templates.owner_id get the tenant key the convention gives them.
+fk	attachments	workspace_id,comment_id	comments	workspace_id,id	cascade
+fk	attachments	workspace_id,file_id	files	workspace_id,id	restrict
+fk	attachments	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	attachments	workspace_id	workspaces	id	cascade
+fk	checklist_items	workspace_id,assignee_id	workspace_members	workspace_id,user_id	no action
+fk	checklist_items	workspace_id,converted_issue_id	issues	workspace_id,id	set null
+fk	checklist_items	workspace_id,done_by_id	workspace_members	workspace_id,user_id	no action
+fk	checklist_items	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	checklist_items	workspace_id	workspaces	id	cascade
+fk	comments	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	comments	workspace_id,parent_comment_id	comments	workspace_id,id	no action
+fk	comments	workspace_id,resolved_by_id	workspace_members	workspace_id,user_id	no action
+fk	comments	workspace_id	workspaces	id	cascade
+fk	components	workspace_id,default_assignee_id	workspace_members	workspace_id,user_id	no action
+fk	components	workspace_id,lead_id	workspace_members	workspace_id,user_id	no action
+fk	components	workspace_id,team_id	teams	workspace_id,id	no action
+fk	components	workspace_id	workspaces	id	cascade
+fk	external_refs	workspace_id	workspaces	id	cascade
+fk	files	workspace_id,marked_by_id	workspace_members	workspace_id,user_id	no action
+fk	files	workspace_id	workspaces	id	cascade
+fk	issue_assignees	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_assignees	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	issue_assignees	workspace_id	workspaces	id	cascade
+fk	issue_components	workspace_id,component_id	components	workspace_id,id	restrict
+fk	issue_components	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_components	workspace_id	workspaces	id	cascade
+fk	issue_drafts	workspace_id,team_id	teams	workspace_id,id	no action
+fk	issue_drafts	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	issue_drafts	workspace_id	workspaces	id	cascade
+fk	issue_labels	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_labels	workspace_id,label_id	labels	workspace_id,id	restrict
+fk	issue_labels	workspace_id	workspaces	id	cascade
+fk	issue_merges	workspace_id,merged_by_id	workspace_members	workspace_id,user_id	no action
+fk	issue_merges	workspace_id,source_issue_id	issues	workspace_id,id	restrict
+fk	issue_merges	workspace_id,target_issue_id	issues	workspace_id,id	no action
+fk	issue_merges	workspace_id	workspaces	id	cascade
+fk	issue_relations	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_relations	workspace_id,related_issue_id	issues	workspace_id,id	cascade
+fk	issue_relations	workspace_id	workspaces	id	cascade
+fk	issue_stats	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_stats	workspace_id	workspaces	id	cascade
+fk	issue_subscribers	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_subscribers	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	issue_subscribers	workspace_id	workspaces	id	cascade
+fk	issue_support	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_support	workspace_id,team_id	teams	workspace_id,id	no action
+fk	issue_support	workspace_id	workspaces	id	cascade
+fk	issue_templates	workspace_id,issue_type_id	issue_types	workspace_id,id	no action
+fk	issue_templates	workspace_id,owner_id	workspace_members	workspace_id,user_id	no action
+fk	issue_templates	workspace_id,team_id	teams	workspace_id,id	no action
+fk	issue_templates	workspace_id	workspaces	id	cascade
+fk	issue_text_versions	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	issue_text_versions	workspace_id	workspaces	id	cascade
+fk	issue_type_rules	workspace_id,child_type_id	issue_types	workspace_id,id	no action
+fk	issue_type_rules	workspace_id,parent_type_id	issue_types	workspace_id,id	no action
+fk	issue_type_rules	workspace_id	workspaces	id	cascade
+fk	issue_types	workspace_id	workspaces	id	cascade
+fk	issue_undo_entries	workspace_id	workspaces	id	cascade
+fk	issues	workspace_id,archived_by_id	workspace_members	workspace_id,user_id	restrict
+fk	issues	workspace_id,assignee_id	workspace_members	workspace_id,user_id	restrict
+fk	issues	workspace_id,created_by_id	workspace_members	workspace_id,user_id	restrict
+fk	issues	workspace_id,issue_type_id	issue_types	workspace_id,id	restrict
+fk	issues	workspace_id,merged_into_issue_id	issues	workspace_id,id	set null
+fk	issues	workspace_id,parent_id	issues	workspace_id,id	restrict
+fk	issues	workspace_id,reporter_id	workspace_members	workspace_id,user_id	restrict
+fk	issues	workspace_id,resolution_id	resolutions	workspace_id,id	restrict
+fk	issues	workspace_id,security_level_id	security_levels	workspace_id,id	restrict
+fk	issues	workspace_id,team_id	teams	workspace_id,id	restrict
+fk	issues	workspace_id,triaged_by_id	workspace_members	workspace_id,user_id	restrict
+fk	issues	workspace_id	workspaces	id	cascade
+fk	labels	workspace_id,parent_label_id	labels	workspace_id,id	no action
+fk	labels	workspace_id,team_id	teams	workspace_id,id	no action
+fk	labels	workspace_id	workspaces	id	cascade
+fk	mentions	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	mentions	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	mentions	workspace_id	workspaces	id	cascade
+fk	reactions	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	reactions	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	reactions	workspace_id	workspaces	id	cascade
+fk	resolutions	workspace_id	workspaces	id	cascade
+fk	security_default_rules	workspace_id,created_by_id	workspace_members	workspace_id,user_id	no action
+fk	security_default_rules	workspace_id,issue_type_id	issue_types	workspace_id,id	cascade
+fk	security_default_rules	workspace_id,level_id	security_levels	workspace_id,id	restrict
+fk	security_default_rules	workspace_id,team_id	teams	workspace_id,id	cascade
+fk	security_default_rules	workspace_id	workspaces	id	cascade
+fk	security_level_members	workspace_id,added_by_id	workspace_members	workspace_id,user_id	no action
+fk	security_level_members	workspace_id,group_id,subject_member_type	groups	workspace_id,id,member_type	no action
+fk	security_level_members	workspace_id,level_id	security_levels	workspace_id,id	cascade
+fk	security_level_members	workspace_id,role_id,subject_member_type	roles	workspace_id,id,member_type	no action
+fk	security_level_members	workspace_id,user_id,subject_member_type	workspace_members	workspace_id,user_id,member_type	no action
+fk	security_level_members	workspace_id	workspaces	id	cascade
+fk	security_level_owners	workspace_id,created_by_id	workspace_members	workspace_id,user_id	no action
+fk	security_level_owners	workspace_id,group_id,subject_member_type	groups	workspace_id,id,member_type	no action
+fk	security_level_owners	workspace_id,level_id	security_levels	workspace_id,id	cascade
+fk	security_level_owners	workspace_id,user_id,subject_member_type	workspace_members	workspace_id,user_id,member_type	no action
+fk	security_level_owners	workspace_id	workspaces	id	cascade
+fk	security_levels	workspace_id,created_by_id	workspace_members	workspace_id,user_id	no action
+fk	security_levels	workspace_id	workspaces	id	cascade
+fk	team_counters	workspace_id,team_id	teams	workspace_id,id	cascade
+fk	team_counters	workspace_id	workspaces	id	cascade
+fk	team_issue_counts	workspace_id,team_id	teams	workspace_id,id	cascade
+fk	team_issue_counts	workspace_id	workspaces	id	cascade
+fk	worklogs	workspace_id,issue_id	issues	workspace_id,id	cascade
+fk	worklogs	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	worklogs	workspace_id	workspaces	id	cascade
+pk	attachments	id			
+pk	checklist_items	id			
+pk	comments	id			
+pk	components	id			
+pk	external_refs	id			
+pk	files	id			
+pk	issue_assignees	issue_id,user_id			
+pk	issue_components	issue_id,component_id			
+pk	issue_drafts	id			
+pk	issue_events	created_at,id			
+pk	issue_labels	issue_id,label_id			
+pk	issue_merges	id			
+pk	issue_relations	id			
+pk	issue_stats	issue_id			
+pk	issue_subscribers	issue_id,user_id			
+pk	issue_support	issue_id			
+pk	issue_templates	id			
+pk	issue_text_versions	id			
+pk	issue_type_rules	parent_type_id,child_type_id			
+pk	issue_types	id			
+pk	issue_undo_entries	id			
+pk	issues	id			
+pk	labels	id			
+pk	mentions	entity_type,entity_id,user_id			
+pk	reactions	id			
+pk	resolutions	id			
+pk	security_default_rules	id			
+pk	security_level_members	id			
+pk	security_level_owners	id			
+pk	security_levels	id			
+pk	team_counters	team_id			
+pk	team_issue_counts	team_id,status_category			
+pk	worklogs	id			
+uq	attachments	workspace_id,id			
+uq	checklist_items	workspace_id,id			
+uq	comments	workspace_id,id			
+uq	components	workspace_id,id			
+uq	external_refs	workspace_id,id			
+uq	files	storage_key			
+uq	files	workspace_id,id			
+uq	issue_assignees	workspace_id,id			
+uq	issue_components	workspace_id,id			
+uq	issue_drafts	user_id,instance_id			
+uq	issue_drafts	workspace_id,id			
+uq	issue_events	workspace_id,id,created_at			
+uq	issue_labels	workspace_id,id			
+uq	issue_merges	workspace_id,id			
+uq	issue_relations	issue_id,related_issue_id,type			
+uq	issue_relations	workspace_id,id			
+uq	issue_stats	workspace_id,id			
+uq	issue_stats	workspace_id,issue_id			
+uq	issue_subscribers	workspace_id,id			
+uq	issue_support	workspace_id,id			
+uq	issue_support	workspace_id,issue_id			
+uq	issue_templates	workspace_id,id			
+uq	issue_text_versions	issue_id,field,seq			
+uq	issue_text_versions	workspace_id,id			
+uq	issue_type_rules	workspace_id,id			
+uq	issue_types	workspace_id,id			
+uq	issue_types	workspace_id,key			
+uq	issue_undo_entries	workspace_id,id			
+uq	issues	team_id,number			
+uq	issues	workspace_id,id			
+uq	labels	workspace_id,id			
+uq	mentions	workspace_id,id			
+uq	reactions	target_type,target_id,user_id,emoji			
+uq	reactions	workspace_id,id			
+uq	resolutions	workspace_id,id			
+uq	resolutions	workspace_id,kind,key			
+uq	security_default_rules	workspace_id,id			
+uq	security_level_members	workspace_id,id			
+uq	security_level_owners	workspace_id,id			
+uq	security_levels	workspace_id,id			
+uq	security_levels	workspace_id,key			
+uq	team_counters	workspace_id,id			
+uq	team_issue_counts	workspace_id,id			
+uq	worklogs	workspace_id,id			

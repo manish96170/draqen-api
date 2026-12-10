@@ -15,7 +15,8 @@ func TestIdentityHasNoGrantOutsideTheMatrix(t *testing.T) {
 	rel := column(t, e, `SELECT c.relname || ' ' || coalesce(r.rolname, 'PUBLIC') || ' ' || x.privilege_type FROM pg_class c, aclexplode(c.relacl) x LEFT JOIN pg_roles r ON r.oid = x.grantee
 	  WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1) AND x.grantee <> c.relowner AND coalesce(r.rolname, 'PUBLIC') <> 'draqen_app'`, tables)
 	col := column(t, e, `SELECT c.relname || '.' || a.attname || ' ' || coalesce(r.rolname, 'PUBLIC') FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid, aclexplode(a.attacl) x LEFT JOIN pg_roles r ON r.oid = x.grantee
-	  WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1) AND coalesce(r.rolname, 'PUBLIC') <> 'draqen_app'`, tables)
+	  WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1) AND coalesce(r.rolname, 'PUBLIC') <> 'draqen_app'
+	  AND NOT (c.relname = 'workspace_members' AND r.rolname = 'draqen_definer' AND x.privilege_type = 'SELECT' AND a.attname IN ('workspace_id', 'user_id', 'member_type', 'status'))`, tables) // the four column SELECTs of issues.reassign_user (F04-U50)
 	if len(rel)+len(col) > 0 {
 		t.Errorf("privileges outside draqen_app: %v %v", rel, col)
 	}

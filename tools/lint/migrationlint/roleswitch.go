@@ -30,7 +30,9 @@ func u119File(f migrate.File) bool {
 // EXECUTE on the function, which only its owner draqen_definer holds, so the owner lends EXECUTE to the migration role (SESSION_USER) and takes it back in two windows
 // of exactly one statement each. Bound like the others.
 func guardLendFile(f migrate.File) bool {
-	return f.Module == "platform" && f.Version == 20261210020400 && f.Name == "partition_default_guards_late" && f.Phase == migrate.Expand
+	late := f.Module == "platform" && f.Version == 20261210020400 && f.Name == "partition_default_guards_late"
+	events := f.Module == "issues" && f.Version == 20261210060600 && f.Name == "issue_events" // F04-U50: the owning module attaches the guard to issue_events_default (design note rule H)
+	return (late || events) && f.Phase == migrate.Expand
 }
 
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.

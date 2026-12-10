@@ -29,6 +29,7 @@ var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"config.branding_public(uuid)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "effective public branding projection of the context workspace (workspace attribute, else instance row); 7 keys, no email templates; other workspace or no context: 42501"},
 	{"config.list_blueprints()", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "built-in (instance) blueprints and those of the context workspace, identity columns only; no context: 42501"},
 	{"config.resolve_custom_domain(text)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "the workspace and purpose of the ACTIVE custom domain of one host (before the tenant is known); reads four columns of active rows only, no other tenant data"},
+	{"issues.reassign_user(uuid,uuid,uuid,integer)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "rewrites the user references of domain 02 (8c) in the context workspace only (any other workspace argument: 42501); no workspace-crossing read, one user pair per call"},
 }
 
 func TestDefinerInventoryIsComplete(t *testing.T) {

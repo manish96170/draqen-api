@@ -43,6 +43,13 @@ INSERT INTO access_requests (id, workspace_id, requester_user_id, resource_type,
 INSERT INTO elevations (id, workspace_id, user_id, role_id, reason, expires_at) VALUES (md5(':WS:' || 'el1')::uuid, ':WS:', md5(':WS:' || 'u3')::uuid, md5(':WS:' || 'r_dev')::uuid, 'why', now() + interval '1 hour');
 INSERT INTO view_as_sessions (id, workspace_id, admin_user_id, target_kind, target_user_id, target_member_type, expires_at, jti) VALUES (md5(':WS:' || 'va1')::uuid, ':WS:', md5(':WS:' || 'u1')::uuid, 'user', md5(':WS:' || 'u2')::uuid, 'guest', now() + interval '1 hour', 'jti-:WS:');
 INSERT INTO access_reviews (id, workspace_id, period_start, period_end) VALUES (md5(':WS:' || 'rev1')::uuid, ':WS:', now() - interval '90 days', now());
+-- the issue of the share and the issue of the config fixture exist since F04-U50 (foreign key of issue_shares and field_change_backups); their status is a plain uuid (module workflow comes later)
+INSERT INTO issue_types (id, workspace_id, key, name, plural_name) VALUES (md5(':WS:' || 'it1')::uuid, ':WS:', 'bug', '{"en": "Bug"}', '{"en": "Bugs"}');
+INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES
+  (md5(':WS:' || 'issue1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 90, md5(':WS:' || 'it1')::uuid, 'Shared', md5(':WS:' || 'st1')::uuid, 'backlog', 'z'),
+  (md5(':WS:' || 'is1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 91, md5(':WS:' || 'it1')::uuid, 'Login fails', md5(':WS:' || 'st1')::uuid, 'started', 'a'),
+  (md5(':WS:' || 'ix1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 94, md5(':WS:' || 'it1')::uuid, 'Spare 1', md5(':WS:' || 'st1')::uuid, 'backlog', 'y'),
+  (md5(':WS:' || 'ix2')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 95, md5(':WS:' || 'it1')::uuid, 'Spare 2', md5(':WS:' || 'st1')::uuid, 'backlog', 'x');
 INSERT INTO issue_shares (id, workspace_id, issue_id, user_id, created_by_id) VALUES (md5(':WS:' || 'sh1')::uuid, ':WS:', md5(':WS:' || 'issue1')::uuid, md5(':WS:' || 'u2')::uuid, md5(':WS:' || 'u1')::uuid);
 INSERT INTO organization_grants (id, workspace_id, grantor_org_id, grantee_org_id, scope_type, scope_id, granted_by_id) VALUES (md5(':WS:' || 'og1')::uuid, ':WS:', md5(':WS:' || 'o1')::uuid, md5(':WS:' || 'o2')::uuid, 'team', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'u1')::uuid);
 INSERT INTO invitations (id, workspace_id, email, member_type, role_id, token_hash, invited_by_id, member_expires_at) VALUES (md5(':WS:' || 'ginv1')::uuid, ':WS:', 'guest-invite@example.test', 'guest', md5(':WS:' || 'r_guest')::uuid, decode(md5(':WS:' || 'ginv1'), 'hex'), md5(':WS:' || 'u1')::uuid, now() + interval '30 days');

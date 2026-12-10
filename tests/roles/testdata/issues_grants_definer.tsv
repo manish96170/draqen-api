@@ -1,0 +1,26 @@
+# table, select, insert, update, delete for draqen_definer (column grants of issues.reassign_user and the triggers it fires, migration 20261210061200). all | <cols> | - ; no other role holds any privilege.
+attachments	all	-	created_by_id	no
+checklist_items	all	-	assignee_id,done_by_id	no
+comments	all	-	author_id,resolved_by_id,deleted_by_id	no
+components	all	-	lead_id,default_assignee_id	no
+external_refs	all	-	entity_id	no
+files	all	-	uploaded_by_id	no
+issue_assignees	all	-	user_id,added_by_id,is_primary	yes
+issue_drafts	all	-	user_id	yes
+issue_labels	all	-	created_by_id	no
+issue_merges	all	-	merged_by_id	no
+issue_relations	all	-	created_by_id	no
+issue_stats	all	all	child_count,child_done_count,comment_count,external_comment_count,attachment_count,customer_attachment_count,time_spent_s,updated_at	no
+issue_subscribers	all	-	user_id,state	yes
+issue_templates	all	-	owner_id	no
+issue_text_versions	all	-	editor_id	no
+issue_undo_entries	all	-	actor_id	no
+issues	all	-	created_by_id,reporter_id,assignee_id,triaged_by_id,archived_by_id,deleted_by_id,custom	no
+mentions	all	-	user_id,actor_id	yes
+reactions	all	-	user_id	yes
+security_default_rules	all	-	created_by_id	no
+security_level_members	all	-	user_id,added_by_id	yes
+security_level_owners	all	-	user_id,created_by_id	yes
+security_levels	all	-	created_by_id	no
+team_issue_counts	all	all	n	no
+worklogs	all	-	user_id	no

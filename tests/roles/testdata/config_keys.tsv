@@ -111,3 +111,12 @@ fk	user_prefs	workspace_id,user_id	workspace_members	workspace_id,user_id	no act
 fk	user_prefs	ui_language	languages	code	no action
 fk	user_prefs	translate_to	languages	code	no action
 fk	ui_string_overrides	language	languages	code	no action
+# keys into module issues (F04-U50, cross-domain file)
+fk	team_issue_types	workspace_id,issue_type_id	issue_types	workspace_id,id	no action
+fk	team_issue_types	workspace_id,default_template_id	issue_templates	workspace_id,id	no action
+fk	field_configs	workspace_id,issue_type_id	issue_types	workspace_id,id	no action
+fk	effective_field_configs	workspace_id,issue_type_id	issue_types	workspace_id,id	no action
+fk	field_change_backups	workspace_id,issue_id	issues	workspace_id,id	no action
+fk	branding	workspace_id,logo_file_id	files	workspace_id,id	no action
+fk	branding	workspace_id,logo_dark_file_id	files	workspace_id,id	no action
+fk	branding	workspace_id,favicon_file_id	files	workspace_id,id	no action

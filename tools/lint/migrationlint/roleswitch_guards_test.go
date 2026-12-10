@@ -26,3 +26,27 @@ func TestRoleSwitchLateGuardWindow(t *testing.T) {
 		}
 	}
 }
+
+// The same lend and take back in the issue_events file of module issues (F04-U50): bound to module, version, name and phase, and to exactly the two statements.
+func TestRoleSwitchIssueEventsGuardWindow(t *testing.T) {
+	const f = "issues/20261210060600_issue_events.sql"
+	set, reset := "SET LOCAL ROLE draqen_definer;", "RESET ROLE;"
+	lend := "GRANT EXECUTE ON FUNCTION ops.partition_default_guard() TO SESSION_USER;"
+	back := "REVOKE EXECUTE ON FUNCTION ops.partition_default_guard() FROM SESSION_USER;"
+	cases := []struct{ name, file, sql, want string }{
+		{"lend and take back", f, set + lend + reset + set + back + reset, ""},
+		{"the same statements in another issues file", "issues/20261210060700_other.sql", set + lend + reset, "role-privilege,role-privilege"},
+		{"another module with the same name", "identity/20261210060600_issue_events.sql", set + lend + reset, "role-privilege,role-privilege"},
+		{"another version", "issues/20261210060601_issue_events.sql", set + lend + reset, "role-privilege,role-privilege"},
+		{"another name", "issues/20261210060600_events.sql", set + lend + reset, "role-privilege,role-privilege"},
+		{"contract lookalike", "issues/20261210060600_issue_events.contract.sql", set + lend + reset, "role-privilege,role-privilege"},
+		{"an extra grant inside the window", f, set + lend + "GRANT SELECT ON issue_events TO draqen_app;" + reset, "role-window"},
+		{"another grantee", f, set + "GRANT EXECUTE ON FUNCTION ops.partition_default_guard() TO draqen_app;" + reset, "role-window"},
+		{"window never closed", f, set + lend, "role-window"},
+	}
+	for _, c := range cases {
+		if got := rules(lintTree(t, map[string]string{c.file: c.sql})); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
