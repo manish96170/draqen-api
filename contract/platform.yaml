@@ -13,7 +13,7 @@ paths:
       description: Shallow answer needs no database call; deep=true probes dependencies.
       x-auth: public
       x-module: platform
-      x-permissions: []
+      x-permissions: [none]
       x-entitlement: null
       x-cost: { base: 0 }
       x-idempotent: false
@@ -32,7 +32,7 @@ paths:
       description: Static build and contract version information.
       x-auth: public
       x-module: platform
-      x-permissions: []
+      x-permissions: [none]
       x-entitlement: null
       x-cost: { base: 0 }
       x-idempotent: false
