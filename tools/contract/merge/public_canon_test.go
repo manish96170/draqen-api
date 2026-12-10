@@ -91,11 +91,16 @@ func TestEncodedLongReferenceChainsFailFast(t *testing.T) {
 			t.Fatal(err)
 		}
 		var err error
-		d, alloc := measure(func() { _, err = Public(doc) })
+		var steps int
+		d, alloc := measure(func() { _, steps, err = public(doc) })
 		if ps, _ := err.(Problems); len(ps) != 1 || ps[0].Code != CodePublicUnprunable {
 			t.Fatalf("chain of %d: want one %s, got %#v", n, CodePublicUnprunable, err)
 		}
-		if d > 2*time.Second || alloc > 32<<20 {
+		// Fail fast by work, not by time: each path item costs at most maxChain+2 reference steps, however long its chain is.
+		if steps > n*(maxChain+2) {
+			t.Fatalf("chain of %d took %d reference steps, want at most %d (%d per path item)", n, steps, n*(maxChain+2), maxChain+2)
+		}
+		if alloc > 32<<20 || d > 30*time.Second {
 			t.Fatalf("chain of %d took %s and allocated %d MB", n, d, alloc>>20)
 		}
 	}
