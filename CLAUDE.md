@@ -36,7 +36,7 @@ Work is split into six lanes. Package ownership follows the feature id (`interna
 - Commits are Conventional Commits `type(scope): summary` with footer `Unit: <id>`. Never push to `main`.
 
 ## Commands
-- `make test` unit tests (race, shuffle, short); `make test-db` dbtests (docker, 20-25 min).
+- `make test` unit tests (race, shuffle, short); `make test-db` dbtests (docker, 20-25 min per shard; CI runs 4 shards in parallel, `make test-db SHARDS=4 SHARD=0` runs one, see `tools/dbshard`).
 - `make lint-platform` (migrationlint needs `origin/main`), `make lint-lines`, `make catalog-check`.
 - `make gen-platform` then `make check-gen` (same as `dq gen`, `dq gen --check`).
 - `make lint-golangci`: golangci-lint v2.15.0 (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0`).
@@ -51,7 +51,7 @@ Work is split into six lanes. Package ownership follows the feature id (`interna
 - GitHub Actions sometimes does not start on a push: push one empty commit, once.
 - gitleaks flags fake secrets in fixtures: assemble them at run time (string concatenation), never literal.
 - golangci-lint, gosec and staticcheck findings often show only in CI; run v2.15 locally when you can.
-- The `dbtest` job takes about 20-25 minutes; do not stack pushes while it runs.
+- The `dbtest` job is 4 parallel shards (`dbtest-shard`); the slowest takes about 20-30 minutes. Do not stack pushes while it runs.
 - Merge only on green CI and after an independent review. Do not approve deploy jobs.
 
 ## Hygiene (public repo)
