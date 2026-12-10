@@ -2,7 +2,7 @@
 -- tables add their one row. Foreign keys into later modules (workflows, statuses, issue types) are plain uuids.
 INSERT INTO workspace_languages (workspace_id, language_code, sort_key) VALUES (':WS:', 'en', 'a'), (':WS:', 'es', 'b') ON CONFLICT DO NOTHING;
 INSERT INTO terminology (workspace_id, term_key, language, singular, plural) VALUES (':WS:', 'issue', 'en', 'Ticket', 'Tickets') ON CONFLICT DO NOTHING;
-INSERT INTO workflow_transitions (id, workspace_id, workflow_id, from_status_id, to_status_id, sort_key) VALUES (md5(':WS:' || 'tr1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'st1')::uuid, md5(':WS:' || 'st2')::uuid, 'a') ON CONFLICT DO NOTHING;
+INSERT INTO workflow_transitions (id, workspace_id, workflow_id, from_status_id, to_status_id, sort_key) VALUES (md5(':WS:' || 'tr1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'st1')::uuid, md5(':WS:' || 'st2')::uuid, 'a') ON CONFLICT (id) DO NOTHING;
 INSERT INTO workflow_transition_acl (id, workspace_id, transition_id, subject_type, role_id) VALUES (md5(':WS:' || 'acl1')::uuid, ':WS:', md5(':WS:' || 'tr1')::uuid, 'role', md5(':WS:' || 'r_dev')::uuid) ON CONFLICT DO NOTHING;
 INSERT INTO workflow_gates (id, workspace_id, workflow_id, transition_id, gate_type, config) VALUES (md5(':WS:' || 'gt1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'tr1')::uuid, 'role_in', '{}') ON CONFLICT DO NOTHING;
 INSERT INTO team_issue_types (workspace_id, team_id, issue_type_id, workflow_id) VALUES (':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'it1')::uuid, md5(':WS:' || 'wf1')::uuid) ON CONFLICT DO NOTHING;

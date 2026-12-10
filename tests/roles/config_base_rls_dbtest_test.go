@@ -45,7 +45,7 @@ func (e *env) configFixtureRows(t testing.TB) {
 // instance-row and active-domain policies exist for the definer role only.
 func configRLSProblems(t testing.TB, e *env) []string {
 	var out []string
-	ref := column(t, e, `SELECT pg_get_expr(polqual, polrelid) || ' / ' || pg_get_expr(polwithcheck, polrelid) FROM pg_policy WHERE polrelid = 'config_epochs'::regclass AND polname = 'ws_isolation'`)
+	ref := column(t, e, `SELECT coalesce(pg_get_expr(polqual, polrelid), '') || ' / ' || coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy WHERE polrelid = 'config_epochs'::regclass AND polname = 'ws_isolation'`)
 	if len(ref) != 1 {
 		return []string{"no reference policy"}
 	}
@@ -53,7 +53,7 @@ func configRLSProblems(t testing.TB, e *env) []string {
 		if got := column(t, e, `SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE oid = $1::regclass`, tbl); got[0] != "truetrue" {
 			out = append(out, tbl+": RLS enabled+forced = "+got[0])
 		}
-		got := column(t, e, `SELECT pg_get_expr(polqual, polrelid) || ' / ' || pg_get_expr(polwithcheck, polrelid) FROM pg_policy WHERE polrelid = $1::regclass AND polname = 'ws_isolation' AND polcmd = '*' AND polpermissive AND polroles = '{0}'`, tbl)
+		got := column(t, e, `SELECT coalesce(pg_get_expr(polqual, polrelid), '') || ' / ' || coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy WHERE polrelid = $1::regclass AND polname = 'ws_isolation' AND polcmd = '*' AND polpermissive AND polroles = '{0}'`, tbl)
 		if len(got) != 1 || got[0] != ref[0] {
 			out = append(out, tbl+": tenant policy "+strings.Join(got, ";"))
 		}

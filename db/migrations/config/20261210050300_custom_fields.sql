@@ -4,7 +4,7 @@
 -- Foreign keys created here: the options and the layers to custom_field_defs, team_id to teams (identity). NOT created here (module issues adds them NOT VALID, then VALIDATE):
 -- field_configs.issue_type_id and effective_field_configs.issue_type_id to issue_types.
 -- Triggers: at most 200 non-archived custom fields per workspace (3.9; serialised by an advisory lock per workspace, the plan limit is the service), and an option belongs to a
--- field of type select or multiselect (3.10).
+-- field of type select or multiselect (3.10; a missing field is the job of the foreign key, so RLS refuses a row without a context first).
 -- field_configs: level is the generated column of 3.11; the unique key is NULLS NOT DISTINCT over (workspace_id, builtin_key, custom_field_id, team_id, issue_type_id); exactly one
 -- of builtin_key and custom_field_id; the status and category targets belong to required_mode = 'on_transition' only and are required there; a static default needs a value;
 -- editable_by is present exactly when edit_mode is 'restricted'. The GIN index on required_status_ids is in the late index file.
@@ -161,7 +161,7 @@ CREATE TRIGGER trg_custom_field_limit BEFORE INSERT OR UPDATE OF archived_at ON 
 
 CREATE FUNCTION config.trg_option_field_type() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM public.custom_field_defs d WHERE d.workspace_id = NEW.workspace_id AND d.id = NEW.field_id AND d.type IN ('select', 'multiselect')) THEN
+  IF EXISTS (SELECT 1 FROM public.custom_field_defs d WHERE d.workspace_id = NEW.workspace_id AND d.id = NEW.field_id AND d.type NOT IN ('select', 'multiselect')) THEN
     RAISE EXCEPTION 'options belong to a field of type select or multiselect' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
