@@ -4,7 +4,7 @@
 -- (teams, config, issues) are in the deferred-FK file of this module. No pauses_sla column on statuses (R3: the SLA pause toggle lives in sla_pause_rules).
 -- Constraint decisions: one live default status per workflow is EXCLUDE (workflow_id WITH =) WHERE (is_default AND deleted_at IS NULL), DEFERRABLE INITIALLY DEFERRED, so a publish
 -- can swap the default inside one transaction (a partial unique index cannot be deferred). Max 30 live statuses per workflow: trigger workflow.trg_status_cap, serialised on the
--- workflow row (FOR NO KEY UPDATE). is_duplicate_target is generated from system_key. Statuses are never hard deleted: no DELETE grant, an explicit REVOKE DELETE (soft delete through status_deletion_plans; the open item of the config rls-and-grants file). workflow_id of a status never changes, so it is not in the UPDATE list. workflows may be deleted only while unused (workflow.deleted of a never published workflow); the foreign keys refuse it otherwise.
+-- workflow row (FOR NO KEY UPDATE). is_duplicate_target is generated from system_key. Statuses are never hard deleted: no DELETE grant, an explicit REVOKE DELETE (soft delete through status_deletion_plans; the open item of the config rls-and-grants file). workflow_id of a status never changes, so it is not in the UPDATE list. workflows are archived (archived_at) and never hard deleted by the app role: their statuses cannot be deleted, so a delete could never succeed once a status exists (the workflow.deleted event of a never published workflow needs a privileged path, OPEN item of the PR).
 -- RLS (ENABLE, FORCE, canonical ws_isolation) and grants (draqen_app only) are at the end of this file.
 -- +goose Up
 CREATE SCHEMA IF NOT EXISTS workflow;
@@ -111,7 +111,7 @@ ALTER TABLE statuses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE statuses FORCE ROW LEVEL SECURITY;
 CREATE POLICY ws_isolation ON statuses USING (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid) WITH CHECK (workspace_id = nullif(current_setting('app.workspace_id', true), '')::uuid);
 REVOKE ALL ON workflows, statuses FROM PUBLIC;
-GRANT SELECT, INSERT, DELETE ON workflows TO draqen_app;
+GRANT SELECT, INSERT ON workflows TO draqen_app;
 GRANT UPDATE (name_i18n, name_default, description_i18n, seed_key, cloned_from_workflow_id, published_version, version, archived_at, updated_at) ON workflows TO draqen_app;
 GRANT SELECT, INSERT ON statuses TO draqen_app;
 GRANT UPDATE (name_i18n, name_default, description_i18n, category, color, customer_label, system_key, is_default, sort_key, seed_key, version, deleted_at, updated_at) ON statuses TO draqen_app;

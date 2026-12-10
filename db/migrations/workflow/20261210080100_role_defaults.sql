@@ -6,7 +6,7 @@
 -- Foreign keys created here: workspace, teams, issue_types, custom_field_defs and workspace_members. NOT created here: project_role_defaults.project_id to projects. The projects
 -- table belongs to module planning, which runs after workflow, so the later module adds the constraint NOT VALID, then VALIDATE (design note 5.3); the column and its index exist.
 -- Triggers (invoker): the field must be a role field; a field of type user holds at most one non-null user per scope (team, field, type; project, field). Writers of one scope are
--- serialised with a transaction advisory lock, so two concurrent inserts cannot both pass the count.
+-- serialised with a transaction advisory lock (a row without a workspace is left to NOT NULL and row level security), so two concurrent inserts cannot both pass the count.
 -- RLS (ENABLE, FORCE, canonical ws_isolation) and grants (draqen_app only) are at the end of this file.
 -- +goose Up
 CREATE TABLE team_role_defaults (
@@ -56,6 +56,9 @@ DECLARE
   v_role boolean;
   v_type text;
 BEGIN
+  IF NEW.workspace_id IS NULL THEN
+    RETURN NEW;
+  END IF;
   SELECT d.is_role_field, d.type INTO v_role, v_type FROM public.custom_field_defs d WHERE d.workspace_id = NEW.workspace_id AND d.id = NEW.field_id;
   IF v_role IS NOT TRUE THEN
     RAISE EXCEPTION 'the field of a role default must be a role field' USING ERRCODE = '23514';
@@ -77,6 +80,9 @@ DECLARE
   v_role boolean;
   v_type text;
 BEGIN
+  IF NEW.workspace_id IS NULL THEN
+    RETURN NEW;
+  END IF;
   SELECT d.is_role_field, d.type INTO v_role, v_type FROM public.custom_field_defs d WHERE d.workspace_id = NEW.workspace_id AND d.id = NEW.field_id;
   IF v_role IS NOT TRUE THEN
     RAISE EXCEPTION 'the field of a role default must be a role field' USING ERRCODE = '23514';

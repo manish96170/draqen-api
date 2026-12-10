@@ -1,14 +1,14 @@
 -- Config rows of one suite workspace (:WS:), idempotent, on top of the identity prerequisite (the suite user stands for u1). workspace_regional, branding and user_prefs are NOT here: the plans of those
--- tables add their one row. Foreign keys into later modules (workflows, statuses, issue types) are plain uuids.
+-- tables add their one row. The workflow wf1, its statuses st1 and st2 and the team_issue_types row come from the identity prerequisite.
 INSERT INTO workspace_languages (workspace_id, language_code, sort_key) VALUES (':WS:', 'en', 'a'), (':WS:', 'es', 'b') ON CONFLICT DO NOTHING;
 INSERT INTO terminology (workspace_id, term_key, language, singular, plural) VALUES (':WS:', 'issue', 'en', 'Ticket', 'Tickets') ON CONFLICT DO NOTHING;
 INSERT INTO workflow_transitions (id, workspace_id, workflow_id, from_status_id, to_status_id, sort_key) VALUES (md5(':WS:' || 'tr1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'st1')::uuid, md5(':WS:' || 'st2')::uuid, 'a') ON CONFLICT (id) DO NOTHING;
 INSERT INTO workflow_transition_acl (id, workspace_id, transition_id, subject_type, role_id) VALUES (md5(':WS:' || 'acl1')::uuid, ':WS:', md5(':WS:' || 'tr1')::uuid, 'role', md5(':WS:' || 'r_dev')::uuid) ON CONFLICT DO NOTHING;
 INSERT INTO workflow_gates (id, workspace_id, workflow_id, transition_id, gate_type, config) VALUES (md5(':WS:' || 'gt1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'tr1')::uuid, 'role_in', '{}') ON CONFLICT DO NOTHING;
-INSERT INTO team_issue_types (workspace_id, team_id, issue_type_id, workflow_id) VALUES (':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'it1')::uuid, md5(':WS:' || 'wf1')::uuid) ON CONFLICT DO NOTHING;
 INSERT INTO status_visibility (id, workspace_id, team_id, status_id, subject_type) VALUES (md5(':WS:' || 'sv1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'st1')::uuid, 'everyone') ON CONFLICT DO NOTHING;
 INSERT INTO status_deletion_plans (id, workspace_id, workflow_id, status_id, replacements, requested_by_id) VALUES (md5(':WS:' || 'sp1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'st1')::uuid, '[]', '00000000-0000-0000-0000-0000000000c9'::uuid) ON CONFLICT DO NOTHING;
 INSERT INTO custom_field_defs (id, workspace_id, key, type, name_i18n, sort_key) VALUES (md5(':WS:' || 'cf1')::uuid, ':WS:', 'severity', 'select', '{"en": "Severity"}', 'a') ON CONFLICT DO NOTHING;
+INSERT INTO custom_field_defs (id, workspace_id, key, type, name_i18n, sort_key, is_role_field) VALUES (md5(':WS:' || 'cf2')::uuid, ':WS:', 'dev_lead', 'user', '{"en": "Dev lead"}', 'b', true) ON CONFLICT DO NOTHING;
 INSERT INTO custom_field_options (id, workspace_id, field_id, key, label_i18n, sort_key) VALUES (md5(':WS:' || 'co1')::uuid, ':WS:', md5(':WS:' || 'cf1')::uuid, 'high', '{"en": "High"}', 'a') ON CONFLICT DO NOTHING;
 INSERT INTO field_configs (id, workspace_id, builtin_key) VALUES (md5(':WS:' || 'fc1')::uuid, ':WS:', 'title') ON CONFLICT DO NOTHING;
 INSERT INTO effective_field_configs (id, workspace_id, team_id, fields, source_map, fields_epoch, etag) VALUES (md5(':WS:' || 'ef1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, '{}', '{}', 1, 'e') ON CONFLICT DO NOTHING;

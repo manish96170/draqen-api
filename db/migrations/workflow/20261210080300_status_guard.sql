@@ -7,7 +7,7 @@
 -- data-model 02 3.1: the final status-deletion transaction takes FOR UPDATE and so waits for, or is waited for by, this write); rejects a missing or soft-deleted status
 -- (status_not_in_workflow, SQLSTATE 23514); requires statuses.workflow_id = team_issue_types.workflow_id for (team_id, issue_type_id) with the type enabled (otherwise
 -- status_not_in_workflow); and sets status_category from the status. The started_at, completed_at and canceled_at stamps then follow the category exactly as in the stub (RULE-13).
--- An UPDATE that changes only status_category (the recompute job) is not re-checked and keeps the stub stamps. During a workflow rebind both the old and the new workflow are valid
+-- A row without a workspace is not checked (NOT NULL and row level security refuse it with their own errors). An UPDATE that changes only status_category (the recompute job) is not re-checked and keeps the stub stamps. During a workflow rebind both the old and the new workflow are valid
 -- for the type: that is F06-41 (statuslock), not this unit; here the single bound workflow is required.
 -- +goose Up
 CREATE OR REPLACE FUNCTION issues.trg_status_guard() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
@@ -17,6 +17,9 @@ DECLARE
   v_deleted timestamptz;
   v_bound uuid;
 BEGIN
+  IF NEW.workspace_id IS NULL THEN
+    RETURN NEW;
+  END IF;
   IF TG_OP = 'INSERT' OR NEW.status_id IS DISTINCT FROM OLD.status_id OR NEW.team_id IS DISTINCT FROM OLD.team_id OR NEW.issue_type_id IS DISTINCT FROM OLD.issue_type_id THEN
     SELECT s.workflow_id, s.category, s.deleted_at INTO v_wf, v_cat, v_deleted FROM public.statuses s WHERE s.workspace_id = NEW.workspace_id AND s.id = NEW.status_id FOR KEY SHARE;
     IF NOT FOUND OR v_deleted IS NOT NULL THEN

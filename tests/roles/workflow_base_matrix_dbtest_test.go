@@ -3,7 +3,7 @@
 package roles
 
 // F06-01: rows of the shared grant matrix (TestGrantMatrix, TestEveryRelationIsAccountedFor) for the four tables of module workflow: draqen_app reads, inserts and updates the
-// listed columns, deletes everything but statuses; no other role holds a privilege.
+// listed columns, deletes the role defaults only (statuses and workflows are never hard deleted); no other role holds a privilege.
 func init() {
 	app := map[string][]string{
 		"workflows":             {"name_default", "archived_at", "published_version"},
@@ -19,7 +19,7 @@ func init() {
 	}
 	for t, cols := range app {
 		matrix = append(matrix, want{role: "draqen_app", rel: t, priv: "SELECT", allowed: true}, want{role: "draqen_app", rel: t, priv: "INSERT", allowed: true},
-			want{role: "draqen_app", rel: t, priv: "DELETE", allowed: t != "statuses"})
+			want{role: "draqen_app", rel: t, priv: "DELETE", allowed: t != "statuses" && t != "workflows"})
 		for _, c := range cols {
 			matrix = append(matrix, want{"draqen_app", t, "UPDATE", c, true})
 		}

@@ -4,6 +4,7 @@ package roles
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -40,14 +41,14 @@ func TestWorkflowRLS(t *testing.T) {
 	}
 }
 
-// F06-01: the grants are draqen_app only; nobody can DELETE a status (soft delete only); no role but draqen_app reads or writes the tables.
+// F06-01: the grants are draqen_app only; nobody can DELETE a status or a workflow (soft delete and archive only); no role but draqen_app reads or writes the tables.
 func TestWorkflowGrants(t *testing.T) {
 	e := setup(t)
 	for _, r := range column(t, e, `SELECT rolname FROM pg_roles WHERE rolname LIKE 'draqen\_%' AND rolname <> 'draqen_migrate' ORDER BY 1`) {
 		for _, tbl := range workflowTables {
 			for _, p := range []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"} {
 				got := column(t, e, `SELECT has_table_privilege($1, $2, $3)::text`, r, tbl, p)[0] == "true"
-				want := r == "draqen_app" && (p == "SELECT" || p == "INSERT" || (p == "DELETE" && tbl != "statuses"))
+				want := r == "draqen_app" && (p == "SELECT" || p == "INSERT" || (p == "DELETE" && strings.HasSuffix(tbl, "_defaults")))
 				if p == "UPDATE" {
 					got = column(t, e, `SELECT (has_any_column_privilege($1, $2, 'UPDATE') AND NOT has_table_privilege($1, $2, 'UPDATE'))::text`, r, tbl)[0] == "true"
 					want = r == "draqen_app"
