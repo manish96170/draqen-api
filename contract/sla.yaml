@@ -1,5 +1,1871 @@
-# Placeholder. Owner feature: F15. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F15 (F15-U18). Pasted from features/F15-sla-calendars.md section 4, see PASTE-LOG/sla.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen sla (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info:
+  title: Draqen SLA
+  version: 1.0.0
+  description: 'SLA policies, versions, escalations, applicability, pause rules, calendars, holidays, reports, ticket SLA detail and overrides (F15). Error codes added by this fragment (application/problem+json, code): sla_policy_in_use 409, sla_default_required 409, calendar_in_use 409, calendar_default_required 409, sla_target_inconsistent 422, sla_calendar_no_capacity 422, sla_horizon_exceeded 422 (preview only), sla_override_reason_required 422, sla_timer_not_overridable 409, forbidden_section 403, ics_invalid 422, ics_too_large 413. gate_failed is never returned. Limits sla.policies.max and sla.calendars.max answer 402 entitlement_required with extensions.limit.'
+servers:
+- {url: /v1}
+tags:
+- name: sla-policies
+  description: Policies, immutable versions, escalations and recalculation
+- name: sla-applicability
+  description: Applicability rules, resolution preview and pause rules
+- name: sla-calendars
+  description: Calendars, hours, holidays, presets, previews and team assignments
+- name: sla-reports
+  description: Compliance reports, live at-risk panel and export
+- name: sla-overrides
+  description: Ticket SLA detail, overrides and the override report
+paths:
+  /sla/policies:
+    get:
+      tags: [sla-policies]
+      operationId: listSlaPolicies
+      summary: List SLA policies
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: team policies plus workspace policies when include_workspace=true
+      - name: include_workspace
+        in: query
+        schema: {type: boolean, default: true}
+      - name: include_archived
+        in: query
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [sla-policies]
+      operationId: createSlaPolicy
+      summary: Create a policy with its first content version
+      description: 'Needs sla.policy.manage; a non-empty escalation_steps list additionally needs sla.escalation.manage (403 forbidden_section otherwise). Limit sla.policies.max: over the limit answers 402 entitlement_required with extensions.limit.'
+      x-permissions: [sla.policy.manage]  # also (AND, by body value or section): sla.escalation.manage (when escalation_steps is not empty)
+      x-entitlement: sla  # limit sla.policies.max
+      x-cost: {base: 10}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/policies/{policy_id}:
+    parameters:
+    - {$ref: '#/components/parameters/SlaPolicyId'}
+    get:
+      tags: [sla-policies]
+      operationId: getSlaPolicy
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 2}
+      parameters:
+      - name: include
+        in: query
+        schema: {type: string, enum: [open_counts]}
+        description: adds open_timer_count and by_metric
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [sla-policies]
+      operationId: updateSlaPolicyHeader
+      summary: Rename, enable/disable, set default (no new content version)
+      x-permissions: [sla.policy.manage]
+      x-entitlement: sla
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PolicyPatch'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/policies/{policy_id}/archive:
+    parameters:
+    - {$ref: '#/components/parameters/SlaPolicyId'}
+    post:
+      tags: [sla-policies]
+      operationId: archiveSlaPolicy
+      description: 409 sla_policy_in_use when a customer pin, tier pin, applicability rule or team_issue_types row references it, 409 sla_default_required for the default policy. Running timers keep their version.
+      x-permissions: [sla.policy.manage]
+      x-entitlement: sla
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: Archived
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Policy'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/policies/{policy_id}/versions:
+    parameters:
+    - {$ref: '#/components/parameters/SlaPolicyId'}
+    get:
+      tags: [sla-policies]
+      operationId: listSlaPolicyVersions
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyVersionPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [sla-policies]
+      operationId: publishSlaPolicyVersion
+      summary: Publish a new immutable content version (the only way to change targets, pause rules, flags, escalations)
+      description: 'Needs sla.policy.manage for targets/flags/pause_rules changes and sla.escalation.manage for escalation_steps changes
+
+        (server diffs against the current version; a changed section the caller may not edit returns 403 forbidden_section).
+
+        recalculate_open=true needs sla.recalculate and queues job sla.rebase_policy after commit.'
+      x-permissions: [sla.policy.manage]  # also (AND, by body value or section): sla.escalation.manage (when escalation_steps changed), sla.recalculate (when recalculate_open=true)
+      x-entitlement: sla
+      x-cost: {base: 10}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PublishVersion'}
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SlaPublishResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/policies/{policy_id}/versions/{content_version}:
+    parameters:
+    - {$ref: '#/components/parameters/SlaPolicyId'}
+    - name: content_version
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    get:
+      tags: [sla-policies]
+      operationId: getSlaPolicyVersion
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 3}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PolicyVersion'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/policies/{policy_id}/escalations:
+    parameters:
+    - {$ref: '#/components/parameters/SlaPolicyId'}
+    get:
+      tags: [sla-policies]
+      operationId: getSlaEscalations
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 2}
+      responses:
+        '200':
+          description: Steps of the current version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [content_version, steps]
+                properties:
+                  content_version: {type: integer}
+                  steps:
+                    type: array
+                    items: {$ref: '#/components/schemas/EscalationStep'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [sla-policies]
+      operationId: replaceSlaEscalations
+      summary: Replace the escalation ladder (publishes a new version copying everything else)
+      x-permissions: [sla.escalation.manage]
+      x-entitlement: sla
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_content_version, steps]
+              properties:
+                expected_content_version: {type: integer}
+                recalculate_open: {type: boolean, default: false}
+                change_note: {type: string, maxLength: 500}
+                steps:
+                  type: array
+                  maxItems: 48
+                  items: {$ref: '#/components/schemas/EscalationStep'}
+      responses:
+        '201':
+          description: Published
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SlaPublishResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/policies/{policy_id}/recalculate:
+    parameters:
+    - {$ref: '#/components/parameters/SlaPolicyId'}
+    post:
+      tags: [sla-policies]
+      operationId: recalculateSlaPolicy
+      summary: Repoint open timers of this policy to its current version (dry_run returns the preview)
+      description: 'Cost: 25 for dry_run, 100 otherwise; x-cost declares the higher.'
+      x-permissions: [sla.recalculate]
+      x-entitlement: sla
+      x-cost: {base: 100}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RecalcRequest'}
+      responses:
+        '200':
+          description: Preview (dry_run=true)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecalcPreview'}
+        '202':
+          description: Job queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecalcJob'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/applicability:
+    get:
+      tags: [sla-applicability]
+      operationId: getSlaApplicability
+      summary: Ordered applicability rules of one scope (workspace list when team_id omitted)
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 2}
+      parameters:
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicabilityList'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [sla-applicability]
+      operationId: replaceSlaApplicability
+      summary: Replace the whole ordered list of one scope (add, reorder, enable, edit in one call)
+      x-permissions: [sla.policy.manage]
+      x-entitlement: sla
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ApplicabilityReplace'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ApplicabilityList'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/resolve-preview:
+    post:
+      tags: [sla-applicability]
+      operationId: previewSlaResolution
+      summary: Which policy, calendar and targets would apply to a ticket (existing or synthetic) and why
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 25}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ResolvePreviewRequest'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ResolvePreview'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/pause-rules:
+    get:
+      tags: [sla-applicability]
+      operationId: listSlaWorkspacePauseRules
+      summary: Workspace-scope pause rules (status toggles)
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 2}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/PauseRule'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [sla-applicability]
+      operationId: replaceSlaWorkspacePauseRules
+      summary: Replace workspace-scope rules; queues sla.reevaluate_pause per changed status
+      description: Same writer as the workflow editor toggle (sla.SetStatusPause). Needs sla.policy.manage.
+      x-permissions: [sla.policy.manage]
+      x-entitlement: sla
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules:
+                  type: array
+                  maxItems: 100
+                  items: {$ref: '#/components/schemas/PauseRule'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/PauseRule'}
+                  affected_open_count: {type: integer}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars:
+    get:
+      tags: [sla-calendars]
+      operationId: listSlaCalendars
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: include_archived
+        in: query
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [sla-calendars]
+      operationId: createSlaCalendar
+      description: 'Limit sla.calendars.max: over the limit answers 402 entitlement_required with extensions.limit.'
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla  # limit sla.calendars.max (24x7 calendars do not count)
+      x-cost: {base: 10}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CalendarCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Calendar'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    get:
+      tags: [sla-calendars]
+      operationId: getSlaCalendar
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 3}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Calendar'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [sla-calendars]
+      operationId: updateSlaCalendar
+      summary: Name, description, time zone, is_24x7, is_default (swap default atomically)
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CalendarPatch'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Calendar'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [sla-calendars]
+      operationId: deleteSlaCalendar
+      description: Archives when open timers exist is NOT allowed; 409 calendar_in_use while referenced by tier, customer, assignment or open issue_sla; 409 calendar_default_required for the default.
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 5}
+      responses:
+        '204': {description: Deleted (archived and event sla_calendar.deleted)}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}/hours:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    put:
+      tags: [sla-calendars]
+      operationId: replaceSlaCalendarHours
+      summary: Replace the weekly pattern (bumps calendar version)
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, intervals]
+              properties:
+                expected_version: {type: integer}
+                intervals:
+                  type: array
+                  maxItems: 56
+                  items: {$ref: '#/components/schemas/HoursInterval'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Calendar'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}/holidays:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    get:
+      tags: [sla-calendars]
+      operationId: listSlaHolidays
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 2}
+      parameters:
+      - name: from
+        in: query
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/Holiday'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [sla-calendars]
+      operationId: upsertSlaHolidays
+      summary: Add or replace holidays by date (max 500 per call)
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 10}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, holidays]
+              properties:
+                expected_version: {type: integer}
+                holidays:
+                  type: array
+                  maxItems: 500
+                  items: {$ref: '#/components/schemas/Holiday'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Calendar'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}/holidays/{holiday_date}:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    - name: holiday_date
+      in: path
+      required: true
+      schema: {type: string, format: date}
+    delete:
+      tags: [sla-calendars]
+      operationId: deleteSlaHoliday
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 3}
+      responses:
+        '204': {description: Removed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}/holidays/import:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    post:
+      tags: [sla-calendars]
+      operationId: importSlaHolidays
+      summary: Import from ICS text, an uploaded file (files/presign flow), or a bundled preset
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 25}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source]
+              properties:
+                source: {type: string, enum: [ics_text, ics_file, preset]}
+                ics_text: {type: string, maxLength: 1048576}
+                file_id: {type: string, format: uuid}
+                preset_key: {type: string, maxLength: 64}
+                years_ahead: {type: integer, minimum: 1, maximum: 3, default: 3}
+                on_conflict: {type: string, enum: [skip, replace], default: skip}
+                dry_run: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [added, skipped, replaced]
+                properties:
+                  added: {type: integer}
+                  skipped: {type: integer}
+                  replaced: {type: integer}
+                  sample:
+                    type: array
+                    maxItems: 20
+                    items: {$ref: '#/components/schemas/Holiday'}
+                  calendar_version: {type: integer}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '413':
+          description: 'ics_too_large: the ICS text or file is over the limit'
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/holiday-presets:
+    get:
+      tags: [sla-calendars]
+      operationId: listSlaHolidayPresets
+      x-permissions: [sla.calendar.manage]
+      x-entitlement: sla
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, name, years]
+                      properties:
+                        key: {type: string}
+                        name: {type: string}
+                        years:
+                          type: array
+                          items: {type: integer}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}/preview:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    post:
+      tags: [sla-calendars]
+      operationId: previewSlaCalendar
+      summary: Compute the breach instant for a start and duration with a per-day breakdown (does not touch tickets)
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 25}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start_at, duration_s]
+              properties:
+                start_at: {type: string, format: date-time}
+                duration_s: {type: integer, minimum: 1, maximum: 31536000}
+                mode: {$ref: '#/components/schemas/TimeMode'}
+                draft: {$ref: '#/components/schemas/CalendarDraft'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CalendarPreview'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendars/{calendar_id}/recalculate:
+    parameters:
+    - {$ref: '#/components/parameters/SlaCalendarId'}
+    post:
+      tags: [sla-calendars]
+      operationId: recalculateSlaCalendar
+      summary: Re-derive due times of open timers that use this calendar (dry_run returns counts and samples)
+      description: 'Cost: 25 for dry_run, 100 otherwise; x-cost declares the higher.'
+      x-permissions: [sla.recalculate]
+      x-entitlement: sla
+      x-cost: {base: 100}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dry_run]
+              properties:
+                dry_run: {type: boolean}
+      responses:
+        '200':
+          description: Preview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecalcPreview'}
+        '202':
+          description: Job queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RecalcJob'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/calendar-assignments:
+    get:
+      tags: [sla-calendars]
+      operationId: listSlaCalendarAssignments
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 2}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/CalendarAssignment'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [sla-calendars]
+      operationId: replaceSlaCalendarAssignments
+      description: Needs sla.calendar.manage or team.settings.servicedesk.edit on every team touched.
+      x-permissions: [sla.calendar.manage]  # also (ANY of): team.settings.servicedesk.edit (on every team touched)
+      x-entitlement: sla
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nodes]
+              properties:
+                nodes:
+                  type: array
+                  items: {$ref: '#/components/schemas/CalendarAssignment'}
+                  maxItems: 200
+      responses:
+        '200': {description: OK}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/reports/summary:
+    get:
+      tags: [sla-reports]
+      operationId: getSlaReportSummary
+      summary: Compliance, breaches, averages and percentiles grouped by a dimension
+      x-permissions: [sla.report.read]
+      x-entitlement: sla
+      x-cost: {base: 50}
+      parameters:
+      - {$ref: '#/components/parameters/SlaReportFrom'}
+      - {$ref: '#/components/parameters/SlaReportTo'}
+      - {$ref: '#/components/parameters/SlaReportMetric'}
+      - name: group_by
+        in: query
+        schema: {type: string, enum: [none, team, policy, priority, customer, tier, assignee]}
+        description: tier is resolved from the customer's current tier at read time
+      - name: team_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - name: policy_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - name: priority
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: integer, minimum: 0, maximum: 4}
+          maxItems: 5
+      - name: customer_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - name: tier_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - name: assignee_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReportSummary'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/reports/trend:
+    get:
+      tags: [sla-reports]
+      operationId: getSlaReportTrend
+      x-permissions: [sla.report.read]
+      x-entitlement: sla
+      x-cost: {base: 50}
+      parameters:
+      - {$ref: '#/components/parameters/SlaReportFrom'}
+      - {$ref: '#/components/parameters/SlaReportTo'}
+      - {$ref: '#/components/parameters/SlaReportMetric'}
+      - name: granularity
+        in: query
+        schema: {type: string, enum: [day, week, month], default: day}
+      - name: team_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - name: policy_id
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, format: uuid}
+          maxItems: 100
+      - name: priority
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: integer}
+          maxItems: 5
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReportTrend'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/reports/at-risk:
+    get:
+      tags: [sla-reports]
+      operationId: getSlaReportAtRisk
+      summary: Live open tickets at risk or breached (reads issue_support.sla_state, never the rollup)
+      x-permissions: [sla.report.read]
+      x-entitlement: sla
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: state
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          items: {type: string, enum: [at_risk, breached]}
+          maxItems: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AtRiskPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/reports/export:
+    post:
+      tags: [sla-reports]
+      operationId: exportSlaReport
+      summary: CSV export job of the summary or trend (06 export_jobs)
+      x-permissions: [sla.report.read]
+      x-entitlement: sla
+      x-cost: {base: 100}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [report]
+              properties:
+                report: {type: string, enum: [summary, trend, overrides]}
+                params:
+                  type: object
+                  additionalProperties: true
+                  description: same query parameters as the matching GET
+                  maxProperties: 50
+      responses:
+        '202':
+          description: Export job
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [export_id]
+                properties:
+                  export_id: {type: string, format: uuid}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /sla/overrides:
+    get:
+      tags: [sla-overrides]
+      operationId: listSlaOverrides
+      summary: Override audit report (needs sla.report.read and sla.override scope)
+      x-permissions: [sla.report.read]  # also (AND, by body value or section): sla.override (scope)
+      x-entitlement: sla
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - {$ref: '#/components/parameters/SlaReportFrom'}
+      - {$ref: '#/components/parameters/SlaReportTo'}
+      - name: actor_id
+        in: query
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/SlaOverride'}
+                  page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{issue_id}/sla:
+    parameters:
+    - {$ref: '#/components/parameters/SlaIssueId'}
+    get:
+      tags: [sla-overrides]
+      operationId: getIssueSla
+      summary: Timers, pauses and overrides of one ticket (also available as include=sla on GET /v1/issues/{id})
+      description: Internal members need sla.read. Customers and guests get 403 here; they receive only the P-SLA projection on the issue object when customers.show_sla_due is true.
+      x-permissions: [sla.read]
+      x-entitlement: sla
+      x-cost: {base: 3}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssueSlaDetail'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{issue_id}/sla/override:
+    parameters:
+    - {$ref: '#/components/parameters/SlaIssueId'}
+    post:
+      tags: [sla-overrides]
+      operationId: overrideIssueSla
+      summary: Extend, reduce, stop, reset or resume a timer with a required reason (audited, level security)
+      x-permissions: [sla.override]
+      x-entitlement: sla
+      x-cost: {base: 5}
+      x-audit: security
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OverrideRequest'}
+      responses:
+        '200':
+          description: Updated timer
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OverrideResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  parameters:
+    SlaPolicyId:
+      name: policy_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SlaCalendarId:
+      name: calendar_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    SlaIssueId:
+      name: issue_id
+      in: path
+      required: true
+      description: UUID or identifier (DQ-123)
+      schema: {type: string}
+    SlaReportFrom:
+      name: from
+      in: query
+      required: true
+      schema: {type: string, format: date}
+      description: inclusive workspace-timezone date
+    SlaReportTo:
+      name: to
+      in: query
+      required: true
+      schema: {type: string, format: date}
+      description: inclusive; max range 800 days
+    SlaReportMetric:
+      name: metric
+      in: query
+      schema: {$ref: '#/components/schemas/Metric'}
+      description: default first_response
+  schemas:
+    Metric: {type: string, enum: [triage, first_response, resolution]}
+    TimeMode: {type: string, enum: [business, calendar]}
+    FilterWrapper:
+      type: object
+      required: [schema_version, filter]
+      properties:
+        schema_version: {const: 1}
+        filter: {type: object, additionalProperties: true, maxProperties: 50}
+    Target:
+      type: object
+      required: [priority]
+      properties:
+        priority: {type: integer, minimum: 0, maximum: 4}
+        issue_type_id: {type: [string, 'null'], format: uuid}
+        triage_s: {type: [integer, 'null'], minimum: 1}
+        triage_mode: {$ref: '#/components/schemas/TimeMode'}
+        first_response_s: {type: [integer, 'null'], minimum: 1}
+        first_response_mode: {$ref: '#/components/schemas/TimeMode'}
+        resolution_s: {type: [integer, 'null'], minimum: 1}
+        resolution_mode: {$ref: '#/components/schemas/TimeMode'}
+    PauseRule:
+      type: object
+      required: [kind, applies_to, reason_key]
+      properties:
+        id: {type: string, format: uuid}
+        scope: {type: string, enum: [workspace, policy_version], readOnly: true}
+        kind: {type: string, enum: [status, filter]}
+        status_id: {type: [string, 'null'], format: uuid}
+        filter:
+          oneOf:
+          - {$ref: '#/components/schemas/FilterWrapper'}
+          - {type: 'null'}
+        applies_to:
+          type: string
+          enum: [all, first_response, resolution, triage]
+          default: resolution
+        reason_key: {type: string, enum: [waiting_on_customer, waiting_on_third_party, custom]}
+        reason_label: {type: [string, 'null'], maxLength: 120}
+        position: {type: integer}
+        is_enabled: {type: boolean, default: true}
+        source: {type: string, enum: [workflow_editor, blueprint, policy], readOnly: true}
+    EscalationAction:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [notify, set_field, reassign, run_rule]}
+        targets:
+          type: array
+          items:
+            oneOf:
+            - {type: string, enum: [assignee, team_lead]}
+            - type: object
+              properties:
+                group_id: {type: string, format: uuid}
+            - type: object
+              properties:
+                channel_route_id: {type: string, format: uuid}
+          maxItems: 20
+        template: {type: string, default: sla_warning, maxLength: 255}
+        field: {type: string, enum: [priority]}
+        value:
+          oneOf:
+          - {type: integer, minimum: 0, maximum: 4}
+          - type: object
+            required: [relative]
+            properties:
+              relative: {type: integer, minimum: -4, maximum: 4}
+        to:
+          type: object
+          properties:
+            role_field: {type: string, enum: [team_lead]}
+            user_id: {type: string, format: uuid}
+        rule_id: {type: string, format: uuid}
+    EscalationStep:
+      type: object
+      required: [metric, trigger_kind, actions]
+      properties:
+        id: {type: string, format: uuid}
+        metric: {$ref: '#/components/schemas/Metric'}
+        trigger_kind: {type: string, enum: [percent, after_breach]}
+        percent: {type: [integer, 'null'], minimum: 1, maximum: 100}
+        offset_s: {type: [integer, 'null'], minimum: 1}
+        webhook_event: {type: [string, 'null'], enum: [high_risk, null]}
+        position: {type: integer}
+        actions:
+          type: object
+          required: [schema_version, items]
+          properties:
+            schema_version: {const: 1}
+            items:
+              type: array
+              maxItems: 8
+              items: {$ref: '#/components/schemas/EscalationAction'}
+    PolicyContent:
+      type: object
+      required: [targets]
+      properties:
+        reopen_behavior: {type: string, enum: [resume, restart], default: resume}
+        skip_first_response_if_staff_created: {type: boolean, default: true}
+        count_automated_replies: {type: boolean, default: false}
+        change_note: {type: [string, 'null'], maxLength: 500}
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 300
+          items: {$ref: '#/components/schemas/Target'}
+        pause_rules:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/PauseRule'}
+        escalation_steps:
+          type: array
+          maxItems: 48
+          items: {$ref: '#/components/schemas/EscalationStep'}
+    PolicyVersion:
+      allOf:
+      - {$ref: '#/components/schemas/PolicyContent'}
+      - type: object
+        required: [id, policy_id, content_version, created_by_id, created_at]
+        properties:
+          id: {type: string, format: uuid}
+          policy_id: {type: string, format: uuid}
+          content_version: {type: integer}
+          created_by_id: {type: string, format: uuid}
+          created_at: {type: string, format: date-time}
+    PolicyVersionPage:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/PolicyVersion'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    Policy:
+      type: object
+      required: [id, name, is_enabled, is_default, version, current_version, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        team_id: {type: [string, 'null'], format: uuid}
+        name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: [string, 'null'], maxLength: 1000}
+        is_enabled: {type: boolean}
+        is_default: {type: boolean}
+        version: {type: integer, description: header concurrency version}
+        current_version: {$ref: '#/components/schemas/PolicyVersion'}
+        open_timer_count: {type: integer}
+        open_timer_by_metric:
+          type: object
+          additionalProperties: {type: integer}
+        archived_at: {type: [string, 'null'], format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PolicyPage:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/Policy'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    PolicyCreate:
+      type: object
+      required: [name, content]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: string, maxLength: 1000}
+        team_id: {type: [string, 'null'], format: uuid}
+        is_enabled: {type: boolean, default: true}
+        is_default: {type: boolean, default: false}
+        content: {$ref: '#/components/schemas/PolicyContent'}
+    PolicyPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, minLength: 1, maxLength: 120}
+        description: {type: [string, 'null'], maxLength: 1000}
+        is_enabled: {type: boolean}
+        is_default: {type: boolean}
+    PublishVersion:
+      type: object
+      required: [expected_content_version, content]
+      properties:
+        expected_content_version: {type: integer}
+        recalculate_open: {type: boolean, default: false}
+        content: {$ref: '#/components/schemas/PolicyContent'}
+    SlaPublishResult:
+      type: object
+      required: [policy]
+      properties:
+        policy: {$ref: '#/components/schemas/Policy'}
+        recalculation:
+          oneOf:
+          - {$ref: '#/components/schemas/RecalcJob'}
+          - {type: 'null'}
+    RecalcRequest:
+      type: object
+      required: [dry_run]
+      properties:
+        dry_run: {type: boolean}
+        target_content_version: {type: integer, description: default current}
+    RecalcSample:
+      type: object
+      required: [issue_id, identifier, metric, old_due_at, new_due_at]
+      properties:
+        issue_id: {type: string, format: uuid}
+        identifier: {type: string}
+        metric: {$ref: '#/components/schemas/Metric'}
+        old_due_at: {type: [string, 'null'], format: date-time}
+        new_due_at: {type: [string, 'null'], format: date-time}
+        becomes_breached: {type: boolean}
+    RecalcPreview:
+      type: object
+      required: [open_count, by_metric, samples]
+      properties:
+        open_count: {type: integer}
+        by_metric:
+          type: object
+          additionalProperties: {type: integer}
+        would_breach_now: {type: integer, description: 'computed on the sample only, extrapolated flag below'}
+        extrapolated: {type: boolean}
+        samples:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/RecalcSample'}
+    RecalcJob:
+      type: object
+      required: [job_id, open_count]
+      properties:
+        job_id: {type: string, format: uuid}
+        open_count: {type: integer}
+    ApplicabilityRule:
+      type: object
+      required: [name, filter, policy_id]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 120}
+        filter: {$ref: '#/components/schemas/FilterWrapper'}
+        policy_id: {type: string, format: uuid}
+        is_enabled: {type: boolean, default: true}
+    ApplicabilityList:
+      type: object
+      required: [list_version, rules]
+      properties:
+        team_id: {type: [string, 'null'], format: uuid}
+        list_version: {type: string, description: opaque etag of ids + updated_at, maxLength: 255}
+        rules:
+          type: array
+          items: {$ref: '#/components/schemas/ApplicabilityRule'}
+        default_policy_id: {type: [string, 'null'], format: uuid}
+    ApplicabilityReplace:
+      type: object
+      required: [expected_list_version, rules]
+      properties:
+        team_id: {type: [string, 'null'], format: uuid}
+        expected_list_version: {type: string, maxLength: 255}
+        rules:
+          type: array
+          maxItems: 100
+          description: order = position
+          items: {$ref: '#/components/schemas/ApplicabilityRule'}
+    ResolvePreviewRequest:
+      type: object
+      properties:
+        issue_id: {type: string, maxLength: 64}
+        snapshot:
+          type: object
+          properties:
+            team_id: {type: string, format: uuid}
+            issue_type_id: {type: string, format: uuid}
+            priority: {type: integer, minimum: 0, maximum: 4}
+            customer_id: {type: [string, 'null'], format: uuid}
+            label_ids:
+              type: array
+              items: {type: string, format: uuid}
+              maxItems: 100
+            channel: {type: string, maxLength: 255}
+    ResolvePreview:
+      type: object
+      required: [trace]
+      properties:
+        policy:
+          oneOf:
+          - {$ref: '#/components/schemas/Policy'}
+          - {type: 'null'}
+        calendar_id: {type: [string, 'null'], format: uuid}
+        targets: {type: object, additionalProperties: true, description: per metric target_s and mode}
+        trace:
+          type: array
+          items:
+            type: object
+            required: [step, matched]
+            properties:
+              step:
+                type: string
+                enum: [customer_pin, tier_pin, applicability_team, applicability_workspace, team_issue_type, team_default, workspace_default, calendar_customer, calendar_tier, calendar_team, calendar_default]
+              matched: {type: boolean}
+              ref_id: {type: [string, 'null'], format: uuid}
+              note: {type: string}
+    Calendar:
+      type: object
+      required: [id, name, time_zone, is_24x7, is_default, version, intervals]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        time_zone: {type: string, description: IANA}
+        is_24x7: {type: boolean}
+        is_default: {type: boolean}
+        version: {type: integer}
+        intervals:
+          type: array
+          items: {$ref: '#/components/schemas/HoursInterval'}
+        holiday_count: {type: integer}
+        open_timer_count: {type: integer}
+        archived_at: {type: [string, 'null'], format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CalendarPage:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/Calendar'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    CalendarCreate:
+      type: object
+      required: [name, time_zone]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        description: {type: string, maxLength: 500}
+        time_zone: {type: string, maxLength: 64}
+        is_24x7: {type: boolean, default: false}
+        is_default: {type: boolean, default: false}
+        intervals:
+          type: array
+          maxItems: 56
+          items: {$ref: '#/components/schemas/HoursInterval'}
+    CalendarPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, minLength: 1, maxLength: 80}
+        description: {type: [string, 'null'], maxLength: 500}
+        time_zone: {type: string, maxLength: 64}
+        is_24x7: {type: boolean}
+        is_default: {type: boolean}
+    CalendarDraft:
+      type: object
+      description: unsaved edits used by the editor preview
+      properties:
+        time_zone: {type: string, maxLength: 64}
+        is_24x7: {type: boolean}
+        intervals:
+          type: array
+          items: {$ref: '#/components/schemas/HoursInterval'}
+          maxItems: 56
+        holidays:
+          type: array
+          items: {$ref: '#/components/schemas/Holiday'}
+          maxItems: 500
+    HoursInterval:
+      type: object
+      required: [weekday, start_minute, end_minute]
+      properties:
+        weekday: {type: integer, minimum: 1, maximum: 7, description: ISO 1=Mon}
+        start_minute: {type: integer, minimum: 0, maximum: 1439}
+        end_minute: {type: integer, minimum: 1, maximum: 1440}
+    Holiday:
+      type: object
+      required: [holiday_date, name]
+      properties:
+        holiday_date: {type: string, format: date}
+        name: {type: string, maxLength: 120}
+        kind: {type: string, enum: [closed, reduced], default: closed}
+        intervals:
+          type: array
+          items:
+            type: object
+            required: [start_minute, end_minute]
+            properties:
+              start_minute: {type: integer, minimum: 0, maximum: 1439}
+              end_minute: {type: integer, minimum: 1, maximum: 1440}
+          description: required when reduced
+          maxItems: 8
+        source: {type: string, enum: [manual, ics, preset], readOnly: true}
+    CalendarAssignment:
+      type: object
+      required: [team_id, calendar_id]
+      properties:
+        team_id: {type: string, format: uuid}
+        calendar_id: {type: [string, 'null'], format: uuid, description: null removes the assignment}
+    CalendarPreview:
+      type: object
+      required: [due_at, working_seconds, segments]
+      properties:
+        due_at: {type: string, format: date-time}
+        working_seconds: {type: integer}
+        segments:
+          type: array
+          items:
+            type: object
+            required: [date, start, end, seconds]
+            properties:
+              date: {type: string, format: date}
+              start: {type: string, format: date-time}
+              end: {type: string, format: date-time}
+              seconds: {type: integer}
+              note: {type: string, enum: [holiday_reduced, dst_gap, dst_overlap]}
+        skipped_days:
+          type: array
+          items:
+            type: object
+            properties:
+              date: {type: string, format: date}
+              reason: {type: string, enum: [weekend, holiday, closed]}
+        warnings:
+          type: array
+          items: {type: string, enum: [horizon_close, dst_transition_in_range]}
+    SlaPause:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        paused_at: {type: string, format: date-time}
+        resumed_at: {type: [string, 'null'], format: date-time}
+        reason_key: {type: string}
+        reason_label: {type: [string, 'null']}
+        status_id: {type: [string, 'null'], format: uuid}
+        work_s: {type: [integer, 'null']}
+    SlaOverride:
+      type: object
+      required: [id, issue_id, metric, action, reason, actor_id, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        issue_id: {type: string, format: uuid}
+        issue_identifier: {type: string}
+        metric: {$ref: '#/components/schemas/Metric'}
+        action: {type: string, enum: [extend, reduce, stop, reset, resume_stopped]}
+        delta_s: {type: [integer, 'null']}
+        reason: {type: string}
+        actor_id: {type: string, format: uuid}
+        before: {type: object, additionalProperties: true}
+        after: {type: object, additionalProperties: true}
+        created_at: {type: string, format: date-time}
+    IssueSlaTimer:
+      type: object
+      required: [id, metric, state, policy_id, content_version, calendar_id, time_mode, target_s, extension_s, started_at, version]
+      properties:
+        id: {type: string, format: uuid}
+        metric: {$ref: '#/components/schemas/Metric'}
+        state: {type: string, enum: [running, paused, met, stopped]}
+        stop_reason: {type: [string, 'null']}
+        policy_id: {type: string, format: uuid}
+        policy_name: {type: string}
+        content_version: {type: integer}
+        calendar_id: {type: string, format: uuid}
+        calendar_name: {type: string}
+        time_mode: {$ref: '#/components/schemas/TimeMode'}
+        target_s: {type: integer}
+        extension_s: {type: integer}
+        started_at: {type: string, format: date-time}
+        due_at:
+          type: [string, 'null']
+          format: date-time
+          description: stale while paused; clients must not count down
+        paused_since: {type: [string, 'null'], format: date-time}
+        paused_total_s: {type: integer}
+        breached_at: {type: [string, 'null'], format: date-time}
+        stopped_at: {type: [string, 'null'], format: date-time}
+        elapsed_s: {type: [integer, 'null']}
+        percent_used:
+          type: [integer, 'null']
+          description: server estimate at generated_at, running timers only
+        next_step:
+          type: [object, 'null']
+          properties:
+            pct: {type: [integer, 'null']}
+            at: {type: string, format: date-time}
+            kind: {type: string, enum: [percent, breach, after_breach]}
+        epoch: {type: integer}
+        version: {type: integer}
+    IssueSlaDetail:
+      type: object
+      required: [issue_id, sla_state, timers, generated_at]
+      properties:
+        issue_id: {type: string, format: uuid}
+        sla_state: {type: string, enum: [none, ok, at_risk, breached, paused]}
+        sla_due_at: {type: [string, 'null'], format: date-time}
+        generated_at: {type: string, format: date-time}
+        timers:
+          type: array
+          items: {$ref: '#/components/schemas/IssueSlaTimer'}
+        pauses:
+          type: array
+          items: {$ref: '#/components/schemas/SlaPause'}
+        overrides:
+          type: array
+          items: {$ref: '#/components/schemas/SlaOverride'}
+        can_override: {type: boolean}
+    OverrideRequest:
+      type: object
+      required: [metric, action, reason, expected_version]
+      properties:
+        metric: {$ref: '#/components/schemas/Metric'}
+        action: {type: string, enum: [extend, reduce, stop, reset, resume_stopped]}
+        delta_s:
+          type: integer
+          minimum: 60
+          maximum: 2592000
+          description: required for extend and reduce
+        reason: {type: string, minLength: 5, maxLength: 1000}
+        expected_version: {type: integer, description: issue_sla.version of the timer}
+    OverrideResult:
+      type: object
+      required: [timer, override]
+      properties:
+        timer: {$ref: '#/components/schemas/IssueSlaTimer'}
+        override: {$ref: '#/components/schemas/SlaOverride'}
+        sla_state: {type: string}
+        last_sync_id: {type: integer}
+    ReportRow:
+      type: object
+      required: [key, started_count, met_count, met_late_count, breached_count, stopped_count, canceled_count, at_risk_count, compliance]
+      properties:
+        key:
+          type: object
+          additionalProperties: true
+          description: dimension values (team_id, policy_id, priority, customer_id, tier_id, assignee_id) present per group_by
+        label: {type: string}
+        started_count: {type: integer}
+        met_count: {type: integer}
+        met_late_count: {type: integer}
+        breached_count: {type: integer}
+        stopped_count: {type: integer}
+        canceled_count:
+          type: integer
+          description: stopped timers with stop_reason canceled (subset of stopped_count)
+        at_risk_count: {type: integer}
+        compliance:
+          type: [number, 'null']
+          description: (met - met_late) / ((met - met_late) + breached); when setting sla.cancelled_in_compliance is true (met - met_late + canceled) / ((met - met_late + canceled) + breached); null when the denominator is 0
+        avg_elapsed_s: {type: [number, 'null']}
+        p50_s: {type: [number, 'null']}
+        p85_s: {type: [number, 'null']}
+        p95_s: {type: [number, 'null']}
+    ReportSummary:
+      type: object
+      required: [metric, totals, rows, as_of]
+      properties:
+        metric: {$ref: '#/components/schemas/Metric'}
+        totals: {$ref: '#/components/schemas/ReportRow'}
+        previous_period:
+          oneOf:
+          - {$ref: '#/components/schemas/ReportRow'}
+          - {type: 'null'}
+        rows:
+          type: array
+          items: {$ref: '#/components/schemas/ReportRow'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        restricted_hidden:
+          type: [object, 'null']
+          description: counts of timers on security-level issues the viewer cannot see (S1)
+          properties:
+            met_count: {type: integer}
+            breached_count: {type: integer}
+        as_of: {type: string, format: date-time}
+    ReportTrend:
+      type: object
+      required: [metric, granularity, points, as_of]
+      properties:
+        metric: {$ref: '#/components/schemas/Metric'}
+        granularity: {type: string}
+        points:
+          type: array
+          items:
+            allOf:
+            - {$ref: '#/components/schemas/ReportRow'}
+            - type: object
+              required: [period_start]
+              properties:
+                period_start: {type: string, format: date}
+        as_of: {type: string, format: date-time}
+    AtRiskPage:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [issue_id, identifier, title, sla_state, sla_due_at]
+            properties:
+              issue_id: {type: string, format: uuid}
+              identifier: {type: string}
+              title: {type: string}
+              team_id: {type: string, format: uuid}
+              priority: {type: integer}
+              assignee_id: {type: [string, 'null'], format: uuid}
+              customer_id: {type: [string, 'null'], format: uuid}
+              sla_state: {type: string, enum: [at_risk, breached]}
+              sla_due_at: {type: [string, 'null'], format: date-time}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
