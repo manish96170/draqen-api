@@ -78,7 +78,7 @@ func TestLintRunsAllAndReportsEveryFailure(t *testing.T) {
 	// The lint set grows with every lane that adds a lint, so the test asserts the required names (not a count) and that each line is a
 	// well-formed `go run ./tools/lint/<name> ...` call; extra lints are allowed.
 	required := []string{"smallfiles", "authzlint", "visibilitylint -require-registry", "rawsqllint", "clocklint", "flaglint", "tenantctxlint",
-		"cachekeylint", "lockorderlint", "neonlint", "providerimports", "migrationlint -base main"}
+		"cachekeylint", "lockorderlint", "neonlint", "providerimports", "systemrolelint", "migrationlint -base main"}
 	for _, line := range r.lines() {
 		if !strings.HasPrefix(line, "go run ./tools/lint/") {
 			t.Fatalf("malformed lint command %q in %v", line, r.lines())
