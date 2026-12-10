@@ -6,7 +6,7 @@ Status: planning/prototype. See [Status and licence](#status-and-licence).
 
 ## Go module path (deviation)
 
-The module path is `github.com/manish96170/draqen-api` (personal, generic product), not `github.com/draqen/draqen-api` as written in `docs/repo-layout.md`. The Go directive is `go 1.26.11` (a security patch floor: govulncheck reports standard-library vulnerabilities fixed up to go1.26.11; the minor 1.26 was forced by the OpenTelemetry dependency (`go.opentelemetry.io/otel/attribute`)).
+The module path is `github.com/manish96170/draqen-api` (personal, generic product), not `github.com/draqen/draqen-api` as written in `docs/repo-layout.md`. The Go directive is `go 1.26.12` (a security patch floor: govulncheck reports standard-library vulnerabilities fixed up to go1.26.12; the minor 1.26 was forced by the OpenTelemetry dependency (`go.opentelemetry.io/otel/attribute`)).
 
 ## Platform interfaces (F00-U00)
 
