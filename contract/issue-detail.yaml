@@ -1,5 +1,780 @@
-# Placeholder. Owner feature: F05. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F05 (F05-U14). Pasted from features/F05-issue-detail-collaboration.md section 4, see PASTE-LOG/issue-detail.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen issue-detail (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: { title: Draqen issue detail and collaboration, version: 1.0.0, description: "Issue detail: rich-text content, comments, reactions, files, attachments, checklist, worklogs, history, markdown export, capabilities (F05)" }
+servers: [{ url: /v1 }]
+tags:
+  - name: issue-content
+  - name: comments
+  - name: files
+  - name: attachments
+  - name: checklist
+  - name: worklogs
+  - name: issue-detail
+paths:
+  /issues/{ref}/content/{field}:
+    put:
+      tags: [issue-content]
+      operationId: putIssueContent
+      x-cost: { base: 5 }
+      x-idempotent: true
+      x-write-envelope: bare   # the response carries both `version` and `content_version`
+      summary: Autosave one rich-text section (description, acceptance criteria, resolution notes)
+      x-permissions: [issue.update]  # also: field.<field>.edit
+      x-entitlement: core
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: field, in: path, required: true, schema: { enum: [description, acceptance_criteria, resolution_notes] } }
+        - { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [json, expected_etag]
+              properties:
+                json: { $ref: '#/components/schemas/RichTextDoc' }
+                expected_etag: { type: [string, 'null'], description: 'etag from last read; null when the field was empty' }
+                keep_anchors: { type: array, items: { type: string, format: uuid }, description: 'commentAnchor mark ids the client intentionally keeps (new inline comment)' }
+      responses:
+        '200': { description: saved, content: { application/json: { schema: { $ref: '#/components/schemas/ContentSaved' } } } }
+        '409': { $ref: '#/components/responses/ContentConflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /issues/{ref}/description-versions:
+    get:
+      tags: [issue-content]
+      operationId: listTextVersions
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      x-permissions: [issue.description_history.read]
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: field, in: query, schema: { enum: [description, acceptance_criteria, resolution_notes], default: description } }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/TextVersionPage' } } } }
+  /issues/{ref}/description-versions/{seq}:
+    get:
+      tags: [issue-content]
+      operationId: getTextVersion
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [issue.description_history.read]
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: seq, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: field, in: query, schema: { enum: [description, acceptance_criteria, resolution_notes], default: description } }
+        - { name: format, in: query, schema: { enum: [json, markdown], default: json } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/TextVersion' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+  /issues/{ref}/description-versions/{seq}/restore:
+    post:
+      tags: [issue-content]
+      operationId: restoreTextVersion
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [issue.description_history.restore]  # also: field.<field>.edit
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: seq, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [field, expected_etag], properties: { field: { enum: [description, acceptance_criteria, resolution_notes] }, expected_etag: { type: [string, 'null'] } } } } }
+      responses:
+        '200': { description: restored, content: { application/json: { schema: { $ref: '#/components/schemas/ContentSaved' } } } }
+        '409': { $ref: '#/components/responses/ContentConflict' }
+  /issues/{ref}/comments:
+    get:
+      tags: [comments]
+      operationId: listComments
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      x-permissions: [comment.read.external]  # also: comment.read.internal
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: order, in: query, schema: { enum: [asc, desc], default: asc } }
+        - { name: visibility, in: query, schema: { enum: [all, internal, external], default: all } }
+        - { name: anchor, in: query, schema: { enum: [any, none, active, orphaned], default: any } }
+        - { name: resolved, in: query, schema: { type: boolean } }
+        - { name: format, in: query, schema: { enum: [json, markdown], default: json } }
+      responses:
+        '200': { description: root comments with first 20 replies each, content: { application/json: { schema: { $ref: '#/components/schemas/CommentPage' } } } }
+    post:
+      tags: [comments]
+      operationId: createComment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      x-write-envelope: bare
+      x-permissions: [comment.create.external]  # also: comment.create.internal, comment.inline.create
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CommentCreate' } } }
+      responses:
+        '201': { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/CommentWrite' } } } }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }  # validation_failed, or gate_failed with set_status_id
+  /issues/{ref}/comments/replies:
+    get:
+      tags: [comments]
+      operationId: listReplies
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      x-permissions: [comment.read.external]  # also: comment.read.internal
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: parent_comment_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/CommentPage' } } } }
+  /issues/{ref}/comments/seen:
+    post:
+      tags: [comments]
+      operationId: markCommentsSeen
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Customer read receipt for external comments (sets customer_seen_at once)
+      x-permissions: [comment.read.external]
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [comment_ids], properties: { comment_ids: { type: array, maxItems: 100, items: { type: string, format: uuid } } } } } }
+      responses:
+        '204': { description: ok }
+  /comments/{id}:
+    get:
+      tags: [comments]
+      operationId: getComment
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [comment.read.external]  # also: comment.read.internal
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+    patch:
+      tags: [comments]
+      operationId: updateComment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Edit body or change visibility (visibility change needs comment.visibility.change)
+      x-permissions: [comment.edit]  # also: comment.visibility.change
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              properties:
+                expected_version: { type: integer }
+                body: { $ref: '#/components/schemas/RichTextDoc' }
+                visibility: { enum: [internal, external] }
+                acknowledge_hidden_mentions: { type: boolean }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/CommentWrite' } } } }
+        '403': { description: forbidden or edit window closed (code edit_window_closed / visibility_locked), content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [comments]
+      operationId: deleteComment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [comment.delete]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      responses:
+        '200': { description: tombstoned (body removed for others), content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+  /comments/{id}/restore:
+    post:
+      tags: [comments]
+      operationId: restoreComment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Undo a delete (author or admin, within issues.trash_retention_days)
+      x-permissions: [comment.delete]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /comments/{id}/resolve:
+    post:
+      tags: [comments]
+      operationId: resolveThread
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [comment.thread.resolve]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { resolved: { type: boolean, default: true } } } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /reactions:
+    post:
+      tags: [comments]
+      operationId: addReaction
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Idempotent add
+      x-permissions: [comment.react]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReactionRef' } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ReactionSummary' } } } }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+    delete:
+      tags: [comments]
+      operationId: removeReaction
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [comment.react]
+      parameters:
+        - { name: target_type, in: query, required: true, schema: { enum: [issue, comment] } }
+        - { name: target_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: emoji, in: query, required: true, schema: { type: string, maxLength: 32 } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ReactionSummary' } } } }
+  /files/presign:
+    post:
+      tags: [files]
+      operationId: presignFile
+      x-entitlement: null
+      x-cost: { base: 10 }
+      x-write-envelope: bare
+      x-permissions: [attachment.upload]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/PresignRequest' } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/PresignResponse' } } } }
+        '413': { description: too large (code file_too_large, extensions.limit_bytes), content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /files/complete:
+    post:
+      tags: [files]
+      operationId: completeFile
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [attachment.upload]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [file_id], properties: { file_id: { type: string, format: uuid } } } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/File' } } } }
+        '409': { description: upload missing or size mismatch (codes upload_missing, size_mismatch), content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+        '422': { description: blocked type (code blocked_file_type), content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+  /files/{id}:
+    get:
+      tags: [files]
+      operationId: getFile
+      x-entitlement: null
+      x-cost: { base: 1 }
+      summary: Metadata, or 302 to a 60 s presigned GET when download=1 / inline=1
+      x-permissions: [attachment.read]  # also: attachment.read.internal
+      parameters:
+        - { $ref: '#/components/parameters/DetailResourceId' }
+        - { name: download, in: query, schema: { type: boolean } }
+        - { name: inline, in: query, schema: { type: boolean }, description: 'only for allow-listed image mime types' }
+      responses:
+        '200': { description: metadata, content: { application/json: { schema: { $ref: '#/components/schemas/File' } } } }
+        '302': { description: redirect to presigned GET, headers: { Location: { schema: { type: string, format: uri, pattern: '^https://', maxLength: 4096 } } } }
+        '403': { description: forbidden or file_infected, content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '423': { description: scan pending for a customer-type viewer (code scan_pending; Retry-After 5), content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+  /issues/{ref}/attachments:
+    get:
+      tags: [attachments]
+      operationId: listAttachments
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [attachment.read]  # also: attachment.read.internal
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' } ]
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Attachment' } } } } } } }
+    post:
+      tags: [attachments]
+      operationId: createAttachment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      x-write-envelope: bare
+      summary: Attach an uploaded file (file_id) or a link (url)
+      x-permissions: [attachment.upload]
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' }, { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AttachmentCreate' } } }
+      responses:
+        '201': { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/Attachment' } } } }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /attachments/{id}:
+    patch:
+      tags: [attachments]
+      operationId: updateAttachment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [attachment.visibility.set]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { visibility: { enum: [internal, customer] }, title: { type: string, maxLength: 255 } } } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Attachment' } } } }
+    delete:
+      tags: [attachments]
+      operationId: deleteAttachment
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [attachment.delete]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      responses:
+        '204': { description: soft-deleted }
+  /issues/{ref}/checklist:
+    get:
+      tags: [checklist]
+      operationId: listChecklist
+      x-entitlement: null
+      x-cost: { base: 1 }
+      x-permissions: [issue.read]
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' } ]
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/ChecklistItem' } } } } } } }
+    post:
+      tags: [checklist]
+      operationId: createChecklistItem
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [issue.checklist.manage]
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 1000 }, assignee_id: { type: [string, 'null'], format: uuid }, after_id: { type: [string, 'null'], format: uuid, description: 'insert after this item; null = first; omitted = last' } } } } }
+      responses:
+        '201': { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistItem' } } } }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /checklist-items/{id}:
+    patch:
+      tags: [checklist]
+      operationId: updateChecklistItem
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [issue.checklist.manage]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: { type: integer }
+                text: { type: string, minLength: 1, maxLength: 1000 }
+                is_done: { type: boolean }
+                assignee_id: { type: [string, 'null'], format: uuid }
+                after_id: { type: [string, 'null'], format: uuid }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistItem' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [checklist]
+      operationId: deleteChecklistItem
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [issue.checklist.manage]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      responses:
+        '204': { description: deleted }
+  /checklist-items/{id}/convert:
+    post:
+      tags: [checklist]
+      operationId: convertChecklistItem
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      summary: Create a sub-issue from the item (issues-core create) and remove or mark the item
+      x-permissions: [issue.checklist.manage]  # also: issue.create
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { issue_type_id: { type: string, format: uuid } } } } }
+      responses:
+        '201': { description: created, content: { application/json: { schema: { type: object, properties: { item: { $ref: '#/components/schemas/ChecklistItem' }, issue_id: { type: string, format: uuid }, identifier: { type: string } } } } } }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /issues/{ref}/worklogs:
+    get:
+      tags: [worklogs]
+      operationId: listWorklogs
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      x-permissions: [worklog.read]  # also: worklog.read.customer
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' }, { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' } ]
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/WorklogPage' } } } }
+    post:
+      tags: [worklogs]
+      operationId: createWorklog
+      x-cost: { base: 5 }
+      x-idempotent: true
+      x-write-envelope: bare
+      x-permissions: [worklog.create]  # also: worklog.visibility.set
+      x-entitlement: time_tracking
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' }, { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/WorklogInput' } } }
+      responses:
+        '201': { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/WorklogWrite' } } } }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+  /worklogs/{id}:
+    patch:
+      tags: [worklogs]
+      operationId: updateWorklog
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [worklog.edit]  # also: worklog.visibility.set
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      requestBody:
+        content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/WorklogInput' }, { type: object, required: [expected_version], properties: { expected_version: { type: integer } } } ] } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/WorklogWrite' } } } }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+    delete:
+      tags: [worklogs]
+      operationId: deleteWorklog
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-write-envelope: bare
+      x-permissions: [worklog.delete]
+      parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
+      responses:
+        '200': { description: deleted, content: { application/json: { schema: { $ref: '#/components/schemas/WorklogWrite' } } } }
+  /issues/{ref}/events:
+    get:
+      tags: [issue-detail]
+      operationId: listIssueEvents
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      x-permissions: [issue.history.read]
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: filter, in: query, schema: { enum: [all, comments, changes], default: all } }
+        - { name: actor_type, in: query, schema: { type: array, items: { enum: [user, api_key, app, rule, loop, integration, sync, import, system, share_link] } } }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+      responses:
+        '200': { description: newest first, content: { application/json: { schema: { $ref: '#/components/schemas/EventPage' } } } }
+  /issues/{ref}/markdown:
+    get:
+      tags: [issue-detail]
+      operationId: getIssueMarkdown
+      x-entitlement: null
+      x-cost: { base: 5 }
+      summary: One issue as Markdown for Copy everything as Markdown (batch 33 proposal, F05-U37). Same visibility predicate as the detail; never returns what the viewer cannot read
+      x-permissions: [issue.read]
+      parameters:
+        - { $ref: '#/components/parameters/DetailIssueRef' }
+        - { name: include, in: query, schema: { type: array, items: { enum: [comments, sub_issues, relations, properties, acceptance_criteria, resolution_notes] }, default: [properties, acceptance_criteria] } }
+      responses:
+        '200': { description: Markdown, content: { text/markdown: { schema: { type: string, maxLength: 204800 } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { description: 'too_large (over 200 KB; omit comments), validation_failed', content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+  /issues/{ref}/capabilities:
+    get:
+      tags: [issue-detail]
+      operationId: getIssueCapabilities
+      x-entitlement: null
+      x-cost: { base: 1 }
+      summary: Effective switches, limits and per-section permissions for the viewer (drives hidden/disabled UI)
+      x-permissions: [issue.read]
+      parameters: [ { $ref: '#/components/parameters/DetailIssueRef' } ]
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Capabilities' } } } }
+components:
+  parameters:
+    DetailIssueRef:
+      name: ref
+      in: path
+      required: true
+      description: issue UUID, identifier (DQ-123) or an old key
+      schema: { type: string }
+    DetailResourceId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    ContentConflict: { description: 'etag mismatch; extensions.current holds json, text, etag, editor', content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
+  schemas:
+    RichTextDoc:
+      type: object
+      required: [schema, doc]
+      properties:
+        schema: { const: 1 }
+        doc: { type: object, maxProperties: 16, description: 'ProseMirror JSON, node whitelist in section 8.1', required: [type], properties: { type: { const: doc }, content: { type: array } } }
+    RichTextValue:
+      type: object
+      properties:
+        json: { $ref: '#/components/schemas/RichTextDoc' }
+        text: { type: string, maxLength: 1048576 }
+        markdown: { type: string, maxLength: 1048576, description: 'only with ?format=markdown' }
+        etag: { type: string, maxLength: 64 }
+    ContentSaved:
+      type: object
+      properties:
+        success: { type: boolean }
+        field: { enum: [description, acceptance_criteria, resolution_notes] }
+        content: { $ref: '#/components/schemas/RichTextValue' }
+        version: { type: integer, description: issue scalar version (unchanged by a content save, R2-O1) }
+        content_version: { type: integer, description: issues.content_version after the save (R2-O1) }
+        text_version_seq: { type: [integer, 'null'], description: 'seq of the history row written, null when coalesced' }
+        orphaned_comment_ids: { type: array, items: { type: string, format: uuid } }
+        last_sync_id: { type: integer }
+    TextVersion:
+      type: object
+      properties:
+        seq: { type: integer }
+        field: { type: string }
+        reason: { enum: [edit, restore, import, sync] }
+        editor: { $ref: '#/components/schemas/ActorRef' }
+        created_at: { type: string, format: date-time }
+        content: { $ref: '#/components/schemas/RichTextValue' }
+    TextVersionPage:
+      type: object
+      properties:
+        nodes: { type: array, items: { $ref: '#/components/schemas/TextVersion' } }
+        page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
+    ActorRef:
+      type: object
+      properties:
+        type: { enum: [user, customer, api_key, app, rule, loop, integration, sync, import, system, share_link] }
+        id: { type: [string, 'null'], format: uuid }
+        name: { type: [string, 'null'] }
+        avatar_url: { type: [string, 'null'], format: uri, pattern: '^https://', maxLength: 2000 }
+    CommentCreate:
+      type: object
+      required: [visibility, body]
+      properties:
+        visibility: { enum: [internal, external] }
+        body: { $ref: '#/components/schemas/RichTextDoc' }
+        parent_comment_id: { type: [string, 'null'], format: uuid }
+        anchor:
+          type: [object, 'null']
+          required: [field, mark_id, quote]
+          properties: { field: { enum: [description, acceptance_criteria, resolution_notes] }, mark_id: { type: string, format: uuid }, quote: { type: string, maxLength: 500 } }
+        attachment_file_ids: { type: array, maxItems: 10, items: { type: string, format: uuid } }
+        canned_response_id: { type: [string, 'null'], format: uuid, description: 'audit only; body already rendered by client from canned.Render' }
+        acknowledge_hidden_mentions: { type: boolean, default: false }
+        set_status_id: { type: [string, 'null'], format: uuid, description: 'Send and set status (one atomic request; gates apply, 422 gate_failed)' }
+        source: { enum: [web, api, slack, teams], default: web }
+    Comment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        issue_id: { type: string, format: uuid }
+        parent_comment_id: { type: [string, 'null'], format: uuid }
+        author: { $ref: '#/components/schemas/ActorRef' }
+        visibility: { enum: [internal, external] }
+        body: { $ref: '#/components/schemas/RichTextValue' }
+        source: { type: string }
+        source_lang: { type: [string, 'null'] }
+        anchor: { type: [object, 'null'], properties: { field: { type: string }, mark_id: { type: string }, quote: { type: string }, state: { enum: [active, orphaned] } } }
+        is_deleted: { type: boolean }
+        edited_at: { type: [string, 'null'], format: date-time }
+        resolved_at: { type: [string, 'null'], format: date-time }
+        resolved_by_id: { type: [string, 'null'], format: uuid }
+        customer_seen_at: { type: [string, 'null'], format: date-time }
+        reactions: { type: array, items: { $ref: '#/components/schemas/ReactionSummaryItem' } }
+        attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+        reply_count: { type: integer }
+        replies: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+        replies_next: { type: [string, 'null'] }
+        can: { type: object, properties: { edit: { type: boolean }, delete: { type: boolean }, resolve: { type: boolean }, react: { type: boolean }, change_visibility: { type: boolean } } }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CommentPage:
+      type: object
+      properties:
+        nodes: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+        page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
+    CommentWrite:
+      type: object
+      properties:
+        success: { type: boolean }
+        comment: { $ref: '#/components/schemas/Comment' }
+        warnings: { type: array, items: { type: object, properties: { code: { type: string }, user_id: { type: string, format: uuid } } } }
+        issue: { type: object, description: 'present when set_status_id was applied' }
+        last_sync_id: { type: integer }
+    ReactionRef:
+      type: object
+      required: [target_type, target_id, emoji]
+      properties: { target_type: { enum: [issue, comment] }, target_id: { type: string, format: uuid }, emoji: { type: string, minLength: 1, maxLength: 32 } }
+    ReactionSummaryItem:
+      type: object
+      properties: { emoji: { type: string }, count: { type: integer }, mine: { type: boolean }, sample_user_ids: { type: array, items: { type: string, format: uuid }, description: 'staff viewers only; omitted for customers and guests (R3B-S1)' } }
+    ReactionSummary:
+      type: object
+      properties: { target_type: { type: string }, target_id: { type: string, format: uuid }, reactions: { type: array, items: { $ref: '#/components/schemas/ReactionSummaryItem' } }, last_sync_id: { type: integer } }
+    PresignRequest:
+      type: object
+      required: [filename, size_bytes, content_type, sha256_base64]
+      properties:
+        filename: { type: string, maxLength: 255 }
+        size_bytes: { type: integer, minimum: 1, maximum: 104857600, description: 'at most files.max_upload_bytes of the workspace (10 MiB default, 25 MiB workspace cap); 104857600 is the instance cap (RULE-30)' }
+        content_type: { type: string, maxLength: 255 }
+        sha256_base64: { type: string, minLength: 44, maxLength: 44, pattern: '^[A-Za-z0-9+/]{43}=$', description: 'base64 SHA-256 of the bytes; signed into the presigned PUT as its SHA-256 checksum header' }
+        purpose: { enum: [attachment, editor_image], default: attachment }
+        issue_id: { type: string, description: 'uuid or key; authorises the upload and applies per-issue limits' }
+        source: { enum: [ui, paste, camera, api], default: ui }
+    PresignResponse:
+      type: object
+      properties:
+        file_id: { type: string, format: uuid }
+        method: { const: PUT }
+        url: { type: string, format: uri, pattern: '^https://', maxLength: 4096, readOnly: true, description: 'presigned PUT URL, valid 10 minutes' }
+        headers: { type: object, additionalProperties: { type: string } }
+        expires_at: { type: string, format: date-time }
+        max_bytes: { type: integer }
+    File:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer }
+        width: { type: [integer, 'null'] }
+        height: { type: [integer, 'null'] }
+        scan_status: { enum: [pending, clean, infected, error, skipped] }
+        status: { enum: [pending, uploaded, deleted] }
+        thumbnail_url: { type: [string, 'null'], format: uri, pattern: '^https://', maxLength: 4096, readOnly: true, description: 'present only for images, signed 5 min' }
+    AttachmentCreate:
+      type: object
+      required: [kind]
+      properties:
+        kind: { enum: [file, link] }
+        file_id: { type: string, format: uuid }
+        url: { type: string, format: uri, pattern: '^https://', maxLength: 2000 }
+        title: { type: string, maxLength: 255 }
+        visibility: { enum: [internal, customer], default: internal }
+        source: { enum: [upload, paste], default: upload }
+    Attachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        issue_id: { type: string, format: uuid }
+        comment_id: { type: [string, 'null'], format: uuid }
+        kind: { enum: [file, link] }
+        file: { oneOf: [ { $ref: '#/components/schemas/File' }, { type: 'null' } ] }
+        url: { type: [string, 'null'], format: uri, pattern: '^https://', maxLength: 2000 }
+        title: { type: [string, 'null'], maxLength: 255 }
+        visibility: { enum: [internal, customer] }
+        created_by: { $ref: '#/components/schemas/ActorRef' }
+        created_at: { type: string, format: date-time }
+    ChecklistItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        issue_id: { type: string, format: uuid }
+        text: { type: string, maxLength: 1000 }
+        is_done: { type: boolean }
+        assignee_id: { type: [string, 'null'], format: uuid }
+        done_at: { type: [string, 'null'], format: date-time }
+        done_by_id: { type: [string, 'null'], format: uuid }
+        sort_key: { type: string }
+        converted_issue: { type: [object, 'null'], properties: { id: { type: string }, identifier: { type: string } } }
+        version: { type: integer }
+    WorklogInput:
+      type: object
+      properties:
+        seconds: { type: integer, minimum: 1, maximum: 604800 }
+        started_at: { type: string, format: date-time }
+        description: { type: [string, 'null'], maxLength: 4000 }
+        is_billable: { type: boolean }
+        is_customer_visible: { type: boolean }
+        remaining_estimate_after_s: { type: [integer, 'null'], minimum: 0, description: 'only honoured when time_tracking.remaining_mode=manual' }
+    Worklog:
+      allOf:
+        - $ref: '#/components/schemas/WorklogInput'
+        - type: object
+          properties: { id: { type: string, format: uuid }, issue_id: { type: string, format: uuid }, user: { $ref: '#/components/schemas/ActorRef' }, started_on: { type: string, format: date }, version: { type: integer }, can: { type: object, properties: { edit: { type: boolean }, delete: { type: boolean } } } }
+    WorklogPage:
+      type: object
+      properties:
+        nodes: { type: array, items: { $ref: '#/components/schemas/Worklog' } }
+        totals: { type: object, properties: { time_spent_s: { type: integer }, original_estimate_s: { type: [integer, 'null'] }, remaining_estimate_s: { type: [integer, 'null'] }, rollup_time_spent_s: { type: integer }, customer_visible_s: { type: integer } } }
+        page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
+    WorklogWrite:
+      type: object
+      properties:
+        success: { type: boolean }
+        worklog: { $ref: '#/components/schemas/Worklog' }
+        issue_time: { type: object, properties: { time_spent_s: { type: integer }, remaining_estimate_s: { type: [integer, 'null'] }, rollup_time_spent_s: { type: integer } } }
+        last_sync_id: { type: integer }
+    EventPage:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              type: { type: string }
+              actor: { $ref: '#/components/schemas/ActorRef' }
+              origin: { type: [object, 'null'] }
+              payload: { type: object, additionalProperties: true }
+              updated_from: { type: [object, 'null'] }
+              subject_type: { type: [string, 'null'] }
+              subject_id: { type: [string, 'null'], format: uuid }
+              change_group_id: { type: string, format: uuid }
+              created_at: { type: string, format: date-time }
+        page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
+    Capabilities:
+      type: object
+      properties:
+        comment_settings:
+          type: object
+          properties:
+            allow_threads: { type: boolean }
+            allow_reactions: { type: boolean }
+            allow_edit_window_minutes: { type: integer }
+            allow_delete: { type: boolean }
+            allow_resolve: { type: boolean }
+            allow_canned: { type: boolean }
+            allow_translate: { type: boolean }
+            allow_inline: { type: boolean }
+            default_visibility: { enum: [last_used, internal, external] }
+        limits: { type: object, properties: { max_upload_bytes: { type: integer }, max_attachments_per_issue: { type: integer }, max_checklist_items: { type: integer }, blocked_extensions: { type: array, items: { type: string } } } }
+        sections: { type: object, additionalProperties: { type: object, properties: { visible: { type: boolean }, editable: { type: boolean }, required: { type: boolean } } } }
+        can: { type: object, additionalProperties: { type: boolean }, description: 'keys: comment_internal, comment_external, inline_comment, upload, worklog_create, relation_manage, checklist_manage, subscriber_manage, history_read, description_history, visibility_set, reopen, translate, canned' }
+        time_tracking: { type: object, properties: { remaining_mode: { enum: [manual, auto] }, customer_visible_worklogs: { type: boolean } } }
+        duplicate_behavior: { enum: [move_and_link, link_only, 'off'] }
+        assignee_display: { enum: [names, team, hidden] }
