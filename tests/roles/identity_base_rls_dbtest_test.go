@@ -68,8 +68,8 @@ func TestIdentityRLSEnabledForcedAndPolicy(t *testing.T) {
 		t.Fatalf("reference policy: %v", ref)
 	}
 	tenant := idTenantTables(t)
-	if len(tenant) != 34 {
-		t.Errorf("%d tenant tables, want 34", len(tenant))
+	if len(tenant) != 36 {
+		t.Errorf("%d tenant tables, want 36", len(tenant))
 	}
 	for _, tbl := range tenant {
 		if got := column(t, e, `SELECT relrowsecurity::text || relforcerowsecurity::text FROM pg_class WHERE oid = $1::regclass`, tbl); got[0] != "truetrue" {

@@ -27,8 +27,9 @@ const (
 )
 
 var identityPlans = map[string]string{
-	"access_requests": `INSERT INTO public.access_requests (id, workspace_id, requester_user_id, resource_type, resource_key, reason) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("u3") + `, 'team', ` + rnd + `, 'probe')`,
-	"access_reviews":  `INSERT INTO public.access_reviews (id, workspace_id, period_start, period_end) VALUES (gen_random_uuid(), ` + w0 + `, now() - interval '90 days', now())`,
+	"access_requests":     `INSERT INTO public.access_requests (id, workspace_id, requester_user_id, resource_type, resource_key, reason) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("u3") + `, 'team', ` + rnd + `, 'probe')`,
+	"access_review_items": `INSERT INTO public.access_review_items (id, workspace_id, review_id, kind, detail) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("rev1") + `, 'member', '{}')`,
+	"access_reviews":      `INSERT INTO public.access_reviews (id, workspace_id, period_start, period_end) VALUES (gen_random_uuid(), ` + w0 + `, now() - interval '90 days', now())`,
 	"api_key_teams": cte("k", "api_keys", "owner_user_id, name, prefix, key_hash, created_by_id", user1+`, 'p', 'p', `+hash+`, `+user1) +
 		`INSERT INTO public.api_key_teams (workspace_id, api_key_id, team_id) SELECT ` + w0 + `, id, ` + pid("t2") + ` FROM k`,
 	"api_keys": `INSERT INTO public.api_keys (id, workspace_id, owner_user_id, name, prefix, key_hash, created_by_id) VALUES (gen_random_uuid(), ` + w0 + `, ` + user1 + `, 'p', 'p', ` + hash + `, ` + user1 + `)`,
@@ -42,6 +43,7 @@ var identityPlans = map[string]string{
 	"elevations":        cte("r", "roles", newRole, newRoleV) + `INSERT INTO public.elevations (id, workspace_id, user_id, role_id, reason, expires_at) SELECT gen_random_uuid(), ` + w0 + `, ` + pid("u3") + `, id, 'probe', now() + interval '1 hour' FROM r`,
 	"group_members":     cte("g", "groups", "name", rnd) + `INSERT INTO public.group_members (workspace_id, group_id, user_id, member_type) SELECT ` + w0 + `, id, ` + user1 + `, 'internal' FROM g`,
 	"groups":            `INSERT INTO public.groups (id, workspace_id, name) VALUES (gen_random_uuid(), ` + w0 + `, ` + rnd + `)`,
+	"invitation_shares": `INSERT INTO public.invitation_shares (id, workspace_id, invitation_id, issue_id) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("ginv1") + `, gen_random_uuid())`,
 	"invitation_teams": cte("i", "invitations", "email, member_type, role_id, token_hash, invited_by_id", rnd+`, 'internal', `+pid("r_dev")+`, `+hash+`, `+user1) +
 		`INSERT INTO public.invitation_teams (workspace_id, invitation_id, team_id) SELECT ` + w0 + `, id, ` + pid("t2") + ` FROM i`,
 	"invitations":         `INSERT INTO public.invitations (id, workspace_id, email, member_type, role_id, token_hash, invited_by_id) VALUES (gen_random_uuid(), ` + w0 + `, ` + rnd + ` || '@example.test', 'internal', ` + pid("r_dev") + `, ` + hash + `, ` + user1 + `)`,

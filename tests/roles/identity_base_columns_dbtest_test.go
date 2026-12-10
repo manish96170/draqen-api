@@ -79,18 +79,15 @@ func TestIdentityColumnsMatchTheDataModel(t *testing.T) {
 			t.Errorf("unexpected column: %s", l)
 		}
 	}
-	if n := len(identityTables(t)); n != 44 {
-		t.Errorf("%d identity tables in the expectation, want 44 (43 of the row and api_key_teams)", n)
+	if n := len(identityTables(t)); n != 46 {
+		t.Errorf("%d identity tables in the expectation, want 46 (43 of the F02-48 row, api_key_teams, and invitation_shares and access_review_items of F02-02)", n)
 	}
 }
 
-// The generated seat column holds status = 'active' (4.1.1) and the two tables of F02-02 do not exist yet.
-func TestIdentityGeneratedAndAbsent(t *testing.T) {
+// The generated seat column holds status = 'active' (4.1.1); the two tables of F02-02 exist since that unit (identityTables covers them).
+func TestIdentityGeneratedColumn(t *testing.T) {
 	e := setup(t)
 	if got := column(t, e, `SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum WHERE d.adrelid = 'workspace_members'::regclass AND a.attname = 'counts_as_seat'`); len(got) != 1 || got[0] != "(status = 'active'::text)" {
 		t.Errorf("counts_as_seat expression: %v", got)
-	}
-	if got := column(t, e, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('invitation_shares', 'access_review_items')`); len(got) != 0 {
-		t.Errorf("tables of F02-02 exist: %v", got)
 	}
 }
