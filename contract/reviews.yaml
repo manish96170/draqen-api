@@ -329,7 +329,8 @@ paths:
       tags: [reviews]
       summary: "Submit a review (approve, request changes or comment) with optional pending inline comments"
       description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account). Atom by event: review.comment for event=comment, review.approve for approve and request_changes; the handler enforces the choice."
-      x-permissions: [review.comment]  # also (by event; approve and request_changes need): review.approve
+      x-permissions: [review.comment, review.approve]
+      x-permissions-mode: all
       x-entitlement: reviews
       x-cost: {base: 5}
       parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
@@ -590,7 +591,8 @@ paths:
       tags: [reviews]
       summary: "Rich PR panel data for an issue (mirror only, available in mode list and above)"
       description: "Data source: mirror (our database only, no provider call). Needs both issue.git_link.read and review.read."
-      x-permissions: [issue.git_link.read]  # also (ALL of): review.read
+      x-permissions: [issue.git_link.read, review.read]
+      x-permissions-mode: all
       x-entitlement: reviews
       x-cost: {base: 1}
       parameters: [{name: issue_id, in: path, required: true, schema: {type: string, format: uuid}}]
