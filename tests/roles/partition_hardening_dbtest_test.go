@@ -18,7 +18,7 @@ import (
 
 // The migration starts the counter from the catalog: it is applied here AFTER rows were written to two DEFAULT partitions (the run of every earlier migration).
 func TestU67GateStartsFromTheDefaultPartitionsAsTheyAre(t *testing.T) {
-	e := setupFS(t, copyWithout(t, "20260101000820_", "20261210020100_", "20261210020200_", "20261210020300_", "20261210050", "2026121006")) // the three F00-U108 files insert into partition_gate; the config files (F03-37) need gate_types of the second, the issues files (F04-U50) partition_gate
+	e := setupFS(t, copyWithout(t, "20260101000820_", "20261210020100_", "20261210020200_", "20261210020300_", "20261210020400_", "20261210050", "2026121006")) // the F00-U108 files and the late guards insert into partition_gate; the config files (F03-37) need gate_types of the second, the issues files (F04-U50) partition_gate
 	su, ctx := e.conn(t, "postgres", "draqen"), context.Background()
 	if err := u67Insert(e, t, time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)

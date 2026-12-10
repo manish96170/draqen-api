@@ -1,5 +1,2004 @@
-# Placeholder. Owner feature: F02. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F02 (F02-01). Pasted from features/F02-members-roles-access.md section 4.3, see PASTE-LOG/identity.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen identity (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: { title: Draqen identity and access, version: 0.1.0, description: "Members, invitations, groups, roles, assignments, shares, customer people, organisations and access tools (F02)" }
+servers: [{ url: /v1 }]
+tags:
+  - name: members
+  - name: invitations
+  - name: groups
+  - name: roles
+  - name: assignments
+  - name: shares
+  - name: customer-people
+  - name: organizations
+  - name: access-tools
+paths:
+  /members:
+    get:
+      tags: [members]
+      operationId: listMembers
+      summary: "List members with filters"
+      x-permissions: [member.read]
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: q, in: query, schema: { type: string, maxLength: 120 }, description: name or email trigram search }
+        - { name: member_type, in: query, schema: { type: array, items: { enum: [internal, customer, guest] } }, style: form, explode: false }
+        - { name: status, in: query, schema: { type: array, items: { enum: [active, pending, suspended, placeholder, removed, invited] } }, style: form, explode: false, description: "invited is derived from invitations" }
+        - { name: role_id, in: query, schema: { type: string, format: uuid } }
+        - { name: team_id, in: query, schema: { type: string, format: uuid } }
+        - { name: group_id, in: query, schema: { type: string, format: uuid } }
+        - { name: customer_id, in: query, schema: { type: string, format: uuid } }
+        - { name: organization_id, in: query, schema: { type: string, format: uuid } }
+        - { name: inactive_days, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: expiring_within_days, in: query, schema: { type: integer, minimum: 1, maximum: 365 } }
+        - { name: order_by, in: query, schema: { enum: [name, last_active, created_at, expires_at], default: name } }
+        - { name: count, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/MemberPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}:
+    parameters: [ { $ref: '#/components/parameters/UserId' } ]
+    get:
+      tags: [members]
+      operationId: getMember
+      x-permissions: [member.read]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      responses:
+        "200": { description: member with access panel, content: { application/json: { schema: { $ref: '#/components/schemas/MemberDetail' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    patch:
+      tags: [members]
+      operationId: updateMember
+      description: "title, expires_at, customer_id, organization_id need member.update. role_id needs member.role.assign (owner or admin role also member.owner.manage or member.admin.manage and a fresh re-auth)."
+      x-permissions: [member.update]  # also (ANY of): member.role.assign
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MemberPatch' } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/suspend:
+    post:
+      tags: [members]
+      operationId: suspendMember
+      x-permissions: [member.suspend]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/UserId' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: suspended, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/unsuspend:
+    post:
+      tags: [members]
+      operationId: unsuspendMember
+      description: "runs seats.Check first (403 seat_limit_reached)"
+      x-permissions: [member.suspend]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/UserId' } ]
+      responses:
+        "200": { description: active, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/remove:
+    post:
+      tags: [members]
+      operationId: removeMember
+      description: "offboard; reassign open work with reassign_user mode offboard (job when large)"
+      x-permissions: [member.remove]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/UserId' } ]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/RemoveMemberBody' } } } }
+      responses:
+        "200": { description: removed, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        "202": { description: reassignment job queued, content: { application/json: { schema: { $ref: '#/components/schemas/JobRef' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/approve:
+    post:
+      tags: [members]
+      operationId: approveMember
+      description: "approve a pending (domain-join approval) membership; seat check applies"
+      x-permissions: [invitation.manage]  # also (ANY of): member.invite.customer, customer.org.member.manage
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/UserId' } ]
+      responses:
+        "200": { description: active, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/deny:
+    post:
+      tags: [members]
+      operationId: denyMember
+      x-permissions: [invitation.manage]  # also (ANY of): member.invite.customer, customer.org.member.manage
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/UserId' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: removed, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/merge-preview:
+    get:
+      tags: [members]
+      operationId: previewMerge
+      description: "counts per registered user-reference column that would move (no writes)"
+      x-permissions: [member.merge]
+      x-entitlement: null
+      x-cost: { base: 20 }
+      parameters:
+        - { $ref: '#/components/parameters/UserId' }
+        - { name: into, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: counts, content: { application/json: { schema: { $ref: '#/components/schemas/MergePreview' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /members/{user_id}/merge:
+    post:
+      tags: [members]
+      operationId: mergeMember
+      description: "runs identity.merge_members job (reassign_user mode merge); resumable"
+      x-permissions: [member.merge]
+      x-entitlement: null
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/UserId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [into_user_id], properties: { into_user_id: { type: string, format: uuid } } } } } }
+      responses:
+        "202": { description: job queued, content: { application/json: { schema: { $ref: '#/components/schemas/JobRef' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /workspace/ownership-transfer:
+    post:
+      tags: [members]
+      operationId: transferOwnership
+      description: "makes the target an Owner and optionally demotes the caller; needs fresh re-auth (reauth_required)"
+      x-permissions: [workspace.owner.transfer]  # also (ANY of): member.owner.manage
+      x-entitlement: null
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/OwnershipTransfer' } } } }
+      responses:
+        "200": { description: done, content: { application/json: { schema: { type: object, properties: { success: { type: boolean }, owners: { type: array, items: { type: string, format: uuid } }, last_sync_id: { type: integer } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /seats:
+    get:
+      tags: [members]
+      operationId: getSeats
+      x-permissions: [member.invite]  # also (ANY of): member.invite.guest, member.invite.customer, billing.read
+      x-entitlement: null
+      x-cost: { base: 1 }
+      responses:
+        "200": { description: usage, content: { application/json: { schema: { $ref: '#/components/schemas/SeatUsage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /invitations:
+    get:
+      tags: [invitations]
+      operationId: listInvitations
+      x-permissions: [invitation.manage]  # also (ANY of): customer.org.member.manage
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: status, in: query, schema: { type: array, items: { enum: [pending, accepted, revoked, expired] } }, style: form, explode: false }
+        - { name: member_type, in: query, schema: { enum: [internal, customer, guest] } }
+        - { name: customer_id, in: query, schema: { type: string, format: uuid } }
+        - { name: batch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [invitations]
+      operationId: createInvitations
+      description: "one or many (max 50 per call) invitations with the same role/type; guests need member_expires_at"
+      x-permissions: [member.invite]  # also (ANY of): member.invite.guest, member.invite.customer, customer.org.member.manage
+      x-entitlement: null  # guest_access|customers by member_type (OPEN: one key per operation)
+      x-cost: { base: 0, per_item: 5, item_param: emails }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationCreate' } } } }
+      responses:
+        "201": { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationCreateResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /invitations/bulk:
+    post:
+      tags: [invitations]
+      operationId: bulkInvite
+      description: "CSV rows parsed by the client; dry_run=true validates without writing and returns row errors; max rows from security_policy.bulk_invite.max_rows (500)"
+      x-permissions: [member.invite]  # also (ANY of): member.invite.guest, member.invite.customer
+      x-entitlement: null
+      x-cost: { base: 20, per_item: 0.2, item_param: rows }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BulkInvite' } } } }
+      responses:
+        "200": { description: dry-run result, content: { application/json: { schema: { $ref: '#/components/schemas/BulkInviteResult' } } } }
+        "201": { description: batch created, content: { application/json: { schema: { $ref: '#/components/schemas/BulkInviteResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /invitations/{invitation_id}/resend:
+    post:
+      tags: [invitations]
+      operationId: resendInvitation
+      description: "max 5 sends"
+      x-permissions: [invitation.manage]  # also (ANY of): customer.org.member.manage
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/InvitationId' } ]
+      responses:
+        "200": { description: resent, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /invitations/{invitation_id}/revoke:
+    post:
+      tags: [invitations]
+      operationId: revokeInvitation
+      x-permissions: [invitation.manage]  # also (ANY of): customer.org.member.manage
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/InvitationId' } ]
+      responses:
+        "200": { description: revoked, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /invite/{token}:
+    get:
+      tags: [invitations]
+      operationId: previewInvitation
+      description: "public; returns workspace name inviter role realm hint; no email address of other people; identical 404 for unknown and revoked"
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      parameters: [ { name: token, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: preview, content: { application/json: { schema: { $ref: '#/components/schemas/InvitationPreview' } } } }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /invite/{token}/accept:
+    post:
+      tags: [invitations]
+      operationId: acceptInvitation
+      description: "authenticated by the realm token; verified email must equal the invitation email; seat check; creates membership shares assignments"
+      x-permissions: [authenticated]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { name: token, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: joined, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /groups:
+    get:
+      tags: [groups]
+      operationId: listGroups
+      x-permissions: [group.read]
+      x-entitlement: groups
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: member_type, in: query, schema: { enum: [internal, customer, guest] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: include_archived, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/GroupPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [groups]
+      operationId: createGroup
+      x-permissions: [group.manage]
+      x-entitlement: groups
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GroupCreate' } } } }
+      responses:
+        "201": { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/GroupResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /groups/{group_id}:
+    parameters: [ { $ref: '#/components/parameters/GroupId' } ]
+    get:
+      tags: [groups]
+      operationId: getGroup
+      x-permissions: [group.read]
+      x-entitlement: groups
+      x-cost: { base: 1 }
+      responses:
+        "200": { description: group, content: { application/json: { schema: { $ref: '#/components/schemas/Group' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    patch:
+      tags: [groups]
+      operationId: updateGroup
+      description: "rename, describe; scim-sourced groups are read-only for membership"
+      x-permissions: [group.manage]
+      x-entitlement: groups
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GroupPatch' } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/GroupResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [groups]
+      operationId: archiveGroup
+      description: "archive; assignments held by the group are revoked in the same transaction"
+      x-permissions: [group.manage]
+      x-entitlement: groups
+      x-cost: { base: 5 }
+      responses:
+        "200": { description: archived, content: { application/json: { schema: { $ref: '#/components/schemas/GroupResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /groups/{group_id}/members:
+    parameters: [ { $ref: '#/components/parameters/GroupId' } ]
+    get:
+      tags: [groups]
+      operationId: listGroupMembers
+      x-permissions: [group.read]
+      x-entitlement: groups
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters: [ { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' } ]
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/PersonPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [groups]
+      operationId: addGroupMembers
+      description: "max 200 user ids; users must have the group's member type"
+      x-permissions: [group.manage]
+      x-entitlement: groups
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [user_ids], properties: { user_ids: { type: array, maxItems: 200, items: { type: string, format: uuid } } } } } } }
+      responses:
+        "200": { description: added, content: { application/json: { schema: { $ref: '#/components/schemas/GroupResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /groups/{group_id}/members/{user_id}:
+    delete:
+      tags: [groups]
+      operationId: removeGroupMember
+      x-permissions: [group.manage]
+      x-entitlement: groups
+      x-cost: { base: 5 }
+      parameters: [ { $ref: '#/components/parameters/GroupId' }, { $ref: '#/components/parameters/UserId' } ]
+      responses:
+        "200": { description: removed, content: { application/json: { schema: { $ref: '#/components/schemas/GroupResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /permissions:
+    get:
+      tags: [roles]
+      operationId: listPermissionAtoms
+      description: "atom catalogue for the matrix (groups, scopes, member types, entitlement, conditions, requires); ETag = deploy hash"
+      x-permissions: [role.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        "200": { description: catalogue, content: { application/json: { schema: { $ref: '#/components/schemas/AtomCatalogue' } } } }
+        "304": { description: not modified }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles:
+    get:
+      tags: [roles]
+      operationId: listRoles
+      description: "published roles with published cells (summary unless include=cells), and member counts"
+      x-permissions: [role.read]
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { name: member_type, in: query, schema: { enum: [internal, customer, guest] } }
+        - { name: include, in: query, schema: { type: array, items: { enum: [cells, counts] } }, style: form, explode: false }
+      responses:
+        "200": { description: roles, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Role' } }, published_version: { type: integer } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [roles]
+      operationId: createRole
+      description: "creates a custom role inside the draft (response is the draft role); published only by publish"
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RoleCreate' } } } }
+      responses:
+        "201": { description: draft role, content: { application/json: { schema: { $ref: '#/components/schemas/DraftResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/draft:
+    get:
+      tags: [roles]
+      operationId: getRolesDraft
+      description: "current open draft (404 when none) with live base_version"
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 10 }
+      responses:
+        "200": { description: draft, content: { application/json: { schema: { $ref: '#/components/schemas/RolesDraft' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    put:
+      tags: [roles]
+      operationId: putRolesDraft
+      description: "replace the whole draft document (autosave); validation result returned"
+      x-permissions: [role.manage]  # also (ANY of): role.override.manage
+      x-entitlement: custom_roles
+      x-cost: { base: 20 }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RolesDraftPut' } } } }
+      responses:
+        "200": { description: saved, content: { application/json: { schema: { $ref: '#/components/schemas/DraftResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [roles]
+      operationId: discardRolesDraft
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 5 }
+      responses:
+        "200": { description: discarded, content: { application/json: { schema: { type: object, properties: { success: { type: boolean } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/draft/validate:
+    post:
+      tags: [roles]
+      operationId: validateRolesDraft
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 10 }
+      responses:
+        "200": { description: validation, content: { application/json: { schema: { $ref: '#/components/schemas/DraftValidation' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/draft/diff:
+    get:
+      tags: [roles]
+      operationId: diffRolesDraft
+      description: "structured diff draft vs live plus impact (users per role affected)"
+      x-permissions: [role.publish]
+      x-entitlement: custom_roles
+      x-cost: { base: 20 }
+      responses:
+        "200": { description: diff, content: { application/json: { schema: { $ref: '#/components/schemas/RoleDiff' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/publish:
+    post:
+      tags: [roles]
+      operationId: publishRoles
+      description: "publish the whole draft or only role_ids; one transaction; bumps authz_version once"
+      x-permissions: [role.publish]
+      x-entitlement: custom_roles
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PublishRequest' } } } }
+      responses:
+        "200": { description: published, content: { application/json: { schema: { $ref: '#/components/schemas/PublishResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/versions:
+    get:
+      tags: [roles]
+      operationId: listRoleVersions
+      x-permissions: [role.read]
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters: [ { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' } ]
+      responses:
+        "200": { description: versions, content: { application/json: { schema: { $ref: '#/components/schemas/RoleVersionPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/versions/{version}:
+    get:
+      tags: [roles]
+      operationId: getRoleVersion
+      x-permissions: [role.read]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      parameters: [ { name: version, in: path, required: true, schema: { type: integer } } ]
+      responses:
+        "200": { description: snapshot and diff, content: { application/json: { schema: { $ref: '#/components/schemas/RoleVersion' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/versions/{version}/restore:
+    post:
+      tags: [roles]
+      operationId: restoreRoleVersion
+      description: "loads that snapshot into the open draft (replaces it when confirm_replace_draft); publish is a separate step"
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 20 }
+      parameters: [ { name: version, in: path, required: true, schema: { type: integer } } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { confirm_replace_draft: { type: boolean } } } } } }
+      responses:
+        "200": { description: draft, content: { application/json: { schema: { $ref: '#/components/schemas/DraftResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/import:
+    post:
+      tags: [roles]
+      operationId: importRoles
+      description: "merge role JSON into the draft (mode add or replace); atoms validated"
+      x-permissions: [role.import_export]  # also (ANY of): role.manage
+      x-entitlement: custom_roles
+      x-cost: { base: 30 }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RoleImport' } } } }
+      responses:
+        "200": { description: draft, content: { application/json: { schema: { $ref: '#/components/schemas/DraftResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/{role_id}:
+    parameters: [ { $ref: '#/components/parameters/RoleId' } ]
+    get:
+      tags: [roles]
+      operationId: getRole
+      description: "published role with cells and scoped overrides (filter overrides with scope_type)"
+      x-permissions: [role.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters: [ { name: scope_type, in: query, schema: { enum: [team, project, issue_type, customer, label] } } ]
+      responses:
+        "200": { description: role, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    patch:
+      tags: [roles]
+      operationId: updateRoleMeta
+      description: "name/description (and i18n) of any role; applied immediately (metadata only; role.updated)"
+      x-permissions: [role.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RoleMetaPatch' } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [roles]
+      operationId: deleteRole
+      description: "custom roles and non-protected built-ins; 409 role_in_use unless reassign_to_role_id given"
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 10 }
+      parameters: [ { name: reassign_to_role_id, in: query, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: deleted, content: { application/json: { schema: { type: object, properties: { success: { type: boolean }, reassigned: { type: integer } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/{role_id}/clone:
+    post:
+      tags: [roles]
+      operationId: cloneRole
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/RoleId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string, maxLength: 60 } } } } } }
+      responses:
+        "201": { description: draft role, content: { application/json: { schema: { $ref: '#/components/schemas/DraftResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/{role_id}/publish:
+    post:
+      tags: [roles]
+      operationId: publishRole
+      description: "sugar for POST /v1/roles/publish with role_ids [role_id]"
+      x-permissions: [role.publish]
+      x-entitlement: custom_roles
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/RoleId' } ]
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/PublishRequest' } } } }
+      responses:
+        "200": { description: published, content: { application/json: { schema: { $ref: '#/components/schemas/PublishResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/{role_id}/reset:
+    post:
+      tags: [roles]
+      operationId: resetRoleToBlueprint
+      description: "puts the blueprint default cells of the role into the draft (blueprint_ref)"
+      x-permissions: [role.manage]
+      x-entitlement: custom_roles
+      x-cost: { base: 20 }
+      parameters: [ { $ref: '#/components/parameters/RoleId' } ]
+      responses:
+        "200": { description: draft, content: { application/json: { schema: { $ref: '#/components/schemas/DraftResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /roles/{role_id}/export:
+    get:
+      tags: [roles]
+      operationId: exportRole
+      x-permissions: [role.import_export]
+      x-entitlement: custom_roles
+      x-cost: { base: 20 }
+      parameters: [ { $ref: '#/components/parameters/RoleId' } ]
+      responses:
+        "200": { description: role json v1, content: { application/json: { schema: { $ref: '#/components/schemas/RoleExport' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /role-assignments:
+    get:
+      tags: [assignments]
+      operationId: listRoleAssignments
+      x-permissions: [member.read]  # also (ANY of): member.role.assign
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: user_id, in: query, schema: { type: string, format: uuid } }
+        - { name: group_id, in: query, schema: { type: string, format: uuid } }
+        - { name: role_id, in: query, schema: { type: string, format: uuid } }
+        - { name: scope_type, in: query, schema: { enum: [workspace, team, project, issue_type, customer, label] } }
+        - { name: scope_id, in: query, schema: { type: string, format: uuid } }
+        - { name: source, in: query, schema: { enum: [direct, invitation, elevation, access_request, group, scim, blueprint] } }
+        - { name: expiring_within_days, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [assignments]
+      operationId: createRoleAssignment
+      description: "checked at the target scope; owner role requires workspace scope and member.owner.manage; escalation check for non-admins"
+      x-permissions: [member.role.assign]  # also (ANY of): member.admin.manage, member.owner.manage
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentCreate' } } } }
+      responses:
+        "201": { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /role-assignments/{assignment_id}:
+    parameters: [ { name: assignment_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    patch:
+      tags: [assignments]
+      operationId: updateRoleAssignment
+      description: "change expiry or reason only (scope and role are immutable: revoke and recreate)"
+      x-permissions: [member.role.assign]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { expires_at: { type: [string, "null"], format: date-time }, reason: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [assignments]
+      operationId: revokeRoleAssignment
+      x-permissions: [member.role.assign]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        "200": { description: revoked, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /issues/{issue_id}/shares:
+    parameters: [ { name: issue_id, in: path, required: true, schema: { type: string }, description: uuid or identifier } ]
+    get:
+      tags: [shares]
+      operationId: listIssueShares
+      x-permissions: [issue.share.guest]  # also (ANY of): issue.share.customer, issue.read
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      responses:
+        "200": { description: shares, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Share' } } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [shares]
+      operationId: createIssueShare
+      description: "grantee is user_id (guest or customer member) or customer_id; or email to invite a guest and attach the share to the invitation"
+      x-permissions: [issue.share.guest]  # also (ANY of): issue.share.customer
+      x-entitlement: null  # guest_access|customers (OPEN: one key per operation)
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ShareCreate' } } } }
+      responses:
+        "201": { description: share or pending invitation, content: { application/json: { schema: { $ref: '#/components/schemas/ShareResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /issue-shares/{share_id}:
+    parameters: [ { name: share_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    patch:
+      tags: [shares]
+      operationId: updateIssueShare
+      x-permissions: [issue.share.guest]  # also (ANY of): issue.share.customer
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { level: { enum: [view, comment, edit] }, expires_at: { type: [string, "null"], format: date-time }, note: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/ShareResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [shares]
+      operationId: revokeIssueShare
+      x-permissions: [issue.share.guest]  # also (ANY of): issue.share.customer
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        "200": { description: revoked, content: { application/json: { schema: { $ref: '#/components/schemas/ShareResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /shares/grantees:
+    get:
+      tags: [shares]
+      operationId: searchShareGrantees
+      description: "guests customer users and customer organisations matching q that the actor may share to"
+      x-permissions: [issue.share.guest]  # also (ANY of): issue.share.customer
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+        - { name: issue_id, in: query, schema: { type: string } }
+      responses:
+        "200": { description: grantees, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Grantee' } } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /customers/{customer_id}/members:
+    parameters: [ { $ref: '#/components/parameters/CustomerId' } ]
+    get:
+      tags: [customer-people]
+      operationId: listCustomerMembers
+      description: "customer admins and customer users of one organisation (customer members see only their own org)"
+      x-permissions: [customer.org.read]  # also (ANY of): customer.read
+      x-entitlement: null
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters: [ { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' }, { name: status, in: query, schema: { type: array, items: { enum: [active, pending, suspended, invited] } }, style: form, explode: false }, { name: q, in: query, schema: { type: string } } ]
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/MemberPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /customers/{customer_id}/members/{user_id}:
+    parameters: [ { $ref: '#/components/parameters/CustomerId' }, { $ref: '#/components/parameters/UserId' } ]
+    patch:
+      tags: [customer-people]
+      operationId: updateCustomerMember
+      description: "switch customer_user and customer_admin (policy customer_admin_policy.can_grant_admin for customer admins)"
+      x-permissions: [customer.org.member.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { role_system_key: { enum: [customer_user, customer_admin] } } } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [customer-people]
+      operationId: removeCustomerMember
+      description: "removes the membership; the last customer admin may be removed only by staff"
+      x-permissions: [customer.org.member.manage]  # also (ANY of): member.remove
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        "200": { description: removed, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /organizations:
+    get:
+      tags: [organizations]
+      operationId: listOrganizations
+      x-permissions: [organization.read]
+      x-entitlement: cross_company
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      responses:
+        "200": { description: orgs with member and team counts, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Organization' } } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [organizations]
+      operationId: createOrganization
+      description: "creates (SECURITY DEFINER fn) and links a company to this workspace; 403 cross_company_disabled in single-company mode"
+      x-permissions: [organization.manage]
+      x-entitlement: cross_company
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name], properties: { name: { type: string }, slug: { type: string } } } } } }
+      responses:
+        "201": { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /organizations/{organization_id}:
+    parameters: [ { name: organization_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+    patch:
+      tags: [organizations]
+      operationId: updateOrganization
+      x-permissions: [organization.manage]
+      x-entitlement: cross_company
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string } } } } } }
+      responses:
+        "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/Organization' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    delete:
+      tags: [organizations]
+      operationId: unlinkOrganization
+      description: "409 conflict while members teams or customers reference it"
+      x-permissions: [organization.manage]
+      x-entitlement: cross_company
+      x-cost: { base: 10 }
+      responses:
+        "200": { description: unlinked, content: { application/json: { schema: { type: object, properties: { success: { type: boolean } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /organizations/{organization_id}/assign:
+    post:
+      tags: [organizations]
+      operationId: assignToOrganization
+      description: "moves members and teams into the organisation (guests cannot belong); null organisation_id semantics via organization_id=none"
+      x-permissions: [organization.manage]  # also (ANY of): member.update
+      x-entitlement: cross_company
+      x-cost: { base: 20 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { name: organization_id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { user_ids: { type: array, maxItems: 500, items: { type: string, format: uuid } }, team_ids: { type: array, maxItems: 100, items: { type: string, format: uuid } } } } } } }
+      responses:
+        "200": { description: done, content: { application/json: { schema: { type: object, properties: { members_updated: { type: integer }, teams_updated: { type: integer } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /me/permissions:
+    get:
+      tags: [access-tools]
+      operationId: getMyPermissions
+      description: "effective atoms for UI gating; ETag is authz_version; honours view-as token"
+      x-permissions: [authenticated]
+      x-entitlement: null
+      x-cost: { base: 2 }
+      responses:
+        "200": { description: permissions, content: { application/json: { schema: { $ref: '#/components/schemas/MyPermissions' } } } }
+        "304": { description: not modified }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /authz/explain:
+    post:
+      tags: [access-tools]
+      operationId: explainAuthz
+      description: "why allowed or denied. Self-explain is baseline (reduced detail for customers and guests); other users need authz.explain.any; draft=true evaluates against the open roles draft (role.manage)"
+      x-permissions: [authz.explain.any]
+      x-entitlement: access_tools
+      x-cost: { base: 10 }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ExplainRequest' } } } }
+      responses:
+        "200": { description: explanation, content: { application/json: { schema: { $ref: '#/components/schemas/Explanation' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /view-as:
+    post:
+      tags: [access-tools]
+      operationId: startViewAs
+      description: "returns a read-only token with act_as; effective access is the intersection of target and admin"
+      x-permissions: [view_as.use]
+      x-entitlement: access_tools
+      x-cost: { base: 10 }
+      x-reveal-once: true
+      x-idempotent: claim-only
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ViewAsStart' } } } }
+      responses:
+        "201": { description: session and token, content: { application/json: { schema: { $ref: '#/components/schemas/ViewAsSessionCreated' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /view-as/sessions:
+    get:
+      tags: [access-tools]
+      operationId: listViewAsSessions
+      x-permissions: [view_as.use]  # also (ANY of): access_review.read
+      x-entitlement: access_tools
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters: [ { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' }, { name: target_user_id, in: query, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: sessions, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/ViewAsSession' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /view-as/{session_id}/end:
+    post:
+      tags: [access-tools]
+      operationId: endViewAs
+      x-permissions: [view_as.use]
+      x-entitlement: null
+      x-cost: { base: 2 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { name: session_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        "200": { description: ended, content: { application/json: { schema: { $ref: '#/components/schemas/ViewAsSession' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-requests:
+    get:
+      tags: [access-tools]
+      operationId: listAccessRequests
+      description: "scope=mine (requester) or scope=queue (requests routed to me or all for admins)"
+      x-permissions: [access.request.create]  # also (ANY of): access.request.read
+      x-entitlement: access_tools
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: scope, in: query, schema: { enum: [mine, queue], default: mine } }
+        - { name: status, in: query, schema: { type: array, items: { enum: [pending, approved, denied, canceled, expired] } }, style: form, explode: false }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/AccessRequestPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [access-tools]
+      operationId: createAccessRequest
+      description: "internal members only; customers and guests get 403 member_type_ceiling"
+      x-permissions: [access.request.create]
+      x-entitlement: access_tools
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AccessRequestCreate' } } } }
+      responses:
+        "201": { description: created, content: { application/json: { schema: { $ref: '#/components/schemas/AccessRequestResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-requests/{request_id}/approve:
+    post:
+      tags: [access-tools]
+      operationId: approveAccessRequest
+      description: "creates a role_assignment (source access_request); escalation check applies"
+      x-permissions: [access.request.review]
+      x-entitlement: access_tools
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/RequestId' } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [role_id], properties: { role_id: { type: string, format: uuid }, expires_at: { type: [string, "null"], format: date-time }, note: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: approved, content: { application/json: { schema: { $ref: '#/components/schemas/AccessRequestResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-requests/{request_id}/deny:
+    post:
+      tags: [access-tools]
+      operationId: denyAccessRequest
+      x-permissions: [access.request.review]
+      x-entitlement: access_tools
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/RequestId' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: denied, content: { application/json: { schema: { $ref: '#/components/schemas/AccessRequestResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-requests/{request_id}/cancel:
+    post:
+      tags: [access-tools]
+      operationId: cancelAccessRequest
+      x-permissions: [access.request.create]
+      x-entitlement: access_tools
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/RequestId' } ]
+      responses:
+        "200": { description: canceled, content: { application/json: { schema: { $ref: '#/components/schemas/AccessRequestResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /elevations:
+    get:
+      tags: [access-tools]
+      operationId: listElevations
+      x-permissions: [elevation.read]  # also (ANY of): elevation.use
+      x-entitlement: access_tools
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: status, in: query, schema: { type: array, items: { enum: [pending, active, ended, denied] } }, style: form, explode: false }
+        - { name: mine, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/ElevationPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [access-tools]
+      operationId: requestElevation
+      description: "request only; becomes active when an elevation.grant holder approves (never self-approved)"
+      x-permissions: [elevation.use]
+      x-entitlement: access_tools
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ElevationRequest' } } } }
+      responses:
+        "201": { description: pending, content: { application/json: { schema: { $ref: '#/components/schemas/ElevationResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /elevations/{elevation_id}/approve:
+    post:
+      tags: [access-tools]
+      operationId: approveElevation
+      x-permissions: [elevation.grant]
+      x-entitlement: access_tools
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ElevationId' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { duration_s: { type: integer, minimum: 60 }, note: { type: string } } } } } }
+      responses:
+        "200": { description: active, content: { application/json: { schema: { $ref: '#/components/schemas/ElevationResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /elevations/{elevation_id}/deny:
+    post:
+      tags: [access-tools]
+      operationId: denyElevation
+      x-permissions: [elevation.grant]
+      x-entitlement: access_tools
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ElevationId' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }
+      responses:
+        "200": { description: denied, content: { application/json: { schema: { $ref: '#/components/schemas/ElevationResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /elevations/{elevation_id}/revoke:
+    post:
+      tags: [access-tools]
+      operationId: revokeElevation
+      description: "early end by the elevated user (no atom needed for own) or by elevation.revoke"
+      x-permissions: [elevation.revoke]  # also (ANY of): elevation.use
+      x-entitlement: access_tools
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ElevationId' } ]
+      responses:
+        "200": { description: ended, content: { application/json: { schema: { $ref: '#/components/schemas/ElevationResult' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews:
+    get:
+      tags: [access-tools]
+      operationId: listAccessReviews
+      x-permissions: [access_review.read]
+      x-entitlement: access_reviews
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters: [ { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' } ]
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/AccessReviewPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    post:
+      tags: [access-tools]
+      operationId: generateAccessReview
+      description: "manual run; returns 202 and the review in status generating"
+      x-permissions: [access_review.manage]
+      x-entitlement: access_reviews
+      x-cost: { base: 100 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { period_days: { type: integer, minimum: 1, maximum: 365, default: 90 } } } } } }
+      responses:
+        "202": { description: generating, content: { application/json: { schema: { $ref: '#/components/schemas/AccessReview' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews/schedule:
+    get:
+      tags: [access-tools]
+      operationId: getAccessReviewSchedule
+      x-permissions: [access_review.read]
+      x-entitlement: access_reviews
+      x-cost: { base: 1 }
+      responses:
+        "200": { description: schedule, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewSchedule' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+    put:
+      tags: [access-tools]
+      operationId: putAccessReviewSchedule
+      description: "writes security_policy.access_review (validated by the schema)"
+      x-permissions: [access_review.manage]
+      x-entitlement: access_reviews
+      x-cost: { base: 5 }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewSchedule' } } } }
+      responses:
+        "200": { description: saved, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewSchedule' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews/{review_id}:
+    get:
+      tags: [access-tools]
+      operationId: getAccessReview
+      x-permissions: [access_review.read]
+      x-entitlement: access_reviews
+      x-cost: { base: 2 }
+      parameters: [ { $ref: '#/components/parameters/ReviewId' } ]
+      responses:
+        "200": { description: review, content: { application/json: { schema: { $ref: '#/components/schemas/AccessReview' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews/{review_id}/items:
+    get:
+      tags: [access-tools]
+      operationId: listAccessReviewItems
+      x-permissions: [access_review.read]
+      x-entitlement: access_reviews
+      x-cost: { base: 0, per_item: 1, item_param: first }
+      parameters:
+        - { $ref: '#/components/parameters/ReviewId' }
+        - { $ref: 'common.yaml#/components/parameters/First' }
+        - { $ref: 'common.yaml#/components/parameters/After' }
+        - { name: kind, in: query, schema: { type: string } }
+        - { name: undecided, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: page, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewItemPage' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews/{review_id}/items/{item_id}:
+    patch:
+      tags: [access-tools]
+      operationId: decideAccessReviewItem
+      description: "decision keep|revoke|flag; revoke executes the matching action (revoke assignment or elevation or suspend member) with its own permission check"
+      x-permissions: [access_review.manage]
+      x-entitlement: access_reviews
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ReviewId' }, { name: item_id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { enum: [keep, revoke, flag] }, note: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: decided, content: { application/json: { schema: { $ref: '#/components/schemas/ReviewItem' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews/{review_id}/export:
+    get:
+      tags: [access-tools]
+      operationId: exportAccessReview
+      description: "CSV (file link valid 15 minutes)"
+      x-permissions: [access_review.export]
+      x-entitlement: access_reviews
+      x-cost: { base: 50 }
+      parameters: [ { $ref: '#/components/parameters/ReviewId' } ]
+      responses:
+        "200": { description: link, content: { application/json: { schema: { type: object, properties: { url: { type: string, format: uri, pattern: "^https://", maxLength: 2000 }, expires_at: { type: string, format: date-time } } } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+  /access-reviews/{review_id}/sign-off:
+    post:
+      tags: [access-tools]
+      operationId: signOffAccessReview
+      description: "blocked while flagged items lack a decision unless allow_undecided=true"
+      x-permissions: [access_review.manage]
+      x-entitlement: access_reviews
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }, { $ref: '#/components/parameters/ReviewId' } ]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 1000 }, allow_undecided: { type: boolean } } } } } }
+      responses:
+        "200": { description: signed off, content: { application/json: { schema: { $ref: '#/components/schemas/AccessReview' } } } }
+        '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
+        '429': { $ref: 'common.yaml#/components/responses/RateLimited' }
+components:
+  parameters:
+    UserId: { name: user_id, in: path, required: true, schema: { type: string, format: uuid } }
+    GroupId: { name: group_id, in: path, required: true, schema: { type: string, format: uuid } }
+    RoleId: { name: role_id, in: path, required: true, schema: { type: string, format: uuid } }
+    CustomerId: { name: customer_id, in: path, required: true, schema: { type: string, format: uuid } }
+    InvitationId: { name: invitation_id, in: path, required: true, schema: { type: string, format: uuid } }
+    RequestId: { name: request_id, in: path, required: true, schema: { type: string, format: uuid } }
+    ElevationId: { name: elevation_id, in: path, required: true, schema: { type: string, format: uuid } }
+    ReviewId: { name: review_id, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    JobRef:
+      type: object
+      properties: { success: { type: boolean }, job_id: { type: string, format: uuid }, status_url: { type: string, maxLength: 2000 } }
+    Person:
+      type: object
+      properties: { user_id: { type: string, format: uuid }, name: { type: string }, email: { type: string }, avatar_url: { type: [string, "null"], format: uri, pattern: "^https://", maxLength: 2000 }, member_type: { enum: [internal, customer, guest] }, status: { type: string } }
+    PersonPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Person' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    Member:
+      type: object
+      required: [user_id, member_type, role_id, status, version]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: [string, "null"] }
+        avatar_url: { type: [string, "null"], format: uri, pattern: "^https://", maxLength: 2000 }
+        member_type: { enum: [internal, customer, guest] }
+        role_id: { type: string, format: uuid }
+        role_name: { type: string }
+        status: { enum: [active, pending, suspended, placeholder, removed] }
+        title: { type: [string, "null"] }
+        customer_id: { type: [string, "null"], format: uuid }
+        organization_id: { type: [string, "null"], format: uuid }
+        expires_at: { type: [string, "null"], format: date-time }
+        last_active_at: { type: [string, "null"], format: date-time }
+        joined_at: { type: [string, "null"], format: date-time }
+        counts_as_seat: { type: boolean }
+        origin: { type: object, properties: { kind: { enum: [native, imported, synced] }, source: { type: string } } }
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        archived_at: { type: [string, "null"], format: date-time }
+    MemberPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Member' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }, total_count: { type: integer } }
+    MemberDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Member' }
+        - type: object
+          properties:
+            team_memberships: { type: array, items: { type: object, properties: { team_id: { type: string, format: uuid }, team_role: { enum: [owner, member] } } } }
+            groups: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string } } } }
+            assignments: { type: array, items: { $ref: '#/components/schemas/Assignment' } }
+            active_elevation: { type: [object, "null"] }
+            shares_count: { type: integer }
+    MemberPatch:
+      type: object
+      properties:
+        title: { type: [string, "null"], maxLength: 120 }
+        expires_at: { type: [string, "null"], format: date-time }
+        customer_id: { type: [string, "null"], format: uuid }
+        organization_id: { type: [string, "null"], format: uuid }
+        role_id: { type: string, format: uuid }
+        expected_version: { type: integer }
+    MemberResult:
+      type: object
+      properties: { success: { type: boolean }, member: { $ref: '#/components/schemas/Member' }, last_sync_id: { type: integer } }
+    RemoveMemberBody:
+      type: object
+      properties: { reassign_to_user_id: { type: [string, "null"], format: uuid }, reason: { type: string, maxLength: 500 } }
+    MergePreview:
+      type: object
+      properties: { from_user_id: { type: string, format: uuid }, into_user_id: { type: string, format: uuid }, counts: { type: object, additionalProperties: { type: integer } }, conflicts: { type: array, items: { type: string } }, blockers: { type: array, items: { type: string } } }
+    OwnershipTransfer:
+      type: object
+      required: [to_user_id, confirm_email]
+      properties: { to_user_id: { type: string, format: uuid }, confirm_email: { type: string }, demote_self_to_role_id: { type: [string, "null"], format: uuid } }
+    SeatUsage:
+      type: object
+      properties: { seats_used: { type: number }, seats_limit: { type: [integer, "null"] }, by_type: { type: object, additionalProperties: { type: integer } }, policy: { type: object }, pending_invitations: { type: integer }, at_limit: { type: boolean } }
+    Invitation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        member_type: { enum: [internal, customer, guest] }
+        role_id: { type: string, format: uuid }
+        team_ids: { type: array, items: { type: string, format: uuid } }
+        customer_id: { type: [string, "null"], format: uuid }
+        organization_id: { type: [string, "null"], format: uuid }
+        member_expires_at: { type: [string, "null"], format: date-time }
+        status: { enum: [pending, accepted, revoked, expired] }
+        expires_at: { type: string, format: date-time }
+        send_count: { type: integer }
+        batch_id: { type: [string, "null"], format: uuid }
+        invited_by_id: { type: string, format: uuid }
+        shares: { type: array, items: { type: object, properties: { issue_id: { type: string, format: uuid }, identifier: { type: string }, level: { enum: [view, comment, edit] } } } }
+        created_at: { type: string, format: date-time }
+    InvitationPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Invitation' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    InvitationCreate:
+      type: object
+      required: [emails, member_type, role_id]
+      properties:
+        emails: { type: array, minItems: 1, maxItems: 50, items: { type: string, format: email } }
+        member_type: { enum: [internal, customer, guest] }
+        role_id: { type: string, format: uuid }
+        team_ids: { type: array, items: { type: string, format: uuid } }
+        team_role: { enum: [owner, member], default: member }
+        customer_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        realm_id: { type: string, format: uuid }
+        member_expires_at: { type: string, format: date-time }
+        message: { type: string, maxLength: 1000 }
+        shares: { type: array, maxItems: 10, items: { type: object, required: [issue_id, level], properties: { issue_id: { type: string }, level: { enum: [view, comment, edit] } } } }
+    InvitationResult:
+      type: object
+      properties: { success: { type: boolean }, invitation: { $ref: '#/components/schemas/Invitation' } }
+    InvitationCreateResult:
+      type: object
+      properties:
+        success: { type: boolean }
+        invitations: { type: array, items: { $ref: '#/components/schemas/Invitation' } }
+        skipped: { type: array, items: { type: object, properties: { email: { type: string }, reason: { enum: [member_exists, pending_exists, seat_warning, domain_blocked] } } } }
+        seat_warning: { type: object, properties: { seats_used: { type: number }, seats_limit: { type: integer } } }
+    BulkInvite:
+      type: object
+      required: [rows]
+      properties:
+        dry_run: { type: boolean, default: false }
+        rows: { type: array, maxItems: 500, items: { type: object, required: [email], properties: { email: { type: string }, member_type: { enum: [internal, customer, guest] }, role: { type: string, description: system_key or role name }, teams: { type: array, items: { type: string }, description: team keys }, customer: { type: string, description: customer name or id }, expires_at: { type: string }, guest_days: { type: integer }, message: { type: string } } } }
+        defaults: { type: object, properties: { member_type: { type: string }, role: { type: string }, teams: { type: array, items: { type: string } }, guest_days: { type: integer } } }
+    BulkInviteResult:
+      type: object
+      properties:
+        batch_id: { type: [string, "null"], format: uuid }
+        valid: { type: integer }
+        invalid: { type: integer }
+        rows: { type: array, items: { type: object, properties: { line: { type: integer }, email: { type: string }, ok: { type: boolean }, errors: { type: array, items: { type: object, properties: { code: { type: string }, message_key: { type: string } } } } } } }
+    InvitationPreview:
+      type: object
+      properties: { workspace_name: { type: string }, workspace_slug: { type: string }, inviter_name: { type: string }, member_type: { type: string }, role_name: { type: string }, email_masked: { type: string }, realm_hint: { type: object }, expires_at: { type: string, format: date-time } }
+    Group:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: [string, "null"], maxLength: 2000 }
+        member_type: { enum: [internal, customer, guest] }
+        source: { enum: [manual, scim, oidc, saml] }
+        customer_id: { type: [string, "null"], format: uuid }
+        organization_id: { type: [string, "null"], format: uuid }
+        member_count: { type: integer }
+        role_assignments: { type: array, items: { $ref: '#/components/schemas/Assignment' } }
+        version: { type: integer }
+        archived_at: { type: [string, "null"], format: date-time }
+    GroupPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Group' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    GroupCreate:
+      type: object
+      required: [name]
+      properties: { name: { type: string, maxLength: 80 }, description: { type: string, maxLength: 500 }, member_type: { enum: [internal, customer, guest], default: internal }, customer_id: { type: string, format: uuid }, user_ids: { type: array, maxItems: 200, items: { type: string, format: uuid } } }
+    GroupPatch:
+      type: object
+      properties: { name: { type: string }, description: { type: [string, "null"] }, expected_version: { type: integer } }
+    GroupResult:
+      type: object
+      properties: { success: { type: boolean }, group: { $ref: '#/components/schemas/Group' }, last_sync_id: { type: integer } }
+    AtomCatalogue:
+      type: object
+      properties:
+        version: { type: string }
+        groups: { type: array, items: { type: object, properties: { key: { type: string }, label_key: { type: string }, atoms: { type: array, items: { $ref: '#/components/schemas/Atom' } } } } }
+        patterns: { type: array, items: { type: object, properties: { atom: { type: string }, regex: { type: string }, referent: { type: string } } } }
+    Atom:
+      type: object
+      properties:
+        id: { type: string }
+        description_key: { type: string }
+        scopes: { type: array, items: { enum: [workspace, team, project, issue_type, customer, label] } }
+        conditions: { type: array, items: { enum: [own_only, same_customer, status_category_in] } }
+        member_types: { type: array, items: { enum: [internal, customer, guest] } }
+        entitlement_key: { type: string }
+        audit_level: { enum: [none, log, security] }
+        is_protected: { type: boolean }
+        requires: { type: array, items: { type: string } }
+    RoleCell:
+      type: object
+      required: [permission, effect]
+      properties:
+        id: { type: string, format: uuid }
+        permission: { type: string }
+        effect: { enum: [allow, deny, inherit], description: inherit exists only in drafts }
+        condition: { type: [object, "null"], description: "01 3.17.1 v1" }
+        scope_type: { enum: [workspace, team, project, issue_type, customer, label], default: workspace }
+        scope_id: { type: [string, "null"], format: uuid }
+        note: { type: [string, "null"], maxLength: 300 }
+    Role:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        system_key: { type: [string, "null"] }
+        name: { type: string }
+        name_i18n: { type: object, additionalProperties: { type: string } }
+        description: { type: [string, "null"], maxLength: 2000 }
+        description_i18n: { type: object, additionalProperties: { type: string } }
+        member_type: { enum: [internal, customer, guest] }
+        base_role_id: { type: [string, "null"], format: uuid }
+        is_protected: { type: boolean }
+        blueprint_ref: { type: [string, "null"] }
+        sort_key: { type: string }
+        member_count: { type: integer }
+        cells: { type: array, items: { $ref: '#/components/schemas/RoleCell' } }
+        published_version: { type: integer }
+        version: { type: integer }
+    RoleCreate:
+      type: object
+      required: [name, member_type]
+      properties: { name: { type: string, maxLength: 60 }, description: { type: string }, member_type: { enum: [internal, customer, guest] }, base_role_id: { type: string, format: uuid } }
+    RoleMetaPatch:
+      type: object
+      properties: { name: { type: string, maxLength: 60 }, name_i18n: { type: object }, description: { type: [string, "null"] }, description_i18n: { type: object }, expected_version: { type: integer } }
+    RolesDraftDoc:
+      type: object
+      required: [v, roles]
+      properties:
+        v: { const: 1 }
+        roles: { type: array, items: { type: object, required: [id, name, member_type, cells], properties: { id: { type: string, format: uuid }, name: { type: string }, name_i18n: { type: object }, description: { type: [string, "null"] }, member_type: { enum: [internal, customer, guest] }, base_role_id: { type: [string, "null"], format: uuid }, sort_key: { type: string }, cells: { type: array, items: { $ref: '#/components/schemas/RoleCell' } } } } }
+    RolesDraft:
+      type: object
+      properties: { id: { type: string, format: uuid }, document: { $ref: '#/components/schemas/RolesDraftDoc' }, base_version: { type: integer }, live_version: { type: integer }, version: { type: integer }, validation: { $ref: '#/components/schemas/DraftValidation' }, changed_role_ids: { type: array, items: { type: string, format: uuid } }, updated_at: { type: string, format: date-time } }
+    RolesDraftPut:
+      type: object
+      required: [document, expected_version]
+      properties: { document: { $ref: '#/components/schemas/RolesDraftDoc' }, expected_version: { type: integer }, base_version: { type: integer } }
+    DraftResult:
+      type: object
+      properties: { success: { type: boolean }, draft: { $ref: '#/components/schemas/RolesDraft' }, role_id: { type: string, format: uuid } }
+    DraftValidation:
+      type: object
+      properties:
+        ok: { type: boolean }
+        errors: { type: array, items: { type: object, properties: { code: { type: string }, path: { type: string }, message_key: { type: string }, params: { type: object } } } }
+        warnings: { type: array, items: { type: object, properties: { code: { type: string }, path: { type: string }, message_key: { type: string }, params: { type: object } } } }
+    RoleDiff:
+      type: object
+      properties:
+        roles: { type: array, items: { type: object, properties: { role_id: { type: string, format: uuid }, name: { type: string }, change: { enum: [created, updated, deleted, meta_only] }, atoms_added: { type: array, items: { type: string } }, atoms_removed: { type: array, items: { type: string } }, effect_changed: { type: array, items: { type: object, properties: { permission: { type: string }, from: { type: string }, to: { type: string }, scope_type: { type: string }, scope_id: { type: [string, "null"] } } } }, overrides_changed: { type: integer }, users_affected: { type: integer } } } }
+        totals: { type: object, properties: { atoms_added: { type: integer }, atoms_removed: { type: integer }, denies_changed: { type: integer }, overrides_changed: { type: integer }, users_affected: { type: integer } } }
+        validation: { $ref: '#/components/schemas/DraftValidation' }
+    PublishRequest:
+      type: object
+      properties: { role_ids: { type: array, items: { type: string, format: uuid } }, expected_version: { type: integer }, base_version: { type: integer }, note: { type: string, maxLength: 500 } }
+    PublishResult:
+      type: object
+      properties: { success: { type: boolean }, published_version: { type: integer }, diff_totals: { type: object }, impacted_user_count: { type: integer }, remaining_draft_role_ids: { type: array, items: { type: string, format: uuid } }, last_sync_id: { type: integer } }
+    RoleVersion:
+      type: object
+      properties: { version: { type: integer }, published_at: { type: string, format: date-time }, published_by_id: { type: string, format: uuid }, note: { type: [string, "null"] }, diff_totals: { type: object }, snapshot: { $ref: '#/components/schemas/RolesDraftDoc' } }
+    RoleVersionPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/RoleVersion' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    RoleExport:
+      type: object
+      properties: { v: { const: 1 }, kind: { const: draqen.role }, role: { type: object }, cells: { type: array, items: { $ref: '#/components/schemas/RoleCell' } }, scope_refs: { type: array, items: { type: object, properties: { scope_type: { type: string }, scope_id: { type: string }, name: { type: string }, key: { type: string } } } } }
+    RoleImport:
+      type: object
+      required: [mode, roles]
+      properties: { mode: { enum: [add, replace] }, roles: { type: array, items: { $ref: '#/components/schemas/RoleExport' } }, map_scopes_by: { enum: [key, name, drop], default: key } }
+    Assignment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject_type: { enum: [user, group] }
+        user_id: { type: [string, "null"], format: uuid }
+        group_id: { type: [string, "null"], format: uuid }
+        role_id: { type: string, format: uuid }
+        role_name: { type: string }
+        scope_type: { enum: [workspace, team, project, issue_type, customer, label] }
+        scope_id: { type: [string, "null"], format: uuid }
+        scope_name: { type: [string, "null"] }
+        access_level: { enum: [read, comment, full, null] }
+        source: { enum: [direct, invitation, elevation, access_request, group, scim, blueprint] }
+        expires_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+        granted_by_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+    AssignmentPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Assignment' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    AssignmentCreate:
+      type: object
+      required: [subject_type, role_id]
+      properties:
+        subject_type: { enum: [user, group] }
+        user_id: { type: string, format: uuid }
+        group_id: { type: string, format: uuid }
+        role_id: { type: string, format: uuid }
+        scope_type: { enum: [workspace, team, project, issue_type, customer, label], default: workspace }
+        scope_id: { type: string, format: uuid }
+        access_level: { enum: [read, comment, full] }
+        expires_at: { type: string, format: date-time }
+        reason: { type: string, maxLength: 500 }
+    AssignmentResult:
+      type: object
+      properties: { success: { type: boolean }, assignment: { $ref: '#/components/schemas/Assignment' }, last_sync_id: { type: integer } }
+    Share:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        issue_id: { type: string, format: uuid }
+        user_id: { type: [string, "null"], format: uuid }
+        customer_id: { type: [string, "null"], format: uuid }
+        grantee_name: { type: string }
+        grantee_kind: { enum: [guest, customer_user, customer_org, pending_invitation] }
+        invitation_id: { type: [string, "null"], format: uuid }
+        level: { enum: [view, comment, edit] }
+        expires_at: { type: [string, "null"], format: date-time }
+        note: { type: [string, "null"] }
+        created_by_id: { type: string, format: uuid }
+        version: { type: integer }
+        revoked_at: { type: [string, "null"], format: date-time }
+    ShareCreate:
+      type: object
+      required: [level]
+      properties: { user_id: { type: string, format: uuid }, customer_id: { type: string, format: uuid }, email: { type: string, format: email }, level: { enum: [view, comment, edit] }, expires_at: { type: string, format: date-time }, note: { type: string, maxLength: 500 } }
+    ShareResult:
+      type: object
+      properties: { success: { type: boolean }, share: { $ref: '#/components/schemas/Share' }, invitation: { $ref: '#/components/schemas/Invitation' }, last_sync_id: { type: integer } }
+    Grantee:
+      type: object
+      properties: { kind: { enum: [guest, customer_user, customer_org] }, user_id: { type: [string, "null"], format: uuid }, customer_id: { type: [string, "null"], format: uuid }, name: { type: string }, detail: { type: string }, already_shared: { type: boolean } }
+    Organization:
+      type: object
+      properties: { id: { type: string, format: uuid }, slug: { type: string }, name: { type: string }, status: { enum: [active, archived] }, member_count: { type: integer }, team_count: { type: integer }, customer_count: { type: integer }, joined_at: { type: string, format: date-time } }
+    MyPermissions:
+      type: object
+      properties:
+        authz_version: { type: integer }
+        member_type: { enum: [internal, customer, guest] }
+        role_ids: { type: array, items: { type: string, format: uuid } }
+        view_as: { type: [object, "null"], properties: { session_id: { type: string }, target_name: { type: string }, expires_at: { type: string, format: date-time } } }
+        workspace_atoms: { type: array, items: { type: string }, description: atoms allowed at workspace scope without condition }
+        grants: { type: array, items: { type: object, properties: { atom: { type: string }, effect: { enum: [allow, deny] }, scope_type: { type: string }, scope_id: { type: [string, "null"] }, condition: { type: [object, "null"] }, expires_at: { type: [string, "null"] } } } }
+        closed_fields: { type: array, items: { type: string } }
+        entitlements: { type: array, items: { type: string } }
+    ExplainRequest:
+      type: object
+      required: [atom]
+      properties:
+        atom: { type: string }
+        user_id: { type: string, format: uuid, description: default is the caller }
+        resource: { type: object, properties: { team_id: { type: string }, project_id: { type: string }, issue_id: { type: string }, issue_type_id: { type: string }, customer_id: { type: string }, label_ids: { type: array, items: { type: string } }, field_key: { type: string } } }
+        draft: { type: boolean, default: false }
+    Explanation:
+      type: object
+      properties:
+        allowed: { type: boolean }
+        reason: { enum: [allowed, no_grant, explicit_deny, member_type_ceiling, entitlement_required, setting_disabled, membership_inactive, credential_scope, view_as_intersection, security_level, customer_visibility, field_closed, transition_restricted] }
+        atom: { type: string }
+        steps: { type: array, items: { type: object, properties: { layer: { type: string }, outcome: { enum: [pass, deny, skip] }, detail_key: { type: string }, params: { type: object } } } }
+        matched: { type: array, items: { type: object, properties: { effect: { enum: [allow, deny] }, role_id: { type: string }, role_name: { type: string }, assignment_id: { type: [string, "null"] }, cell_id: { type: [string, "null"] }, source: { type: string }, scope_chain: { type: array, items: { type: object } }, condition: { type: [object, "null"] } } } }
+        suggestions: { type: array, items: { type: object, properties: { kind: { enum: [request_access, ask_admin, upgrade_plan, elevate, change_setting, contact_admin] }, target: { type: object } } } }
+        copy_text: { type: string }
+    ViewAsStart:
+      type: object
+      required: [target_kind]
+      properties: { target_kind: { enum: [user, role] }, user_id: { type: string, format: uuid }, role_id: { type: string, format: uuid }, customer_id: { type: string, format: uuid, description: customer-mode preview for a customer role }, reason: { type: string, maxLength: 500 } }
+    ViewAsSession:
+      type: object
+      properties: { id: { type: string, format: uuid }, target_kind: { type: string }, target_name: { type: string }, target_member_type: { type: string }, started_at: { type: string, format: date-time }, expires_at: { type: string, format: date-time }, ended_at: { type: [string, "null"] }, blocked_write_count: { type: integer } }
+    ViewAsSessionCreated:
+      description: Response of startViewAs only. The token is shown once and is never returned by a list or an end call.
+      allOf:
+        - $ref: '#/components/schemas/ViewAsSession'
+        - type: object
+          required: [token]
+          properties: { token: { type: string, readOnly: true, maxLength: 4096, description: returned once on start } }
+    AccessRequestCreate:
+      type: object
+      required: [resource_type, reason]
+      properties: { resource_type: { enum: [team, project, issue, customer, page, role] }, resource_id: { type: string, format: uuid }, resource_key: { type: string }, permission: { type: string }, requested_role_id: { type: string, format: uuid }, reason: { type: string, minLength: 1, maxLength: 1000 } }
+    AccessRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        requester_user_id: { type: string, format: uuid }
+        resource_type: { type: string }
+        resource_id: { type: [string, "null"] }
+        resource_name: { type: [string, "null"] }
+        permission: { type: [string, "null"] }
+        requested_role_id: { type: [string, "null"] }
+        reason: { type: string }
+        status: { enum: [pending, approved, denied, canceled, expired] }
+        routed_to: { type: array, items: { type: string, format: uuid } }
+        decided_by_id: { type: [string, "null"] }
+        decision_note: { type: [string, "null"] }
+        granted_expires_at: { type: [string, "null"], format: date-time }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    AccessRequestPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/AccessRequest' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    AccessRequestResult:
+      type: object
+      properties: { success: { type: boolean }, request: { $ref: '#/components/schemas/AccessRequest' }, assignment: { $ref: '#/components/schemas/Assignment' } }
+    ElevationRequest:
+      type: object
+      required: [role_id, duration_s, reason]
+      properties: { role_id: { type: string, format: uuid }, scope_type: { enum: [workspace, team, project], default: workspace }, scope_id: { type: string, format: uuid }, duration_s: { type: integer, minimum: 60 }, reason: { type: string, maxLength: 1000 } }
+    Elevation:
+      type: object
+      properties: { id: { type: string, format: uuid }, user_id: { type: string, format: uuid }, user_name: { type: string }, role_id: { type: string, format: uuid }, role_name: { type: string }, scope_type: { type: string }, scope_id: { type: [string, "null"] }, reason: { type: string }, status: { enum: [pending, active, ended, denied] }, requested_at: { type: string, format: date-time }, starts_at: { type: [string, "null"], format: date-time }, expires_at: { type: string, format: date-time }, approved_by_id: { type: [string, "null"] }, ended_reason: { enum: [expired, revoked, null] } }
+    ElevationPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Elevation' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    ElevationResult:
+      type: object
+      properties: { success: { type: boolean }, elevation: { $ref: '#/components/schemas/Elevation' } }
+    AccessReview:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { enum: [generating, generated, signed_off, canceled] }
+        trigger: { enum: [scheduled, manual] }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        summary: { type: object, description: "01 3.26 summary v1" }
+        undecided_count: { type: integer }
+        reviewer_user_id: { type: [string, "null"] }
+        signed_off_at: { type: [string, "null"], format: date-time }
+        reviewer_note: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+    AccessReviewPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/AccessReview' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    ReviewItem:
+      type: object
+      properties: { id: { type: string, format: uuid }, kind: { type: string }, user_id: { type: [string, "null"] }, user_name: { type: [string, "null"] }, role_id: { type: [string, "null"] }, ref_id: { type: [string, "null"] }, detail: { type: object }, decision: { enum: [keep, revoke, flag, null] }, decided_by_id: { type: [string, "null"] }, decided_at: { type: [string, "null"], format: date-time }, decision_note: { type: [string, "null"] }, applied_at: { type: [string, "null"], format: date-time } }
+    ReviewItemPage:
+      type: object
+      properties: { nodes: { type: array, items: { $ref: '#/components/schemas/ReviewItem' } }, page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' } }
+    ReviewSchedule:
+      type: object
+      properties: { cadence_days: { type: integer, minimum: 7, maximum: 365 }, inactive_after_days: { type: integer, minimum: 7 }, reviewer_role_keys: { type: array, items: { type: string } } }
