@@ -44,7 +44,7 @@ func LoadSplits(path string) (map[string]int, error) {
 func PartOf(test string, parts int) int {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(test))
-	return int(h.Sum32() % uint32(parts))
+	return int(uint64(h.Sum32()) % uint64(parts)) // #nosec G115 -- parts is a small positive count
 }
 
 // SplitTests returns, for each part, the tests that belong to it; an empty part is an error (a unit that verifies nothing).
@@ -74,7 +74,7 @@ func RunRegex(tests []string) string {
 
 // ListTests asks go test for the top-level tests, examples and fuzz targets of one package under the dbtest tags.
 func ListTests(importPath string) ([]string, error) {
-	cmd := exec.Command("go", "test", "-tags", "dbtest,eventcat", "-list", ".", importPath)
+	cmd := exec.Command("go", "test", "-tags", "dbtest,eventcat", "-list", ".", importPath) //nolint:gosec // G204: fixed executable, the argument is a package path from go list
 	cmd.Env = append(os.Environ(), "DRAQEN_TEST_REQUIRE_DOCKER=0")
 	out, err := cmd.Output()
 	if err != nil {
