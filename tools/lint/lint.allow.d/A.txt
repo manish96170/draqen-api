@@ -1,1 +1,2 @@
 # Lane A rows of lint.allow: same row format and rules as the base file (CODEOWNERS approval, the list must shrink). Only lane A edits this file.
+systemrolelint | internal/platform/audit/verify_payload.go | site: Verifier.checkPayloads | id: system-tenant-table | reason: VerifyDB runs Verify on the system pool and Verify reaches the audit_payloads read; CheckPayloads is documented for a caller role with SELECT on it (the system role has none), so VerifyDB must not set it; a typed split of the two paths is a follow-up | owner: F00 | findings: 1 | expires: 2027-03-31
