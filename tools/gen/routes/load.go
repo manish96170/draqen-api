@@ -54,12 +54,17 @@ func parseDocWith(ds *docSet, file string, data []byte, defPrefix string, p *Pro
 			if !ok {
 				continue
 			}
-			if e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, doc, ds, p); ok {
+			n := len(p.Errors)
+			e, ok := parseOp(file, strings.ToUpper(method), path, prefix+path, raw, doc, ds, p)
+			if ds.strict {
+				checkCostSpec(opLoc(file, strings.ToUpper(method), path), raw, ops, doc, file, ds, p)
+			}
+			if ok && len(p.Errors) == n {
 				out = append(out, e)
 			}
 		}
 	}
-	if doc["x-draqen-stability"] == designedStability {
+	if doc["x-draqen-stability"] == designedStability && !ds.keepDesigned {
 		return nil // every operation was checked above; none has a handler yet, so no route is generated (the boot refuses routes without one)
 	}
 	return out
@@ -67,8 +72,25 @@ func parseDocWith(ds *docSet, file string, data []byte, defPrefix string, p *Pro
 
 // Load reads every contract file, rejects duplicates and returns entries sorted by pattern then method.
 func Load(files []string, defPrefix string, p *Problems) []Entry {
-	var all []Entry
+	return load(newDocSet(), files, defPrefix, p)
+}
+
+// LoadStrict is Load plus the x-cost and item_param checks, which also apply to designed fragments.
+func LoadStrict(files []string, defPrefix string, p *Problems) []Entry {
 	ds := newDocSet()
+	ds.strict = true
+	return load(ds, files, defPrefix, p)
+}
+
+// LoadWithDesigned is LoadStrict that also returns the entries of designed fragments (for validation only, never for emission).
+func LoadWithDesigned(files []string, defPrefix string, p *Problems) []Entry {
+	ds := newDocSet()
+	ds.strict, ds.keepDesigned = true, true
+	return load(ds, files, defPrefix, p)
+}
+
+func load(ds *docSet, files []string, defPrefix string, p *Problems) []Entry {
+	var all []Entry
 	for _, f := range files {
 		data, err := os.ReadFile(filepath.Clean(f))
 		if err != nil {
