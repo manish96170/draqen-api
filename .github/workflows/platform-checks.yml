@@ -46,20 +46,42 @@ jobs:
       - name: tests with the generated event catalogue
         run: go test -race -tags eventcat -count=1 ./internal/platform/events/...
 
-  dbtest:
-    # The testkit starts its own postgres:16-alpine container through docker, so no service container is declared here.
-    # Blocking: require the check "platform-checks / dbtest" on pull requests and the merge queue.
+  dbtest-shard:
+    # One suite split over parallel jobs: a single job outgrew 45 minutes (the suite grows with every base-migration PR).
+    # tools/dbshard assigns every package to exactly one shard (weights in tools/dbshard/weights.txt only balance them), so a
+    # new package joins a shard on its own. The shard count is the matrix length (strategy.job-total): add an entry to
+    # the matrix to add a shard. The two heaviest packages (testkit/security, tests/roles) each fill a shard on their own,
+    # so more than 4 shards would not shorten the run. Each shard job runs on its own machine and starts its own postgres
+    # container through the testkit (docker), so no service container is declared and nothing is shared between shards.
     needs: generate-and-lint
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: {persist-credentials: false}
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: make gen-platform
+      - name: the shards cover every package exactly once, none is empty
+        run: go run ./tools/dbshard -n ${{ strategy.job-total }} -check
       - run: docker system df
-      - run: make test-db
+      - run: make test-db SHARDS=${{ strategy.job-total }} SHARD=${{ matrix.shard }}
       - name: remove test containers and dangling volumes
         if: always()
         run: tools/ci/docker-clean.sh
+
+  dbtest:
+    # Blocking: require the check "platform-checks / dbtest" on pull requests and the merge queue. It is the aggregate of
+    # all dbtest-shard jobs: it passes only when every shard passed (a failed, cancelled or skipped shard fails it).
+    needs: dbtest-shard
+    if: always()
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "dbtest-shard: ${{ needs.dbtest-shard.result }}"
+          test "${{ needs.dbtest-shard.result }}" = success

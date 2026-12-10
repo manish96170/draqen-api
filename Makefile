@@ -78,8 +78,9 @@ catalog-sync: ## refresh catalogs-snapshot from a docs checkout (DOCS=<docs repo
 catalog-check: ## manifest and files of catalogs-snapshot agree (does not contact the docs repo)
 	go run ./tools/catsnap check
 
-test-db: ## dbtest and eventcat suites (docker required; fails instead of skipping)
-	DRAQEN_CATALOGS=$(abspath $(CATALOGS)) DRAQEN_TEST_REQUIRE_DOCKER=1 go test -race -tags 'dbtest,eventcat' -count=1 -p 2 -timeout 35m ./...
+test-db: ## dbtest and eventcat suites (docker required; fails instead of skipping); SHARDS=N SHARD=I runs shard I (0-based) of N, see tools/dbshard
+	@pkgs=./...; if [ -n "$(SHARD)" ]; then pkgs="$$(go run ./tools/dbshard -n $(SHARDS) -i $(SHARD))" || exit 1; fi; \
+	DRAQEN_CATALOGS=$(abspath $(CATALOGS)) DRAQEN_TEST_REQUIRE_DOCKER=1 go test -race -tags 'dbtest,eventcat' -count=1 -p 2 -timeout 35m $$pkgs
 
 build-arm64: ## Lambda zips for provided.al2023 arm64 into bin/
 	@mkdir -p bin
