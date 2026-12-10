@@ -153,9 +153,9 @@ func TestIssuesCrossDomainKeys(t *testing.T) {
 	e := setup(t)
 	want := []string{"team_issue_types|fk_team_issue_types_issue_type_id|issue_types", "team_issue_types|fk_team_issue_types_default_template_id|issue_templates", "field_configs|fk_field_configs_issue_type_id|issue_types",
 		"effective_field_configs|fk_effective_field_configs_issue_type_id|issue_types", "field_change_backups|fk_field_change_backups_issue_id|issues", "branding|fk_branding_logo_file_id|files",
-		"branding|fk_branding_logo_dark_file_id|files", "branding|fk_branding_favicon_file_id|files", "issue_shares|fk_issue_shares_issue_id|issues"}
+		"branding|fk_branding_logo_dark_file_id|files", "branding|fk_branding_favicon_file_id|files", "issue_shares|fk_issue_shares_issue_id|issues", "invitation_shares|fk_invitation_shares_issue_id|issues"}
 	got := column(t, e, `SELECT conrelid::regclass::text || '|' || conname || '|' || confrelid::regclass::text FROM pg_constraint WHERE contype = 'f' AND confrelid::regclass::text IN ('issue_types', 'issue_templates', 'issues', 'files')
-	  AND conrelid::regclass::text IN ('team_issue_types', 'field_configs', 'effective_field_configs', 'field_change_backups', 'branding', 'issue_shares') AND convalidated`)
+	  AND conrelid::regclass::text IN ('team_issue_types', 'field_configs', 'effective_field_configs', 'field_change_backups', 'branding', 'issue_shares', 'invitation_shares') AND convalidated`)
 	sort.Strings(got)
 	sort.Strings(want)
 	if strings.Join(got, ",") != strings.Join(want, ",") {

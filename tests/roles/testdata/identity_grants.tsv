@@ -43,3 +43,5 @@ view_as_sessions	all	all	ended_at,blocked_write_count	yes
 workspace_members	all	all	role_id,status,customer_id,organization_id,title,expires_at,invited_by_id,joined_at,last_active_at,suspended_at,suspended_by_id,removed_at,removed_by_id,version,updated_at	no
 workspace_organizations	all	-	-	no
 workspaces	all	-	name,security_policy,version,updated_at	no
+invitation_shares	all	all	level,note,updated_at	yes
+access_review_items	all	all	decision,decided_by_id,decided_at,decision_note,applied_at,updated_at	yes

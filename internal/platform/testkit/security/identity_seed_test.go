@@ -24,8 +24,8 @@ const identityAtoms = `INSERT INTO public.permission_atoms (atom, kind, pattern_
 // identityTenant are the tenant tables of the identity base migrations (F02-48). Their rows need coherent parents (users, roles, members, realms), checks and validation
 // triggers that a generated INSERT cannot satisfy, so the owner step creates one complete identity workspace for each suite workspace (seedPrereq) and the plan only
 // confirms it; the tables are isolated and attacked by the suite like every other tenant table, and tests/roles proves them again table by table.
-var identityTenant = strings.Fields(`access_requests access_reviews api_key_teams api_keys app_users auth_challenges auth_realms domain_join_rules elevations group_members groups
- invitation_teams invitations issue_shares oauth_apps oauth_auth_codes oauth_auth_requests oauth_grants oauth_tokens organization_grants role_assignments role_permissions roles
+var identityTenant = strings.Fields(`access_requests access_review_items access_reviews api_key_teams api_keys app_users auth_challenges auth_realms domain_join_rules elevations group_members groups
+ invitation_shares invitation_teams invitations issue_shares oauth_apps oauth_auth_codes oauth_auth_requests oauth_grants oauth_tokens organization_grants role_assignments role_permissions roles
  saml_certificates saml_realm_config session_refresh_tokens team_closure team_key_aliases team_members teams user_sessions view_as_sessions workspace_members workspace_organizations`)
 
 // identityExempt are the identity tables without workspace_id: membership-keyed (RLS by user or workspace membership, reviewed in the policy file of the module), catalogue,

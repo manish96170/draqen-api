@@ -582,3 +582,26 @@ api_key_teams	workspace_id	uuid	not null
 api_key_teams	api_key_id	uuid	not null		
 api_key_teams	team_id	uuid	not null		
 api_key_teams	id	uuid	not null	gen_random_uuid()	surrogate
+invitation_shares	id	uuid	not null		
+invitation_shares	workspace_id	uuid	not null		
+invitation_shares	invitation_id	uuid	not null		
+invitation_shares	issue_id	uuid	not null		
+invitation_shares	level	text	not null	'view'::text	
+invitation_shares	note	text	null		
+invitation_shares	created_at	timestamp with time zone	not null	now()	
+invitation_shares	updated_at	timestamp with time zone	not null	now()	
+access_review_items	id	uuid	not null		
+access_review_items	workspace_id	uuid	not null		
+access_review_items	review_id	uuid	not null		
+access_review_items	kind	text	not null		
+access_review_items	user_id	uuid	null		
+access_review_items	role_id	uuid	null		
+access_review_items	ref_id	uuid	null		
+access_review_items	detail	jsonb	not null		
+access_review_items	decision	text	null		
+access_review_items	decided_by_id	uuid	null		
+access_review_items	decided_at	timestamp with time zone	null		
+access_review_items	decision_note	text	null		
+access_review_items	applied_at	timestamp with time zone	null		
+access_review_items	created_at	timestamp with time zone	not null	now()	
+access_review_items	updated_at	timestamp with time zone	not null	now()	

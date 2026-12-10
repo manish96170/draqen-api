@@ -183,3 +183,14 @@ fk	saml_certificates	workspace_id,rotated_from_id	saml_certificates	workspace_id
 fk	organization_grants	workspace_id,grantee_org_id	workspace_organizations	workspace_id,organization_id	no action
 # key into module issues (F04-U50, cross-domain file)
 fk	issue_shares	workspace_id,issue_id	issues	workspace_id,id	cascade
+pk	invitation_shares	id			
+uq	invitation_shares	workspace_id,id			
+uq	invitation_shares	invitation_id,issue_id			
+fk	invitation_shares	workspace_id,invitation_id	invitations	workspace_id,id	cascade
+pk	access_review_items	id			
+uq	access_review_items	workspace_id,id			
+fk	access_review_items	workspace_id,review_id	access_reviews	workspace_id,id	cascade
+fk	access_review_items	workspace_id,role_id	roles	workspace_id,id	no action
+fk	access_review_items	user_id	users	id	no action
+fk	access_review_items	decided_by_id	users	id	no action
+fk	invitation_shares	workspace_id,issue_id	issues	workspace_id,id	cascade
