@@ -59,8 +59,8 @@ func TestCatalogueCheckRejectsUnknownNames(t *testing.T) {
 
 // firstAtomOnly lists operations whose x-permissions holds only the first atom; the other atoms are
 // conditional (a body or query value) or dynamic and sit in a comment on the x-permissions line.
-// TODO: the conditional-permission convention (for example an x-permissions-conditional extension) is an
-// open owner decision (PASTE-LOG/issues.md); this list records the current state and decides nothing.
+// The multi-atom convention is decided (x-permissions-mode, tools/gen/routes/README.md); the fragment owner sweeps the
+// operations and deletes them from the firstAtomOnly lists.
 var firstAtomOnly = map[string]bool{
 	"undoChange": true, "updateIssue": true, "deleteIssue": true, "moveIssue": true,
 	"markIssueDuplicate": true, "cloneIssue": true, "createTemplate": true, "updateLabel": true,

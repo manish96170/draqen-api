@@ -23,13 +23,14 @@ type permCatalogue struct {
 }
 
 // checkCatalogue reports every x-permissions atom and x-entitlement key that the catalogue does not define.
-// The atom "none" (public operations) and dynamic-family atoms (field.<key>.edit) are accepted.
+// The special values "none" (public operations) and "authenticated" (any signed-in user, no atom) and dynamic-family atoms
+// (field.<key>.edit) are accepted; the shape rules for the special values are checked when the contract is parsed (perm.go).
 func checkCatalogue(entries []Entry, catalogue []byte) ([]string, error) {
 	var c permCatalogue
 	if err := yaml.Unmarshal(catalogue, &c); err != nil {
 		return nil, err
 	}
-	atoms, ents := map[string]bool{"none": true}, map[string]bool{}
+	atoms, ents := map[string]bool{permNone: true, permAuthenticated: true}, map[string]bool{}
 	for _, a := range c.Atoms {
 		atoms[a.ID] = true
 	}

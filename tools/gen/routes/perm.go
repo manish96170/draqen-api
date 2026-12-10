@@ -49,3 +49,45 @@ func permissions(op map[string]any, loc string, p *Problems) ([]string, bool) {
 	sort.Strings(out)
 	return out, has
 }
+
+// Special x-permissions values. permNone marks a public operation, permAuthenticated an operation any signed-in
+// user may call (no atom). Both stand alone in the list.
+const (
+	permNone          = "none"
+	permAuthenticated = "authenticated"
+)
+
+// permissionsMode validates the special values and x-permissions-mode and returns the effective mode:
+// "" for fewer than two atoms, otherwise any or all (default all).
+func permissionsMode(op map[string]any, perms []string, auth, loc string, p *Problems) string {
+	for _, special := range []string{permNone, permAuthenticated} {
+		for _, a := range perms {
+			if a == special && len(perms) > 1 {
+				p.errf(loc, "x-permissions value %q must be the only entry", special)
+			}
+		}
+	}
+	if len(perms) == 1 && perms[0] == permNone && auth != "public" {
+		p.errf(loc, "x-permissions [none] needs x-auth: public (or security: [])")
+	}
+	if len(perms) == 1 && perms[0] == permAuthenticated && auth != "bearer" {
+		p.errf(loc, "x-permissions [authenticated] needs x-auth: bearer")
+	}
+	v, ok := op["x-permissions-mode"]
+	if !ok {
+		if len(perms) >= 2 {
+			return "all"
+		}
+		return ""
+	}
+	s, isStr := v.(string)
+	if !isStr || (s != "any" && s != "all") {
+		p.errf(loc, "x-permissions-mode must be one of any|all")
+		return ""
+	}
+	if len(perms) < 2 {
+		p.errf(loc, "x-permissions-mode needs 2 or more atoms in x-permissions")
+		return ""
+	}
+	return s
+}

@@ -7,6 +7,7 @@ type Meta struct {
 	OperationID, Method, Pattern string
 	VisibilityEntity             string // x-visibility.entity
 	VisibilityAtom               string // x-visibility.atom
+	PermissionsMode              string // x-permissions-mode: "" (fewer than 2 atoms), any or all
 	Audit                        string // x-audit: "", log or security
 	WriteEnvelope                string // x-write-envelope: "", issue-family or bare
 	Slice                        string // x-slice
