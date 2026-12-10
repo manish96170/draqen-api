@@ -15,7 +15,7 @@ import (
 )
 
 // Lints are the names a row of lint.allow may carry in its first column: the lints that load and account for the list.
-var Lints = map[string]bool{"authzlint": true, "rawsqllint": true, "clocklint": true}
+var Lints = map[string]bool{"authzlint": true, "rawsqllint": true, "clocklint": true, "systemrolelint": true}
 
 type rowKey struct{ rel, site, id string }
 
