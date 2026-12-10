@@ -104,7 +104,7 @@ floci: ## dq up: Floci, arm64 zips, dev-local deploy; FLOCI_DOWN=1 stops it
 	go run -tags ops ./cmd/dq up $(if $(FLOCI_DOWN),--down)
 
 up: ## start local dependencies (postgres+pgvector, minio, mailpit); FLOCI=1 adds floci
-	@test -f deploy/compose/.env || cp deploy/compose/.env.example deploy/compose/.env
+	@test -f deploy/compose/.env || cp deploy/compose/.env.example deploy/compose/.env 2>/dev/null || : > deploy/compose/.env   # .env.example is not committed; every variable has a compose default
 	$(COMPOSE) $(if $(FLOCI),--profile floci) up -d
 
 down: ## stop local dependencies
