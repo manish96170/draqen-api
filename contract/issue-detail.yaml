@@ -166,7 +166,7 @@ paths:
       x-permissions: [comment.read.external]  # also: comment.read.internal
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       responses:
-        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/IssueDetailComment' } } } }
         '404': { $ref: 'common.yaml#/components/responses/NotFound' }
     patch:
       tags: [comments]
@@ -202,7 +202,7 @@ paths:
       x-permissions: [comment.delete]
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       responses:
-        '200': { description: 'tombstoned (body removed for others)', content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '200': { description: 'tombstoned (body removed for others)', content: { application/json: { schema: { $ref: '#/components/schemas/IssueDetailComment' } } } }
         '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
   /comments/{id}/restore:
     post:
@@ -215,7 +215,7 @@ paths:
       x-permissions: [comment.delete]
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       responses:
-        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/IssueDetailComment' } } } }
         '409': { $ref: 'common.yaml#/components/responses/Conflict' }
   /comments/{id}/resolve:
     post:
@@ -229,7 +229,7 @@ paths:
       requestBody:
         content: { application/json: { schema: { type: object, properties: { resolved: { type: boolean, default: true } } } } }
       responses:
-        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Comment' } } } }
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/IssueDetailComment' } } } }
         '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
   /reactions:
     post:
@@ -594,7 +594,7 @@ components:
         acknowledge_hidden_mentions: { type: boolean, default: false }
         set_status_id: { type: [string, 'null'], format: uuid, description: 'Send and set status (one atomic request; gates apply, 422 gate_failed)' }
         source: { enum: [web, api, slack, teams], default: web }
-    Comment:
+    IssueDetailComment:
       type: object
       properties:
         id: { type: string, format: uuid }
@@ -614,7 +614,7 @@ components:
         reactions: { type: array, items: { $ref: '#/components/schemas/ReactionSummaryItem' } }
         attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
         reply_count: { type: integer }
-        replies: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+        replies: { type: array, items: { $ref: '#/components/schemas/IssueDetailComment' } }
         replies_next: { type: [string, 'null'] }
         can: { type: object, properties: { edit: { type: boolean }, delete: { type: boolean }, resolve: { type: boolean }, react: { type: boolean }, change_visibility: { type: boolean } } }
         version: { type: integer }
@@ -623,13 +623,13 @@ components:
     CommentPage:
       type: object
       properties:
-        nodes: { type: array, items: { $ref: '#/components/schemas/Comment' } }
+        nodes: { type: array, items: { $ref: '#/components/schemas/IssueDetailComment' } }
         page_info: { $ref: 'common.yaml#/components/schemas/PageInfo' }
     CommentWrite:
       type: object
       properties:
         success: { type: boolean }
-        comment: { $ref: '#/components/schemas/Comment' }
+        comment: { $ref: '#/components/schemas/IssueDetailComment' }
         warnings: { type: array, items: { type: object, properties: { code: { type: string }, user_id: { type: string, format: uuid } } } }
         issue: { type: object, description: 'present when set_status_id was applied' }
         last_sync_id: { type: integer }
