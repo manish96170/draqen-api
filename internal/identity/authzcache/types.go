@@ -1,11 +1,14 @@
 package authzcache
 
 import (
+	"context"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
-	"github.com/manish96170/draqen-api/internal/platform/settings"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
 // Cache kinds and operations reported to Metrics.
@@ -23,8 +26,12 @@ const (
 	OpBypass    = "bypass" // not cacheable (writing or unnamed transaction), loaded fresh
 )
 
-// InheritSetting is the team setting the loader copies into TeamNode.InheritAccess (01 4.2 step 7).
-const InheritSetting settings.Key = "team.inherit.access"
+// InheritSettingKey is the team setting that InheritFunc resolves into TeamNode.InheritAccess (01 4.2 step 7).
+const InheritSettingKey = "team.inherit.access"
+
+// InheritFunc reports the effective team setting InheritSettingKey of one team, read through q (the settings service of F00 backs it; the
+// adapter is wiring, not part of this package so that it does not depend on the settings engine).
+type InheritFunc func(ctx context.Context, q db.Querier, ws, team uuid.UUID) (bool, error)
 
 // Event is one metrics observation.
 type Event struct {
@@ -38,8 +45,8 @@ type Metrics interface{ Observe(Event) }
 // Config of New. Zero values take the defaults.
 type Config struct {
 	Clock clock.Clock
-	// Settings resolves team.inherit.access; nil means no team inherits access (fail closed).
-	Settings      settings.Service
+	// Inherit resolves team.inherit.access per team; nil means no team inherits access (fail closed).
+	Inherit       InheritFunc
 	Metrics       Metrics
 	MaxWorkspaces int           // default 200 (F02 8.2)
 	MaxActors     int           // default 50000

@@ -115,7 +115,9 @@ func TestFollowerSurvivesALeaderThatWasCancelled(t *testing.T) {
 func TestFollowerStopsWithItsOwnContext(t *testing.T) {
 	var f flight[int, int]
 	started, release := make(chan struct{}), make(chan struct{})
-	go f.do(context.Background(), 1, func() (int, error) { close(started); <-release; return 1, nil })
+	go func() {
+		_, _, _ = f.do(context.Background(), 1, func() (int, error) { close(started); <-release; return 1, nil })
+	}()
 	<-started
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()

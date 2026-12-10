@@ -9,17 +9,6 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
-	"github.com/manish96170/draqen-api/internal/platform/settings"
-)
-
-const (
-	rolesSQL = `SELECT id, member_type, base_role_id, is_protected FROM roles WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY id`
-	cellsSQL = `SELECT p.id, p.role_id, p.permission, p.effect, p.condition, p.scope_type, p.scope_id, p.orphaned_at
-FROM role_permissions p JOIN roles r ON r.workspace_id = p.workspace_id AND r.id = p.role_id AND r.deleted_at IS NULL
-WHERE p.workspace_id = $1 ORDER BY p.role_id, p.id`
-	teamsSQL = `SELECT t.id, c.ancestor_id FROM teams t
-LEFT JOIN team_closure c ON c.workspace_id = t.workspace_id AND c.descendant_id = t.id AND c.ancestor_id <> t.id
-WHERE t.workspace_id = $1 AND t.deleted_at IS NULL ORDER BY t.id, c.depth DESC`
 )
 
 // buildWorkspace reads roles with their cells (base chains stay unflattened: the engine flattens), teams with their ancestors and the
@@ -135,19 +124,16 @@ func (l *Loader) readTeams(ctx context.Context, q db.Querier, ws uuid.UUID, s *a
 }
 
 func (l *Loader) readInherit(ctx context.Context, q db.Querier, ws uuid.UUID, s *authz.WorkspaceSnapshot) error {
-	if l.cfg.Settings == nil {
+	if l.cfg.Inherit == nil {
 		return nil
 	}
 	for id, n := range s.Teams {
-		r, err := l.cfg.Settings.Resolve(ctx, q, ws, InheritSetting, settings.Context{TeamID: id})
+		on, err := l.cfg.Inherit(ctx, q, ws, id)
 		if err != nil {
 			return err
 		}
-		var on bool
-		if json.Unmarshal(r.Value, &on) == nil {
-			n.InheritAccess = on
-			s.Teams[id] = n
-		}
+		n.InheritAccess = on
+		s.Teams[id] = n
 	}
 	return nil
 }

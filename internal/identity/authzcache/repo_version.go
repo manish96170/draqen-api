@@ -11,14 +11,6 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// probeSQL is one statement, one snapshot: the roles epoch (subject nil row), the member epoch, workspaces.status and users.status. The two
-// statuses have no epoch of their own, so they are read on every call and overlaid on cached snapshots.
-const probeSQL = `SELECT w.status,
-  coalesce((SELECT e.authz_epoch FROM authz_epochs e WHERE e.workspace_id = w.id AND e.subject_id = '00000000-0000-0000-0000-000000000000'::uuid), 0)::bigint,
-  coalesce((SELECT e.authz_epoch FROM authz_epochs e WHERE e.workspace_id = w.id AND e.subject_id = $2::uuid AND $2::uuid <> '00000000-0000-0000-0000-000000000000'::uuid), 0)::bigint,
-  coalesce((SELECT u.status FROM users u WHERE u.id = $2::uuid), '')
-FROM workspaces w WHERE w.id = $1`
-
 // probe is the version of what a snapshot is built from. A zero epoch means "no row yet": such a pair is never cached.
 type probe struct {
 	wsStatus, userStatus string

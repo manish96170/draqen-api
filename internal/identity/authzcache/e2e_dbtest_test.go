@@ -41,10 +41,14 @@ func catalogue() authz.MapRegistry {
 	}
 }
 
+func (r *rig) engine(on *atomic.Bool) authz.Authorizer {
+	return authz.New(authz.Deps{Snapshots: r.l, Entitlements: &testkit.Entitlements{Keys: map[string]bool{"core": true}}, Settings: gateSettings{adminsSeeAll: on},
+		Clock: clock.System(), Registry: catalogue(), Auditor: &testkit.AuditSink{}})
+}
+
 func (r *rig) can(t testing.TB, ws uuid.UUID, tag, mt, atom string, on *atomic.Bool) authz.Decision {
 	t.Helper()
-	az := authz.New(authz.Deps{Snapshots: r.l, Entitlements: &testkit.Entitlements{Keys: map[string]bool{"core": true}}, Settings: gateSettings{adminsSeeAll: on},
-		Clock: clock.System(), Registry: catalogue(), Auditor: &testkit.AuditSink{}})
+	az := r.engine(on)
 	var d authz.Decision
 	user := idOf(ws, tag)
 	err := r.dbh.Read(actorCtx(ws, user, mt), func(ctx context.Context, _ db.Querier) error {
@@ -114,8 +118,7 @@ func TestEngineNeverSeesTheOtherWorkspace(t *testing.T) {
 	if d := r.can(t, wsB, "own", "internal", override, on); !d.Allow {
 		t.Fatalf("owner of B: %+v", d)
 	}
-	var az authz.Authorizer = authz.New(authz.Deps{Snapshots: r.l, Entitlements: &testkit.Entitlements{Keys: map[string]bool{"core": true}}, Settings: gateSettings{adminsSeeAll: on},
-		Clock: clock.System(), Registry: catalogue(), Auditor: &testkit.AuditSink{}})
+	az := r.engine(on)
 	foreign := reqctx.Actor{WorkspaceID: wsA, UserID: idOf(wsB, "own"), MemberType: "internal", ActorType: "user"}
 	err := r.dbh.Read(actorCtx(wsA, idOf(wsA, "own"), "internal"), func(ctx context.Context, _ db.Querier) error {
 		d, err := az.Can(ctx, foreign, override, authz.Scope{})
