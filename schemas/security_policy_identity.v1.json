@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.draqen.dev/security_policy_identity.v1.json",
+  "title": "security_policy keys owned by F02 (identity), v1 fragment",
+  "description": "Additive keys of workspaces.security_policy (data-model 01 3.1.1, F02 D-F02-6 and D-F02-2). No version bump. The base schema security_policy.v1.json (F01-U17) references these definitions; unknown keys inside them are rejected.",
+  "type": "object",
+  "properties": {
+    "customer_admin_policy": { "$ref": "#/$defs/customer_admin_policy" },
+    "bulk_invite": { "$ref": "#/$defs/bulk_invite" }
+  },
+  "$defs": {
+    "customer_admin_policy": {
+      "type": "object",
+      "description": "Limits of a Customer admin (invites customer users only unless can_grant_admin). Read through identity.customer_admin_limits. Writers need security_policy.manage.",
+      "additionalProperties": false,
+      "properties": {
+        "can_invite": { "type": "boolean", "default": true },
+        "can_grant_admin": { "type": "boolean", "default": false },
+        "max_pending_invites": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 50 },
+        "max_invites_per_day": { "type": "integer", "minimum": 0, "maximum": 100000, "default": 100 },
+        "max_members": { "type": ["integer", "null"], "minimum": 1, "maximum": 1000000, "default": null, "description": "null means no per-customer cap" },
+        "can_approve_domain_joins": { "type": "boolean", "default": true }
+      }
+    },
+    "bulk_invite": {
+      "type": "object",
+      "description": "Bulk invitation limits (D-F02-2).",
+      "additionalProperties": false,
+      "properties": {
+        "max_rows": { "type": "integer", "minimum": 1, "maximum": 500, "default": 500 }
+      }
+    }
+  }
+}
