@@ -1,5 +1,1604 @@
-# Placeholder. Owner feature: F09. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F09 (F09-01). Pasted from features/F09-triage-my-issues-home.md section 4, see PASTE-LOG/triage-home.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen triage-home (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: 'Draqen triage, my issues, home, navigation, favorites', version: 1.0.0, description: 'Triage queue and actions, My issues, Home, sidebar navigation, shell and home defaults, favorites and
+    folders (F09)'}
+servers:
+- {url: /v1}
+tags:
+- {name: triage}
+- {name: my-issues}
+- {name: home}
+- {name: navigation}
+- {name: favorites}
+paths:
+  /teams/{team_id}/triage:
+    get:
+      tags: [triage]
+      operationId: listTriageQueue
+      summary: Triage queue of a team (oldest first)
+      description: Internal members only. Both atoms are required. The visibility predicate is appended. 409 triage_disabled when the team has triage.enabled=false.
+      x-permissions: [triage.queue.read, issue.read]
+      x-entitlement: triage
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: '#/components/parameters/TeamRef'}
+      - name: state
+        in: query
+        schema:
+          type: string
+          enum: [pending, snoozed, recent]
+          default: pending
+      - name: source
+        in: query
+        schema:
+          type: string
+          enum: [email, form, slack, api, web, import]
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageItemPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /teams/{team_id}/triage/count:
+    get:
+      tags: [triage]
+      operationId: getTriageCount
+      summary: Pending and snoozed counts of the viewer, capped at 1000
+      x-permissions: [triage.queue.read]
+      x-entitlement: triage
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/TeamRef'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageCount'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /teams/{team_id}/triage/config:
+    get:
+      tags: [triage]
+      operationId: getTriageConfig
+      summary: Effective triage settings, decline reasons and responsible users
+      x-permissions: [triage.queue.read]
+      x-entitlement: triage
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/TeamRef'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageConfig'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{ref}/triage/accept:
+    post:
+      tags: [triage]
+      operationId: triageAccept
+      summary: Accept an issue out of triage
+      description: 'Gates run. Also checked by the handler: field.<key>.edit for each provided field, issue.move_team when the team changes, comment.create.internal or comment.create.external when note
+        is present. The SLA policy is picked from the allowed list without an atom. 422 is gate_failed or validation_failed.'
+      x-permissions: [issue.triage]
+      x-entitlement: triage
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/TriageIssueRef'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AcceptRequest'}
+      responses:
+        '200':
+          description: accepted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{ref}/triage/decline:
+    post:
+      tags: [triage]
+      operationId: triageDecline
+      summary: Decline an issue out of triage
+      description: comment.create.external is also checked when notify_requester is true. 422 is gate_failed or validation_failed (decline_reason_required, decline_text_required).
+      x-permissions: [issue.triage]
+      x-entitlement: triage
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/TriageIssueRef'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeclineRequest'}
+      responses:
+        '200':
+          description: declined
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{ref}/triage/duplicate:
+    post:
+      tags: [triage]
+      operationId: triageDuplicate
+      summary: Mark an issue as a duplicate of another
+      description: Both atoms are required, and issue.read on the original. 422 duplicate_target_invalid or duplicate_self.
+      x-permissions: [issue.triage, issue.relation.manage]
+      x-entitlement: triage
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/TriageIssueRef'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DuplicateRequest'}
+      responses:
+        '200':
+          description: marked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{ref}/triage/snooze:
+    post:
+      tags: [triage]
+      operationId: triageSnooze
+      summary: Snooze an issue in the queue
+      description: Exactly one of until or preset. 422 snooze_out_of_range.
+      x-permissions: [issue.triage]
+      x-entitlement: triage
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/TriageIssueRef'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SnoozeRequest'}
+      responses:
+        '200':
+          description: snoozed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{ref}/triage/unsnooze:
+    post:
+      tags: [triage]
+      operationId: triageUnsnooze
+      summary: Bring a snoozed issue back to the queue
+      x-permissions: [issue.triage]
+      x-entitlement: triage
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: '#/components/parameters/TriageIssueRef'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionOnly'}
+      responses:
+        '200':
+          description: back in queue
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /issues/{ref}/triage/reopen:
+    post:
+      tags: [triage]
+      operationId: triageReopen
+      summary: Undo accept, decline or duplicate
+      description: The issue returns to the queue (status back to the team triage status).
+      x-permissions: [issue.triage]
+      x-entitlement: triage
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: '#/components/parameters/TriageIssueRef'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VersionOnly'}
+      responses:
+        '200':
+          description: reopened
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /teams/{team_id}/triage/batch:
+    post:
+      tags: [triage]
+      operationId: triageBatch
+      summary: Apply one triage action to up to 100 issues
+      description: Atoms as per action (see the single operations). One transaction per item; a failing item does not fail the others.
+      x-permissions: [issue.triage]
+      x-entitlement: triage
+      x-cost: {base: 0, per_item: 5, item_param: items}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/TeamRef'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TriageBatchRequest'}
+      responses:
+        '200':
+          description: per-item results
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TriageBatchResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/issues:
+    get:
+      tags: [my-issues]
+      operationId: listMyIssues
+      summary: Issues of the viewer by tab
+      description: Customers may use the tabs created and reported only.
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - name: tab
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [assigned, created, subscribed, activity, mentioned, reported]
+      - name: filter
+        in: query
+        schema: {type: string, maxLength: 131072}
+        description: url-encoded filter AST v1
+      - name: order_by
+        in: query
+        schema:
+          type: string
+          enum: [updated_at, created_at, priority, due_date, sla_due, my_activity]
+      - name: show_closed
+        in: query
+        schema: {type: boolean, default: false}
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIssuePage'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/issues/counts:
+    get:
+      tags: [my-issues]
+      operationId: getMyIssueCounts
+      summary: Open counts per tab, capped at 999
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIssueCounts'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/issues/state:
+    get:
+      tags: [my-issues]
+      operationId: getMyIssueState
+      summary: Saved filter and display state of the tabs
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIssueState'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/issues/state/{tab}:
+    put:
+      tags: [my-issues]
+      operationId: putMyIssueTabState
+      summary: Save the state of one tab
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - name: tab
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [assigned, created, subscribed, activity, mentioned, reported]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MyIssueTabStatePut'}
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIssueState'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [my-issues]
+      operationId: resetMyIssueTabState
+      summary: Reset the state of one tab
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - name: tab
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [assigned, created, subscribed, activity, mentioned, reported]
+      responses:
+        '204': {description: reset}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/home:
+    get:
+      tags: [home]
+      operationId: getHome
+      summary: Effective home layout and target
+      description: Internal members only.
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: effective layout and target
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Home'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/home/data:
+    get:
+      tags: [home]
+      operationId: getHomeData
+      summary: Data of all visible widgets
+      description: One failing widget never fails the response.
+      x-permissions: [issue.read]
+      x-entitlement: core
+      x-cost: {base: 20}
+      parameters:
+      - name: widgets
+        in: query
+        schema:
+          type: array
+          maxItems: 12
+          items: {type: string, maxLength: 64}
+        style: form
+        explode: false
+        description: comma list of widget ids; default all visible
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeData'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/home/layout:
+    put:
+      tags: [home]
+      operationId: putHomeLayout
+      summary: Save the own home layout
+      x-permissions: [me.layout.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, layout]
+              properties:
+                expected_version: {type: integer, minimum: 0}
+                layout: {$ref: '#/components/schemas/HomeLayoutV1'}
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Home'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [home]
+      operationId: resetHomeLayout
+      summary: Reset the home layout to the inherited default
+      x-permissions: [me.layout.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: reset to inherited default
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Home'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/home/default:
+    put:
+      tags: [home]
+      operationId: putDefaultHome
+      summary: Choose the default home target
+      x-permissions: [me.layout.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, target]
+              properties:
+                expected_version: {type: integer, minimum: 0}
+                target: {$ref: '#/components/schemas/HomeTargetInput'}
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeTarget'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/navigation:
+    get:
+      tags: [navigation]
+      operationId: getNavigation
+      summary: Sidebar navigation of the viewer
+      x-permissions: [me.permissions.read]
+      x-entitlement: core
+      x-cost: {base: 5}
+      parameters:
+      - name: If-None-Match
+        in: header
+        schema: {type: string, maxLength: 128}
+      responses:
+        '200':
+          description: ok (ETag)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Navigation'}
+        '304': {description: unchanged}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/shell-layout:
+    put:
+      tags: [navigation]
+      operationId: putShellLayout
+      summary: Save the own shell layout
+      x-permissions: [me.layout.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, layout]
+              properties:
+                expected_version: {type: integer, minimum: 0}
+                layout: {$ref: '#/components/schemas/ShellLayoutV1'}
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShellLayoutResult'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [navigation]
+      operationId: resetShellLayout
+      summary: Reset the shell layout
+      x-permissions: [me.layout.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: reset
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShellLayoutResult'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /admin/shell-layout:
+    get:
+      tags: [navigation]
+      operationId: getAdminShellLayout
+      summary: Read the admin default shell layout
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - name: role_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: omit for the workspace default
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShellLayoutV1'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [navigation]
+      operationId: putAdminShellLayout
+      summary: Save the admin default shell layout
+      description: Audit log, event setting.updated.
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - name: role_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: omit for the workspace default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ShellLayoutV1'}
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShellLayoutV1'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [navigation]
+      operationId: deleteAdminShellLayout
+      summary: Remove the admin default shell layout
+      description: Audit log, event setting.updated.
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - name: role_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: omit for the workspace default
+      responses:
+        '204': {description: removed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /admin/home-layout:
+    get:
+      tags: [home]
+      operationId: getAdminHomeLayout
+      summary: Read the admin default home layout
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - name: role_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: omit for the workspace default
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeLayoutV1'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [home]
+      operationId: putAdminHomeLayout
+      summary: Save the admin default home layout
+      description: Audit log, event setting.updated.
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - name: role_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: omit for the workspace default
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HomeLayoutV1'}
+      responses:
+        '200':
+          description: saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeLayoutV1'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [home]
+      operationId: deleteAdminHomeLayout
+      summary: Remove the admin default home layout
+      description: Audit log, event setting.updated.
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - name: role_id
+        in: query
+        schema: {type: string, format: uuid}
+        description: omit for the workspace default
+      responses:
+        '204': {description: removed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/favorites:
+    get:
+      tags: [favorites]
+      operationId: listFavorites
+      summary: Favorites in display order, folders with nested items
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: ordered, dangling and inaccessible targets omitted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FavoritePage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [favorites]
+      operationId: addFavorite
+      summary: Add a favorite (idempotent on target_type and target_id)
+      description: Also needs read access to the target. folder_id puts the favorite in a folder (batch 33).
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FavoriteCreate'}
+      responses:
+        '200':
+          description: already existed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Favorite'}
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Favorite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/favorites/{id}:
+    delete:
+      tags: [favorites]
+      operationId: removeFavorite
+      summary: Remove a favorite (idempotent)
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/FavoriteId'}
+      responses:
+        '204': {description: removed (idempotent)}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/favorites/{id}/move:
+    post:
+      tags: [favorites]
+      operationId: moveFavorite
+      summary: Reorder a favorite or move it to a folder
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/FavoriteId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FavoriteMove'}
+      responses:
+        '200':
+          description: moved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Favorite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/favorites/folders:
+    post:
+      tags: [favorites]
+      operationId: createFavoriteFolder
+      summary: Create a favorite folder (idempotent by lower(name))
+      description: One level, 50 folders per user. Batch 33 proposal.
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 60}
+      responses:
+        '200':
+          description: already existed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FavoriteFolder'}
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FavoriteFolder'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/favorites/folders/{id}:
+    patch:
+      tags: [favorites]
+      operationId: renameFavoriteFolder
+      summary: Rename a favorite folder
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/FolderId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 60}
+      responses:
+        '200':
+          description: renamed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FavoriteFolder'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [favorites]
+      operationId: removeFavoriteFolder
+      summary: Remove a favorite folder (idempotent)
+      description: Items move to the root in the same transaction; they are not deleted.
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/FolderId'}
+      responses:
+        '204': {description: removed (idempotent)}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/favorites/folders/{id}/move:
+    post:
+      tags: [favorites]
+      operationId: moveFavoriteFolder
+      summary: Reorder a favorite folder
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: '#/components/parameters/FolderId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FavoriteMove'}
+      responses:
+        '200':
+          description: moved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FavoriteFolder'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  parameters:
+    TeamRef:
+      name: team_id
+      in: path
+      required: true
+      schema: {type: string, maxLength: 64}
+      description: team id or key
+    TriageIssueRef:
+      name: ref
+      in: path
+      required: true
+      schema: {type: string, maxLength: 64}
+      description: UUID or identifier (DQ-123)
+    FavoriteId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    FolderId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    VersionOnly:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer, minimum: 0}
+    TriageUserRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 200}
+        avatar_url:
+          type: [string, 'null']
+          maxLength: 2048
+    TriageItem:
+      type: object
+      required: [issue, triage, source]
+      properties:
+        issue: {$ref: issues.yaml#/components/schemas/Issue}
+        triage:
+          type: object
+          required: [state, entered_at, age_s]
+          properties:
+            state:
+              type: string
+              enum: [pending, snoozed, accepted, declined, duplicate]
+            entered_at: {type: string, format: date-time}
+            snoozed_until:
+              type: [string, 'null']
+              format: date-time
+            triaged_at:
+              type: [string, 'null']
+              format: date-time
+            triaged_by:
+              oneOf:
+              - {$ref: '#/components/schemas/TriageUserRef'}
+              - {type: 'null'}
+            age_s: {type: integer, minimum: 0}
+            outcome:
+              type: [string, 'null']
+              enum: [accepted, declined, duplicate, null]
+        source:
+          type: object
+          required: [channel]
+          properties:
+            channel:
+              type: [string, 'null']
+              enum: [email, form, slack, api, web, import, null]
+            intake_source:
+              type: [object, 'null']
+              properties:
+                id: {type: string, format: uuid}
+                kind: {type: string, maxLength: 64}
+                name: {type: string, maxLength: 200}
+        requester:
+          type: [object, 'null']
+          properties:
+            user: {$ref: '#/components/schemas/TriageUserRef'}
+            is_stub: {type: boolean}
+            customer:
+              type: [object, 'null']
+              properties:
+                id: {type: string, format: uuid}
+                name: {type: string, maxLength: 200}
+        sla:
+          type: [object, 'null']
+          description: issue_sla row with metric=triage; null without entitlement sla or sla.read
+          properties:
+            state:
+              type: string
+              enum: [running, paused, met, stopped]
+            due_at:
+              type: [string, 'null']
+              format: date-time
+            breached_at:
+              type: [string, 'null']
+              format: date-time
+            risk:
+              type: string
+              enum: [ok, at_risk, breached]
+        responsible:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/TriageUserRef'}
+        suggestions:
+          type: array
+          maxItems: 20
+          items: {type: object, maxProperties: 16, additionalProperties: true}
+          description: reserved for Phase 4 (ai.triage.suggest); always empty at launch
+    TriageItemPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          maxItems: 250
+          items: {$ref: '#/components/schemas/TriageItem'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    TriageCount:
+      type: object
+      required: [pending, snoozed, capped]
+      properties:
+        pending: {type: integer, minimum: 0}
+        snoozed: {type: integer, minimum: 0}
+        capped: {type: boolean, description: true when a count reached 1000}
+    TriageConfig:
+      type: object
+      properties:
+        enabled: {type: boolean}
+        responsible:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/TriageUserRef'}
+        responsible_mode:
+          type: string
+          enum: [none, notify, assign_round_robin]
+        restrict_to_responsible: {type: boolean}
+        can_act: {type: boolean}
+        decline_requires_text: {type: boolean}
+        notify_requester_default: {type: boolean}
+        show_decline_reason: {type: boolean}
+        snooze_max_days: {type: integer, minimum: 0}
+        accept_status_id:
+          type: [string, 'null']
+          format: uuid
+        decline_reasons:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              key: {type: string, maxLength: 64}
+              name: {type: string, maxLength: 200}
+              system_key:
+                type: [string, 'null']
+                maxLength: 64
+        duplicate_behavior:
+          type: string
+          enum: [move_and_link, link_only, 'off']
+    AcceptRequest:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer, minimum: 0}
+        team_id: {type: string, format: uuid, description: omit to keep current team}
+        issue_type_id: {type: string, format: uuid}
+        priority: {type: integer, minimum: 0, maximum: 4}
+        assignee_ids:
+          type: array
+          maxItems: 20
+          items: {type: string, format: uuid}
+        primary_assignee_id: {type: string, format: uuid}
+        project_id:
+          type: [string, 'null']
+          format: uuid
+        label_ids:
+          type: array
+          maxItems: 50
+          items: {type: string, format: uuid}
+        component_ids:
+          type: array
+          maxItems: 50
+          items: {type: string, format: uuid}
+        sla_policy_id:
+          type: [string, 'null']
+          format: uuid
+        status_id: {type: string, format: uuid, description: must be in category backlog or unstarted; default per rule RULE-7}
+        fields: {type: object, maxProperties: 64, additionalProperties: true, description: 'extra builtin or custom field values, used to satisfy gates on retry'}
+        note:
+          type: object
+          properties:
+            visibility:
+              type: string
+              enum: [internal, external]
+            body: {type: object, maxProperties: 256, additionalProperties: true, description: rich text json ADR-007}
+    DeclineRequest:
+      type: object
+      required: [expected_version, reason_key]
+      properties:
+        expected_version: {type: integer, minimum: 0}
+        reason_key: {type: string, maxLength: 64, description: resolutions.key with kind decline_reason}
+        reason_text: {type: string, maxLength: 2000}
+        notify_requester: {type: boolean}
+        fields: {type: object, maxProperties: 64, additionalProperties: true}
+    DuplicateRequest:
+      type: object
+      required: [expected_version, original]
+      properties:
+        expected_version: {type: integer, minimum: 0}
+        original: {type: string, maxLength: 64, description: uuid or identifier}
+        fields: {type: object, maxProperties: 64, additionalProperties: true}
+    SnoozeRequest:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer, minimum: 0}
+        until: {type: string, format: date-time}
+        preset:
+          type: string
+          enum: [tomorrow, next_week, next_month]
+      description: exactly one of until or preset
+    TriageResult:
+      type: object
+      required: [success, issue, last_sync_id]
+      properties:
+        success: {type: boolean}
+        issue: {$ref: issues.yaml#/components/schemas/Issue}
+        last_sync_id: {type: integer, format: int64, minimum: 0}
+        warnings:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            properties:
+              code:
+                type: string
+                enum: [notify_skipped_no_requester, notify_skipped_no_permission, responsible_unavailable, sla_policy_ignored]
+              message: {type: string, maxLength: 500}
+    TriageBatchRequest:
+      type: object
+      required: [action, items]
+      properties:
+        action:
+          type: string
+          enum: [accept, decline, snooze, duplicate]
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [issue_id, expected_version]
+            properties:
+              issue_id: {type: string, format: uuid}
+              expected_version: {type: integer, minimum: 0}
+        accept: {$ref: '#/components/schemas/AcceptRequest'}
+        decline: {$ref: '#/components/schemas/DeclineRequest'}
+        snooze: {$ref: '#/components/schemas/SnoozeRequest'}
+        duplicate: {$ref: '#/components/schemas/DuplicateRequest'}
+      description: payload object matching action is applied to every item (its expected_version is ignored in favour of the item's)
+    TriageBatchResponse:
+      type: object
+      required: [results, last_sync_id]
+      properties:
+        last_sync_id: {type: integer, format: int64, minimum: 0}
+        results:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [issue_id, ok]
+            properties:
+              issue_id: {type: string, format: uuid}
+              ok: {type: boolean}
+              error: {$ref: common.yaml#/components/schemas/Problem}
+    MyIssuePage:
+      type: object
+      required: [nodes, page_info, tab]
+      properties:
+        tab: {type: string, maxLength: 32}
+        nodes:
+          type: array
+          maxItems: 250
+          items:
+            allOf:
+            - {$ref: issues.yaml#/components/schemas/Issue}
+            - type: object
+              properties:
+                my:
+                  type: object
+                  properties:
+                    last_action_at:
+                      type: [string, 'null']
+                      format: date-time
+                    mentioned_at:
+                      type: [string, 'null']
+                      format: date-time
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        capped: {type: boolean, description: true for activity (500 cap)}
+    MyIssueCounts:
+      type: object
+      required: [assigned, created, subscribed, activity, mentioned, reported]
+      properties:
+        assigned: {type: integer, minimum: 0}
+        created: {type: integer, minimum: 0}
+        subscribed: {type: integer, minimum: 0}
+        activity: {type: integer, minimum: 0}
+        mentioned: {type: integer, minimum: 0}
+        reported: {type: integer, minimum: 0}
+    MyIssueTabState:
+      type: object
+      properties:
+        filter: {type: object, maxProperties: 64, additionalProperties: true}
+        display: {type: object, maxProperties: 64, additionalProperties: true}
+        show_closed: {type: boolean}
+    MyIssueState:
+      type: object
+      required: [v, tabs, version]
+      properties:
+        v: {type: integer, const: 1}
+        version: {type: integer, minimum: 0}
+        last_tab: {type: string, maxLength: 32}
+        tabs:
+          type: object
+          maxProperties: 6
+          additionalProperties: {$ref: '#/components/schemas/MyIssueTabState'}
+    MyIssueTabStatePut:
+      type: object
+      required: [expected_version, state]
+      properties:
+        expected_version: {type: integer, minimum: 0}
+        state: {$ref: '#/components/schemas/MyIssueTabState'}
+        set_last_tab: {type: boolean}
+    HomeLayoutV1:
+      type: object
+      required: [v, widgets]
+      properties:
+        v: {type: integer, const: 1}
+        columns:
+          type: integer
+          enum: [1, 2]
+          default: 2
+        widgets:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [id, type]
+            properties:
+              id: {type: string, maxLength: 64, description: equals type (one instance per type in v1)}
+              type:
+                type: string
+                enum: [my_open_by_priority, due_soon, sla_at_risk, recently_updated, recent_items, review_requests, pinned_views, triage_queue]
+              span:
+                type: integer
+                enum: [1, 2]
+                default: 1
+              hidden: {type: boolean, default: false}
+              config: {type: object, maxProperties: 32, additionalProperties: true}
+        locked:
+          type: array
+          maxItems: 12
+          items: {type: string, maxLength: 64}
+          description: only meaningful in workspace and role defaults
+    HomeTargetInput:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [inbox, my_issues, home, team, dashboard, saved_view]
+        ref_id:
+          type: [string, 'null']
+          format: uuid
+    HomeTarget:
+      type: object
+      required: [kind, source]
+      properties:
+        kind:
+          type: string
+          enum: [inbox, my_issues, home, team, dashboard, saved_view, my_tickets]
+        ref_id:
+          type: [string, 'null']
+          format: uuid
+        route: {type: string, maxLength: 2048}
+        source:
+          type: string
+          enum: [user, role, workspace, code, fallback]
+    Home:
+      type: object
+      required: [target, layout, version, inherited]
+      properties:
+        target: {$ref: '#/components/schemas/HomeTarget'}
+        layout: {$ref: '#/components/schemas/HomeLayoutV1'}
+        version: {type: integer, minimum: 0}
+        inherited: {type: boolean, description: true when the user has no own layout}
+    HomeData:
+      type: object
+      required: [widgets]
+      properties:
+        widgets:
+          type: object
+          maxProperties: 12
+          additionalProperties:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                enum: [ok, error, forbidden, unavailable, timeout]
+              as_of: {type: string, format: date-time}
+              data: {type: object, maxProperties: 64, additionalProperties: true}
+              error_code: {type: string, maxLength: 64}
+    ShellLayoutV1:
+      type: object
+      required: [v]
+      properties:
+        v: {type: integer, const: 1}
+        sidebar:
+          type: object
+          properties:
+            collapsed: {type: boolean}
+            width: {type: integer, minimum: 200, maximum: 400}
+            sections:
+              type: array
+              maxItems: 8
+              items:
+                type: object
+                required: [id]
+                properties:
+                  id:
+                    type: string
+                    enum: [personal, favorites, teams, workspace]
+                  hidden: {type: boolean}
+                  collapsed: {type: boolean}
+                  order:
+                    type: array
+                    maxItems: 100
+                    items: {type: string, maxLength: 64}
+                  items: {type: object, maxProperties: 100, additionalProperties: true}
+                  hidden_items:
+                    type: array
+                    maxItems: 100
+                    items: {type: string, maxLength: 64}
+            pinned:
+              type: array
+              maxItems: 50
+              items:
+                type: object
+                required: [type, id]
+                properties:
+                  type:
+                    type: string
+                    enum: [issue, saved_view_pin]
+                  id: {type: string, maxLength: 64}
+        locked:
+          type: array
+          maxItems: 50
+          items: {type: string, maxLength: 64}
+      description: schema of data-model/03 3.34 shell_layout (v1)
+    ShellLayoutResult:
+      type: object
+      required: [layout, version, ignored_locked]
+      properties:
+        layout: {$ref: '#/components/schemas/ShellLayoutV1'}
+        version: {type: integer, minimum: 0}
+        ignored_locked:
+          type: array
+          maxItems: 50
+          items: {type: string, maxLength: 64}
+    NavItem:
+      type: object
+      required: [id, kind, label, route]
+      properties:
+        id: {type: string, maxLength: 64}
+        kind:
+          type: string
+          enum: [inbox, my_issues, home, team_issues, team_triage, team_cycles, team_projects, team_views, workspace_projects, workspace_views, customers, dashboards, roadmap, favorite, pinned_view, settings,
+            help]
+        label: {type: string, maxLength: 200}
+        icon:
+          type: [string, 'null']
+          maxLength: 64
+        route: {type: string, maxLength: 2048}
+        badge:
+          type: [integer, 'null']
+          minimum: 0
+        badge_capped: {type: boolean}
+        locked: {type: boolean}
+        hidden: {type: boolean}
+        target:
+          type: [object, 'null']
+          properties:
+            type: {type: string, maxLength: 32}
+            id: {type: string, format: uuid}
+    NavTeam:
+      type: object
+      required: [id, key, name, items]
+      properties:
+        id: {type: string, format: uuid}
+        key: {type: string, maxLength: 16}
+        name: {type: string, maxLength: 200}
+        collapsed: {type: boolean}
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/NavItem'}
+    NavSection:
+      type: object
+      required: [id, hidden, collapsed]
+      properties:
+        id:
+          type: string
+          enum: [personal, favorites, teams, workspace]
+        hidden: {type: boolean}
+        collapsed: {type: boolean}
+        locked: {type: boolean}
+        items:
+          type: array
+          maxItems: 200
+          items: {$ref: '#/components/schemas/NavItem'}
+        teams:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/NavTeam'}
+    Navigation:
+      type: object
+      required: [layout_version, sections, bottom, home_target, last_sync_id]
+      properties:
+        layout_version: {type: integer, minimum: 0}
+        last_sync_id: {type: integer, format: int64, minimum: 0}
+        home_target: {$ref: '#/components/schemas/HomeTarget'}
+        sidebar:
+          type: object
+          properties:
+            collapsed: {type: boolean}
+            width: {type: integer, minimum: 0, maximum: 1000}
+        sections:
+          type: array
+          maxItems: 8
+          items: {$ref: '#/components/schemas/NavSection'}
+        bottom:
+          type: array
+          maxItems: 20
+          items: {$ref: '#/components/schemas/NavItem'}
+        customer_layout: {type: boolean}
+    FavoriteCreate:
+      type: object
+      required: [target_type, target_id]
+      properties:
+        target_type:
+          type: string
+          enum: [issue, project, view, dashboard, document, cycle, team, kb_article, customer, roadmap]
+        target_id: {type: string, format: uuid}
+        folder_id:
+          type: [string, 'null']
+          format: uuid
+          description: 'batch 33: put the new favorite into a folder (null = root)'
+    Favorite:
+      type: object
+      required: [id, target_type, target_id, sort_key]
+      properties:
+        id: {type: string, format: uuid}
+        target_type: {type: string, maxLength: 32}
+        target_id: {type: string, format: uuid}
+        sort_key: {type: string, maxLength: 64}
+        folder_id:
+          type: [string, 'null']
+          format: uuid
+        title: {type: string, maxLength: 500}
+        icon:
+          type: [string, 'null']
+          maxLength: 64
+        route: {type: string, maxLength: 2048}
+        created_at: {type: string, format: date-time}
+    FavoriteFolder:
+      type: object
+      required: [id, name, sort_key]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 60}
+        sort_key: {type: string, maxLength: 64}
+        items:
+          type: array
+          maxItems: 200
+          items: {$ref: '#/components/schemas/Favorite'}
+    FavoriteMove:
+      type: object
+      properties:
+        after_id:
+          type: [string, 'null']
+          format: uuid
+        before_id:
+          type: [string, 'null']
+          format: uuid
+        folder_id:
+          type: [string, 'null']
+          format: uuid
+          description: 'batch 33: destination folder (null = root); after_id and before_id are relative to the destination list'
+      description: at least one of after_id, before_id or folder_id; all null moves nothing and returns 422
+    FavoritePage:
+      type: object
+      required: [nodes]
+      properties:
+        nodes:
+          type: array
+          maxItems: 250
+          items:
+            oneOf:
+            - {$ref: '#/components/schemas/Favorite'}
+            - {$ref: '#/components/schemas/FavoriteFolder'}
+          description: display order; each node is a Favorite (root item) or a FavoriteFolder with nested items (batch 33)
