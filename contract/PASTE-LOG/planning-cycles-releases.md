@@ -1,0 +1,49 @@
+# Paste log: `planning-cycles-releases.yaml`
+
+| Fragment | Owner doc | Switch date | Commit | Paste check | Drift check |
+|---|---|---|---|---|---|
+| `planning-cycles-releases.yaml` | F11 section 4 | 2026-12-11 | the F11-19 contract paste commit (draqen-docs source `main` of 2026-12-11, YAML block of about 870 lines, 33 documented operations, 33 pasted, 51 schemas) | not run (F28-U39) | not run (F28-U37) |
+
+## planning-cycles-releases.yaml (F11-19, 2026-12-11)
+
+Source: `features/F11-cycles-releases.md` section 4 (section 6 was read for the permission and audit notes, section 10 for the row F11-19). The paste is not verbatim: the YAML was regenerated from the source block, not edited by hand. Adaptations:
+
+| Change | Why |
+|---|---|
+| `x-permission: a` became `x-permissions: [a]`; `x-rate-limit-cost` became `x-cost`: `"1 per object"` is `{ base: 0, per_item: 1, item_param: first }`, a number n is `{ base: n }`, no figure is `{ base: 1 }` | Canonical `x-cost` object. OPEN (owner): every operation without a figure in the source is `{ base: 1 }` (a proposal), and so is the per-item reading of `"1 per object"`. |
+| `x-entitlement` is `core` on the 14 cycle operations and `versions` on the 19 version and release operations (the source says `releases` on the release operations) | The catalogue (`permissions.md` 1.7) has no `releases` key: `release.*` atoms use `versions`. OPEN (owner F11): register `releases` and `releases.max_pipelines` (used in the 402 extensions) or drop them from the doc. |
+| `tags` on every operation (`cycles`, `versions`, `releases`); root `x-draqen-stability: designed`; `servers: /v1` and the `/v1` prefix dropped from paths; no fragment `security` | The merge requires tags. Designed means no handler exists: remove the marker in the unit that builds the handlers. |
+| `x-audit` added on writes from section 6: `log` for the cycle, version and release writes, `security` for publish, unpublish and announce | Audit column of the permission table. |
+| Local problem responses replaced by `common.yaml` responses (`Unauthorized`, `Forbidden`, `NotFound`, `ValidationFailed` for 400 and 422, `EntitlementRequired`, `Conflict`, `RateLimited`). Explicit 401, 403, 429 on every operation; 400 on bodies and queries; 404 on path ids; 402 on the version and release operations; 409 and 422 on writes. The feature codes (`cycle_overlap`, `cycles_disabled`, `cycle_started`, `cycle_has_issues`, `undo_expired`, `nothing_to_undo`, `version_name_taken`, `release_published`, `release_exists`, `slug_taken`, `not_published`, `notes_empty`) are named in the operation descriptions | Explicit references per operation. They travel in the shared `Problem`, whose `code` is an open string. |
+| `first`, `after`, `count`, `include_archived` and the idempotency header use the shared parameters; path ids use `common.yaml` `Id`; `PageInfo` is the common one (forward only) | No local copies. `previewCycleCompletion` keeps its own `first` (default 250). |
+| Every POST, PUT and PATCH carries `x-idempotent: true` and the `Idempotency-Key` header | Section 4 says writes accept the key and the generator defaults to idempotent writes. `If-Match` is not pasted: `expected_version` in the body only (as the F09 paste). |
+| Renames (components are one global namespace): `Version` is `PlanningVersion` (clash with `platform.yaml`), `VersionPage` is `PlanningVersionPage` (`workflow.yaml`), `JobRef` is `PlanningJobRef` (`identity.yaml` has another `JobRef`, `{success, job_id, status_url}`), `PublishRequest`, `PublishResult` are `ReleasePublishRequest`, `ReleasePublishResult` (`identity.yaml`), `RichText` is `ReleaseRichText` (`issues.yaml` has another with `expected_etag`). Other generic names got a `Cycle`, `Release` or `Version` prefix (`CompleteRequest`, `CapacityPut`, `Notes`, `GenerateRequest`, ...), and `CycleAction` is `CycleRolloverAction`. OperationId `getVersion` is `getPlanningVersion` (`platform.yaml` owns `getVersion`) | `E_COMPONENT_CLASH` and `E_OPERATION_ID_DUPLICATE`. OPEN (owner): `PlanningJobRef` and `ReleaseRichText` could be unified with the identity `JobRef` and issues `RichText` (the F11 job reference has `id` and `kind`, and `json` is required in the F11 rich text). No path clash with any fragment on `main`. |
+| Bounds added (PR #136 hygiene): `maxLength` on every free string (names 120, titles 200, descriptions 4000, text 200000 as `RichText` of issues, others 200), `maxItems` on every array, `maxProperties` on open objects (rich text root 16, `by_status` 100), `minimum: 0` on every integer and number, query arrays `maxItems: 4`, `filter` query `maxLength: 8192` | `contract/planning_cycles_releases_hygiene_test.go`. The numeric limits are proposals. |
+| Descriptions added for rules the source puts in prose or in section 6: the `own_only` condition of `putCycleCapacity`, the two atoms of `updateVersion`, the `share_links` entitlement and the link creator atom of `publishReleaseNotes`, the 402 extensions of `createRelease` | The atom lists keep one atom (see below). |
+
+### Permission atoms and entitlements per operation
+
+| Operation(s) | `x-permissions` | Entitlement | Notes kept in the description |
+|---|---|---|---|
+| `listCycles`, `getCycle`, `getCycleSnapshots`, `getTeamCycleStats`, `getCycleCapacity`, `getCycleReview` | `cycle.read` | `core` | cycles are never customer visible |
+| `createCycle`, `updateCycle`, `deleteCycle` | `cycle.manage` | `core` | |
+| `previewCycleCompletion`, `completeCycle`, `undoCycleCompletion` | `cycle.complete` | `core` | |
+| `putCycleCapacity` | `cycle.capacity.edit` | `core` | `own_only` condition |
+| `patchCycleReview` | `cycle.review.edit` | `core` | body edits use `doc.edit` on the document |
+| `listVersions`, `getPlanningVersion` | `version.read` | `versions` | |
+| `createVersion`, `deleteVersion` | `version.manage` | `versions` | |
+| `updateVersion`, `moveUnresolvedIssues` | `release.manage` | `versions` | `updateVersion` metadata edits are `version.manage` in section 6 |
+| `listVersionIssues`, `listReleases`, `getRelease`, `getPipelineUsage`, `getReleaseNotes` | `release.read` | `versions` | |
+| `createRelease`, `updateRelease`, `deleteRelease`, `putReleaseNotes`, `generateReleaseNotes` | `release.manage` | `versions` | |
+| `publishReleaseNotes`, `unpublishReleaseNotes`, `announceReleaseNotes` | `release.notes.publish` | `versions` | `share_links` for audience `link` |
+
+No section 4 or section 6 row is an ANY-of list, so `x-permissions-mode` is not used and no `catalogue_firstatom_f11_test.go` is added (each operation lists one atom and the extra conditions are in descriptions only). OPEN (owner F11): confirm, or list `[release.manage, version.manage]` with mode `any` on `updateVersion`; the AND and conditional atoms (`share_links`, `doc.edit`) can be listed once the handlers exist.
+
+### Omitted operations
+
+None. All 33 documented operations are pasted and none has a path or operationId conflict (the `getVersion` clash is solved by the rename above).
+
+Not done (OPEN):
+- No handler contract tests (`internal/cycles`, `internal/releases`) and no `testdata/f11/*.json` fixtures (separate parts of F11-19); no mock server fixtures in `draqen-ui`; no `contract/examples/planning-cycles-releases`.
+- No Go or TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`). `redocly lint` was not run (not in the repo tooling).
+- The F07-U01 and F09-01 branches (not on `main` yet) were merged into a throwaway scratch branch with this fragment: `contract merge --check`, `dq gen --check` and the contract and tool tests passed with no path, operationId or component clash. Re-run after they land.
