@@ -42,6 +42,8 @@ func builtInventory() []entry {
 		{Name: "ops.partition_default_guard", Shipped: true, Sig: "ops.partition_default_guard()", Grantees: g("draqen_definer")},
 		{Name: "ops.raise_partition_default_used", Shipped: true, Sig: "ops.raise_partition_default_used(text)", Grantees: g(system)},
 		{Name: "ops.limiter_merge", Shipped: true, Sig: "ops.limiter_merge(uuid,jsonb)", Grantees: g(app)},
+		{Name: "config.branding_public", Shipped: true, Sig: "config.branding_public(uuid)", WSArg: "data-model 03 3.24 fixes the workspace as the argument; it answers for the context workspace only (42501 otherwise)", Grantees: g(app)},
+		{Name: "config.list_blueprints", Shipped: true, Sig: "config.list_blueprints()", Grantees: g(app)},
 		{Name: "config.resolve_custom_domain", Shipped: true, Sig: "config.resolve_custom_domain(text)", PRE: true, Grantees: g(app)},
 	}
 }

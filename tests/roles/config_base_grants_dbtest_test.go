@@ -74,10 +74,10 @@ func TestConfigHasNoGrantOutsideTheMatrix(t *testing.T) {
 	if got := column(t, e, `SELECT p.proname FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x WHERE p.pronamespace = 'config'::regnamespace AND x.grantee = 0`); len(got) != 0 {
 		t.Errorf("functions executable by PUBLIC: %v", got)
 	}
-	if got := column(t, e, `SELECT DISTINCT p.proname FROM pg_proc p, aclexplode(p.proacl) x WHERE p.pronamespace = 'config'::regnamespace AND x.grantee = 'draqen_app'::regrole AND x.grantee <> p.proowner ORDER BY 1`); strings.Join(got, ",") != "bump,resolve_custom_domain" {
+	if got := column(t, e, `SELECT DISTINCT p.proname FROM pg_proc p, aclexplode(p.proacl) x WHERE p.pronamespace = 'config'::regnamespace AND x.grantee = 'draqen_app'::regrole AND x.grantee <> p.proowner ORDER BY 1`); strings.Join(got, ",") != "branding_public,bump,list_blueprints,resolve_custom_domain" {
 		t.Errorf("config functions executable by draqen_app: %v", got)
 	}
-	if got := column(t, e, `SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'config'::regnamespace AND p.prosecdef`); strings.Join(got, ",") != "resolve_custom_domain" {
+	if got := column(t, e, `SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'config'::regnamespace AND p.prosecdef`); strings.Join(got, ",") != "branding_public,list_blueprints,resolve_custom_domain" {
 		t.Errorf("definer functions of schema config: %v", got)
 	}
 }

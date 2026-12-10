@@ -15,7 +15,7 @@ var modeRoles = []string{"draqen_bulk_import", "draqen_security_assign", "draqen
 
 // the definer inventory of data-model/01 3.0.3 as far as it exists in the platform module
 var definerInventory = []string{"app.set_context", "audit.write", "ops.next_sync_id", "ops.system_job_payload", "ops.claim_job_by_id", "ops.system_outbox_envelope",
-	"ops.limiter_merge_bucket", "ops.limiter_read_bucket", "ops.read_outbox_envelope", "ops.claim_consumer_inbox", "ops.limiter_merge", "ops.partition_default_guard", "ops.raise_partition_default_used", "config.resolve_custom_domain"}
+	"ops.limiter_merge_bucket", "ops.limiter_read_bucket", "ops.read_outbox_envelope", "ops.claim_consumer_inbox", "ops.limiter_merge", "ops.partition_default_guard", "ops.raise_partition_default_used", "config.resolve_custom_domain", "config.branding_public", "config.list_blueprints"}
 
 func column(t testing.TB, e *env, sql string, args ...any) []string {
 	t.Helper()

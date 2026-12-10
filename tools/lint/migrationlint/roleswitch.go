@@ -26,6 +26,13 @@ func u119File(f migrate.File) bool {
 	return f.Module == "platform" && f.Version == 20260101000755 && f.Name == "flags_system_read" && f.Phase == migrate.Expand
 }
 
+// guardLendFile is the fourth: the file that attaches ops.partition_default_guard to the DEFAULT partitions created after 20260101000820. CREATE TRIGGER needs
+// EXECUTE on the function, which only its owner draqen_definer holds, so the owner lends EXECUTE to the migration role (SESSION_USER) and takes it back in two windows
+// of exactly one statement each. Bound like the others.
+func guardLendFile(f migrate.File) bool {
+	return f.Module == "platform" && f.Version == 20261210020400 && f.Name == "partition_default_guards_late" && f.Phase == migrate.Expand
+}
+
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.
 type definerWindow struct {
 	fn, sig, full string
@@ -35,6 +42,16 @@ type definerWindow struct {
 func newWindow(fn, sig, full, grantees string) *definerWindow {
 	w := &definerWindow{fn: fn, sig: sig, full: full, grants: map[string]bool{}}
 	for _, s := range []string{"REVOKE ALL ON FUNCTION " + full + " FROM PUBLIC", "GRANT EXECUTE ON FUNCTION " + full + " TO " + grantees} {
+		if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
+			w.grants[texts(r.Stmts[0].Toks)] = true
+		}
+	}
+	return w
+}
+
+func newGrantWindow(stmts ...string) *definerWindow {
+	w := &definerWindow{grants: map[string]bool{}}
+	for _, s := range stmts {
 		if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
 			w.grants[texts(r.Stmts[0].Toks)] = true
 		}
@@ -53,6 +70,9 @@ var (
 // flagsReadWindow defines no function: its only statement as the definer is the one grant on the view.
 var flagsReadWindow = &definerWindow{grants: map[string]bool{"grant select on feature_flags_effective to draqen_system": true}}
 
+// guardLendWindow defines no function: it lends and takes back EXECUTE of the guard trigger function to the migration role, nothing else.
+var guardLendWindow = newGrantWindow("GRANT EXECUTE ON FUNCTION ops.partition_default_guard() TO SESSION_USER", "REVOKE EXECUTE ON FUNCTION ops.partition_default_guard() FROM SESSION_USER")
+
 // windowOf returns the definer window of a listed file, or nil.
 func windowOf(f migrate.File) *definerWindow {
 	switch {
@@ -62,6 +82,8 @@ func windowOf(f migrate.File) *definerWindow {
 		return claimInboxWindow
 	case u119File(f):
 		return flagsReadWindow
+	case guardLendFile(f):
+		return guardLendWindow
 	}
 	return nil
 }
@@ -97,7 +119,7 @@ func isDefinerSwitch(t []sqlscan.Token) (on, off bool) {
 	return false, len(t) == 2 && t[0].Is("reset") && t[1].Is("role")
 }
 
-// switchOK checks a role-switching statement: allowed only in a listed file (U66, U85, U119) and only in the exact forms above.
+// switchOK checks a role-switching statement: allowed only in a listed file (U66, U85, U119, the late partition guards) and only in the exact forms above.
 func (w *roleWindow) switchOK(t []sqlscan.Token, f migrate.File) string {
 	on, off := isDefinerSwitch(t)
 	switch {
