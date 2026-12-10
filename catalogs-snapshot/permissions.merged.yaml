@@ -94,6 +94,9 @@ entitlement_keys:
   - {"key": "upload.max_bytes", "min_plan": "Free 2 / 250 / 10 MB", "kind": "limit"}
   - {"key": "seat_policy", "min_plan": "all plans all_active_humans", "kind": "enum"}
   - {"key": "members_all_admin", "min_plan": "Free only (T on Free, F on Pro, Plus, Enterprise, Internal)", "kind": "feature"}
+  - {"key": "docs.collab", "min_plan": "Enterprise (Free, Pro and Plus through the add-on docs_collab)", "kind": "boolean"}
+  - {"key": "sla.policies.max", "min_plan": "Pro 3, Plus 20, Enterprise unlimited", "kind": "limit"}
+  - {"key": "sla.calendars.max", "min_plan": "Pro 1, Plus and Enterprise unlimited", "kind": "limit"}
   - {"key": "strict_data_rules", "min_plan": "Enterprise", "kind": "feature"}
   - {"key": "reviews", "min_plan": "Pro", "kind": "feature"}
   - {"key": "reviews_ai", "min_plan": "Plus", "kind": "feature"}
