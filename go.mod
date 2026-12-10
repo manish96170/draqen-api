@@ -1,6 +1,6 @@
 module github.com/manish96170/draqen-api
 
-go 1.26.11
+go 1.26.12
 
 ignore ./deploy/cdk/node_modules
 
