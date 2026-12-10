@@ -60,6 +60,13 @@ func TestIdentityOwnerAndTeamRules(t *testing.T) {
 		ic("a customer never joins a team", "23514", `INSERT INTO team_members (workspace_id, team_id, user_id) VALUES ($1, $2, $3)`, wsA, team, uCusA),
 		ic("a non member never joins a team", "23503", `INSERT INTO team_members (workspace_id, team_id, user_id) VALUES ($1, $2, $3)`, wsA, team, uOwnB),
 	})
+}
+
+// F02-48: retired team keys become aliases, a purged team leaves its keys reserved.
+func TestIdentityTeamKeyAliases(t *testing.T) {
+	e := setup(t)
+	e.seedIdentity(t)
+	ctx := context.Background()
 	tx2, done2 := suTx(e, t)
 	defer done2()
 	one := uuid.New()

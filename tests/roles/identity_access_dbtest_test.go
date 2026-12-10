@@ -69,6 +69,15 @@ func TestIdentityAccessKeyAndInstanceRules(t *testing.T) {
 		ic("instance admin", "", `INSERT INTO instance_admins (user_id) VALUES ($1)`, uOwnA),
 		ic("instance session of a non admin", "23514", `INSERT INTO instance_sessions (id, user_id, realm_id, session_key, auth_time, expires_at, absolute_expires_at) VALUES (gen_random_uuid(), $1, $2, 'k', now(), now(), now())`, uDevA, realm),
 	})
+}
+
+// F02-48: the mirror column of instance admins and the last admin guard.
+func TestIdentityInstanceAdminGuard(t *testing.T) {
+	e := setup(t)
+	e.seedIdentity(t)
+	tx, done := suTx(e, t)
+	defer done()
+	ctx := context.Background()
 	if _, err := tx.Exec(ctx, `INSERT INTO instance_admins (user_id) VALUES ($1)`, uOwnA); err != nil {
 		t.Fatal(err)
 	}

@@ -49,8 +49,6 @@ func TestIdentityRolesAndPermissionsRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	u := func(name, state, sql string, args ...any) idCase { return ic(name, state, sql, args...) }
-	insRole := `INSERT INTO roles (id, workspace_id, system_key, name, member_type, base_role_id, sort_key) VALUES ($1, $2, NULL, $3, 'internal', $4, 'z')`
-	r1, r2, r3, r4, r5 := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	expectStates(t, tx, []idCase{
 		u("email in upper case", "23514", `INSERT INTO users (id, email, name, claimed_at) VALUES (gen_random_uuid(), 'X@Example.test', 'X', now())`),
 		u("email is required for humans", "23514", `INSERT INTO users (id, name, claimed_at) VALUES (gen_random_uuid(), 'X', now())`),
@@ -87,6 +85,22 @@ func TestIdentityRolesAndPermissionsRules(t *testing.T) {
 		u("owner cannot be denied a protected atom", "23514", insRP, wsA, rOwnA, "role.manage", "deny", "workspace", nil),
 		u("owner keeps a protected atom", "", insRP, wsA, rOwnA, "role.manage", "allow", "workspace", nil),
 	})
+}
+
+const insRole = `INSERT INTO roles (id, workspace_id, system_key, name, member_type, base_role_id, sort_key) VALUES ($1, $2, NULL, $3, 'internal', $4, 'z')`
+
+// F02-48: the base role chain (three bases at most, no cycle) and the protected cells of the owner role.
+func TestIdentityRoleChainAndProtectedCells(t *testing.T) {
+	e := setup(t)
+	e.seedIdentity(t)
+	tx, done := suTx(e, t)
+	defer done()
+	ctx := context.Background()
+	if _, err := tx.Exec(ctx, insAtom); err != nil {
+		t.Fatal(err)
+	}
+	u := func(name, state, sql string, args ...any) idCase { return ic(name, state, sql, args...) }
+	r1, r2, r3, r4, r5 := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	for i, id := range []uuid.UUID{r1, r2, r3, r4} {
 		var base any
 		if i > 0 {
