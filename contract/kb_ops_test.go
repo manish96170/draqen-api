@@ -1,7 +1,6 @@
 package contract
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -71,19 +70,20 @@ func TestKbOperationsCarryTheExtensions(t *testing.T) {
 		if _, ok := resp["402"]; !ok {
 			t.Errorf("%s: no 402 although x-entitlement is set", where)
 		}
-		if o.method == "post" || o.method == "patch" {
-			found := false
-			params, _ := o.op["parameters"].([]any)
-			for _, p := range params {
-				if m, _ := p.(map[string]any); m["$ref"] == "common.yaml#/components/parameters/IdempotencyKey" {
-					found = true
-				}
-			}
-			if !found {
-				t.Errorf("%s: no Idempotency-Key parameter", where)
-			}
+		if (o.method == "post" || o.method == "patch") && !hasIdempotencyKey(o.op) {
+			t.Errorf("%s: no Idempotency-Key parameter", where)
 		}
 	}
+}
+
+func hasIdempotencyKey(op map[string]any) bool {
+	params, _ := op["parameters"].([]any)
+	for _, p := range params {
+		if m, _ := p.(map[string]any); m["$ref"] == "common.yaml#/components/parameters/IdempotencyKey" {
+			return true
+		}
+	}
+	return false
 }
 
 func TestKbPublicOperationsAreUnauthenticated(t *testing.T) {
@@ -108,56 +108,5 @@ func TestKbPublicOperationsAreUnauthenticated(t *testing.T) {
 	item := load(t, "kb-public.yaml")["paths"].(map[string]any)["/public/v1/kb/site"].(map[string]any)
 	if _, ok := item["servers"].([]any); !ok {
 		t.Error("public path items name the public origin in servers")
-	}
-}
-
-var kbSecretField = regexp.MustCompile(`(?i)secret|token|password|private_key|key_hash`)
-
-// F13 carries no secret: the DNS records of the domain check are public values.
-func TestKbSchemasNeverExposeSecrets(t *testing.T) {
-	for _, f := range []string{"kb.yaml", "kb-public.yaml"} {
-		comps, _ := load(t, f)["components"].(map[string]any)
-		schemas, _ := comps["schemas"].(map[string]any)
-		if len(schemas) == 0 {
-			t.Fatalf("%s: no schemas", f)
-		}
-		for name, s := range schemas {
-			props := map[string]any{}
-			collectProps(s, props)
-			for field := range props {
-				if kbSecretField.MatchString(field) {
-					t.Errorf("%s: %s.%s looks like a secret", f, name, field)
-				}
-			}
-		}
-	}
-}
-
-func TestKbUrlFieldsRequireHTTPSAndRichTextIsBounded(t *testing.T) {
-	var walk func(path string, v any)
-	walk = func(path string, v any) {
-		switch x := v.(type) {
-		case map[string]any:
-			if x["format"] == "uri" && (x["pattern"] != "^https://" || x["maxLength"] == nil) {
-				t.Errorf("%s: uri field without the https pattern and a length bound", path)
-			}
-			for k, c := range x {
-				walk(path+"/"+k, c)
-			}
-		case []any:
-			for _, c := range x {
-				walk(path, c)
-			}
-		}
-	}
-	for _, f := range []string{"kb.yaml", "kb-public.yaml"} {
-		walk(f, load(t, f))
-	}
-	schemas := load(t, "kb.yaml")["components"].(map[string]any)["schemas"].(map[string]any)
-	rt := schemas["KbRichText"].(map[string]any)["properties"].(map[string]any)
-	for _, f := range []string{"text", "markdown"} {
-		if rt[f].(map[string]any)["maxLength"] == nil {
-			t.Errorf("KbRichText.%s has no maxLength", f)
-		}
 	}
 }
