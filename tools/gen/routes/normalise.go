@@ -16,7 +16,7 @@ func isExt(k string) bool {
 
 // knownExt is the canonical operation-level extension allow-list (B48-1, F00-U74).
 var knownExt = map[string]bool{
-	"x-permissions": true, "x-entitlement": true, "x-cost": true,
+	"x-permissions": true, "x-permissions-mode": true, "x-entitlement": true, "x-cost": true,
 	"x-idempotent": true, "x-module": true, "x-auth": true,
 	"x-body-limit": true, "x-timeout-ms": true, "x-pin": true, "x-visibility": true,
 	"x-audit": true, "x-write-envelope": true, "x-slice": true, "x-mints-secret": true,

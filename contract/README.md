@@ -54,6 +54,8 @@ Responses: `Unauthorized`, `Forbidden`, `NotFound`, `ValidationFailed`, `Conflic
 
 ## Contract extensions
 
-Operation extensions are enforced by the routes generator (`tools/gen/routes`): `x-permissions`, `x-entitlement`, `x-cost`, `x-idempotent`, `x-module`, `x-auth`, `x-body-limit`, `x-timeout-ms`, `x-pin`, `x-visibility`, `x-audit`; an unknown `x-*` is an error. Contract-level extensions used by the lint and the SDK generators: `x-reveal-once`, `x-mints-secret` (the F28-U02 lint requires the minting checks), `x-escalation-check`, `x-write-envelope: issue-family|bare` and `x-slice`.
+Operation extensions are enforced by the routes generator (`tools/gen/routes`): `x-permissions`, `x-permissions-mode`, `x-entitlement`, `x-cost`, `x-idempotent`, `x-module`, `x-auth`, `x-body-limit`, `x-timeout-ms`, `x-pin`, `x-visibility`, `x-audit`; an unknown `x-*` is an error. Contract-level extensions used by the lint and the SDK generators: `x-reveal-once`, `x-mints-secret` (the F28-U02 lint requires the minting checks), `x-escalation-check`, `x-write-envelope: issue-family|bare` and `x-slice`.
+
+`x-permissions` convention (lane A decision, Dec 10 2026; see `tools/gen/routes/README.md`): list every atom the operation can need. `x-permissions-mode: any|all` (default `all`) says whether one atom suffices or all are required; it is valid only with 2 or more atoms. `[none]` is for public operations (`x-auth: public` or `security: []`). `[authenticated]` is for operations any signed-in user may call (no atom, `x-auth: bearer`). Both stand alone in the list.
 
 `x-write-envelope`: `issue-family` returns `{success, issue, last_sync_id}` (extend `MutationResult`); `bare` returns the resource and no `last_sync_id`. Issue-family writes also send the `Draqen-Sync-Id` header (replayed on idempotent replays).

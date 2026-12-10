@@ -8,7 +8,7 @@ import (
 
 // knownUntil is when the allowlists below stop applying. Each row is a finding in a fragment owned by another lane (or a catalogue entry
 // that does not exist yet); the owner fixes the fragment or the catalogue and deletes the row.
-// TODO(owner: lane A decisions): resolve every row, then remove this file.
+// Resolve every row, then remove this file.
 const knownUntil = "2027-03-01"
 
 // knownCostFindings are x-cost problems, matched as a substring of the problem text.
@@ -19,11 +19,8 @@ var knownCostFindings = []string{
 }
 
 // knownCatalogueFindings are atoms or entitlement keys missing from the catalogue, matched as a substring of the finding text.
-var knownCatalogueFindings = []string{
-	`acceptInvitation: x-permissions atom "authenticated"`,
-	`getCapabilities: x-permissions atom "authenticated"`,
-	`getMyPermissions: x-permissions atom "authenticated"`,
-}
+// The "authenticated" convention (x-permissions: [authenticated], lane A decision Dec 10 2026) is no longer a finding.
+var knownCatalogueFindings = []string{}
 
 func filterKnown(msgs []string) []string { return dropKnown(msgs, knownCostFindings) }
 

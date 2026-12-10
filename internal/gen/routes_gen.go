@@ -9,6 +9,7 @@ type RouteMeta struct {
 	OperationID, Method, Pattern string
 	VisibilityEntity             string
 	VisibilityAtom               string
+	PermissionsMode              string
 	Audit                        string
 	WriteEnvelope                string
 	Slice                        string
@@ -32,7 +33,7 @@ var Routes = []router.Route{
 
 // Meta is index-aligned with Routes.
 var Meta = []RouteMeta{
-	{OperationID: "getHealth", Method: "GET", Pattern: "/v1/health", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
-	{OperationID: "ruleRegistry", Method: "GET", Pattern: "/v1/rules/registry", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
-	{OperationID: "getVersion", Method: "GET", Pattern: "/v1/version", VisibilityEntity: "", VisibilityAtom: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
+	{OperationID: "getHealth", Method: "GET", Pattern: "/v1/health", VisibilityEntity: "", VisibilityAtom: "", PermissionsMode: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
+	{OperationID: "ruleRegistry", Method: "GET", Pattern: "/v1/rules/registry", VisibilityEntity: "", VisibilityAtom: "", PermissionsMode: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
+	{OperationID: "getVersion", Method: "GET", Pattern: "/v1/version", VisibilityEntity: "", VisibilityAtom: "", PermissionsMode: "", Audit: "", WriteEnvelope: "", Slice: "", MintsSecret: false, RevealOnce: false, IdempotentClaimOnly: false, EscalationCheck: false, DeprecatedSince: "", DeprecatedSunset: "", DeprecatedReplacement: ""},
 }
