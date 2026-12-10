@@ -106,11 +106,15 @@ func TestLongReferenceChainsFailFast(t *testing.T) {
 		if e := yaml.Unmarshal([]byte(chainDoc(n)), &doc); e != nil {
 			t.Fatal(e)
 		}
-		d, alloc := measure(func() { _, err = Public(doc) })
+		var steps int
+		d, alloc := measure(func() { _, steps, err = public(doc) })
 		if ps, _ := err.(Problems); len(ps) != 1 || ps[0].Code != CodePublicUnprunable {
 			t.Fatalf("chain of %d: want one %s, got %#v", n, CodePublicUnprunable, err)
 		}
-		if d > 2*time.Second || alloc > 32<<20 {
+		if steps > n*(maxChain+2) {
+			t.Fatalf("chain of %d took %d reference steps, want at most %d (%d per path item)", n, steps, n*(maxChain+2), maxChain+2)
+		}
+		if d > 30*time.Second || alloc > 32<<20 {
 			t.Fatalf("chain of %d took %s and allocated %d MB", n, d, alloc>>20)
 		}
 	}

@@ -59,7 +59,7 @@ paths:
       summary: Create a policy with its first content version
       description: 'Needs sla.policy.manage; a non-empty escalation_steps list additionally needs sla.escalation.manage (403 forbidden_section otherwise). Limit sla.policies.max: over the limit answers 402 entitlement_required with extensions.limit.'
       x-permissions: [sla.policy.manage]  # also (AND, by body value or section): sla.escalation.manage (when escalation_steps is not empty)
-      x-entitlement: sla  # limit sla.policies.max
+      x-entitlement: sla  # limit sla.policies.max (a catalogue key)
       x-cost: {base: 10}
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}

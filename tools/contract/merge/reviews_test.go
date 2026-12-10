@@ -8,10 +8,7 @@ import (
 
 // reviews.yaml (F29-U01) merges with the real shared components: 39 operations, all owned by module reviews, none redefining a shared one.
 func TestReviewsFragment(t *testing.T) {
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var ops struct {
 		Operations []struct {
 			ID     string `json:"operation_id"`
