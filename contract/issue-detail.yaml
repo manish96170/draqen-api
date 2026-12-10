@@ -552,7 +552,7 @@ components:
         success: { type: boolean }
         field: { enum: [description, acceptance_criteria, resolution_notes] }
         content: { $ref: '#/components/schemas/RichTextValue' }
-        version: { type: integer, description: issue scalar version (unchanged by a content save, R2-O1) }
+        version: { type: integer, description: 'issue scalar version (unchanged by a content save, R2-O1)' }
         content_version: { type: integer, description: issues.content_version after the save (R2-O1) }
         text_version_seq: { type: [integer, 'null'], description: 'seq of the history row written, null when coalesced' }
         orphaned_comment_ids: { type: array, items: { type: string, format: uuid } }
