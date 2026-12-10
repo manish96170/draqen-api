@@ -58,7 +58,7 @@ func inTx(pool *pgxpool.Pool, ws string, commit bool, fn func(ctx context.Contex
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if ws != none {
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.workspace_id', $1, true), set_config('app.user_id', $2, true)`, ws, suiteUser); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.workspace_id', $1, true), set_config('app.user_id', $2, true), set_config('app.member_type', 'internal', true)`, ws, suiteUser); err != nil {
 			return err
 		}
 	}

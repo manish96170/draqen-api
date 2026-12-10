@@ -181,3 +181,5 @@ fk	api_key_teams	workspace_id,api_key_id	api_keys	workspace_id,id	cascade
 fk	api_key_teams	workspace_id,team_id	teams	workspace_id,id	no action
 fk	saml_certificates	workspace_id,rotated_from_id	saml_certificates	workspace_id,id	no action
 fk	organization_grants	workspace_id,grantee_org_id	workspace_organizations	workspace_id,organization_id	no action
+# key into module issues (F04-U50, cross-domain file)
+fk	issue_shares	workspace_id,issue_id	issues	workspace_id,id	cascade
