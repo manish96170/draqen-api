@@ -201,6 +201,7 @@ paths:
       operationId: receiveIncomingWebhook
       x-slice: a
       x-permissions: [none]
+      x-auth: public
       x-entitlement: null
       description: "Permission: Own limiter (rate_limit_per_min), not charged to the credential buckets."
       x-write-envelope: bare
@@ -547,6 +548,7 @@ paths:
       operationId: oauthAuthorize
       x-slice: b
       x-permissions: [none]
+      x-auth: public
       x-entitlement: null
       x-cost: { base: 1 }
       summary: Browser endpoint. Validates the request then 302 to the SPA consent page /oauth/consent?request=<id>
@@ -595,6 +597,7 @@ paths:
       operationId: oauthToken
       x-slice: b
       x-permissions: [none]
+      x-auth: public
       x-entitlement: null
       x-cost: { base: 5 }
       x-write-envelope: bare
@@ -625,6 +628,7 @@ paths:
       operationId: oauthRevoke
       x-slice: b
       x-permissions: [none]
+      x-auth: public
       x-entitlement: null
       x-cost: { base: 5 }
       x-write-envelope: bare

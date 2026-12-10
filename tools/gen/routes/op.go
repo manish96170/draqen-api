@@ -23,6 +23,7 @@ func parseOp(file, method, path, pattern string, op, doc map[string]any, ds *doc
 	if (auth == "bearer" || auth == "instance") && (!hasPerms || len(perms) == 0) {
 		p.errf(loc, "authenticated operation needs non-empty x-permissions")
 	}
+	permMode := permissionsMode(op, perms, auth, loc, p)
 	idem, claimOnly := idempotent(op, method, loc, p)
 	r := router.Route{
 		Method: method, Pattern: pattern, OperationID: id, Auth: router.AuthMode(auth),
@@ -47,7 +48,7 @@ func parseOp(file, method, path, pattern string, op, doc map[string]any, ds *doc
 		r.TimeoutMS = t
 	}
 	r.RequestSchema, r.ResponseSchemas = schemas(op, doc, file, ds, loc, p)
-	m := Meta{OperationID: id, Method: method, Pattern: pattern, IdempotentClaimOnly: claimOnly}
+	m := Meta{OperationID: id, Method: method, Pattern: pattern, IdempotentClaimOnly: claimOnly, PermissionsMode: permMode}
 	m.Audit = enum(op, "x-audit", loc, p, "log", "security")
 	m.WriteEnvelope = enum(op, "x-write-envelope", loc, p, "issue-family", "bare")
 	m.Slice, _ = str(op, "x-slice")

@@ -21,6 +21,7 @@ type RouteMeta struct {
 	OperationID, Method, Pattern string
 	VisibilityEntity             string
 	VisibilityAtom               string
+	PermissionsMode              string
 	Audit                        string
 	WriteEnvelope                string
 	Slice                        string
@@ -75,10 +76,10 @@ func routeLit(r router.Route) string {
 }
 
 func metaLit(m Meta) string {
-	return fmt.Sprintf("{OperationID: %s, Method: %s, Pattern: %s, VisibilityEntity: %s, VisibilityAtom: %s, Audit: %s, "+
+	return fmt.Sprintf("{OperationID: %s, Method: %s, Pattern: %s, VisibilityEntity: %s, VisibilityAtom: %s, PermissionsMode: %s, Audit: %s, "+
 		"WriteEnvelope: %s, Slice: %s, MintsSecret: %t, RevealOnce: %t, IdempotentClaimOnly: %t, EscalationCheck: %t, "+
 		"DeprecatedSince: %s, DeprecatedSunset: %s, DeprecatedReplacement: %s},\n",
-		q(m.OperationID), q(m.Method), q(m.Pattern), q(m.VisibilityEntity), q(m.VisibilityAtom), q(m.Audit),
+		q(m.OperationID), q(m.Method), q(m.Pattern), q(m.VisibilityEntity), q(m.VisibilityAtom), q(m.PermissionsMode), q(m.Audit),
 		q(m.WriteEnvelope), q(m.Slice), m.MintsSecret, m.RevealOnce, m.IdempotentClaimOnly, m.EscalationCheck,
 		q(m.DeprecatedSince), q(m.DeprecatedSunset), q(m.DeprecatedReplacement))
 }
