@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -20,7 +21,7 @@ func TestEveryPackageInExactlyOneShard(t *testing.T) {
 	w := map[string]float64{"pkg/p001": 1900, "pkg/p002": 1400, "pkg/p010": 200}
 	for _, n := range []int{1, 2, 4, 7} {
 		pkgs := names(40)
-		if err := Verify(pkgs, Assign(pkgs, w, n)); err != nil {
+		if err := Verify(pkgs, Assign(pkgs, unitWeight(w, nil), n)); err != nil {
 			t.Fatalf("n=%d: %v", n, err)
 		}
 	}
@@ -29,7 +30,7 @@ func TestEveryPackageInExactlyOneShard(t *testing.T) {
 func TestNewPackageLandsInAShardWithoutAWeightRow(t *testing.T) {
 	w := map[string]float64{"pkg/p001": 1900}
 	pkgs := append(names(20), "pkg/brand-new")
-	shards := Assign(pkgs, w, 4)
+	shards := Assign(pkgs, unitWeight(w, nil), 4)
 	if err := Verify(pkgs, shards); err != nil {
 		t.Fatal(err)
 	}
@@ -42,14 +43,14 @@ func TestDeterministicAndOrderIndependent(t *testing.T) {
 	for i, j := 0, len(b)-1; i < j; i, j = i+1, j-1 {
 		b[i], b[j] = b[j], b[i]
 	}
-	if !reflect.DeepEqual(Assign(a, w, 4), Assign(b, w, 4)) {
+	if !reflect.DeepEqual(Assign(a, unitWeight(w, nil), 4), Assign(b, unitWeight(w, nil), 4)) {
 		t.Fatal("partition depends on the input order")
 	}
 }
 
 func TestHeavyPackagesAreSpread(t *testing.T) {
 	w := map[string]float64{"pkg/p000": 1900, "pkg/p001": 1400}
-	shards := Assign(names(30), w, 4)
+	shards := Assign(names(30), unitWeight(w, nil), 4)
 	for _, s := range shards {
 		heavy := 0
 		for _, p := range s {
@@ -84,6 +85,18 @@ func TestRealWeightsFileParses(t *testing.T) {
 	}
 }
 
+func realCheck(t *testing.T, rel []string, w map[string]float64) error {
+	splits, err := LoadSplits("split.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	units, err := Units(rel, splits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Verify(units, Assign(units, unitWeight(w, splits), 4))
+}
+
 func TestRealRepositoryPartitions(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs go list over the whole module")
@@ -105,7 +118,58 @@ func TestRealRepositoryPartitions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Verify(rel, Assign(rel, w, 4)); err != nil {
+	if err := realCheck(t, rel, w); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEveryTestInExactlyOnePart(t *testing.T) {
+	tests := []string{"TestA", "TestB", "TestC", "TestD", "TestE", "TestF", "TestG", "TestH", "TestI", "TestJ", "TestK", "TestL"}
+	parts, err := SplitTests(tests, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, p := range parts {
+		for _, n := range p {
+			seen[n]++
+		}
+	}
+	for _, n := range tests {
+		if seen[n] != 1 {
+			t.Fatalf("%s is in %d parts", n, seen[n])
+		}
+	}
+}
+
+func TestEmptyPartIsAnError(t *testing.T) {
+	if _, err := SplitTests([]string{"TestOnly"}, 3); err == nil {
+		t.Fatal("want an error for a part without tests")
+	}
+}
+
+func TestRunRegexMatchesExactly(t *testing.T) {
+	re := regexp.MustCompile(RunRegex([]string{"TestA", "TestB"}))
+	if !re.MatchString("TestA") || re.MatchString("TestAB") || re.MatchString("XTestA") {
+		t.Fatal("regex is not exact")
+	}
+}
+
+func TestSplitPartsCarryTheirShareOfTheWeight(t *testing.T) {
+	w := unitWeight(map[string]float64{"p": 90}, map[string]int{"p": 3})
+	if w("p#1") != 30 || w("other") != defaultWeight {
+		t.Fatal("bad weights")
+	}
+}
+
+func TestUnknownSplitRowFails(t *testing.T) {
+	if _, err := Units([]string{"a"}, map[string]int{"gone": 2}); err == nil {
+		t.Fatal("want an error")
+	}
+}
+
+func TestRealSplitFileParses(t *testing.T) {
+	if _, err := LoadSplits("split.txt"); err != nil {
 		t.Fatal(err)
 	}
 }

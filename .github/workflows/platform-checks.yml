@@ -50,8 +50,8 @@ jobs:
     # One suite split over parallel jobs: a single job outgrew 45 minutes (the suite grows with every base-migration PR).
     # tools/dbshard assigns every package to exactly one shard (weights in tools/dbshard/weights.txt only balance them), so a
     # new package joins a shard on its own. The shard count is the matrix length (strategy.job-total): add an entry to
-    # the matrix to add a shard. The two heaviest packages (testkit/security, tests/roles) each fill a shard on their own,
-    # so more than 4 shards would not shorten the run. Each shard job runs on its own machine and starts its own postgres
+    # the matrix to add a shard. The two heaviest packages (testkit/security, tests/roles) are split by test into parts
+    # (tools/dbshard/split.txt), because testkit/security alone ran longer than the 35 minute go test limit. Each shard job runs on its own machine and starts its own postgres
     # container through the testkit (docker), so no service container is declared and nothing is shared between shards.
     needs: generate-and-lint
     runs-on: ubuntu-24.04-arm
