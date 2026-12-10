@@ -1,5 +1,1971 @@
-# Placeholder. Owner feature: F14. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
-openapi: 3.1.0
-info: {title: draqen customers (placeholder), version: 0.0.0}
-paths: {}
+# Owner feature: F14 (F14-U-03). Pasted from features/F14-customers.md section 4.3, see PASTE-LOG/customers.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server (the same convention as platform.yaml and rules.yaml).
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
+openapi: "3.1.0"
+x-draqen-stability: "designed"
+info:
+  title: "Draqen customers (F14)"
+  version: "1.0.0"
+  description: "Customer organisations, contacts, domains, requests and demand, tiers, health, merge, import and batch upsert, visibility and display settings, FX rates, and the customer shell (F14)"
+servers: [{url: "/v1"}]
+tags:
+  - name: "customers"
+    description: "Customer organisations, contacts, domains, notes, projects, merge, tiers, health, FX, display settings, import (staff)"
+  - {name: "customer-requests", description: "Customer requests, links to issues and demand"}
+  - {name: "customer-admin", description: "Customer-admin member management of the own organisation (customer shell)"}
+  - {name: "customer-shell", description: "Customer shell: own organisation, tickets and the new-ticket form"}
+paths:
+  "/customers":
+    get:
+      operationId: listCustomers
+      tags: ["customers"]
+      summary: "List customers (keyset)"
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - {"$ref": "common.yaml#/components/parameters/Count"}
+        - {name: "filter", in: "query", schema: {type: "string", description: "URL-encoded JSON filter AST (3.6 whitelist)", maxLength: 8000}}
+        - {name: "q", in: "query", schema: {type: "string", maxLength: 100}, description: "prefix/trigram name search"}
+        - name: "order_by"
+          in: "query"
+          schema:
+            type: "string"
+            enum: ["name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"]
+            default: "name"
+        - {name: "order_dir", in: "query", schema: {type: "string", enum: ["asc", "desc"], default: "asc"}}
+        - {name: "include_archived", in: "query", schema: {type: "boolean", default: false}}
+        - {name: "include", in: "query", schema: {type: "string", maxLength: 255}, description: "csv of tier,owner,financial"}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: createCustomer
+      tags: ["customers"]
+      x-permissions: ["customer.create"]
+      x-entitlement: "customers"
+      x-audit: "log"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerCreate"}}}}
+      responses:
+        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/groups":
+    get:
+      operationId: groupCustomers
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {name: "group_by", in: "query", required: true, schema: {type: "string", enum: ["tier", "owner", "status", "health_band"]}}
+        - {name: "filter", in: "query", schema: {type: "string", maxLength: 8000}}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required: ["groups"]
+                properties:
+                  groups:
+                    type: "array"
+                    items:
+                      type: "object"
+                      required: ["key", "count"]
+                      properties: {key: {type: ["string", "null"]}, label: {type: "string"}, count: {type: "integer"}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}":
+    parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+    get:
+      operationId: getCustomer
+      tags: ["customers"]
+      description: "Permission in the doc (section 4.3): customer.read for staff, customer.org.read for a customer-type actor reading its own organisation (projection CustomerPublic). Any other customer returns 403."
+      x-permissions: ["customer.read"]  # also (ANY of): customer.org.read (customer-type actor, own organisation, projection CustomerPublic)
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {name: "include", in: "query", schema: {type: "string", maxLength: 255}, description: "csv of tier,owner,domains,sla_binding,financial"}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            "application/json": {schema: {oneOf: [{"$ref": "#/components/schemas/CustomerEnvelope"}, {"$ref": "#/components/schemas/CustomerPublic"}]}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    patch:
+      operationId: updateCustomer
+      tags: ["customers"]
+      description: "Permission in the doc (section 4.3): customer.edit; contract and revenue fields also need customer.financial.edit. Audit class log; a change of contract fields also emits customer.contract_updated."
+      x-permissions: ["customer.edit"]  # also (by body value): customer.financial.edit (contract and revenue fields)
+      x-entitlement: "customers"
+      x-audit: "log"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerPatch"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: deleteCustomer
+      tags: ["customers"]
+      summary: "Soft delete (purged after 30 days). Refused while active members exist."
+      x-permissions: ["customer.delete"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{name: "confirm_name", in: "query", required: true, schema: {type: "string", maxLength: 255}}]
+      responses:
+        "200": {description: "deleted", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/archive":
+    post:
+      operationId: archiveCustomer
+      tags: ["customers"]
+      x-permissions: ["customer.edit"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/restore":
+    post:
+      operationId: restoreCustomer
+      tags: ["customers"]
+      x-permissions: ["customer.edit"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/summary":
+    get:
+      operationId: getCustomerSummary
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerSummary"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/tickets":
+    get:
+      operationId: listCustomerTickets
+      tags: ["customers"]
+      summary: "Issues of this customer (staff view; all visibilities the staff may see)"
+      description: "Permission in the doc (section 4.3): customer.read + issue.read."
+      x-permissions: ["customer.read"]  # also (ALL of): issue.read
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - {name: "filter", in: "query", schema: {type: "string", maxLength: 8000}}
+        - {name: "state", in: "query", schema: {type: "string", enum: ["open", "closed", "all"], default: "open"}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/IssuePageRef"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/activity":
+    get:
+      operationId: listCustomerActivity
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/ActivityPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/settings":
+    patch:
+      operationId: updateCustomerSettings
+      tags: ["customers"]
+      summary: "Visibility mode, filter, hide label, assignee display for one customer (null = inherit)"
+      x-permissions: ["customer.visibility.manage"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerSettingsPatch"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/settings/preview":
+    post:
+      operationId: previewCustomerSettings
+      tags: ["customers"]
+      x-permissions: ["customer.visibility.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerSettingsPatch"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/SettingsPreview"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/contacts":
+    parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+    get:
+      operationId: listContacts
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - {name: "q", in: "query", schema: {type: "string", maxLength: 255}}
+        - {name: "status", in: "query", schema: {type: "string", enum: ["active", "invited", "disabled"]}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: createContact
+      tags: ["customers"]
+      x-permissions: ["customer.contact.manage"]
+      x-entitlement: "customers"
+      x-audit: "log"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactCreate"}}}}
+      responses:
+        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/contacts/{contact_id}":
+    parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}, {"$ref": "#/components/parameters/ContactId"}]
+    patch:
+      operationId: updateContact
+      tags: ["customers"]
+      x-permissions: ["customer.contact.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactPatch"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: removeContact
+      tags: ["customers"]
+      summary: "Archive the contact and detach the membership (membership customer_id set null; user stays)"
+      x-permissions: ["customer.contact.manage"]
+      x-entitlement: "customers"
+      x-audit: "log"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/contacts/{contact_id}/invite":
+    post:
+      operationId: inviteContact
+      tags: ["customers"]
+      x-permissions: ["customer.contact.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {"$ref": "#/components/parameters/ContactId"}
+        - {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        content:
+          "application/json":
+            schema: {type: "object", properties: {role: {type: "string", enum: ["customer_admin", "customer_user"], default: "customer_user"}}}
+      responses:
+        "202": {description: "invitation sent", content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/contacts/{contact_id}/move":
+    post:
+      operationId: moveContact
+      tags: ["customers"]
+      summary: "Move a contact (and its membership) to another customer; one organisation per contact"
+      x-permissions: ["customer.contact.manage"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {"$ref": "#/components/parameters/ContactId"}
+        - {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          "application/json": {schema: {type: "object", required: ["to_customer_id"], properties: {to_customer_id: {type: "string", format: "uuid"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/ContactEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/domains":
+    parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+    get:
+      operationId: listDomains
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            "application/json":
+              schema: {type: "object", required: ["nodes"], properties: {nodes: {type: "array", items: {"$ref": "#/components/schemas/Domain"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: addDomain
+      tags: ["customers"]
+      x-permissions: ["customer.domain.manage"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/DomainCreate"}}}}
+      responses:
+        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/Domain"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/domains/{domain_id}":
+    delete:
+      operationId: removeDomain
+      tags: ["customers"]
+      summary: "Refused (409 domain_in_use) while an auto-join rule uses it unless remove_join_rule=true"
+      x-permissions: ["customer.domain.manage"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {name: "domain_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+        - {name: "remove_join_rule", in: "query", schema: {type: "boolean", default: false}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/domains/{domain_id}/verify":
+    post:
+      operationId: verifyDomain
+      tags: ["customers"]
+      x-permissions: ["customer.domain.manage"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {name: "domain_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+        - {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        content:
+          "application/json": {schema: {type: "object", properties: {method: {type: "string", enum: ["dns", "attestation"], default: "dns"}}}}
+      responses:
+        "200": {description: "result (verified or still pending)", content: {"application/json": {schema: {"$ref": "#/components/schemas/Domain"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/notes":
+    parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+    get:
+      operationId: listNotes
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters: [{"$ref": "common.yaml#/components/parameters/First"}, {"$ref": "common.yaml#/components/parameters/After"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/NotePage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: createNote
+      tags: ["customers"]
+      x-permissions: ["customer.note.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/NoteWrite"}}}}
+      responses:
+        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/Note"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/notes/{note_id}":
+    parameters:
+      - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+      - {name: "note_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+    patch:
+      operationId: updateNote
+      tags: ["customers"]
+      description: "Permission in the doc (section 4.3): customer.note.manage (own_only)."
+      x-permissions: ["customer.note.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/NoteWrite"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Note"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: deleteNote
+      tags: ["customers"]
+      description: "Permission in the doc (section 4.3): customer.note.manage (own_only)."
+      x-permissions: ["customer.note.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/projects":
+    parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+    get:
+      operationId: listCustomerProjects
+      tags: ["customers"]
+      description: "Permission in the doc (section 4.3): customer.read (projects the actor can read)."
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required: ["nodes"]
+                properties:
+                  nodes:
+                    type: "array"
+                    items:
+                      type: "object"
+                      required: ["project_id", "linked_at"]
+                      properties:
+                        project_id: {type: "string", format: "uuid"}
+                        name: {type: "string"}
+                        key: {type: "string"}
+                        linked_at: {type: "string", format: "date-time"}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: linkCustomerProject
+      tags: ["customers"]
+      description: "Permission in the doc (section 4.3): customer.edit + project.read."
+      x-permissions: ["customer.edit"]  # also (ALL of): project.read
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          "application/json": {schema: {type: "object", required: ["project_id"], properties: {project_id: {type: "string", format: "uuid"}}}}
+      responses:
+        "201": {description: "linked", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/projects/{project_id}":
+    delete:
+      operationId: unlinkCustomerProject
+      tags: ["customers"]
+      x-permissions: ["customer.edit"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {name: "project_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/requests":
+    get:
+      operationId: listCustomerRequestsForCustomer
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "#/components/parameters/CustomerIdOrSlug"}
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - {name: "state", in: "query", schema: {type: "string", enum: ["open", "addressed", "declined"]}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/health":
+    get:
+      operationId: explainCustomerHealth
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthExplain"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/{customer_id}/merge":
+    post:
+      operationId: mergeCustomer
+      tags: ["customers"]
+      summary: "Merge this (source) customer into target_customer_id; async job"
+      x-permissions: ["customer.merge"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/CustomerIdOrSlug"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerMergeRequest"}}}}
+      responses:
+        "202": {description: "accepted", content: {"application/json": {schema: {"$ref": "#/components/schemas/Merge"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-merges/{merge_id}":
+    get:
+      operationId: getCustomerMerge
+      tags: ["customers"]
+      x-permissions: ["customer.merge"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/MergeId"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Merge"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-merges/{merge_id}/undo":
+    post:
+      operationId: undoCustomerMerge
+      tags: ["customers"]
+      x-permissions: ["customer.merge"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/MergeId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {description: "accepted", content: {"application/json": {schema: {"$ref": "#/components/schemas/Merge"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-tiers":
+    get:
+      operationId: listTiers
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{name: "include_archived", in: "query", schema: {type: "boolean", default: false}}]
+      responses:
+        "200":
+          description: "ok"
+          content:
+            "application/json":
+              schema: {type: "object", required: ["nodes"], properties: {nodes: {type: "array", items: {"$ref": "#/components/schemas/Tier"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: createTier
+      tags: ["customers"]
+      x-permissions: ["customer.tier.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/TierWrite"}}}}
+      responses:
+        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/Tier"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-tiers/{tier_id}":
+    parameters: [{name: "tier_id", in: "path", required: true, schema: {type: "string", maxLength: 255}}]
+    patch:
+      operationId: updateTier
+      tags: ["customers"]
+      x-permissions: ["customer.tier.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/TierWrite"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Tier"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: archiveTier
+      tags: ["customers"]
+      summary: "Archive; customers must be moved first (move_customers_to)"
+      x-permissions: ["customer.tier.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{name: "move_customers_to", in: "query", schema: {type: "string", format: "uuid"}}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/health-config":
+    get:
+      operationId: getHealthConfig
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthConfig"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    put:
+      operationId: putHealthConfig
+      tags: ["customers"]
+      x-permissions: ["customer.health.manage"]
+      x-entitlement: "customers"
+      x-audit: "log"
+      x-cost: {base: 1}
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthConfig"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthConfig"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/health-config/recompute":
+    post:
+      operationId: recomputeHealth
+      tags: ["customers"]
+      x-permissions: ["customer.health.manage"]
+      x-entitlement: "customers"
+      x-cost: {base: 100}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {description: "accepted", content: {"application/json": {schema: {"$ref": "identity.yaml#/components/schemas/JobRef"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/fx-rates":
+    get:
+      operationId: getFxRates
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/FxRates"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    put:
+      operationId: putFxRates
+      tags: ["customers"]
+      x-permissions: ["customer.tier.manage"]
+      x-entitlement: "customers"
+      x-audit: "log"
+      x-cost: {base: 1}
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/FxRates"}}}}
+      responses:
+        "200": {description: "ok (customer.arr_rebase queued)", content: {"application/json": {schema: {"$ref": "#/components/schemas/FxRates"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/display-settings":
+    get:
+      operationId: getDisplaySettings
+      tags: ["customers"]
+      x-permissions: ["customer.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{name: "team_id", in: "query", schema: {type: "string", format: "uuid"}}]
+      responses:
+        "200":
+          description: "effective values with their source"
+          content: {"application/json": {schema: {"$ref": "#/components/schemas/DisplaySettings"}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    put:
+      operationId: putDisplaySettings
+      tags: ["customers"]
+      x-permissions: ["customer.visibility.manage"]
+      x-entitlement: "customers"
+      x-audit: "security"
+      x-cost: {base: 1}
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/DisplaySettingsWrite"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/DisplaySettings"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/import":
+    post:
+      operationId: startCustomerImport
+      tags: ["customers"]
+      summary: "Create a 06 import job (source csv, entity customers or contacts)"
+      x-permissions: ["customer.import"]
+      x-entitlement: "customers"
+      x-cost: {base: 50}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerImportStart"}}}}
+      responses:
+        "202": {description: "job created", content: {"application/json": {schema: {"$ref": "identity.yaml#/components/schemas/JobRef"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/import/template":
+    get:
+      operationId: getCustomerImportTemplate
+      tags: ["customers"]
+      x-permissions: ["customer.import"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{name: "entity", in: "query", required: true, schema: {type: "string", enum: ["customers", "contacts"]}}]
+      responses:
+        "200": {description: "csv template", content: {"text/csv": {schema: {type: "string"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customers/batch-upsert":
+    post:
+      operationId: batchUpsertCustomers
+      tags: ["customers"]
+      summary: "CRM public path; matches by external_ref then by name; idempotent per item"
+      description: "Permission in the doc (section 4.3): customer.create + customer.edit."
+      x-permissions: ["customer.create"]  # also (ALL of): customer.edit
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "items"}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/BatchUpsert"}}}}
+      responses:
+        "200": {description: "per-item results", content: {"application/json": {schema: {"$ref": "#/components/schemas/BatchUpsertResult"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-requests":
+    get:
+      operationId: listCustomerRequests
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - {name: "customer_id", in: "query", schema: {type: "string", maxLength: 255}}
+        - {name: "issue_id", in: "query", schema: {type: "string", maxLength: 255}}
+        - {name: "state", in: "query", schema: {type: "string", enum: ["open", "addressed", "declined"]}}
+        - {name: "source", in: "query", schema: {type: "string", maxLength: 255}}
+        - {name: "unlinked", in: "query", schema: {type: "boolean"}, description: "only requests with no linked issue"}
+        - {name: "q", in: "query", schema: {type: "string", maxLength: 255}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: createCustomerRequest
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.create"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestCreate"}}}}
+      responses:
+        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-requests/{request_id}":
+    parameters: [{name: "request_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}]
+    get:
+      operationId: getCustomerRequest
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    patch:
+      operationId: updateCustomerRequest
+      tags: ["customer-requests"]
+      description: "Permission in the doc (section 4.3): customer_request.edit (own_only)."
+      x-permissions: ["customer_request.edit"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestPatch"}}}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestEnvelope"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: deleteCustomerRequest
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.delete"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-requests/{request_id}/issues":
+    post:
+      operationId: linkRequestToIssue
+      tags: ["customer-requests"]
+      description: "Permission in the doc (section 4.3): customer_request.link + issue.update on the issue's team."
+      x-permissions: ["customer_request.link"]  # also (ALL of): issue.update (on the issue's team)
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {name: "request_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+        - {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required: ["issue_id"]
+              properties: {issue_id: {type: "string", description: "uuid or identifier", maxLength: 255}}
+      responses:
+        "200":
+          description: "linked; demand counters in the response"
+          content: {"application/json": {schema: {"$ref": "#/components/schemas/LinkResult"}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/customer-requests/{request_id}/issues/{issue_id}":
+    delete:
+      operationId: unlinkRequestFromIssue
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.link"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {name: "request_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+        - {name: "issue_id", in: "path", required: true, schema: {type: "string", maxLength: 255}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/LinkResult"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/issues/{issue_id}/demand":
+    get:
+      operationId: getIssueDemand
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters: [{name: "issue_id", in: "path", required: true, schema: {type: "string", maxLength: 255}}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/IssueDemand"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/demand/top-requested":
+    get:
+      operationId: topRequested
+      tags: ["customer-requests"]
+      x-permissions: ["customer_request.read"]
+      x-entitlement: "customers"
+      x-cost: {base: 1}
+      parameters:
+        - {name: "by", in: "query", schema: {type: "string", enum: ["customers", "requests", "revenue"], default: "customers"}}
+        - {name: "team_id", in: "query", schema: {type: "string", format: "uuid"}}
+        - {name: "project_id", in: "query", schema: {type: "string", format: "uuid"}}
+        - {name: "limit", in: "query", schema: {type: "integer", minimum: 1, maximum: 50, default: 10}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/TopRequested"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/customer":
+    get:
+      operationId: getMyCustomer
+      tags: ["customer-shell"]
+      x-permissions: ["customer.org.read"]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "own organisation projection", content: {"application/json": {schema: {"$ref": "#/components/schemas/CustomerPublic"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/customer/contacts":
+    get:
+      operationId: listMyOrgContacts
+      tags: ["customer-admin"]
+      description: "Permission in the doc (section 4.3): customer.org.member.manage (same_customer)."
+      x-permissions: ["customer.org.member.manage"]
+      x-entitlement: null
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters: [{"$ref": "common.yaml#/components/parameters/First"}, {"$ref": "common.yaml#/components/parameters/After"}]
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/OrgContactPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: inviteMyOrgContact
+      tags: ["customer-admin"]
+      description: "Permission in the doc (section 4.3): customer.org.member.manage (same_customer)."
+      x-permissions: ["customer.org.member.manage"]
+      x-entitlement: null
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/OrgInvite"}}}}
+      responses:
+        "201": {description: "invited", content: {"application/json": {schema: {"$ref": "#/components/schemas/OrgContact"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/customer/contacts/{contact_id}":
+    parameters: [{"$ref": "#/components/parameters/ContactId"}]
+    patch:
+      operationId: updateMyOrgContact
+      tags: ["customer-admin"]
+      description: "Permission in the doc (section 4.3): customer.org.member.manage (same_customer)."
+      x-permissions: ["customer.org.member.manage"]
+      x-entitlement: null
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              properties:
+                role: {type: "string", enum: ["customer_admin", "customer_user"]}
+                name: {type: "string", maxLength: 255}
+                title: {type: "string", maxLength: 255}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/OrgContact"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: removeMyOrgContact
+      tags: ["customer-admin"]
+      description: "Permission in the doc (section 4.3): customer.org.member.manage (same_customer)."
+      x-permissions: ["customer.org.member.manage"]
+      x-entitlement: null
+      x-audit: "security"
+      x-cost: {base: 1}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/customer/pending-members":
+    get:
+      operationId: listMyOrgPending
+      tags: ["customer-admin"]
+      description: "Permission in the doc (section 4.3): customer.org.member.manage (same_customer)."
+      x-permissions: ["customer.org.member.manage"]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        "200":
+          description: "ok"
+          content:
+            "application/json":
+              schema:
+                type: "object"
+                required: ["nodes"]
+                properties:
+                  nodes:
+                    type: "array"
+                    items:
+                      type: "object"
+                      required: ["user_id", "email", "requested_at"]
+                      properties:
+                        user_id: {type: "string", format: "uuid"}
+                        email: {type: "string", format: "email"}
+                        name: {type: ["string", "null"]}
+                        requested_at: {type: "string", format: "date-time"}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/customer/pending-members/{user_id}/{decision}":
+    post:
+      operationId: decideMyOrgPending
+      tags: ["customer-admin"]
+      description: "Permission in the doc (section 4.3): customer.org.member.manage (same_customer)."
+      x-permissions: ["customer.org.member.manage"]
+      x-entitlement: null
+      x-audit: "security"
+      x-cost: {base: 1}
+      parameters:
+        - {name: "user_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+        - {name: "decision", in: "path", required: true, schema: {type: "string", enum: ["approve", "reject"]}}
+        - {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/Success"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/tickets":
+    get:
+      operationId: listMyTickets
+      tags: ["customer-shell"]
+      summary: "Customer ticket list; VisibleIssues applied server-side"
+      x-permissions: ["issue.read"]
+      x-entitlement: null
+      x-cost: {base: 0, per_item: 1, item_param: "first"}
+      parameters:
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - name: "scope"
+          in: "query"
+          schema: {type: "string", enum: ["mine", "org", "shared"], default: "mine"}
+          description: "mine = reporter is me; org = every visible ticket (equals mine+shared in own mode); shared = reached me through an issue_shares grant"
+        - {name: "state", in: "query", schema: {type: "string", enum: ["open", "closed", "all"], default: "open"}}
+        - {name: "q", in: "query", schema: {type: "string", maxLength: 200}}
+        - {name: "filter", in: "query", schema: {type: "string", maxLength: 8000}, description: "restricted to customer_visible fields"}
+        - {name: "order_by", in: "query", schema: {type: "string", enum: ["updated_at", "created_at"], default: "updated_at"}}
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/IssuePageRef"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/ticket-form":
+    get:
+      operationId: getMyTicketForm
+      tags: ["customer-shell"]
+      x-permissions: ["issue.create"]
+      x-entitlement: null
+      x-cost: {base: 1}
+      parameters:
+        - name: "form_id"
+          in: "query"
+          schema: {type: "string", format: "uuid"}
+          description: "intake source id (kind form); omitted = list of forms"
+      responses:
+        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/TicketForm"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+components:
+  parameters:
+    CustomerIdOrSlug:
+      name: "customer_id"
+      in: "path"
+      required: true
+      schema: {type: "string", maxLength: 255}
+      description: "uuid or slug (reserved slugs: groups, health-config, fx-rates, display-settings, import, batch-upsert)"
+    ContactId: {name: "contact_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+    MergeId: {name: "merge_id", in: "path", required: true, schema: {type: "string", format: "uuid"}}
+  schemas:
+    Success: {type: "object", required: ["success"], properties: {success: {type: "boolean"}, last_sync_id: {type: "integer"}}}
+    IssuePageRef:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes: {type: "array", items: {"$ref": "issues.yaml#/components/schemas/Issue"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+        total_count: {type: "integer"}
+    Tier:
+      type: "object"
+      required: ["id", "key", "name", "sort_key", "version"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        key: {type: "string", pattern: "^[a-z0-9_]{1,40}$"}
+        name: {type: "string"}
+        color: {type: ["string", "null"], pattern: "^#[0-9A-Fa-f]{6}$"}
+        sort_key: {type: "string"}
+        sla_policy_id: {type: ["string", "null"], format: "uuid"}
+        sla_calendar_id: {type: ["string", "null"], format: "uuid"}
+        is_default: {type: "boolean"}
+        customer_count: {type: "integer"}
+        archived_at: {type: ["string", "null"], format: "date-time"}
+        version: {type: "integer"}
+    TierWrite:
+      type: "object"
+      properties:
+        key: {type: "string", pattern: "^[a-z0-9_]{1,40}$", description: "immutable after create"}
+        name: {type: "string", maxLength: 60}
+        color: {type: ["string", "null"], maxLength: 255}
+        sla_policy_id: {type: ["string", "null"], format: "uuid"}
+        sla_calendar_id: {type: ["string", "null"], format: "uuid"}
+        is_default: {type: "boolean"}
+        before_id: {type: "string", format: "uuid", description: "reorder"}
+        expected_version: {type: "integer"}
+    Money:
+      type: "object"
+      required: ["cents", "currency"]
+      properties: {cents: {type: "integer", format: "int64"}, currency: {type: "string", minLength: 3, maxLength: 3}}
+    Customer:
+      type: "object"
+      required: ["id", "name", "slug", "status", "version", "created_at", "updated_at"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        name: {type: "string"}
+        slug: {type: "string"}
+        status: {type: "string", enum: ["prospect", "active", "churned", "archived"]}
+        tier_id: {type: ["string", "null"], format: "uuid"}
+        tier: {"$ref": "#/components/schemas/Tier"}
+        organization_id: {type: ["string", "null"], format: "uuid"}
+        owner_id: {type: ["string", "null"], format: "uuid"}
+        description: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        website_url: {type: ["string", "null"], format: "uri", pattern: "^https://", maxLength: 2000}
+        logo_url: {type: ["string", "null"]}
+        contract_plan: {type: ["string", "null"]}
+        contract_start: {type: ["string", "null"], format: "date"}
+        contract_end: {type: ["string", "null"], format: "date"}
+        arr: {description: "stripped without customer.financial.read", oneOf: [{"$ref": "#/components/schemas/Money"}, {type: "null"}]}
+        arr_base: {description: "stripped without customer.financial.read", oneOf: [{"$ref": "#/components/schemas/Money"}, {type: "null"}]}
+        visibility_mode: {type: ["string", "null"], enum: ["org", "own", null]}
+        visibility_filter: {oneOf: [{"$ref": "#/components/schemas/VisibilityFilter"}, {type: "null"}]}
+        hide_label_id: {type: ["string", "null"], format: "uuid"}
+        assignee_display: {type: ["string", "null"], enum: ["names", "team", "hidden", null]}
+        sla_policy_id: {type: ["string", "null"], format: "uuid"}
+        sla_calendar_id: {type: ["string", "null"], format: "uuid"}
+        sla_binding: {"$ref": "#/components/schemas/SlaBinding"}
+        health_score: {type: ["integer", "null"], minimum: 0, maximum: 100}
+        health_band: {type: ["string", "null"], enum: ["good", "watch", "at_risk", null]}
+        health_computed_at: {type: ["string", "null"], format: "date-time"}
+        open_issue_count: {type: "integer"}
+        breached_open_count: {type: "integer"}
+        last_activity_at: {type: ["string", "null"], format: "date-time"}
+        merged_into_customer_id: {type: ["string", "null"], format: "uuid"}
+        domains: {type: "array", items: {"$ref": "#/components/schemas/Domain"}}
+        origin: {type: "string", enum: ["native", "imported", "synced"]}
+        origin_source: {type: ["string", "null"]}
+        synced_fields: {type: "array", items: {type: "string"}, description: "fields owned by an active CRM connector (read-only in UI)"}
+        version: {type: "integer"}
+        archived_at: {type: ["string", "null"], format: "date-time"}
+        created_at: {type: "string", format: "date-time"}
+        updated_at: {type: "string", format: "date-time"}
+    CustomerPublic:
+      type: "object"
+      required: ["id", "name", "slug"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        name: {type: "string"}
+        slug: {type: "string"}
+        logo_url: {type: ["string", "null"]}
+        assignee_display: {type: "string", enum: ["names", "team", "hidden"]}
+        can_manage_members: {type: "boolean"}
+    CustomerEnvelope:
+      type: "object"
+      required: ["success", "customer"]
+      properties: {success: {type: "boolean"}, customer: {"$ref": "#/components/schemas/Customer"}, last_sync_id: {type: "integer"}}
+    CustomerPage:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes: {type: "array", items: {"$ref": "#/components/schemas/Customer"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+        total_count: {type: "integer"}
+    CustomerCreate:
+      type: "object"
+      required: ["name"]
+      properties:
+        name: {type: "string", minLength: 1, maxLength: 200}
+        slug: {type: "string", pattern: "^[a-z0-9-]{1,80}$"}
+        status: {type: "string", enum: ["prospect", "active", "churned"], default: "active"}
+        tier_id: {type: "string", format: "uuid"}
+        owner_id: {type: "string", format: "uuid"}
+        description: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        website_url: {type: "string", format: "uri", maxLength: 2000, pattern: "^https://"}
+        contract_plan: {type: "string", maxLength: 255}
+        contract_start: {type: "string", format: "date"}
+        contract_end: {type: "string", format: "date"}
+        arr_cents: {type: "integer", format: "int64", minimum: 0}
+        currency: {type: "string", minLength: 3, maxLength: 3}
+        domains: {type: "array", maxItems: 20, items: {"$ref": "#/components/schemas/DomainCreate"}}
+        organization_id: {type: "string", format: "uuid"}
+    CustomerPatch:
+      type: "object"
+      properties:
+        name: {type: "string", minLength: 1, maxLength: 200}
+        slug: {type: "string", maxLength: 255}
+        status: {type: "string", enum: ["prospect", "active", "churned"]}
+        tier_id: {type: ["string", "null"], format: "uuid"}
+        owner_id: {type: ["string", "null"], format: "uuid"}
+        description: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        website_url: {type: ["string", "null"], maxLength: 2000, format: "uri", pattern: "^https://"}
+        logo_file_id: {type: ["string", "null"], format: "uuid"}
+        contract_plan: {type: ["string", "null"], maxLength: 255}
+        contract_start: {type: ["string", "null"], format: "date"}
+        contract_end: {type: ["string", "null"], format: "date"}
+        arr_cents: {type: ["integer", "null"], format: "int64", minimum: 0}
+        currency: {type: ["string", "null"], minLength: 3, maxLength: 3}
+        sla_policy_id: {type: ["string", "null"], format: "uuid"}
+        sla_calendar_id: {type: ["string", "null"], format: "uuid"}
+        expected_version: {type: "integer"}
+    VisibilityFilter:
+      type: "object"
+      required: ["schema_version", "filter"]
+      properties: {schema_version: {type: "integer", const: 1}, filter: {type: "object", additionalProperties: true, maxProperties: 100}}
+    CustomerSettingsPatch:
+      type: "object"
+      properties:
+        visibility_mode: {type: ["string", "null"], enum: ["org", "own", null]}
+        visibility_filter: {oneOf: [{"$ref": "#/components/schemas/VisibilityFilter"}, {type: "null"}]}
+        hide_label_id: {type: ["string", "null"], format: "uuid"}
+        assignee_display: {type: ["string", "null"], enum: ["names", "team", "hidden", null]}
+        expected_version: {type: "integer"}
+    SettingsPreview:
+      type: "object"
+      required: ["affected_estimate", "filter_cost"]
+      properties:
+        affected_estimate: {type: "integer"}
+        newly_hidden: {type: "integer", description: "customer_shared issues that stop being visible to org members"}
+        newly_visible: {type: "integer"}
+        member_count: {type: "integer"}
+        filter_cost:
+          type: "object"
+          required: ["level", "estimated_rows"]
+          properties: {level: {type: "string", enum: ["ok", "slow", "refused"]}, estimated_rows: {type: "integer"}}
+    SlaBinding:
+      type: "object"
+      properties:
+        policy_id: {type: ["string", "null"], format: "uuid"}
+        policy_source: {type: "string", enum: ["customer", "tier", "none"]}
+        calendar_id: {type: ["string", "null"], format: "uuid"}
+        calendar_source: {type: "string", enum: ["customer", "tier", "team_or_default"]}
+    CustomerSummary:
+      type: "object"
+      required: ["open_issue_count", "breached_open_count"]
+      properties:
+        open_issue_count: {type: "integer"}
+        breached_open_count: {type: "integer"}
+        at_risk_open_count: {type: "integer"}
+        waiting_on_customer_count: {type: "integer"}
+        closed_30d: {type: "integer"}
+        opened_30d: {type: "integer"}
+        open_requests: {type: "integer"}
+        linked_issue_count: {type: "integer"}
+        last_activity_at: {type: ["string", "null"], format: "date-time"}
+        health_band: {type: ["string", "null"]}
+        csat_avg_90d: {type: ["number", "null"]}
+        hidden_count:
+          type: "integer"
+          description: "reserved; returned only when security.show_hidden_counts is true; not launched (R2-S11), the field is absent from the first-release contract and is not in required"
+    ActivityPage:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes:
+          type: "array"
+          items:
+            type: "object"
+            required: ["id", "type", "created_at"]
+            properties:
+              id: {type: "string"}
+              type: {type: "string"}
+              actor: {type: "object", additionalProperties: true}
+              summary: {type: "string"}
+              data: {type: "object", additionalProperties: true}
+              created_at: {type: "string", format: "date-time"}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    Contact:
+      type: "object"
+      required: ["id", "customer_id", "email", "status", "source", "version"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        customer_id: {type: "string", format: "uuid"}
+        user_id: {type: ["string", "null"], format: "uuid"}
+        email: {type: "string", format: "email"}
+        name: {type: ["string", "null"]}
+        title: {type: ["string", "null"]}
+        phone: {type: ["string", "null"]}
+        locale: {type: ["string", "null"]}
+        is_primary: {type: "boolean"}
+        is_billing_contact: {type: "boolean"}
+        role: {type: "string", enum: ["customer_admin", "customer_user", "none"]}
+        status: {type: "string", enum: ["active", "invited", "disabled"]}
+        source: {type: "string", enum: ["manual", "invite", "email", "import", "auto_join", "crm"]}
+        is_stub: {type: "boolean"}
+        last_seen_at: {type: ["string", "null"], format: "date-time"}
+        invited_at: {type: ["string", "null"], format: "date-time"}
+        version: {type: "integer"}
+    ContactEnvelope:
+      type: "object"
+      required: ["success", "contact"]
+      properties: {success: {type: "boolean"}, contact: {"$ref": "#/components/schemas/Contact"}, last_sync_id: {type: "integer"}}
+    ContactPage:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes: {type: "array", items: {"$ref": "#/components/schemas/Contact"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    ContactCreate:
+      type: "object"
+      required: ["email"]
+      properties:
+        email: {type: "string", format: "email", maxLength: 254}
+        name: {type: "string", maxLength: 255}
+        title: {type: "string", maxLength: 255}
+        phone: {type: "string", maxLength: 255}
+        locale: {type: "string", maxLength: 35}
+        is_primary: {type: "boolean"}
+        is_billing_contact: {type: "boolean"}
+        role: {type: "string", enum: ["customer_admin", "customer_user", "none"], default: "none"}
+        invite: {type: "boolean", default: false}
+    ContactPatch:
+      type: "object"
+      properties:
+        name: {type: "string", maxLength: 255}
+        title: {type: ["string", "null"], maxLength: 255}
+        phone: {type: ["string", "null"], maxLength: 255}
+        locale: {type: ["string", "null"], maxLength: 35}
+        is_primary: {type: "boolean"}
+        is_billing_contact: {type: "boolean"}
+        role: {type: "string", enum: ["customer_admin", "customer_user", "none"]}
+        status: {type: "string", enum: ["active", "disabled"]}
+        expected_version: {type: "integer"}
+    OrgContact:
+      type: "object"
+      required: ["id", "email", "role", "status"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        email: {type: "string", format: "email"}
+        name: {type: ["string", "null"]}
+        title: {type: ["string", "null"]}
+        role: {type: "string", enum: ["customer_admin", "customer_user"]}
+        status: {type: "string", enum: ["active", "invited", "disabled"]}
+    OrgContactPage:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes: {type: "array", items: {"$ref": "#/components/schemas/OrgContact"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    OrgInvite:
+      type: "object"
+      required: ["email"]
+      properties:
+        email: {type: "string", format: "email", maxLength: 254}
+        name: {type: "string", maxLength: 255}
+        role: {type: "string", enum: ["customer_admin", "customer_user"], default: "customer_user"}
+    Domain:
+      type: "object"
+      required: ["id", "domain", "create_contacts_from_email"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        domain: {type: "string"}
+        create_contacts_from_email: {type: "boolean"}
+        verified_at: {type: ["string", "null"], format: "date-time"}
+        verification:
+          type: "object"
+          properties:
+            method: {type: "string", enum: ["dns", "attestation"]}
+            txt_name: {type: "string"}
+            txt_value: {type: "string"}
+            checks_until: {type: ["string", "null"], format: "date-time"}
+        join_rule:
+          type: ["object", "null"]
+          properties:
+            id: {type: "string", format: "uuid"}
+            mode: {type: "string", enum: ["match_only", "approval", "auto_join"]}
+            role_key: {type: "string", enum: ["customer_admin", "customer_user"]}
+            is_enabled: {type: "boolean"}
+    DomainCreate:
+      type: "object"
+      required: ["domain"]
+      properties:
+        domain: {type: "string", pattern: "^[a-z0-9.-]+\\.[a-z]{2,}$", maxLength: 253}
+        create_contacts_from_email: {type: "boolean", default: true}
+        join:
+          type: "object"
+          required: ["mode"]
+          properties:
+            mode: {type: "string", enum: ["match_only", "approval", "auto_join"]}
+            role_key: {type: "string", enum: ["customer_user"], default: "customer_user"}
+          description: "auto_join needs a verified domain"
+        verify_method: {type: "string", enum: ["dns", "attestation"], default: "dns"}
+    Note:
+      type: "object"
+      required: ["id", "customer_id", "author_id", "body", "is_pinned", "created_at"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        customer_id: {type: "string", format: "uuid"}
+        author_id: {type: "string", format: "uuid"}
+        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        is_pinned: {type: "boolean"}
+        edited_at: {type: ["string", "null"], format: "date-time"}
+        created_at: {type: "string", format: "date-time"}
+    NoteWrite: {type: "object", properties: {body: {"$ref": "issues.yaml#/components/schemas/RichText"}, is_pinned: {type: "boolean"}}}
+    NotePage:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes: {type: "array", items: {"$ref": "#/components/schemas/Note"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    Request:
+      type: "object"
+      required: ["id", "customer_id", "source", "body", "state", "version"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        customer_id: {type: "string", format: "uuid"}
+        contact_id: {type: ["string", "null"], format: "uuid"}
+        source: {type: "string", enum: ["manual", "email", "call", "slack", "api", "portal", "import"]}
+        source_ref: {type: ["string", "null"]}
+        title: {type: ["string", "null"], maxLength: 200}
+        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        state: {type: "string", enum: ["open", "addressed", "declined"]}
+        needs_priority: {type: ["integer", "null"], minimum: 0, maximum: 4}
+        linked_issues:
+          type: "array"
+          items:
+            type: "object"
+            properties:
+              id: {type: "string", format: "uuid"}
+              identifier: {type: "string"}
+              title: {type: "string"}
+              status_category: {type: "string"}
+        created_by: {type: "object", additionalProperties: true}
+        created_at: {type: "string", format: "date-time"}
+        version: {type: "integer"}
+    RequestEnvelope:
+      type: "object"
+      required: ["success", "request"]
+      properties: {success: {type: "boolean"}, request: {"$ref": "#/components/schemas/Request"}, last_sync_id: {type: "integer"}}
+    RequestPage:
+      type: "object"
+      required: ["nodes", "page_info"]
+      properties:
+        nodes: {type: "array", items: {"$ref": "#/components/schemas/Request"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    RequestCreate:
+      type: "object"
+      required: ["customer_id", "body"]
+      properties:
+        customer_id: {type: "string", maxLength: 255}
+        contact_id: {type: "string", format: "uuid"}
+        source: {type: "string", enum: ["manual", "email", "call", "slack", "api", "portal", "import"], default: "manual"}
+        source_ref: {type: "string", maxLength: 255}
+        title: {type: "string", maxLength: 200}
+        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        needs_priority: {type: "integer", minimum: 0, maximum: 4}
+        issue_ids: {type: "array", maxItems: 20, items: {type: "string", maxLength: 255}}
+    RequestPatch:
+      type: "object"
+      properties:
+        contact_id: {type: ["string", "null"], format: "uuid"}
+        title: {type: ["string", "null"], maxLength: 255}
+        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        state: {type: "string", enum: ["open", "addressed", "declined"]}
+        needs_priority: {type: ["integer", "null"]}
+        expected_version: {type: "integer"}
+    LinkResult:
+      type: "object"
+      required: ["success", "demand"]
+      properties: {success: {type: "boolean"}, demand: {"$ref": "#/components/schemas/DemandCounters"}, last_sync_id: {type: "integer"}}
+    DemandCounters:
+      type: "object"
+      required: ["request_count", "customer_count"]
+      properties:
+        request_count: {type: "integer"}
+        customer_count: {type: "integer"}
+        revenue:
+          oneOf: [{"$ref": "#/components/schemas/Money"}, {type: "null"}]
+          description: "workspace currency; null without customer.financial.read"
+    IssueDemand:
+      type: "object"
+      required: ["issue_id", "demand", "customers"]
+      properties:
+        issue_id: {type: "string", format: "uuid"}
+        demand: {"$ref": "#/components/schemas/DemandCounters"}
+        customers:
+          type: "array"
+          items:
+            type: "object"
+            required: ["customer_id", "name", "request_count"]
+            properties:
+              customer_id: {type: "string", format: "uuid"}
+              name: {type: "string"}
+              tier_key: {type: ["string", "null"]}
+              request_count: {type: "integer"}
+              arr_base: {oneOf: [{"$ref": "#/components/schemas/Money"}, {type: "null"}]}
+        requests: {type: "array", items: {"$ref": "#/components/schemas/Request"}}
+    TopRequested:
+      type: "object"
+      required: ["nodes", "currency"]
+      properties:
+        currency: {type: "string"}
+        fx_version: {type: "string"}
+        nodes:
+          type: "array"
+          items:
+            type: "object"
+            required: ["issue_id", "identifier", "title", "demand"]
+            properties:
+              issue_id: {type: "string", format: "uuid"}
+              identifier: {type: "string"}
+              title: {type: "string"}
+              status_category: {type: "string"}
+              demand: {"$ref": "#/components/schemas/DemandCounters"}
+        hidden_count: {type: "integer"}
+    HealthConfig:
+      type: "object"
+      required: ["is_enabled", "window_days", "weights", "bands"]
+      properties:
+        is_enabled: {type: "boolean"}
+        window_days: {type: "integer", minimum: 7, maximum: 365}
+        weights:
+          type: "object"
+          required: ["open_escalations", "sla_breaches", "csat", "ticket_volume_trend"]
+          properties:
+            open_escalations: {type: "number", minimum: 0, maximum: 1}
+            sla_breaches: {type: "number", minimum: 0, maximum: 1}
+            csat: {type: "number", minimum: 0, maximum: 1}
+            ticket_volume_trend: {type: "number", minimum: 0, maximum: 1}
+          description: "must sum to 1.0 (tolerance 0.001)"
+        bands:
+          type: "object"
+          required: ["healthy_min", "watch_min"]
+          properties: {healthy_min: {type: "integer", minimum: 1, maximum: 100}, watch_min: {type: "integer", minimum: 0, maximum: 99}}
+        signal_params: {type: "object", additionalProperties: true, maxProperties: 100}
+        recompute_cron: {type: "string", default: "0 3 * * *", maxLength: 255}
+        version: {type: "integer"}
+        expected_version: {type: "integer"}
+    HealthExplain:
+      type: "object"
+      required: ["enabled"]
+      properties:
+        enabled: {type: "boolean"}
+        score: {type: ["integer", "null"]}
+        band: {type: ["string", "null"]}
+        computed_at: {type: ["string", "null"], format: "date-time"}
+        window_days: {type: "integer"}
+        signals:
+          type: "object"
+          additionalProperties:
+            type: "object"
+            properties: {value: {type: "number"}, score: {type: "number"}, weight: {type: "number"}, responses: {type: "integer"}}
+        missing: {type: "array", items: {type: "string"}}
+        fx_version: {type: ["string", "null"]}
+    FxRates:
+      type: "object"
+      required: ["base", "rates"]
+      properties:
+        base: {type: "string", minLength: 3, maxLength: 3, description: "the workspace currency (setting customers.currency)"}
+        rates:
+          type: "object"
+          additionalProperties: {type: "number", exclusiveMinimum: 0}
+          maxProperties: 170
+          description: "units of that currency per 1 unit of base"
+        as_of: {type: "string", format: "date"}
+        fx_version: {type: "string", readOnly: true, maxLength: 255}
+        stale: {type: "boolean", readOnly: true, description: "as_of older than 90 days"}
+        missing_currencies:
+          type: "array"
+          readOnly: true
+          items: {type: "string", maxLength: 255}
+          description: "customer currencies with no rate"
+          maxItems: 100
+        expected_version: {type: "integer"}
+    DisplaySettings:
+      type: "object"
+      properties:
+        scope: {type: "string", enum: ["workspace", "team"]}
+        team_id: {type: ["string", "null"], format: "uuid"}
+        values:
+          type: "object"
+          additionalProperties: {type: "object", properties: {value: {}, source: {type: "string", enum: ["default", "workspace", "team"]}}}
+    DisplaySettingsWrite:
+      type: "object"
+      required: ["scope", "values"]
+      properties:
+        scope: {type: "string", enum: ["workspace", "team"]}
+        team_id: {type: "string", format: "uuid"}
+        values:
+          type: "object"
+          additionalProperties: false
+          properties:
+            service_desk.show_assignee_to_customers: {type: ["string", "null"], enum: ["names", "team", "hidden", null]}
+            customers.show_labels: {type: ["boolean", "null"]}
+            customers.show_components: {type: ["boolean", "null"]}
+            customers.show_sla_due: {type: ["boolean", "null"]}
+            customers.show_priority: {type: ["boolean", "null"]}
+            customers.show_issue_type: {type: ["boolean", "null"]}
+            customers.visibility_mode: {type: "string", enum: ["org", "own"], description: "workspace scope only"}
+            customers.hide_label_id: {type: ["string", "null"], format: "uuid", description: "workspace scope only"}
+    CustomerMergeRequest:
+      type: "object"
+      required: ["target_customer_id"]
+      properties:
+        target_customer_id: {type: "string", format: "uuid"}
+        field_choices:
+          type: "object"
+          additionalProperties: {type: "string", enum: ["source", "target"]}
+          description: "per scalar field of customers (tier_id, owner_id, arr_cents, ...); default target wins, null target fields take the source value"
+          maxProperties: 100
+        confirm_name: {type: "string", description: "must equal the source name", maxLength: 255}
+    Merge:
+      type: "object"
+      required: ["id", "source_customer_id", "target_customer_id", "state", "undo_until"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        source_customer_id: {type: "string", format: "uuid"}
+        target_customer_id: {type: "string", format: "uuid"}
+        state: {type: "string", enum: ["running", "merged", "undoing", "undone", "finalized", "failed"]}
+        performed_by_id: {type: "string", format: "uuid"}
+        performed_at: {type: "string", format: "date-time"}
+        undo_until: {type: "string", format: "date-time"}
+        counts: {type: "object", additionalProperties: {type: "integer"}}
+        progress: {type: "object", additionalProperties: true}
+        skipped_conflicts:
+          type: "array"
+          items: {type: "object", properties: {entity_type: {type: "string"}, entity_id: {type: "string", format: "uuid"}, reason: {type: "string"}}}
+        error: {type: ["string", "null"]}
+    CustomerImportStart:
+      type: "object"
+      required: ["entity", "file_id"]
+      properties:
+        entity: {type: "string", enum: ["customers", "contacts"]}
+        file_id: {type: "string", format: "uuid", description: "from POST /v1/files/presign + complete"}
+        mapping: {type: "object", additionalProperties: {type: "string", maxLength: 255}, description: "csv header -> field key", maxProperties: 100}
+        on_match: {type: "string", enum: ["skip", "update", "error"], default: "update"}
+        dry_run: {type: "boolean", default: true}
+        delimiter: {type: "string", enum: [",", ";", "\t"], default: ","}
+    BatchUpsert:
+      type: "object"
+      required: ["items"]
+      properties:
+        system: {type: "string", description: "connector key for external_refs (e.g. hubspot)", maxLength: 40}
+        items:
+          type: "array"
+          minItems: 1
+          maxItems: 250
+          items:
+            type: "object"
+            required: ["external_id"]
+            properties:
+              external_id: {type: "string", maxLength: 255}
+              name: {type: "string", maxLength: 255}
+              status: {type: "string", maxLength: 255}
+              tier_key: {type: "string", maxLength: 255}
+              owner_email: {type: "string", format: "email", maxLength: 254}
+              domains: {type: "array", items: {type: "string", maxLength: 255}, maxItems: 100}
+              website_url: {type: "string", maxLength: 2000, format: "uri", pattern: "^https://"}
+              contract_plan: {type: "string", maxLength: 255}
+              contract_start: {type: "string", format: "date"}
+              contract_end: {type: "string", format: "date"}
+              arr_cents: {type: "integer", format: "int64"}
+              currency: {type: "string", minLength: 3, maxLength: 3}
+              contacts: {type: "array", maxItems: 100, items: {"$ref": "#/components/schemas/ContactCreate"}}
+    BatchUpsertResult:
+      type: "object"
+      required: ["results"]
+      properties:
+        results:
+          type: "array"
+          items:
+            type: "object"
+            required: ["index", "outcome"]
+            properties:
+              index: {type: "integer"}
+              outcome: {type: "string", enum: ["created", "updated", "unchanged", "error"]}
+              customer_id: {type: "string", format: "uuid"}
+              error: {"$ref": "common.yaml#/components/schemas/Problem"}
+    TicketForm:
+      type: "object"
+      properties:
+        forms:
+          type: "array"
+          items:
+            type: "object"
+            required: ["id", "title"]
+            properties:
+              id: {type: "string", format: "uuid"}
+              title: {type: "string"}
+              team_id: {type: "string", format: "uuid"}
+              issue_type_id: {type: ["string", "null"], format: "uuid"}
+        form:
+          type: "object"
+          properties:
+            id: {type: "string", format: "uuid"}
+            title: {type: "string"}
+            success_message: {type: "string"}
+            fields:
+              type: "array"
+              items:
+                type: "object"
+                required: ["key", "type", "required"]
+                properties:
+                  key: {type: "string"}
+                  type: {type: "string"}
+                  label: {type: "string"}
+                  help: {type: ["string", "null"]}
+                  required: {type: "boolean"}
+                  options: {type: "array", items: {type: "object", additionalProperties: true}}
+            allow_attachments: {type: "boolean"}
+            max_attachment_bytes: {type: "integer"}
