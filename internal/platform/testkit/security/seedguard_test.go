@@ -56,9 +56,9 @@ const (
 var seedProbes = map[string]seedProbe{
 	"public.glossary_entries": {
 		fks:     []string{"workspace_id,glossary_id->glossaries(workspace_id,id)"},
-		parent:  `INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES ('` + glossaryProbeID + `', '{WS}', 'probe', 'team', gen_random_uuid())`,
+		parent:  `INSERT INTO public.teams (id, workspace_id, key, name, sort_key) VALUES ('` + glossaryProbeID + `', '{WS}', 'G' || upper(substr(md5(random()::text), 1, 6)), 'probe', 'a'); INSERT INTO public.glossaries (id, workspace_id, name, scope, team_id) VALUES ('` + glossaryProbeID + `', '{WS}', 'probe', 'team', '` + glossaryProbeID + `')`,
 		child:   `INSERT INTO public.glossary_entries (id, workspace_id, glossary_id, source_lang, term, term_normalized) VALUES (gen_random_uuid(), '{WS}', '` + glossaryProbeID + `', 'en', 'probe', 'probe')`,
-		cleanup: `DELETE FROM public.glossary_entries WHERE glossary_id = '` + glossaryProbeID + `'; DELETE FROM public.glossaries WHERE id = '` + glossaryProbeID + `'`,
+		cleanup: `DELETE FROM public.glossary_entries WHERE glossary_id = '` + glossaryProbeID + `'; DELETE FROM public.glossaries WHERE id = '` + glossaryProbeID + `'; DELETE FROM public.teams WHERE id = '` + glossaryProbeID + `'`,
 	},
 	"public.managed_secret_versions": {
 		fks: []string{"workspace_id,secret_id->managed_secrets(workspace_id,id)"},
