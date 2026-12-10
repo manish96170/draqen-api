@@ -1,5 +1,1927 @@
-# Placeholder. Owner feature: F12. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F12 (F12-U02). Pasted from features/F12-documents-collab-editing.md section 4.3, see PASTE-LOG/docs.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml. The WebSocket protocol of section 4.4 is not OpenAPI and is not part of this file.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen docs (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: Draqen documents, version: 1.0.0, description: 'Documents, tree, edit lock, drafts, versions, comments, links, share links, export, templates and the realtime collaboration entry points (F12). Documents are internal only (RULE-1); cycle documents also need cycle.read (read) or cycle.review.edit (edit) and customer documents also need customer.read. The WebSocket protocol of section 4.4 is not OpenAPI. Feature codes (extensions.code, i18n key docs.error.<code>): locked_by_other, lock_lost, version_conflict, mode_switching, collab_unavailable_infra, collab_disabled, cap_requires_superadmin, request_limit, draft_too_large, locked, depth_exceeded, cycle_in_tree, cycle_review_exists, customer_share_forbidden, reply_depth, thread_resolved, diff_too_large, doc_too_large, export_too_large, room_full. gate_failed is not produced by this module.'}
+servers:
+- {url: /v1}
+tags:
+- {name: docs-documents}
+- {name: docs-collab}
+- {name: docs-versions}
+- {name: docs-comments}
+- {name: docs-share}
+- {name: docs-templates}
+paths:
+  /documents:
+    get:
+      tags: [docs-documents]
+      operationId: listDocuments
+      summary: List documents (tree level, search, backlinks filter)
+      x-permissions: [doc.read]
+      x-entitlement: documents
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - name: scope_type
+        in: query
+        schema: {$ref: '#/components/schemas/DocScopeType'}
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: project_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: cycle_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: parent_id
+        in: query
+        description: uuid or the literal "null" for roots
+        schema: {type: string, maxLength: 64}
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 200}
+      - name: linked_to
+        in: query
+        description: <target_type>:<uuid>, e.g. issue:0192...
+        schema: {type: string, maxLength: 100}
+      - name: updated_after
+        in: query
+        schema: {type: string, format: date-time}
+      - name: include_deleted
+        in: query
+        schema: {type: boolean, default: false}
+      - name: order_by
+        in: query
+        schema:
+          type: string
+          enum: [sort_key, updated_at, created_at, title]
+          default: sort_key
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [docs-documents]
+      operationId: createDocument
+      summary: Create a document or folder (optionally from a template or seeded content)
+      x-permissions: [doc.create]
+      x-entitlement: documents
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/tree:
+    get:
+      tags: [docs-documents]
+      operationId: getDocumentTree
+      summary: All non-deleted document metadata of one scope
+      description: All non-deleted document metadata of one scope (no content), for sidebar bootstrap and the sync fallback.
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 5}
+      parameters:
+      - name: scope_type
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/DocScopeType'}
+      - name: scope_id
+        in: query
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 5000
+                    items: {$ref: '#/components/schemas/Document'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-documents]
+      operationId: getDocument
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost:
+        base: 1
+        includes: {content: 5}
+      parameters:
+      - name: include
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            enum: [content, breadcrumbs, children_count, links]
+          maxItems: 4
+        style: form
+        explode: false
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [json, markdown]
+          default: json
+      - name: fresh
+        in: query
+        description: true = ask the compactor for a synchronous render (max 5 s, else returns stale content with content.stale=true)
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [docs-documents]
+      operationId: updateDocument
+      summary: Title, icon and tree moves (never content)
+      x-permissions: [doc.edit]  # also: doc.create (target scope of a cross-scope move, RULE-4)
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocumentPatch'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [docs-documents]
+      operationId: deleteDocument
+      summary: Soft delete the document and its subtree (30 day trash)
+      x-permissions: [doc.delete]
+      x-entitlement: null
+      x-cost: {base: 2}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentDeleteResult'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/restore:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-documents]
+      operationId: restoreDocument
+      summary: Undo delete (restores the whole batch deleted with it)
+      x-permissions: [doc.delete]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/content:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    put:
+      tags: [docs-documents]
+      operationId: putDocumentContent
+      summary: Replace content
+      description: Replace content (lock mode holder, or workspace admin recovery in yjs mode). Last write wins with expected_version; a lock_epoch mismatch is 409 lock_lost.
+      x-permissions: [doc.edit]  # also: doc.lock (yjs mode admin recovery, RULE-9)
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocContentPut'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/ydoc:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-collab]
+      operationId: getDocumentYdoc
+      summary: Binary join state (snapshot + updates) up to the returned seq; the WebSocket then delivers the rest
+      description: Body is gzip octet-stream, a sequence of length-prefixed frames (uvarint length, kind byte 0=snapshot 1=update, uvarint seq, bytes). Headers X-Doc-Seq, X-Doc-Snapshot-Seq.
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 20}
+      parameters:
+      - name: since
+        in: query
+        description: only updates with seq > since (omit for full state)
+        schema: {type: integer, format: int64, minimum: 0}
+      responses:
+        '200':
+          description: OK
+          headers:
+            X-Doc-Seq:
+              schema: {type: integer, format: int64}
+            X-Doc-Snapshot-Seq:
+              schema: {type: integer, format: int64}
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/collab-ticket:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-collab]
+      operationId: createCollabTicket
+      summary: One-time WebSocket ticket (30 s) and endpoint
+      description: One-time WebSocket ticket (30 s) and endpoint, only when collab is effective (RULE-41); 409 collab_unavailable_infra otherwise.
+      x-permissions: [doc.read]
+      x-entitlement: documents  # docs.collab also applies (RULE-41); it is not an entitlement key of the catalogue snapshot
+      x-cost: {base: 2}
+      x-idempotent: false
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocCollabTicket'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409':
+          description: 'collab_unavailable_infra, collab_disabled, mode_switching, or doc locked: use lock mode (edit-lock)'
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/edit-lock:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-collab]
+      operationId: getEditLock
+      summary: Lock state, pending requests and effective mode (banner, poll fallback while a request is pending)
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocEditLockState'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [docs-collab]
+      operationId: renewEditLock
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: Renewed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocEditLock'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [docs-collab]
+      operationId: acquireEditLock
+      summary: 'Lock mode: acquire the single-editor lock'
+      description: Lock mode. Acquire the single-editor lock (TTL docs.lock.ttl_s, default 60 s, renewed by PUT every ttl/3). With take_over=true only when LOCK-5 (12.2) holds; 409 locked_by_other carries holder, since, can_request, takeover_at.
+      x-permissions: [doc.edit]  # also: doc.lock (take_over over a live, non-idle holder)
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                take_over: {type: boolean, default: false}
+                reason: {type: string, maxLength: 300}
+      responses:
+        '200':
+          description: Lock held by caller
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocEditLock'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409':
+          description: Held by another user
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [docs-collab]
+      operationId: releaseEditLock
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '204': {description: Released}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/edit-lock/requests:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-collab]
+      operationId: createEditRequest
+      summary: Ask the holder for the lock (one pending per requester, FIFO, max 5 per document)
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message: {type: string, maxLength: 140}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocEditRequest'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409':
+          description: lock is free (acquire instead), request exists, or mode_switching
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429':
+          description: 'request_limit: 5 pending'
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+  /documents/{document_id}/edit-lock/requests/{request_id}:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - name: request_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    delete:
+      tags: [docs-collab]
+      operationId: cancelEditRequest
+      summary: Requester cancels
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '204': {description: Cancelled}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/edit-lock/requests/{request_id}/respond:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - name: request_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      tags: [docs-collab]
+      operationId: respondEditRequest
+      summary: Holder (or doc.lock) grants or denies; grant hands the lock over atomically (epoch+1)
+      x-permissions: [doc.edit]  # also (ANY of): doc.lock (the lock holder needs only doc.edit)
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision:
+                  type: string
+                  enum: [grant, deny]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocEditLockState'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/draft:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-collab]
+      operationId: getDocumentDraft
+      summary: Own server-side draft (null body 204 when none)
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 2}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocDraft'}
+        '204': {description: No draft}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [docs-collab]
+      operationId: putDocumentDraft
+      summary: Save own draft
+      description: Save own draft (no derived data, no events, no version). Cap 5 MB uncompressed, expiry 30 days; per-request cap docs.lock.draft_max_kb (256 KB, S2b). Send Content-Encoding gzip or zstd above 8 KB; a body with delta appends to the base draft (12.15). Unchanged hash or stale seq is answered 200 without a write; 413 draft_too_large carries max_kb and suggest.
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - name: Content-Encoding
+        in: header
+        required: false
+        schema:
+          type: string
+          enum: [gzip, zstd]
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocDraftPut'}
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocDraft'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '413':
+          description: Payload too large
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [docs-collab]
+      operationId: deleteDocumentDraft
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '204': {description: Discarded}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/merge-preview:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-collab]
+      operationId: previewDocumentMerge
+      summary: Three-way block merge of base, mine and the current server content (read-only)
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocMergePreviewRequest'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocMergePreview'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '413':
+          description: 'too_large: client falls back to Copy my changes'
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /docs/mode-switch:
+    get:
+      tags: [docs-collab]
+      operationId: getModeSwitch
+      summary: Progress of the running or last mode-switch job (12.10)
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocModeSwitchStatus'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /docs/mode-switch/precheck:
+    post:
+      tags: [docs-collab]
+      operationId: precheckModeSwitch
+      summary: What would happen if the workspace (or team) switched to the target mode
+      x-permissions: [workspace.settings.edit]
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target:
+                  type: string
+                  enum: [yjs, lock]
+                team_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocModeSwitchPrecheck'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/lock:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-documents]
+      operationId: lockDocument
+      summary: Admin/legal lock (collab_state=locked, read-only for everyone)
+      x-permissions: [doc.lock]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: {type: string, maxLength: 300}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/unlock:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-documents]
+      operationId: unlockDocument
+      x-permissions: [doc.lock]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/versions:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-versions]
+      operationId: listDocumentVersions
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: named_only
+        in: query
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocVersionPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [docs-versions]
+      operationId: saveNamedVersion
+      summary: Snapshot the current state as a named version (forces a compaction first)
+      x-permissions: [doc.edit]
+      x-entitlement: null
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: {type: string, minLength: 1, maxLength: 120}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentVersion'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/versions/{version_no}:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - {$ref: '#/components/parameters/DocVersionNo'}
+    get:
+      tags: [docs-versions]
+      operationId: getDocumentVersion
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 3}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentVersionFull'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/versions/{version_no}/diff:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - {$ref: '#/components/parameters/DocVersionNo'}
+    get:
+      tags: [docs-versions]
+      operationId: diffDocumentVersion
+      summary: Block-level diff of a version against another version or the current content
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 10}
+      parameters:
+      - name: against
+        in: query
+        description: version_no or "current" (default current)
+        schema: {type: string, default: current, maxLength: 20}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocVersionDiff'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/versions/{version_no}/restore:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - {$ref: '#/components/parameters/DocVersionNo'}
+    post:
+      tags: [docs-versions]
+      operationId: restoreDocumentVersion
+      summary: Restore a version
+      description: Restore (creates an auto version of the present state first; restore is itself a Yjs update, so open editors see it live).
+      x-permissions: [doc.history.restore]
+      x-entitlement: null
+      x-cost: {base: 15}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/comments:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-comments]
+      operationId: listDocumentComments
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - name: resolved
+        in: query
+        schema: {type: boolean}
+      - name: inline_only
+        in: query
+        schema: {type: boolean, default: false}
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocCommentPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [docs-comments]
+      operationId: createDocumentComment
+      x-permissions: [doc.comment]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocCommentCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocComment'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/comments/{comment_id}:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - {$ref: '#/components/parameters/DocCommentId'}
+    patch:
+      tags: [docs-comments]
+      operationId: updateDocumentComment
+      summary: Edit own comment body (anchor and ctx may be refreshed by the editor on re-anchoring)
+      x-permissions: [doc.comment]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocCommentPatch'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocComment'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [docs-comments]
+      operationId: deleteDocumentComment
+      x-permissions: [doc.comment]  # also (ANY of): doc.comment.moderate (comments of others)
+      x-entitlement: null
+      x-cost: {base: 2}
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/comments/{comment_id}/resolve:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - {$ref: '#/components/parameters/DocCommentId'}
+    post:
+      tags: [docs-comments]
+      operationId: resolveDocumentComment
+      x-permissions: [doc.comment]  # also (ANY of): doc.comment.moderate (threads of others)
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocComment'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/comments/{comment_id}/unresolve:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - {$ref: '#/components/parameters/DocCommentId'}
+    post:
+      tags: [docs-comments]
+      operationId: unresolveDocumentComment
+      x-permissions: [doc.comment]  # also (ANY of): doc.comment.moderate (threads of others)
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocComment'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/links:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-documents]
+      operationId: listDocumentLinks
+      summary: Outgoing links (mentions, issue refs, embeds)
+      description: Outgoing links (mentions, issue refs, embeds) with resolved chips; restricted issues come back without title.
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 3}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/DocLink'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/share-links:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    get:
+      tags: [docs-share]
+      operationId: listDocumentShareLinks
+      x-permissions: [doc.share_link.manage]
+      x-entitlement: share_links
+      x-cost: {base: 2}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/DocShareLink'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [docs-share]
+      operationId: createDocumentShareLink
+      summary: Guest read-only link (token returned once). restrict_customer_id is rejected for documents.
+      x-permissions: [doc.share_link.manage]
+      x-entitlement: share_links
+      x-cost: {base: 2}
+      x-audit: security
+      x-reveal-once: true
+      x-idempotent: claim-only
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expires_in_days]
+              properties:
+                expires_in_days: {type: integer, minimum: 1, maximum: 365}
+                hide_fields:
+                  type: array
+                  items: {type: string, maxLength: 64}
+                  maxItems: 50
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocShareLinkCreated'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/share-links/{link_id}:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    - name: link_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    delete:
+      tags: [docs-share]
+      operationId: revokeDocumentShareLink
+      x-permissions: [doc.share_link.manage]
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      responses:
+        '204': {description: Revoked}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /documents/{document_id}/export:
+    parameters:
+    - {$ref: '#/components/parameters/DocumentId'}
+    post:
+      tags: [docs-documents]
+      operationId: exportDocument
+      summary: Export one document (sync for single page, <=2 MB) or a subtree (async export job)
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 25}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocExportRequest'}
+      responses:
+        '200':
+          description: Single page inline
+          content:
+            text/markdown:
+              schema: {type: string}
+            text/html:
+              schema: {type: string}
+            application/json:
+              schema: {type: object}
+        '202':
+          description: Export job queued (events export_job.*)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                properties:
+                  job_id: {type: string, format: uuid}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /doc-templates:
+    get:
+      tags: [docs-templates]
+      operationId: listDocTemplates
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - name: scope_type
+        in: query
+        schema:
+          type: string
+          enum: [workspace, team, project]
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocTemplatePage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [docs-templates]
+      operationId: createDocTemplate
+      x-permissions: [doc.template.manage]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocTemplateCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocTemplate'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /doc-templates/{template_id}:
+    parameters:
+    - name: template_id
+      in: path
+      required: true
+      schema: {type: string, maxLength: 64}
+      description: uuid or builtin key (meeting_notes|spec|runbook|cycle_review)
+    get:
+      tags: [docs-templates]
+      operationId: getDocTemplate
+      x-permissions: [doc.read]
+      x-entitlement: null
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocTemplate'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [docs-templates]
+      operationId: updateDocTemplate
+      x-permissions: [doc.template.manage]
+      x-entitlement: null
+      x-cost: {base: 2}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DocTemplatePatch'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocTemplate'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [docs-templates]
+      operationId: deleteDocTemplate
+      summary: Soft delete (system templates cannot be deleted)
+      x-permissions: [doc.template.manage]
+      x-entitlement: null
+      x-cost: {base: 2}
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  parameters:
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DocCommentId:
+      name: comment_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    DocVersionNo:
+      name: version_no
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+  schemas:
+    DocScopeType:
+      type: string
+      enum: [workspace, team, project, cycle, customer]
+    DocRichText:
+      type: object
+      required: [json, text]
+      properties:
+        json: {type: object, additionalProperties: true, maxProperties: 16, description: 'ADR-007 {schema:1, doc:{...}}; total size is bounded by the request body limit'}
+        text: {type: string, maxLength: 200000}
+        markdown: {type: string, maxLength: 200000}
+        seq: {type: integer, format: int64, description: content_seq the content was derived at}
+        stale: {type: boolean, description: last_seq > content_seq}
+    DocPermissions:
+      type: object
+      properties:
+        can_edit: {type: boolean}
+        can_comment: {type: boolean}
+        can_delete: {type: boolean}
+        can_lock: {type: boolean}
+        can_restore_version: {type: boolean}
+        can_share: {type: boolean}
+    DocEditLock:
+      type: object
+      required: [holder_id, until, epoch]
+      properties:
+        holder_id: {type: string, format: uuid}
+        holder_name: {type: string}
+        since: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+        expires_in_s: {type: integer}
+        epoch: {type: integer, description: fencing token, +1 whenever the holder changes: null}
+        idle: {type: boolean}
+        is_mine: {type: boolean}
+        pending_requests: {type: integer}
+    DocEditRequest:
+      type: object
+      required: [id, document_id, requester_id, state, created_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        document_id: {type: string, format: uuid}
+        requester_id: {type: string, format: uuid}
+        requester_name: {type: string}
+        message:
+          type: [string, 'null']
+          maxLength: 140
+        state:
+          type: string
+          enum: [pending, granted, denied, expired, cancelled]
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    DocEditLockState:
+      type: object
+      required: [lock, requests, mode]
+      properties:
+        lock:
+          oneOf:
+          - {$ref: '#/components/schemas/DocEditLock'}
+          - {type: 'null'}
+        requests:
+          type: array
+          items: {$ref: '#/components/schemas/DocEditRequest'}
+        mode:
+          type: string
+          enum: [lock, yjs, readonly]
+        can_request: {type: boolean}
+        takeover_at:
+          type: [string, 'null']
+          format: date-time
+        takeover_reason:
+          type: [string, 'null']
+          enum: [expired, idle, timeout, admin, null]
+    DocDraft:
+      type: object
+      required: [document_id, base_content_version, content, updated_at]
+      properties:
+        document_id: {type: string, format: uuid}
+        base_content_version: {type: integer, format: int64}
+        lock_epoch:
+          type: [integer, 'null']
+        content: {type: object}
+        content_bytes: {type: integer}
+        updated_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    DocDraftPut:
+      type: object
+      required: [base_content_version, content]
+      properties:
+        base_content_version: {type: integer, format: int64}
+        lock_epoch:
+          type: [integer, 'null']
+        content: {type: object, description: 'ADR-007 {schema:1, doc:{...}}'}
+        device: {type: string, maxLength: 80}
+    DocMergePreviewRequest:
+      type: object
+      required: [base, mine]
+      properties:
+        base: {type: object, description: content the session started from}
+        mine: {type: object}
+        theirs_version: {type: integer, format: int64, description: optional; server reads current when omitted}
+    DocMergePreview:
+      type: object
+      required: [theirs_version, hunks]
+      properties:
+        theirs_version: {type: integer, format: int64}
+        hunks:
+          type: array
+          items:
+            type: object
+            required: [id, kind]
+            properties:
+              id: {type: string}
+              kind:
+                type: string
+                enum: [same, mine_only, theirs_only, conflict]
+              base: {type: object}
+              mine: {type: object}
+              theirs: {type: object}
+        auto_merged: {type: integer}
+        conflicts: {type: integer}
+    DocModeSwitchStatus:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [idle, running, waiting_for_locks, stuck, failed]
+        direction:
+          type: [string, 'null']
+          enum: [to_yjs, to_lock, null]
+        total: {type: integer}
+        done: {type: integer}
+        waiting_for_locks: {type: integer}
+        started_at:
+          type: [string, 'null']
+          format: date-time
+    DocModeSwitchPrecheck:
+      type: object
+      required: [target, documents_total, documents_with_lock, documents_with_room]
+      properties:
+        target:
+          type: string
+          enum: [yjs, lock]
+        documents_total: {type: integer}
+        documents_with_lock: {type: integer}
+        documents_with_room: {type: integer}
+        estimated_wait_s: {type: integer}
+        blockers:
+          type: array
+          items:
+            type: string
+            enum: [entitlement_missing, infra_unavailable, active_legal_lock]
+    Document:
+      type: object
+      required: [id, scope_type, title, sort_key, version, collab_state, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        scope_type: {$ref: '#/components/schemas/DocScopeType'}
+        team_id:
+          type: [string, 'null']
+          format: uuid
+        project_id:
+          type: [string, 'null']
+          format: uuid
+        cycle_id:
+          type: [string, 'null']
+          format: uuid
+        customer_id:
+          type: [string, 'null']
+          format: uuid
+        parent_id:
+          type: [string, 'null']
+          format: uuid
+        title: {type: string, maxLength: 200}
+        icon:
+          type: [string, 'null']
+        sort_key: {type: string}
+        version: {type: integer}
+        collab_state:
+          type: string
+          enum: [idle, active, compacting, locked]
+        visibility:
+          type: string
+          enum: [internal]
+        word_count: {type: integer}
+        children_count: {type: integer}
+        is_folder: {type: boolean}
+        last_edited_by_id:
+          type: [string, 'null']
+          format: uuid
+        last_edited_at:
+          type: [string, 'null']
+          format: date-time
+        origin:
+          type: string
+          enum: [native, imported, synced]
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        archived_at:
+          type: [string, 'null']
+          format: date-time
+        deleted_at:
+          type: [string, 'null']
+          format: date-time
+        content: {$ref: '#/components/schemas/DocRichText'}
+        breadcrumbs:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+        edit_lock:
+          oneOf:
+          - {$ref: '#/components/schemas/DocEditLock'}
+          - {type: 'null'}
+        mode:
+          type: string
+          enum: [lock, yjs, readonly]
+          description: effective mode (RULE-41)
+          default lock: null
+        content_version: {type: integer, format: int64, description: bumped by content writes only; the expected_version of PUT content in lock mode}
+        mode_handover:
+          type: [string, 'null']
+          enum: [to_yjs, to_lock, null]
+        permissions: {$ref: '#/components/schemas/DocPermissions'}
+    DocumentWrite:
+      type: object
+      required: [document, last_sync_id]
+      properties:
+        success: {type: boolean}
+        document: {$ref: '#/components/schemas/Document'}
+        last_sync_id: {type: integer, format: int64}
+    DocumentPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/Document'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        total_count: {type: integer}
+    DocumentCreate:
+      type: object
+      required: [scope_type]
+      properties:
+        id: {type: string, format: uuid, description: client-generated UUIDv7 for optimistic creation}
+        scope_type: {$ref: '#/components/schemas/DocScopeType'}
+        team_id: {type: string, format: uuid}
+        project_id: {type: string, format: uuid}
+        cycle_id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        parent_id: {type: string, format: uuid}
+        title: {type: string, maxLength: 200, default: ''}
+        icon: {type: string, maxLength: 64}
+        is_folder: {type: boolean, default: false}
+        sort_key: {type: string, description: optional; server appends at end when absent, maxLength: 128}
+        template_id: {type: string, description: uuid or builtin key, maxLength: 64}
+        template_vars:
+          type: object
+          additionalProperties: {type: string, maxLength: 2000}
+          maxProperties: 50
+        content:
+          type: object
+          required: [format, value]
+          properties:
+            format:
+              type: string
+              enum: [json, markdown]
+            value: {description: ADR-007 json document or a markdown string (up to 200000 characters)}
+    DocumentPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        title: {type: string, maxLength: 200}
+        icon:
+          type: [string, 'null']
+          maxLength: 64
+        parent_id:
+          type: [string, 'null']
+          format: uuid
+        before_id: {type: string, format: uuid, description: place before this sibling (server computes sort_key)}
+        after_id: {type: string, format: uuid}
+        sort_key: {type: string, maxLength: 128}
+        scope_type: {$ref: '#/components/schemas/DocScopeType'}
+        team_id:
+          type: [string, 'null']
+          format: uuid
+        project_id:
+          type: [string, 'null']
+          format: uuid
+    DocumentDeleteResult:
+      type: object
+      properties:
+        deleted_count: {type: integer}
+        deleted_at: {type: string, format: date-time}
+        last_sync_id: {type: integer, format: int64}
+    DocContentPut:
+      type: object
+      required: [expected_version, content]
+      properties:
+        expected_version: {type: integer, description: documents.content_version in lock mode (document version in yjs mode admin recovery)}
+        lock_epoch: {type: integer, description: fencing token of the holder; mismatch is 409 lock_lost}
+        content: {type: object, description: 'ADR-007 {schema:1, doc:{...}}'}
+        reason:
+          type: string
+          enum: [autosave, save, release, recovery, merge]
+          default: autosave
+        merge_of:
+          type: object
+          description: present when reason=merge
+          properties:
+            theirs_version: {type: integer, format: int64}
+            mine_hash: {type: string, maxLength: 128}
+    DocCollabTicket:
+      type: object
+      required: [ticket, url, can_edit, expires_in, limits, mode]
+      properties:
+        ticket: {type: string, readOnly: true, maxLength: 4096, description: 'one-time credential, valid 30 s'}
+        url: {type: string, readOnly: true, pattern: '^wss://', maxLength: 2048, description: 'wss://.../collab/{docId}; the client appends ?ticket='}
+        can_edit: {type: boolean}
+        mode:
+          type: string
+          enum: [yjs, lock]
+          description: always yjs when a ticket is issued; lock is answered as 409 instead
+        expires_in: {type: integer, example: 30}
+        limits:
+          type: object
+          properties:
+            max_editors: {type: integer}
+            max_viewers: {type: integer}
+            max_doc_bytes: {type: integer}
+            client_idle_s: {type: integer}
+            frame_max_bytes: {type: integer}
+        identity:
+          type: object
+          properties:
+            name: {type: string}
+            color: {type: string}
+    DocumentVersion:
+      type: object
+      required: [version_no, reason, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        version_no: {type: integer}
+        reason:
+          type: string
+          enum: [auto, manual, restore, publish, template_apply]
+        label:
+          type: [string, 'null']
+        title: {type: string}
+        authors:
+          type: array
+          items: {type: string, format: uuid}
+        size_bytes: {type: integer}
+        created_at: {type: string, format: date-time}
+    DocumentVersionFull:
+      allOf:
+      - {$ref: '#/components/schemas/DocumentVersion'}
+      - type: object
+        properties:
+          content: {$ref: '#/components/schemas/DocRichText'}
+    DocVersionPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/DocumentVersion'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    DocVersionDiff:
+      type: object
+      required: [from, to, blocks]
+      properties:
+        from:
+          type: object
+          properties:
+            version_no: {type: integer}
+            created_at: {type: string, format: date-time}
+        to:
+          type: object
+          properties:
+            version_no:
+              type: [integer, 'null']
+            current: {type: boolean}
+        stats:
+          type: object
+          properties:
+            added: {type: integer}
+            removed: {type: integer}
+            changed: {type: integer}
+        blocks:
+          type: array
+          items:
+            type: object
+            required: [op]
+            properties:
+              op:
+                type: string
+                enum: [equal, insert, delete, replace]
+              a_index:
+                type: [integer, 'null']
+              b_index:
+                type: [integer, 'null']
+              node_a: {type: object}
+              node_b: {type: object}
+              inline:
+                type: array
+                description: word-level ops for replace of text blocks
+                items:
+                  type: object
+                  properties:
+                    op:
+                      type: string
+                      enum: [equal, insert, delete]
+                    text: {type: string}
+    DocCommentAnchor:
+      type: object
+      required: [v, from, to]
+      properties:
+        v:
+          type: integer
+          enum: [1]
+        from: {type: string, description: base64 Y.RelativePosition, maxLength: 2048}
+        to: {type: string, maxLength: 2048}
+        ctx:
+          type: object
+          properties:
+            quote: {type: string, maxLength: 300}
+            prefix: {type: string, maxLength: 40}
+            suffix: {type: string, maxLength: 40}
+    DocCommentCreate:
+      type: object
+      required: [body]
+      properties:
+        id: {type: string, format: uuid}
+        parent_id: {type: string, format: uuid, description: reply; one level only}
+        body: {type: object, description: ADR-007 rich text json}
+        anchor: {$ref: '#/components/schemas/DocCommentAnchor'}
+        quoted_text: {type: string, maxLength: 300}
+    DocCommentPatch:
+      type: object
+      properties:
+        body: {type: object}
+        anchor: {$ref: '#/components/schemas/DocCommentAnchor'}
+        is_orphaned: {type: boolean}
+    DocComment:
+      type: object
+      required: [id, document_id, author_id, body, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        document_id: {type: string, format: uuid}
+        parent_id:
+          type: [string, 'null']
+          format: uuid
+        author_id: {type: string, format: uuid}
+        body: {$ref: '#/components/schemas/DocRichText'}
+        anchor:
+          oneOf:
+          - {$ref: '#/components/schemas/DocCommentAnchor'}
+          - {type: 'null'}
+        quoted_text:
+          type: [string, 'null']
+        is_orphaned: {type: boolean}
+        resolved_at:
+          type: [string, 'null']
+          format: date-time
+        resolved_by_id:
+          type: [string, 'null']
+          format: uuid
+        edited_at:
+          type: [string, 'null']
+          format: date-time
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        reply_count: {type: integer}
+    DocCommentPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/DocComment'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    DocLink:
+      type: object
+      required: [target_type, link_kind]
+      properties:
+        target_type:
+          type: string
+          enum: [issue, project, document, view, dashboard, customer, user, kb_article, url]
+        target_id:
+          type: [string, 'null']
+          format: uuid
+        url:
+          type: [string, 'null']
+          format: uri
+          pattern: ^https://
+          maxLength: 2048
+        link_kind:
+          type: string
+          enum: [mention, issue_ref, embed, link]
+        chip:
+          type: object
+          description: resolved display data; restricted=true hides title
+          properties:
+            title: {type: string}
+            identifier: {type: string}
+            status_category: {type: string}
+            restricted: {type: boolean}
+    DocShareLink:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        token_prefix: {type: string, readOnly: true, maxLength: 16, description: 'first characters of the token, for display; never the token'}
+        expires_at: {type: string, format: date-time}
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        access_count: {type: integer}
+        created_at: {type: string, format: date-time}
+    DocShareLinkCreated:
+      allOf:
+      - {$ref: '#/components/schemas/DocShareLink'}
+      - type: object
+        required: [url]
+        properties:
+          url: {type: string, readOnly: true, description: contains the token; shown once and never returned by a list, format: uri, pattern: '^https://', maxLength: 2048}
+    DocExportRequest:
+      type: object
+      required: [format]
+      properties:
+        format:
+          type: string
+          enum: [markdown, html, json]
+        subtree: {type: boolean, default: false}
+        include_comments: {type: boolean, default: false}
+        include_versions: {type: boolean, default: false}
+    DocTemplateCreate:
+      type: object
+      required: [name, content_json]
+      properties:
+        key: {type: string, pattern: '^[a-z][a-z0-9_]{2,40}$', maxLength: 41}
+        name: {type: string, maxLength: 120}
+        description: {type: string, maxLength: 300}
+        scope_type:
+          type: string
+          enum: [workspace, team, project]
+          default: workspace
+        team_id: {type: string, format: uuid}
+        content_json: {type: object}
+        suggested_title: {type: string, maxLength: 200}
+    DocTemplatePatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, maxLength: 120}
+        description: {type: string, maxLength: 300}
+        content_json: {type: object}
+        suggested_title: {type: string, maxLength: 200}
+        sort_key: {type: string, maxLength: 128}
+    DocTemplate:
+      type: object
+      required: [id, name, content_json, version]
+      properties:
+        id: {type: string, format: uuid}
+        key:
+          type: [string, 'null']
+        name: {type: string}
+        description:
+          type: [string, 'null']
+        scope_type: {type: string}
+        team_id:
+          type: [string, 'null']
+          format: uuid
+        content_json: {type: object}
+        suggested_title:
+          type: [string, 'null']
+        is_system: {type: boolean}
+        version: {type: integer}
+        sort_key: {type: string}
+    DocTemplatePage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/DocTemplate'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+
