@@ -1,0 +1,9 @@
+{
+  "golden_seed": 1,
+  "profiles": {
+    "tiny": {"extra_members": 0, "sha256": "692dce5cb8c99a8857e89e843cb5d012965fbf6b179caa05436ca43afbfff5d9"},
+    "small": {"extra_members": 38, "sha256": "d57407e5e622abe42fe2e605577c39bcb85a2d717a6c6d8fe6987f0f908a44e9"},
+    "large": {"extra_members": 988, "sha256": "838475cd8d63f4997c36746abfacc0ce45a6f6be24c2f9f236013f23dc63af2c"},
+    "xl": {"extra_members": 9988, "sha256": "5e780f78ad84fb751d2d936a33cb495bc47f65ef15ea4582d37ed6b613f41b80"}
+  }
+}

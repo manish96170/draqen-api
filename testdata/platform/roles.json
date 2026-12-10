@@ -1,0 +1,16 @@
+{
+  "roles": [
+    {"system_key": "owner", "code": "OW", "name": "Owner", "member_type": "internal"},
+    {"system_key": "admin", "code": "AD", "name": "Admin", "member_type": "internal"},
+    {"system_key": "developer", "code": "DV", "name": "Developer", "member_type": "internal"},
+    {"system_key": "developer_lead", "code": "DL", "name": "Developer lead", "member_type": "internal"},
+    {"system_key": "qa", "code": "QA", "name": "QA", "member_type": "internal"},
+    {"system_key": "product_manager", "code": "PM", "name": "Product manager", "member_type": "internal"},
+    {"system_key": "support_agent", "code": "SA", "name": "Support agent", "member_type": "internal"},
+    {"system_key": "support_lead", "code": "SL", "name": "Support lead", "member_type": "internal"},
+    {"system_key": "viewer", "code": "VW", "name": "Viewer", "member_type": "internal"},
+    {"system_key": "customer_admin", "code": "CA", "name": "Customer admin", "member_type": "customer"},
+    {"system_key": "customer_user", "code": "CU", "name": "Customer user", "member_type": "customer"},
+    {"system_key": "guest", "code": "GU", "name": "Guest", "member_type": "guest"}
+  ]
+}

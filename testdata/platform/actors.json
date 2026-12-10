@@ -1,0 +1,22 @@
+{
+  "workspaces": [
+    {"key": "a", "name": "Workspace A", "status": "active"},
+    {"key": "b", "name": "Workspace B", "status": "active"},
+    {"key": "c", "name": "Workspace C", "status": "active"}
+  ],
+  "archetypes": [
+    {"name": "owner", "role": "owner", "status": "active", "credential": "session"},
+    {"name": "admin", "role": "admin", "status": "active", "credential": "session"},
+    {"name": "developer", "role": "developer", "status": "active", "credential": "session"},
+    {"name": "support_agent", "role": "support_agent", "status": "active", "credential": "session"},
+    {"name": "product_manager", "role": "product_manager", "status": "active", "credential": "session"},
+    {"name": "customer_admin", "role": "customer_admin", "status": "active", "credential": "session"},
+    {"name": "customer_user", "role": "customer_user", "status": "active", "credential": "session"},
+    {"name": "guest_expired", "role": "guest", "status": "active", "credential": "session", "expired": true},
+    {"name": "suspended", "role": "developer", "status": "suspended", "credential": "session"},
+    {"name": "app_user", "role": "developer", "status": "active", "credential": "app"},
+    {"name": "api_key_actor", "role": "developer", "status": "active", "credential": "api_key", "scopes": ["read", "write"]}
+  ],
+  "instance_admin": {"name": "instance_admin"},
+  "bulk": {"roles": ["developer", "developer_lead", "qa", "product_manager", "support_agent", "viewer"]}
+}
