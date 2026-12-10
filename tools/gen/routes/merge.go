@@ -10,6 +10,10 @@ import (
 // docSet loads and caches the contract files that fragments reference by $ref, so a shared file is parsed once per run.
 type docSet struct {
 	docs map[string]map[string]any
+	// strict makes cost and item_param checks apply (the contract and the generator); fixtures stay lenient.
+	strict bool
+	// keepDesigned returns the entries of designed fragments too, so tests can validate them against the catalogue.
+	keepDesigned bool
 }
 
 func newDocSet() *docSet { return &docSet{docs: map[string]map[string]any{}} }
