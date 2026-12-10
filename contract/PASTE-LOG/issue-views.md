@@ -23,3 +23,12 @@ Source: `features/F08-list-board-layouts.md` section 4 (the YAML block of about 
 | Bounds added: `maxLength` on every free string (keys, field names, cursors, `tz`, `segment`), `maxItems` on arrays, `maxProperties` on filter, counts (20), `expected_versions`, `wip_limits`, `by_segment`; `minimum: 0` on counts and `version` | #136 hygiene rules (bounded query and filter DSL fields). |
 
 Not done here: the F08 row also lists `draqen-ui/mocks/issue-views/handlers.ts` (UI repo, not this PR) and Go and TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`). `redocly lint` was not run locally.
+
+## F08-U22 (2026-12-11): per-user display override split into its own fragment
+
+| Change | Why |
+|---|---|
+| `getViewMeDisplay`, `putViewMeDisplay`, `deleteViewMeDisplay` and the schemas `DisplayOptions` and `ViewUserState` moved to `issue-views-display.yaml` (no `x-draqen-stability: designed` marker); `issue-views.yaml` keeps the other six operations, still designed | The marker is per file and the router refuses to mount a route without a handler. The three operations now have handlers in `internal/issueviews`. The merge module name of the moved operations is `issue-views-display`; `x-module: issue-views` is set so the generated routes keep module `issue-views`. |
+| `x-auth: bearer` and `x-module` added; `401`, `403`, `429` added to the three operations; `x-permissions` of PUT and DELETE is `[view.read, me.prefs.edit]` (mode `all`, the lane A convention) | The routes generator needs them; the owner convention on multi-atom operations is now decided in `contract/README.md`. |
+| `ViewUserState.version` and `expected_version` minimum is 0 (was 1) | An override that is not stored reports version 0. `expected_version` 0 means "create only when none exists", so two first writers cannot both win. |
+| PUT is `x-idempotent: claim-only` (was `true`) | Full response replay needs an `IdemStoreBody` route entry with an `Authorize` callback in the boot wiring, which no operation has yet. OPEN (platform owner). |

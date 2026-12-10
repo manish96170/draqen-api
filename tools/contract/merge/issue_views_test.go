@@ -26,13 +26,17 @@ func TestIssueViewsFragment(t *testing.T) {
 			t.Fatalf("operationId %s twice (%s, %s)", o.ID, prev, o.Module)
 		}
 		seen[o.ID] = o.Module
-		if o.Module == "issue-views" {
+		if o.Module == "issue-views" || o.Module == "issue-views-display" {
 			count++
 		}
 	}
 	for _, id := range []string{"getTeamIssueTabs", "queryIssueView", "queryIssueViewGroupPage", "countIssueViews", "reorderIssues", "queryIssueViewInsights", "getViewMeDisplay", "putViewMeDisplay", "deleteViewMeDisplay"} {
-		if seen[id] != "issue-views" {
-			t.Errorf("%s: module %q", id, seen[id])
+		want := "issue-views"
+		if strings.HasSuffix(id, "MeDisplay") {
+			want = "issue-views-display" // F08-U22: built operations live in their own fragment (no designed marker)
+		}
+		if seen[id] != want {
+			t.Errorf("%s: module %q, want %q", id, seen[id], want)
 		}
 	}
 	if seen["batchUpdateIssues"] != "issues" || seen["undoChange"] != "issues" {

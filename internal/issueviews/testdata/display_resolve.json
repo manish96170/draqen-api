@@ -1,0 +1,19 @@
+{
+  "description": "Shared Go and TS fixture of effective display resolution (F08 3.4). TS twin: resolveDisplay.ts in draqen-ui. view = saved_views.display, user = saved_view_user_state.display, want = effective display, error = rejected path.",
+  "cases": [
+    {"name": "empty override keeps the view", "view": {"v": 1, "layout": "list", "density": "compact"}, "user": {}, "want": {"v": 1, "layout": "list", "density": "compact"}},
+    {"name": "empty view takes the override", "view": {}, "user": {"layout": "board"}, "want": {"layout": "board"}},
+    {"name": "top-level keys are replaced", "view": {"layout": "list", "group_by": ["status"], "density": "compact"}, "user": {"group_by": ["assignee", "priority"], "density": "comfortable"}, "want": {"layout": "list", "group_by": ["assignee", "priority"], "density": "comfortable"}},
+    {"name": "columns are replaced whole", "view": {"columns": [{"key": "status", "visible": true}, {"key": "title", "width": 300}]}, "user": {"columns": [{"key": "title", "visible": false}]}, "want": {"columns": [{"key": "title", "visible": false}]}},
+    {"name": "board is merged per key", "view": {"board": {"column_by": "status", "hide_empty_columns": false, "wip_limits": {"s1": 3}}}, "user": {"board": {"hide_empty_columns": true, "wip_limits": {"s2": 5}}}, "want": {"board": {"column_by": "status", "hide_empty_columns": true, "wip_limits": {"s2": 5}}}},
+    {"name": "board only in the override", "view": {"layout": "board"}, "user": {"board": {"swimlane": null}}, "want": {"layout": "board", "board": {"swimlane": null}}},
+    {"name": "timeline and graph are replaced whole", "view": {"timeline": {"zoom": "week", "start_field": "start_date"}, "graph": {"hops": 2, "root": null}}, "user": {"timeline": {"zoom": "month"}, "graph": {"edge_types": ["blocks"]}}, "want": {"timeline": {"zoom": "month"}, "graph": {"edge_types": ["blocks"]}}},
+    {"name": "numbers keep their value", "view": {"sub_issue_depth": 1, "table": {"frozen_columns": 2}}, "user": {"sub_issue_depth": 0}, "want": {"sub_issue_depth": 0, "table": {"frozen_columns": 2}}},
+    {"name": "unknown top-level key in the override", "view": {}, "user": {"nope": 1}, "error": "display.nope"},
+    {"name": "unknown key in board", "view": {}, "user": {"board": {"extra": true}}, "error": "display.board.extra"},
+    {"name": "unknown key in the view display", "view": {"pinned": true}, "user": {}, "error": "view_display.pinned"},
+    {"name": "value out of range", "view": {}, "user": {"sub_issue_depth": 6}, "error": "display.sub_issue_depth"},
+    {"name": "wrong type", "view": {}, "user": {"show_sub_issues": "yes"}, "error": "display.show_sub_issues"},
+    {"name": "bad enum", "view": {}, "user": {"layout": "gantt"}, "error": "display.layout"}
+  ]
+}
