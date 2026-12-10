@@ -86,7 +86,7 @@ func TestIssuesTouchAndCounts(t *testing.T) {
 	if got := val(t, tx, `SELECT (search @@ to_tsquery('simple', 'hello'))::text || title_text || priority_sort FROM issues WHERE id = $1`, i); got != "truenew5" {
 		t.Errorf("generated columns: %s", got)
 	}
-	// counts: the fixture team has backlog 2, started 1 (+ this one), unstarted 1
+	// counts: the fixture team has backlog 4, started 1 (+ this one), unstarted 1
 	cnt := func(cat string) string {
 		return val(t, tx, `SELECT coalesce((SELECT n FROM team_issue_counts WHERE team_id = $1 AND status_category = $2), 0)::text`, iq(wsA, "t1"), cat)
 	}
@@ -94,16 +94,16 @@ func TestIssuesTouchAndCounts(t *testing.T) {
 		t.Errorf("started count %s, want 2", got)
 	}
 	must(t, tx, `UPDATE issues SET status_category = 'backlog' WHERE id = $1`, i)
-	if cnt("started") != "1" || cnt("backlog") != "3" {
+	if cnt("started") != "1" || cnt("backlog") != "5" {
 		t.Errorf("category change: %s %s", cnt("started"), cnt("backlog"))
 	}
 	must(t, tx, `UPDATE issues SET archived_at = now() WHERE id = $1`, i)
-	if cnt("backlog") != "2" {
+	if cnt("backlog") != "4" {
 		t.Errorf("archive leaves the count: %s", cnt("backlog"))
 	}
 	must(t, tx, `UPDATE issues SET archived_at = NULL WHERE id = $1`, i)
 	must(t, tx, `UPDATE issues SET deleted_at = now() WHERE id = $1`, i)
-	if cnt("backlog") != "2" {
+	if cnt("backlog") != "4" {
 		t.Errorf("trash leaves the count: %s", cnt("backlog"))
 	}
 	must(t, tx, `UPDATE issues SET deleted_at = NULL WHERE id = $1`, i)
