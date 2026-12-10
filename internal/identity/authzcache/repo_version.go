@@ -29,21 +29,25 @@ func readProbe(ctx context.Context, q db.Querier, ws, user uuid.UUID) (p probe, 
 
 // Epochs implements authz.SnapshotLoader: the workspace row and the member row in one query, never cached.
 func (l *Loader) Epochs(ctx context.Context, q db.Querier, ws, user uuid.UUID) (reqctx.Epochs, error) {
-	if _, _, err := tenant(ctx, ws); err != nil {
+	if _, _, err := tenant(ctx, q, ws); err != nil {
 		return reqctx.Epochs{}, err
 	}
 	p, err := readProbe(ctx, q, ws, user)
 	return p.epochs(), err
 }
 
-// tenant refuses a transaction of another workspace and reports whether the transaction may fill and use the shared cache.
-func tenant(ctx context.Context, ws uuid.UUID) (share bool, ti db.TxInfo, err error) {
+// tenant refuses a transaction of another workspace and a querier that is not the transaction of the ctx, and reports whether the transaction may fill
+// and use the shared cache. A TxInfo without a real transaction (fakes) is not checked for the querier.
+func tenant(ctx context.Context, q db.Querier, ws uuid.UUID) (share bool, ti db.TxInfo, err error) {
 	ti, ok := db.TxInfoFrom(ctx)
 	if !ok {
 		return false, ti, nil
 	}
 	if ti.Workspace != ws {
 		return false, ti, ErrTenantMismatch
+	}
+	if db.TxOf(ti.Q) != nil && !db.SameTx(ti.Q, q) {
+		return false, ti, ErrQuerierMismatch
 	}
 	return ti.Cacheable(), ti, nil
 }
