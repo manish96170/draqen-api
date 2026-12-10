@@ -23,6 +23,7 @@ type pruner struct {
 	limit    int
 	failed   map[string]bool
 	depthHit bool
+	steps    int // reference links followed or resolved so far, read by tests to bound the work
 }
 
 func newPruner(doc map[string]any) *pruner {

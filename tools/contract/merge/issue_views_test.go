@@ -9,10 +9,7 @@ import (
 // issue-views.yaml (F08-U01) merges with the real shared components: 9 operations owned by module issue-views.
 // batchUpdateIssues and undoChange stay owned by issues.yaml and are not repeated.
 func TestIssueViewsFragment(t *testing.T) {
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var ops struct {
 		Operations []struct {
 			ID     string `json:"operation_id"`
