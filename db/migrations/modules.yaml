@@ -33,7 +33,7 @@ modules:
     depends: [platform]
   - name: workflow
     owner: F06
-    depends: [platform, identity, issues]
+    depends: [platform, identity, config, issues]
   - name: fields
     owner: F06
     depends: [platform]
