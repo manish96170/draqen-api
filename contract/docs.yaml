@@ -256,7 +256,7 @@ paths:
       summary: Replace content
       description: Replace content (lock mode holder, or workspace admin recovery in yjs mode). Last write wins with expected_version; a lock_epoch mismatch is 409 lock_lost.
       x-permissions: [doc.edit, doc.lock]
-      x-permissions-mode: all
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 5}
       x-idempotent: true
@@ -389,7 +389,7 @@ paths:
       summary: 'Lock mode: acquire the single-editor lock'
       description: Lock mode. Acquire the single-editor lock (TTL docs.lock.ttl_s, default 60 s, renewed by PUT every ttl/3). With take_over=true only when LOCK-5 (12.2) holds; 409 locked_by_other carries holder, since, can_request, takeover_at.
       x-permissions: [doc.edit, doc.lock]
-      x-permissions-mode: all
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 1}
       x-idempotent: true
