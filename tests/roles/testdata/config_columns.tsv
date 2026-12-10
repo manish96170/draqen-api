@@ -1,0 +1,328 @@
+# table, column, type, nullability, default as pg_get_expr prints it, flag. Generated from data-model 03 (docs db/schema.json, the table definitions plus the DB fix pass) by the unit author; one line per column.
+# Deviations (OPEN items of the PR): surrogate id columns on tables without id (UNIQUE (workspace_id, id) is required by migrationlint); blueprint_versions has no updated_at (3.21 says none, the fix pass adds one);
+# created_at of field_change_backups and blueprint_versions and version of branding get the convention defaults now() and 1 that the column tables leave blank.
+languages	code	text	not null		
+languages	name_en	text	not null		
+languages	name_native	text	not null		
+languages	rtl	boolean	not null	false	
+languages	is_enabled	boolean	not null	true	
+languages	fallback_code	text	null		
+languages	catalog_version	text	not null		
+languages	completeness_pct	smallint	not null	0	
+languages	sort_key	text	not null		collate_c
+workspace_languages	workspace_id	uuid	not null		
+workspace_languages	language_code	text	not null		
+workspace_languages	is_enabled	boolean	not null	true	
+workspace_languages	sort_key	text	not null		collate_c
+workspace_languages	id	uuid	not null	gen_random_uuid()	surrogate
+workflow_transitions	id	uuid	not null		
+workflow_transitions	workspace_id	uuid	not null		
+workflow_transitions	workflow_id	uuid	not null		
+workflow_transitions	from_status_id	uuid	null		
+workflow_transitions	to_status_id	uuid	not null		
+workflow_transitions	name_i18n	jsonb	null		
+workflow_transitions	is_enabled	boolean	not null	true	
+workflow_transitions	access_mode	text	not null	'everyone'::text	
+workflow_transitions	sort_key	text	not null		collate_c
+workflow_transitions	version	integer	not null	1	
+workflow_transitions	created_at	timestamp with time zone	not null	now()	
+workflow_transitions	updated_at	timestamp with time zone	not null	now()	
+workflow_transition_acl	id	uuid	not null		
+workflow_transition_acl	workspace_id	uuid	not null		
+workflow_transition_acl	transition_id	uuid	not null		
+workflow_transition_acl	subject_type	text	not null		
+workflow_transition_acl	role_id	uuid	null		
+workflow_transition_acl	group_id	uuid	null		
+workflow_transition_acl	member_type	text	null		
+workflow_transition_acl	effect	text	not null	'allow'::text	
+workflow_transition_acl	created_at	timestamp with time zone	not null	now()	
+workflow_gates	id	uuid	not null		
+workflow_gates	workspace_id	uuid	not null		
+workflow_gates	workflow_id	uuid	not null		
+workflow_gates	transition_id	uuid	not null		
+workflow_gates	gate_type	text	not null		
+workflow_gates	config	jsonb	not null		
+workflow_gates	config_schema_version	integer	not null	1	
+workflow_gates	when_filter	jsonb	null		
+workflow_gates	message_i18n	jsonb	null		
+workflow_gates	position	integer	not null	0	
+workflow_gates	is_enabled	boolean	not null	true	
+workflow_gates	version	integer	not null	1	
+workflow_gates	created_at	timestamp with time zone	not null	now()	
+workflow_gates	updated_at	timestamp with time zone	not null	now()	
+team_issue_types	workspace_id	uuid	not null		
+team_issue_types	team_id	uuid	not null		
+team_issue_types	issue_type_id	uuid	not null		
+team_issue_types	workflow_id	uuid	not null		
+team_issue_types	enabled	boolean	not null	true	
+team_issue_types	position	integer	not null	0	
+team_issue_types	default_template_id	uuid	null		
+team_issue_types	sla_policy_id	uuid	null		
+team_issue_types	created_at	timestamp with time zone	not null	now()	
+team_issue_types	updated_at	timestamp with time zone	not null	now()	
+team_issue_types	version	integer	not null	1	
+team_issue_types	id	uuid	not null	gen_random_uuid()	surrogate
+status_visibility	id	uuid	not null		
+status_visibility	workspace_id	uuid	not null		
+status_visibility	team_id	uuid	not null		
+status_visibility	status_id	uuid	not null		
+status_visibility	subject_type	text	not null		
+status_visibility	role_id	uuid	null		
+status_visibility	group_id	uuid	null		
+status_visibility	member_type	text	null		
+status_visibility	created_at	timestamp with time zone	not null	now()	
+status_deletion_plans	id	uuid	not null		
+status_deletion_plans	workspace_id	uuid	not null		
+status_deletion_plans	workflow_id	uuid	not null		
+status_deletion_plans	status_id	uuid	not null		
+status_deletion_plans	replacements	jsonb	not null		
+status_deletion_plans	issue_count	integer	not null	0	
+status_deletion_plans	impact	jsonb	not null	'{}'::jsonb	
+status_deletion_plans	status	text	not null	'planned'::text	
+status_deletion_plans	job_id	uuid	null		
+status_deletion_plans	moved_count	integer	not null	0	
+status_deletion_plans	failed_count	integer	not null	0	
+status_deletion_plans	error	text	null		
+status_deletion_plans	requested_by_id	uuid	not null		
+status_deletion_plans	started_at	timestamp with time zone	null		
+status_deletion_plans	finished_at	timestamp with time zone	null		
+status_deletion_plans	created_at	timestamp with time zone	not null	now()	
+custom_field_defs	id	uuid	not null		
+custom_field_defs	workspace_id	uuid	not null		
+custom_field_defs	key	text	not null		
+custom_field_defs	type	text	not null		
+custom_field_defs	name_i18n	jsonb	not null		
+custom_field_defs	description_i18n	jsonb	null		
+custom_field_defs	is_role_field	boolean	not null	false	
+custom_field_defs	entity_type	text	not null	'issue'::text	
+custom_field_defs	type_config	jsonb	not null	'{}'::jsonb	
+custom_field_defs	is_filterable	boolean	not null	true	
+custom_field_defs	filter_group	text	null		
+custom_field_defs	is_indexed	boolean	not null	false	
+custom_field_defs	schema_version	integer	not null	1	
+custom_field_defs	index_suggested_at	timestamp with time zone	null		
+custom_field_defs	seed_key	text	null		
+custom_field_defs	sort_key	text	not null		collate_c
+custom_field_defs	version	integer	not null	1	
+custom_field_defs	archived_at	timestamp with time zone	null		
+custom_field_defs	created_by_type	text	not null	'user'::text	
+custom_field_defs	created_by_id	uuid	null		
+custom_field_defs	created_at	timestamp with time zone	not null	now()	
+custom_field_defs	updated_at	timestamp with time zone	not null	now()	
+custom_field_options	id	uuid	not null		
+custom_field_options	workspace_id	uuid	not null		
+custom_field_options	field_id	uuid	not null		
+custom_field_options	key	text	not null		
+custom_field_options	label_i18n	jsonb	not null		
+custom_field_options	color	text	null		
+custom_field_options	sort_key	text	not null		collate_c
+custom_field_options	seed_key	text	null		
+custom_field_options	archived_at	timestamp with time zone	null		
+custom_field_options	created_at	timestamp with time zone	not null	now()	
+field_configs	id	uuid	not null		
+field_configs	workspace_id	uuid	not null		
+field_configs	builtin_key	text	null		
+field_configs	custom_field_id	uuid	null		
+field_configs	team_id	uuid	null		
+field_configs	issue_type_id	uuid	null		
+field_configs	level	smallint	not null		generated
+field_configs	is_visible	boolean	null		
+field_configs	required_mode	text	null		
+field_configs	required_status_ids	uuid[]	null		
+field_configs	required_status_categories	text[]	null		
+field_configs	customer_visible	boolean	null		
+field_configs	customer_editable	text	null		
+field_configs	edit_mode	text	null		
+field_configs	editable_by	jsonb	null		
+field_configs	label_i18n	jsonb	null		
+field_configs	help_i18n	jsonb	null		
+field_configs	default_kind	text	null		
+field_configs	default_value	jsonb	null		
+field_configs	group_key	text	null		
+field_configs	sort_key	text	null		collate_c
+field_configs	placement	jsonb	null		
+field_configs	version	integer	not null	1	
+field_configs	seed_key	text	null		
+field_configs	created_at	timestamp with time zone	not null	now()	
+field_configs	updated_at	timestamp with time zone	not null	now()	
+effective_field_configs	id	uuid	not null		
+effective_field_configs	workspace_id	uuid	not null		
+effective_field_configs	team_id	uuid	not null		
+effective_field_configs	issue_type_id	uuid	null		
+effective_field_configs	fields	jsonb	not null		
+effective_field_configs	source_map	jsonb	not null		
+effective_field_configs	fields_epoch	bigint	not null		
+effective_field_configs	etag	text	not null		
+effective_field_configs	computed_at	timestamp with time zone	not null	now()	
+field_change_jobs	id	uuid	not null		
+field_change_jobs	workspace_id	uuid	not null		
+field_change_jobs	field_id	uuid	not null		
+field_change_jobs	kind	text	not null		
+field_change_jobs	status	text	not null	'previewed'::text	
+field_change_jobs	params	jsonb	not null		
+field_change_jobs	preview	jsonb	null		
+field_change_jobs	processed	integer	not null	0	
+field_change_jobs	failed	integer	not null	0	
+field_change_jobs	job_id	uuid	null		
+field_change_jobs	rollback_until	timestamp with time zone	null		
+field_change_jobs	requested_by_id	uuid	not null		
+field_change_jobs	started_at	timestamp with time zone	null		
+field_change_jobs	finished_at	timestamp with time zone	null		
+field_change_jobs	error	text	null		
+field_change_jobs	created_at	timestamp with time zone	not null	now()	
+field_change_backups	job_id	uuid	not null		
+field_change_backups	workspace_id	uuid	not null		
+field_change_backups	issue_id	uuid	not null		
+field_change_backups	old_value	jsonb	null		
+field_change_backups	created_at	timestamp with time zone	not null	now()	
+field_change_backups	id	uuid	not null	gen_random_uuid()	surrogate
+config_references	id	uuid	not null		
+config_references	workspace_id	uuid	not null		
+config_references	referrer_type	text	not null		
+config_references	referrer_id	uuid	not null		
+config_references	target_type	text	not null		
+config_references	target_id	uuid	not null		
+config_references	ref_path	text	not null		
+terminology	workspace_id	uuid	not null		
+terminology	term_key	text	not null		
+terminology	language	text	not null		
+terminology	singular	text	not null		
+terminology	plural	text	not null		
+terminology	forms	jsonb	null		
+terminology	updated_by_id	uuid	null		
+terminology	created_at	timestamp with time zone	not null	now()	
+terminology	id	uuid	not null	gen_random_uuid()	surrogate
+workspace_regional	workspace_id	uuid	not null		
+workspace_regional	default_language	text	not null	'en'::text	
+workspace_regional	timezone	text	not null	'UTC'::text	
+workspace_regional	formats	jsonb	not null	'{"v": 1, "date": "locale", "time": "24h", "number_locale": "locale", "datetime_pattern": null}'::jsonb	
+workspace_regional	first_weekday	smallint	not null	1	
+workspace_regional	working_days	smallint[]	not null	'{1,2,3,4,5}'::smallint[]	
+workspace_regional	version	integer	not null	1	
+workspace_regional	created_at	timestamp with time zone	not null	now()	
+workspace_regional	updated_at	timestamp with time zone	not null	now()	
+workspace_regional	id	uuid	not null	gen_random_uuid()	surrogate
+custom_domains	id	uuid	not null		
+custom_domains	workspace_id	uuid	not null		
+custom_domains	hostname	citext	not null		
+custom_domains	purpose	text	not null	'app'::text	
+custom_domains	verification_method	text	not null	'txt'::text	
+custom_domains	verification_token	text	not null		
+custom_domains	status	text	not null	'pending'::text	
+custom_domains	last_check_at	timestamp with time zone	null		
+custom_domains	verified_at	timestamp with time zone	null		
+custom_domains	failure_reason	text	null		
+custom_domains	certificate_arn	text	null		
+custom_domains	cors_allowed	boolean	not null	true	
+custom_domains	created_at	timestamp with time zone	not null	now()	
+branding	id	uuid	not null		
+branding	scope	text	not null		
+branding	workspace_id	uuid	null		
+branding	app_name	text	null		
+branding	logo_file_id	uuid	null		
+branding	logo_dark_file_id	uuid	null		
+branding	favicon_file_id	uuid	null		
+branding	logo_url	text	null		
+branding	logo_dark_url	text	null		
+branding	favicon_url	text	null		
+branding	accent_color	text	null		
+branding	tokens	jsonb	null		
+branding	allow_follow_host_theme	boolean	null		
+branding	email_templates	jsonb	null		
+branding	footer_i18n	jsonb	null		
+branding	legal_i18n	jsonb	null		
+branding	contrast_report	jsonb	null		
+branding	version	integer	not null	1	
+branding	created_at	timestamp with time zone	not null	now()	
+branding	updated_at	timestamp with time zone	not null	now()	
+blueprint_trusted_keys	key_id	text	not null		
+blueprint_trusted_keys	label	text	not null		
+blueprint_trusted_keys	public_key	text	not null		
+blueprint_trusted_keys	is_builtin	boolean	not null	false	
+blueprint_trusted_keys	revoked_at	timestamp with time zone	null		
+blueprint_trusted_keys	created_at	timestamp with time zone	not null	now()	
+blueprints	id	uuid	not null		
+blueprints	workspace_id	uuid	null		
+blueprints	key	text	not null		
+blueprints	name_i18n	jsonb	not null		
+blueprints	description_i18n	jsonb	null		
+blueprints	source	text	not null		
+blueprints	source_url	text	null		
+blueprints	is_builtin	boolean	not null	false	
+blueprints	latest_version	integer	not null	1	
+blueprints	archived_at	timestamp with time zone	null		
+blueprints	created_at	timestamp with time zone	not null	now()	
+blueprint_versions	id	uuid	not null		
+blueprint_versions	workspace_id	uuid	null		
+blueprint_versions	blueprint_id	uuid	not null		
+blueprint_versions	version	integer	not null		
+blueprint_versions	format_version	integer	not null		
+blueprint_versions	content	jsonb	not null		
+blueprint_versions	parts	text[]	not null		
+blueprint_versions	min_app_version	text	null		
+blueprint_versions	checksum	text	not null		
+blueprint_versions	signature	text	null		
+blueprint_versions	signing_key_id	text	null		
+blueprint_versions	changelog	text	null		
+blueprint_versions	created_by_id	uuid	null		
+blueprint_versions	created_at	timestamp with time zone	not null	now()	
+workspace_blueprint_applications	id	uuid	not null		
+workspace_blueprint_applications	workspace_id	uuid	not null		
+workspace_blueprint_applications	blueprint_id	uuid	not null		
+workspace_blueprint_applications	blueprint_version_id	uuid	not null		
+workspace_blueprint_applications	mode	text	not null		
+workspace_blueprint_applications	status	text	not null	'applied'::text	
+workspace_blueprint_applications	selections	jsonb	not null	'{}'::jsonb	
+workspace_blueprint_applications	merge_report	jsonb	not null		
+workspace_blueprint_applications	draft_id	uuid	null		
+workspace_blueprint_applications	config_version_ids	uuid[]	not null	'{}'::uuid[]	
+workspace_blueprint_applications	applied_by_id	uuid	null		
+workspace_blueprint_applications	applied_at	timestamp with time zone	not null	now()	
+workspace_blueprint_applications	created_at	timestamp with time zone	not null	now()	
+user_prefs	workspace_id	uuid	not null		
+user_prefs	user_id	uuid	not null		
+user_prefs	theme	text	null		
+user_prefs	custom_theme	jsonb	null		
+user_prefs	density	text	null		
+user_prefs	font_size	text	null		
+user_prefs	ui_language	text	null		
+user_prefs	timezone	text	null		
+user_prefs	date_format	text	null		
+user_prefs	time_format	text	null		
+user_prefs	number_format	text	null		
+user_prefs	first_weekday	smallint	null		
+user_prefs	pointer_cursor	boolean	null		
+user_prefs	underline_links	boolean	null		
+user_prefs	reduce_motion	boolean	null		
+user_prefs	high_contrast	boolean	null		
+user_prefs	larger_targets	boolean	null		
+user_prefs	focus_ring	text	null		
+user_prefs	disable_single_key_shortcuts	boolean	null		
+user_prefs	shortcut_overrides	jsonb	not null	'{}'::jsonb	
+user_prefs	default_home	text	null		
+user_prefs	default_home_ref_id	uuid	null		
+user_prefs	auto_assign_on_create	boolean	null		
+user_prefs	auto_assign_on_start	boolean	null		
+user_prefs	comment_submit_key	text	null		
+user_prefs	emoji_conversion	boolean	null		
+user_prefs	open_links_same_tab	boolean	null		
+user_prefs	remember_last_type_team	boolean	null		
+user_prefs	default_issue_layout	text	null		
+user_prefs	translate_mode	text	null		
+user_prefs	translate_to	text	null		
+user_prefs	show_original	boolean	null		
+user_prefs	shell_layout	jsonb	not null	'{}'::jsonb	
+user_prefs	home_layout	jsonb	not null	'{}'::jsonb	
+user_prefs	my_issues_state	jsonb	not null	'{}'::jsonb	
+user_prefs	version	integer	not null	1	
+user_prefs	created_at	timestamp with time zone	not null	now()	
+user_prefs	updated_at	timestamp with time zone	not null	now()	
+user_prefs	id	uuid	not null	gen_random_uuid()	surrogate
+ui_string_overrides	workspace_id	uuid	not null		
+ui_string_overrides	key	text	not null		
+ui_string_overrides	language	text	not null		
+ui_string_overrides	value	text	not null		
+ui_string_overrides	reason	text	null		
+ui_string_overrides	created_by_id	uuid	null		
+ui_string_overrides	created_at	timestamp with time zone	not null	now()	
+ui_string_overrides	id	uuid	not null	gen_random_uuid()	surrogate

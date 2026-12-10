@@ -1,0 +1,26 @@
+# table, select, insert, update, delete for draqen_app. all | except:<cols> | <cols> | - ; written from the grant decisions of F03-37 (migration headers). draqen_definer: see config_base_grants_dbtest_test.go; no other role holds any privilege.
+languages	all	-	-	no
+blueprint_trusted_keys	all	-	-	no
+ui_string_overrides	all	-	-	no
+workflow_transitions	all	all	from_status_id,to_status_id,name_i18n,is_enabled,access_mode,sort_key,version,updated_at	yes
+workflow_transition_acl	all	all	-	yes
+workflow_gates	all	all	gate_type,config,config_schema_version,when_filter,message_i18n,position,is_enabled,version,updated_at	yes
+team_issue_types	all	all	workflow_id,enabled,position,default_template_id,sla_policy_id,version,updated_at	no
+status_visibility	all	all	-	yes
+status_deletion_plans	all	all	replacements,issue_count,impact,status,job_id,moved_count,failed_count,error,started_at,finished_at	yes
+custom_field_defs	all	all	type,name_i18n,description_i18n,type_config,is_filterable,filter_group,is_indexed,schema_version,index_suggested_at,sort_key,version,archived_at,updated_at	no
+custom_field_options	all	all	label_i18n,color,sort_key,archived_at	no
+field_configs	all	all	is_visible,required_mode,required_status_ids,required_status_categories,customer_visible,customer_editable,edit_mode,editable_by,label_i18n,help_i18n,default_kind,default_value,group_key,sort_key,placement,version,updated_at	yes
+effective_field_configs	all	all	fields,source_map,fields_epoch,etag,computed_at	yes
+field_change_jobs	all	all	status,params,preview,processed,failed,job_id,rollback_until,started_at,finished_at,error	yes
+field_change_backups	all	all	-	yes
+config_references	all	all	-	yes
+terminology	all	all	singular,plural,forms,updated_by_id	yes
+workspace_languages	all	all	is_enabled,sort_key	no
+workspace_regional	all	all	default_language,timezone,formats,first_weekday,working_days,version,updated_at	no
+custom_domains	all	all	purpose,verification_method,verification_token,status,last_check_at,verified_at,failure_reason,certificate_arn,cors_allowed	yes
+branding	all	all	app_name,logo_file_id,logo_dark_file_id,favicon_file_id,logo_url,logo_dark_url,favicon_url,accent_color,tokens,allow_follow_host_theme,email_templates,footer_i18n,legal_i18n,contrast_report,version,updated_at	no
+blueprints	all	all	name_i18n,description_i18n,source_url,latest_version,archived_at	yes
+blueprint_versions	all	all	-	yes
+workspace_blueprint_applications	all	all	status,selections,merge_report,draft_id,config_version_ids,applied_by_id,applied_at	no
+user_prefs	all	all	theme,custom_theme,density,font_size,ui_language,timezone,date_format,time_format,number_format,first_weekday,pointer_cursor,underline_links,reduce_motion,high_contrast,larger_targets,focus_ring,disable_single_key_shortcuts,shortcut_overrides,default_home,default_home_ref_id,auto_assign_on_create,auto_assign_on_start,comment_submit_key,emoji_conversion,open_links_same_tab,remember_last_type_team,default_issue_layout,translate_mode,translate_to,show_original,shell_layout,home_layout,my_issues_state,version,updated_at	yes

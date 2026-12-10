@@ -1,0 +1,113 @@
+# kind, table, columns, target (fk), target columns (fk), delete action (fk). From schema.json and the DB fix pass ddl; foreign keys into later modules (workflows, statuses, issue_types, issue_templates, issues, files, sla_policies) are left out (their unit adds them) and so are the two blueprint keys of workspace_blueprint_applications (OPEN item).
+pk	languages	code			
+pk	blueprint_trusted_keys	key_id			
+pk	workflow_transitions	id			
+pk	workflow_transition_acl	id			
+pk	workflow_gates	id			
+pk	team_issue_types	team_id,issue_type_id			
+pk	status_visibility	id			
+pk	status_deletion_plans	id			
+pk	custom_field_defs	id			
+pk	custom_field_options	id			
+pk	field_configs	id			
+pk	effective_field_configs	id			
+pk	field_change_jobs	id			
+pk	field_change_backups	job_id,issue_id			
+pk	config_references	id			
+pk	terminology	workspace_id,term_key,language			
+pk	workspace_languages	workspace_id,language_code			
+pk	workspace_regional	workspace_id			
+pk	custom_domains	id			
+pk	branding	id			
+pk	blueprints	id			
+pk	blueprint_versions	id			
+pk	workspace_blueprint_applications	id			
+pk	user_prefs	workspace_id,user_id			
+pk	ui_string_overrides	workspace_id,key,language			
+uq	workflow_transitions	workspace_id,id			
+fk	workflow_transitions	workspace_id	workspaces	id	cascade
+uq	workflow_transition_acl	workspace_id,id			
+fk	workflow_transition_acl	workspace_id	workspaces	id	cascade
+uq	workflow_gates	workspace_id,id			
+fk	workflow_gates	workspace_id	workspaces	id	cascade
+uq	team_issue_types	workspace_id,id			
+fk	team_issue_types	workspace_id	workspaces	id	cascade
+uq	status_visibility	workspace_id,id			
+fk	status_visibility	workspace_id	workspaces	id	cascade
+uq	status_deletion_plans	workspace_id,id			
+fk	status_deletion_plans	workspace_id	workspaces	id	cascade
+uq	custom_field_defs	workspace_id,id			
+fk	custom_field_defs	workspace_id	workspaces	id	cascade
+uq	custom_field_options	workspace_id,id			
+fk	custom_field_options	workspace_id	workspaces	id	cascade
+uq	field_configs	workspace_id,id			
+fk	field_configs	workspace_id	workspaces	id	cascade
+uq	effective_field_configs	workspace_id,id			
+fk	effective_field_configs	workspace_id	workspaces	id	cascade
+uq	field_change_jobs	workspace_id,id			
+fk	field_change_jobs	workspace_id	workspaces	id	cascade
+uq	field_change_backups	workspace_id,id			
+fk	field_change_backups	workspace_id	workspaces	id	cascade
+uq	config_references	workspace_id,id			
+fk	config_references	workspace_id	workspaces	id	cascade
+uq	terminology	workspace_id,id			
+fk	terminology	workspace_id	workspaces	id	cascade
+uq	workspace_languages	workspace_id,id			
+fk	workspace_languages	workspace_id	workspaces	id	cascade
+uq	workspace_regional	workspace_id,id			
+fk	workspace_regional	workspace_id	workspaces	id	cascade
+uq	custom_domains	workspace_id,id			
+fk	custom_domains	workspace_id	workspaces	id	cascade
+uq	branding	workspace_id,id			
+fk	branding	workspace_id	workspaces	id	cascade
+uq	blueprints	workspace_id,id			
+fk	blueprints	workspace_id	workspaces	id	cascade
+uq	blueprint_versions	workspace_id,id			
+fk	blueprint_versions	workspace_id	workspaces	id	cascade
+uq	workspace_blueprint_applications	workspace_id,id			
+fk	workspace_blueprint_applications	workspace_id	workspaces	id	cascade
+uq	user_prefs	workspace_id,id			
+fk	user_prefs	workspace_id	workspaces	id	cascade
+uq	ui_string_overrides	workspace_id,id			
+fk	ui_string_overrides	workspace_id	workspaces	id	cascade
+uq	workflow_transitions	workflow_id,from_status_id,to_status_id			
+uq	workflow_transition_acl	transition_id,subject_type,role_id,group_id,member_type			
+uq	team_issue_types	workspace_id,team_id,issue_type_id			
+uq	status_visibility	team_id,status_id,subject_type,role_id,group_id,member_type			
+uq	custom_field_defs	workspace_id,key			
+uq	custom_field_options	field_id,key			
+uq	field_configs	workspace_id,builtin_key,custom_field_id,team_id,issue_type_id			
+uq	effective_field_configs	workspace_id,team_id,issue_type_id			
+uq	config_references	workspace_id,referrer_type,referrer_id,target_type,target_id,ref_path			
+uq	custom_domains	hostname			
+uq	branding	workspace_id			
+uq	blueprints	workspace_id,key			
+uq	blueprint_versions	blueprint_id,version			
+fk	languages	fallback_code	languages	code	no action
+fk	workflow_transition_acl	workspace_id,transition_id	workflow_transitions	workspace_id,id	cascade
+fk	workflow_transition_acl	workspace_id,role_id	roles	workspace_id,id	no action
+fk	workflow_transition_acl	workspace_id,group_id	groups	workspace_id,id	no action
+fk	workflow_gates	gate_type	gate_types	key	no action
+fk	workflow_gates	workspace_id,transition_id	workflow_transitions	workspace_id,id	cascade
+fk	team_issue_types	workspace_id,team_id	teams	workspace_id,id	no action
+fk	status_visibility	workspace_id,team_id	teams	workspace_id,id	no action
+fk	status_visibility	workspace_id,role_id	roles	workspace_id,id	no action
+fk	status_visibility	workspace_id,group_id	groups	workspace_id,id	no action
+fk	status_deletion_plans	workspace_id,job_id	jobs	workspace_id,id	no action
+fk	custom_field_options	workspace_id,field_id	custom_field_defs	workspace_id,id	no action
+fk	field_configs	workspace_id,custom_field_id	custom_field_defs	workspace_id,id	no action
+fk	field_configs	workspace_id,team_id	teams	workspace_id,id	no action
+fk	effective_field_configs	workspace_id,team_id	teams	workspace_id,id	no action
+fk	field_change_jobs	workspace_id,field_id	custom_field_defs	workspace_id,id	no action
+fk	field_change_jobs	workspace_id,job_id	jobs	workspace_id,id	no action
+fk	field_change_backups	workspace_id,job_id	field_change_jobs	workspace_id,id	cascade
+fk	terminology	language	languages	code	no action
+fk	workspace_languages	language_code	languages	code	no action
+fk	workspace_regional	default_language	languages	code	no action
+fk	blueprint_versions	workspace_id,blueprint_id	blueprints	workspace_id,id	no action
+fk	blueprint_versions	signing_key_id	blueprint_trusted_keys	key_id	no action
+fk	workspace_blueprint_applications	workspace_id,draft_id	config_drafts	workspace_id,id	no action
+fk	user_prefs	workspace_id,user_id	workspace_members	workspace_id,user_id	no action
+fk	user_prefs	ui_language	languages	code	no action
+fk	user_prefs	translate_to	languages	code	no action
+fk	ui_string_overrides	language	languages	code	no action
