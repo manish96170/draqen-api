@@ -44,7 +44,7 @@ func TestCustomersOperationsCarryTheExtensions(t *testing.T) {
 			}
 		}
 		tags, _ := o.op["tags"].([]any)
-		if len(tags) != 1 || !(staff[tags[0].(string)] || shell[tags[0].(string)]) {
+		if len(tags) != 1 || (!staff[tags[0].(string)] && !shell[tags[0].(string)]) {
 			t.Errorf("%s: tags = %v", where, o.op["tags"])
 			continue
 		}
@@ -54,7 +54,7 @@ func TestCustomersOperationsCarryTheExtensions(t *testing.T) {
 		}
 		for _, p := range perms {
 			s := p.(string)
-			if !(strings.HasPrefix(s, "customer") || s == "issue.read" || s == "issue.create") || !catalogHas(t, "permissions.merged.yaml", s) {
+			if (!strings.HasPrefix(s, "customer") && s != "issue.read" && s != "issue.create") || !catalogHas(t, "permissions.merged.yaml", s) {
 				t.Errorf("%s: atom %q is not an atom of the permission catalogue", where, s)
 			}
 		}
