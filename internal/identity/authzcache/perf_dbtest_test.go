@@ -36,12 +36,12 @@ func TestColdBuildP95Under40ms(t *testing.T) {
 	r.d.OwnerExec(t, strings.ReplaceAll(perfSQL, ":WS:", wsA.String()))
 	var p95 time.Duration
 	for round := 1; round <= 2; round++ { // a shared CI machine may stall one round; the acceptance holds when one round is within the budget
-		if p95 = r.coldP95(t, 40); p95 <= 40*time.Millisecond {
+		if p95 = r.coldP95(t, 40); p95 <= coldBudget {
 			t.Logf("round %d: cold build p95 %v (a read transaction around it included)", round, p95)
 			return
 		}
 	}
-	t.Errorf("p95 %v exceeds 40 ms in both rounds", p95)
+	t.Errorf("p95 %v exceeds %v in both rounds", p95, coldBudget)
 }
 
 func (r *rig) coldP95(t *testing.T, n int) time.Duration {
