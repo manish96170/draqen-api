@@ -1,5 +1,2000 @@
-# Placeholder. Owner feature: F13. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F13 (F13-KB-02). Pasted from features/F13-knowledge-base.md section 4, see PASTE-LOG/kb.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml. The public site API of section 4.2 is contract/kb-public.yaml.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen kb (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: Draqen knowledge base, version: 1.0.0, description: 'Articles, versions, categories, reading, search, feedback, analytics and the public site settings (F13)'}
+servers:
+- {url: /v1}
+tags:
+- {name: kb-articles}
+- {name: kb-categories}
+- {name: kb-read}
+- {name: kb-feedback}
+- {name: kb-site}
+paths:
+  /kb/articles:
+    get:
+      tags: [kb-articles]
+      operationId: listKbArticles
+      summary: Authoring list (all statuses the caller may see). Readers use /kb/search or /kb/home.
+      description: 'Permission: kb.author, kb.review or kb.publish (any).'
+      x-permissions: [kb.author]  # also (ANY of): kb.review, kb.publish
+      x-entitlement: kb
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: order_by
+        in: query
+        schema:
+          type: string
+          enum: [updated_at, published_at, title, view_count, helpful_no, review_due_at]
+          default: updated_at
+      - name: status
+        in: query
+        schema:
+          type: array
+          items:
+            type: string
+            enum: [draft, in_review, published, archived]
+        style: form
+        explode: false
+      - name: draft_state
+        in: query
+        description: state of the working draft
+        schema:
+          type: string
+          enum: [none, draft, in_review, approved, changes_requested]
+      - name: audience
+        in: query
+        schema:
+          type: string
+          enum: [public, customers, internal]
+      - name: category_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      - name: owner_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: tag
+        in: query
+        schema: {type: string, maxLength: 255}
+      - name: review_due
+        in: query
+        schema:
+          type: string
+          enum: [overdue, next_30d]
+      - name: translation_group_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: needs_translation_to
+        in: query
+        description: articles with no sibling in this language
+        schema: {type: string, maxLength: 255}
+      - name: stale_translation
+        in: query
+        schema: {type: boolean}
+      - name: q
+        in: query
+        description: title/slug contains (authoring list only)
+        schema: {type: string, maxLength: 100}
+      - name: include_deleted
+        in: query
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleList'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [kb-articles]
+      operationId: createKbArticle
+      x-permissions: [kb.author]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbArticleCreate'}
+      responses:
+        '201':
+          description: Created (status draft)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    get:
+      tags: [kb-articles, kb-read]
+      operationId: getKbArticle
+      summary: Reader gets published content under audience rules; authors may request view=draft.
+      description: 'Permission: kb.read for published content, kb.read.internal for the internal audience, kb.author or kb.review for view=draft.'
+      x-permissions: [kb.read]  # also (ANY of): kb.read.internal (internal audience), kb.author (view=draft), kb.review (view=draft)
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: view
+        in: query
+        schema:
+          type: string
+          enum: [published, draft]
+          default: published
+      - name: format
+        in: query
+        schema:
+          type: string
+          enum: [json, markdown, html]
+        description: html only for audience public/customers articles, sanitised profile kb_customer
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+        description: resolve sibling translation with fallback; response `resolved_language` says what was served
+      - name: If-None-Match
+        in: header
+        schema: {type: string, maxLength: 200}
+      responses:
+        '200':
+          description: OK
+          headers:
+            ETag:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticle'}
+        '304': {description: Not modified}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [kb-articles]
+      operationId: deleteKbArticle
+      summary: Soft delete (90 days). Unpublishes immediately.
+      x-permissions: [kb.delete]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: '#/components/parameters/KbExpectedVersion'}
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSuccess'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [kb-articles]
+      operationId: updateKbArticle
+      summary: Edit working draft content and/or metadata. Draft autosave target.
+      description: 'Permission: kb.author for content, title, tags, owner, slug and category; kb.publish for audience and audience_scopes on a published article. kb.category.manage is not needed. 409: version conflict or slug_taken; the body has the current object.'
+      x-permissions: [kb.author]  # also (ANY of): kb.publish (audience and audience_scopes of a published article)
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbArticleUpdate'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/restore:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: restoreKbArticle
+      description: '409: slug_taken; send a new slug.'
+      x-permissions: [kb.delete]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slug: {type: string, maxLength: 255}
+      responses:
+        '200':
+          description: Restored as draft or archived
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/submit-review:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: submitKbArticleForReview
+      x-permissions: [kb.author]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              properties:
+                expected_version: {type: integer}
+                reviewer_id:
+                  type: [string, 'null']
+                  format: uuid
+                note: {type: string, maxLength: 1000}
+      responses:
+        '200':
+          description: Draft is now in_review
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/review:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: reviewKbArticle
+      description: '403: the reviewer is the draft author (four-eyes).'
+      x-permissions: [kb.review]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, expected_version]
+              properties:
+                decision:
+                  type: string
+                  enum: [approve, request_changes]
+                comment: {type: string, maxLength: 2000}
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/publish:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: publishKbArticle
+      summary: Publish the working draft now, or schedule with publish_at.
+      description: '422: gate_failed; extensions.gate.gate_type is one of kb.audience_exceeds_category, kb.empty_body, kb.machine_translation_unreviewed, kb.review_required, kb.category_required_for_public, kb.slug_conflict, and gate.missing[] lists field names.'
+      x-permissions: [kb.publish]
+      x-entitlement: kb  # also: kb_public when audience=public
+      x-cost: {base: 10}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              properties:
+                expected_version: {type: integer}
+                publish_at:
+                  type: [string, 'null']
+                  format: date-time
+                  description: null/absent = now; future = schedule (max 365 days)
+                change_note: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: Published or scheduled
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/GateFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/schedule:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    delete:
+      tags: [kb-articles]
+      operationId: cancelKbSchedule
+      x-permissions: [kb.publish]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      responses:
+        '200':
+          description: Schedule cleared
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/unpublish:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: unpublishKbArticle
+      x-permissions: [kb.publish]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: Back to draft state (head content cleared from readers)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/archive:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: archiveKbArticle
+      x-permissions: [kb.publish]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: Archived (status archived, not served)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/mark-reviewed:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-articles]
+      operationId: markKbArticleReviewed
+      summary: Owner confirms content is still correct; review_due_at = now + kb.review_due_days.
+      x-permissions: [kb.author]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/versions:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    get:
+      tags: [kb-articles]
+      operationId: listKbVersions
+      description: 'Permission: kb.author or kb.review.'
+      x-permissions: [kb.author]  # also (ANY of): kb.review
+      x-entitlement: kb
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbVersionList'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/versions/{version_no}:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    - name: version_no
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    get:
+      tags: [kb-articles]
+      operationId: getKbVersion
+      description: 'Permission: kb.author or kb.review.'
+      x-permissions: [kb.author]  # also (ANY of): kb.review
+      x-entitlement: kb
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbVersion'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/versions/{version_no}/restore:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    - name: version_no
+      in: path
+      required: true
+      schema: {type: integer, minimum: 1}
+    post:
+      tags: [kb-articles]
+      operationId: restoreKbVersion
+      summary: Copies the version into a new working draft (never publishes).
+      x-permissions: [kb.author]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: New draft
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/versions/diff:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    get:
+      tags: [kb-articles]
+      operationId: diffKbVersions
+      description: 'Permission: kb.author or kb.review.'
+      x-permissions: [kb.author]  # also (ANY of): kb.review
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema: {type: integer}
+      - name: to
+        in: query
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Block-level diff
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbDiff'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/audience-scopes:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    put:
+      tags: [kb-articles]
+      operationId: setKbArticleScopes
+      summary: Replace the customer/tier restriction (only when audience=customers; empty = all customers).
+      x-permissions: [kb.publish]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbScopesPut'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/translations:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    get:
+      tags: [kb-articles]
+      operationId: listKbTranslations
+      description: 'Permission: kb.read for published siblings, kb.author for all.'
+      x-permissions: [kb.read]  # also (ANY of): kb.author (all siblings)
+      x-entitlement: kb
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: Siblings in the group
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbTranslationRef'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [kb-articles]
+      operationId: createKbTranslation
+      summary: Create a sibling article in another language (blank, copy, or machine draft).
+      description: '409: the language already exists in the group. 429: translation budget (code cost_exceeded) or rate limit.'
+      x-permissions: [kb.author]
+      x-entitlement: kb  # also: translation
+      x-cost: {base: 50}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [language, mode]
+              properties:
+                language: {type: string, maxLength: 35}
+                mode:
+                  type: string
+                  enum: [blank, copy, machine]
+                slug: {type: string, maxLength: 255}
+      responses:
+        '201':
+          description: Created draft (machine drafts have is_machine_translated_draft=true)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/stats:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    get:
+      tags: [kb-articles]
+      operationId: getKbArticleStats
+      x-permissions: [kb.feedback.read]
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: from
+        in: query
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        schema: {type: string, format: date}
+      - name: channel
+        in: query
+        schema:
+          type: string
+          enum: [public, customer, agent]
+      responses:
+        '200':
+          description: Daily rows plus totals
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbArticleStats'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/insert:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-read]
+      operationId: prepareKbInsert
+      summary: Content to insert into a reply (no side effects).
+      description: 'Permission: kb.read, plus kb.read.internal for internal articles. 422: internal article into an external reply (code kb.insert_internal_in_external).'
+      x-permissions: [kb.read]  # also (ANY of): kb.read.internal (internal articles)
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, comment_visibility]
+              properties:
+                mode:
+                  type: string
+                  enum: [link, excerpt]
+                comment_visibility:
+                  type: string
+                  enum: [internal, external]
+                language: {type: string, maxLength: 35}
+                heading_anchor: {type: string, description: 'optional: excerpt starts at this heading id', maxLength: 255}
+      responses:
+        '200':
+          description: Fragment
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [title, url, doc]
+                properties:
+                  title: {type: string}
+                  url: {type: string}
+                  doc: {type: object, description: ProseMirror fragment (link mark or excerpt blocks + source link)}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/articles/{id}/insertions:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-read]
+      operationId: recordKbInsertion
+      summary: Call after the comment is saved; idempotent on (comment_id, article id).
+      x-permissions: [kb.read]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [comment_id, issue_id, mode]
+              properties:
+                comment_id: {type: string, format: uuid}
+                issue_id: {type: string, format: uuid}
+                mode:
+                  type: string
+                  enum: [link, excerpt]
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSuccess'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/categories:
+    get:
+      tags: [kb-categories]
+      operationId: listKbCategories
+      summary: Whole category tree the viewer may see (small; not paginated, max 500).
+      x-permissions: [kb.read]
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      - name: audience
+        in: query
+        schema:
+          type: string
+          enum: [public, customers, internal]
+      - name: include_empty
+        in: query
+        schema: {type: boolean, default: true}
+      responses:
+        '200':
+          description: Flat list sorted by sort_key with parent_id
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbCategory'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [kb-categories]
+      operationId: createKbCategory
+      x-permissions: [kb.category.manage]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbCategoryCreate'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbCategory'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/categories/{id}:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    delete:
+      tags: [kb-categories]
+      operationId: deleteKbCategory
+      summary: Only empty categories; otherwise move_articles_to is required.
+      x-permissions: [kb.category.manage]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - name: move_articles_to
+        in: query
+        schema: {type: string, format: uuid}
+      - {$ref: '#/components/parameters/KbExpectedVersion'}
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSuccess'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [kb-categories]
+      operationId: updateKbCategory
+      description: '422: audience narrower than published children without a move.'
+      x-permissions: [kb.category.manage]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbCategoryUpdate'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbCategory'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/categories/{id}/move:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-categories]
+      operationId: moveKbCategory
+      summary: Reparent and/or reorder (fractional sort_key computed server-side).
+      description: '422: depth greater than 3, or a cycle.'
+      x-permissions: [kb.category.manage]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parent_id:
+                  type: [string, 'null']
+                  format: uuid
+                before_id:
+                  type: [string, 'null']
+                  format: uuid
+                after_id:
+                  type: [string, 'null']
+                  format: uuid
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbCategory'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/categories/{id}/audience-scopes:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    put:
+      tags: [kb-categories]
+      operationId: setKbCategoryScopes
+      x-permissions: [kb.category.manage]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbScopesPut'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbCategory'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/home:
+    get:
+      tags: [kb-read]
+      operationId: getKbHome
+      summary: Customer/agent KB landing data (cached 5 min per audience class).
+      x-permissions: [kb.read]
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [popular, recent, categories]
+                properties:
+                  popular:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbArticleSummary'}
+                  recent:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbArticleSummary'}
+                  categories:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbCategory'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/resolve:
+    get:
+      tags: [kb-read]
+      operationId: resolveKbPath
+      summary: Resolve /{lang}/{category path}/{slug} to an article or category (customer routes, redirects honoured).
+      x-permissions: [kb.read]
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: language
+        in: query
+        required: true
+        schema: {type: string, maxLength: 35}
+      - name: path
+        in: query
+        required: true
+        schema: {type: string, maxLength: 300}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type]
+                properties:
+                  type:
+                    type: string
+                    enum: [article, category]
+                  id: {type: string, format: uuid}
+                  redirect_to:
+                    type: [string, 'null']
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/search:
+    get:
+      tags: [kb-read]
+      operationId: searchKb
+      summary: FTS with language awareness; same endpoint for customers and the agent composer.
+      description: 'Permission: kb.read; internal-audience results need kb.read.internal.'
+      x-permissions: [kb.read]  # also (ANY of): kb.read.internal (internal audience results)
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, maxLength: 200}
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      - name: category_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: include_internal
+        in: query
+        description: only honoured with kb.read.internal
+        schema: {type: boolean, default: false}
+      - name: channel
+        in: query
+        schema:
+          type: string
+          enum: [customer, agent]
+        description: logging label; server derives from member_type, ignored otherwise
+      - name: limit
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 20, default: 10}
+      responses:
+        '200':
+          description: Ranked hits (no cursor; top N)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hits, query_id]
+                properties:
+                  query_id: {type: string, format: uuid}
+                  hits:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbSearchHit'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/search/{query_id}/click:
+    parameters:
+    - name: query_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    post:
+      tags: [kb-read]
+      operationId: recordKbSearchClick
+      x-permissions: [kb.read]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [article_id]
+              properties:
+                article_id: {type: string, format: uuid}
+      responses:
+        '204': {description: Recorded}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/suggest:
+    get:
+      tags: [kb-read]
+      operationId: suggestKb
+      summary: Deflection suggestions while a customer drafts a ticket.
+      x-permissions: [kb.read]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - name: text
+        in: query
+        required: true
+        schema: {type: string, minLength: 3, maxLength: 400}
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      - name: deflection_id
+        in: query
+        description: reuse an open deflection session
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Up to 5 suggestions; empty list when setting kb.deflection_enabled is false
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deflection_id, suggestions]
+                properties:
+                  deflection_id:
+                    type: [string, 'null']
+                    format: uuid
+                  suggestions:
+                    type: array
+                    items: {$ref: '#/components/schemas/KbSearchHit'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/deflections/{id}/outcome:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-read]
+      operationId: setKbDeflectionOutcome
+      description: '409: the outcome is already final.'
+      x-permissions: [kb.feedback.create]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [solved, abandoned]
+                article_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Recorded
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSuccess'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/feedback:
+    get:
+      tags: [kb-feedback]
+      operationId: listKbFeedback
+      x-permissions: [kb.feedback.read]
+      x-entitlement: kb
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: article_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: helpful
+        in: query
+        schema: {type: boolean}
+      - name: handled
+        in: query
+        schema: {type: boolean}
+      - name: has_comment
+        in: query
+        schema: {type: boolean}
+      - name: channel
+        in: query
+        schema:
+          type: string
+          enum: [public, customer, agent]
+      responses:
+        '200':
+          description: Newest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbFeedbackList'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [kb-feedback]
+      operationId: createKbFeedback
+      summary: Helpful / not helpful (one vote per viewer per article per day; a second vote the same day replaces the first).
+      x-permissions: [kb.feedback.create]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [article_id, helpful]
+              properties:
+                article_id: {type: string, format: uuid}
+                helpful: {type: boolean}
+                comment:
+                  type: [string, 'null']
+                  maxLength: 1000
+      responses:
+        '200':
+          description: Recorded (also on replace)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSuccess'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/feedback/{id}/handled:
+    parameters:
+    - {$ref: '#/components/parameters/KbId'}
+    post:
+      tags: [kb-feedback]
+      operationId: markKbFeedbackHandled
+      x-permissions: [kb.feedback.read]
+      x-entitlement: kb
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                handled: {type: boolean, default: true}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSuccess'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/search-log/gaps:
+    get:
+      tags: [kb-feedback]
+      operationId: listKbSearchGaps
+      summary: Grouped no-result searches (gap analysis).
+      x-permissions: [kb.feedback.read]
+      x-entitlement: kb
+      x-cost: {base: 0, per_item: 1, item_param: first}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: from
+        in: query
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        schema: {type: string, format: date}
+      - name: channel
+        in: query
+        schema:
+          type: string
+          enum: [public, customer, agent, deflection]
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      responses:
+        '200':
+          description: Ordered by count desc
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbGapList'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/analytics/overview:
+    get:
+      tags: [kb-feedback]
+      operationId: getKbAnalyticsOverview
+      x-permissions: [kb.feedback.read]
+      x-entitlement: kb
+      x-cost: {base: 1}
+      parameters:
+      - name: from
+        in: query
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        schema: {type: string, format: date}
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      responses:
+        '200':
+          description: kb_daily_stats rows + top articles + deflection_rate
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbOverview'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/public-site:
+    get:
+      tags: [kb-site]
+      operationId: getKbPublicSite
+      x-permissions: [kb.public_site.manage]
+      x-entitlement: kb_public
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [kb-site]
+      operationId: updateKbPublicSite
+      description: '409: version conflict, or public_slug or custom_domain taken.'
+      x-permissions: [kb.public_site.manage]
+      x-entitlement: kb_public
+      x-cost: {base: 5}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/KbSiteUpdate'}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbSite'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/public-site/verify-domain:
+    post:
+      tags: [kb-site]
+      operationId: verifyKbDomain
+      summary: DNS TXT + CNAME check; sets domain_verified_at on success.
+      description: '429: verification attempts are rate limited.'
+      x-permissions: [kb.public_site.manage]
+      x-entitlement: kb_public
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [pending, verified, failed]
+                  txt_ok: {type: boolean}
+                  cname_ok: {type: boolean}
+                  detail: {type: string}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /kb/public-site/republish:
+    post:
+      tags: [kb-site]
+      operationId: republishKbSite
+      summary: Force a full re-render + invalidation (admin tool, max 1 per 5 min).
+      description: '429: at most one republish per 5 minutes.'
+      x-permissions: [kb.public_site.manage]
+      x-entitlement: kb_public
+      x-cost: {base: 5}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '202':
+          description: Job queued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  job_id: {type: string, format: uuid}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  parameters:
+    KbId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    KbExpectedVersion:
+      name: expected_version
+      in: query
+      schema: {type: integer}
+  schemas:
+    KbScope:
+      type: object
+      required: [scope_type, scope_id]
+      properties:
+        scope_type:
+          type: string
+          enum: [customer, tier]
+        scope_id: {type: string, format: uuid}
+        label: {type: string, description: read-only display name}
+    KbScopesPut:
+      type: object
+      required: [scopes]
+      properties:
+        scopes:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/KbScope'}
+        expected_version: {type: integer}
+    KbArticleSummary:
+      type: object
+      required: [id, title, slug, language, audience, status, category_id, path]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        summary:
+          type: [string, 'null']
+        slug: {type: string}
+        path: {type: string, description: '/{language}/{category path}/{slug}'}
+        language: {type: string, maxLength: 35}
+        audience:
+          type: string
+          enum: [public, customers, internal]
+        status:
+          type: string
+          enum: [draft, in_review, published, archived]
+        category_id:
+          type: [string, 'null']
+          format: uuid
+        tags:
+          type: array
+          items: {type: string}
+        published_at:
+          type: [string, 'null']
+          format: date-time
+        updated_at: {type: string, format: date-time}
+        view_count: {type: integer}
+        helpful_yes: {type: integer}
+        helpful_no: {type: integer}
+    KbArticle:
+      allOf:
+      - {$ref: '#/components/schemas/KbArticleSummary'}
+      - type: object
+        properties:
+          body: {$ref: '#/components/schemas/KbRichText'}
+          html: {type: string, description: only when format=html}
+          resolved_language: {type: string}
+          translations:
+            type: array
+            items: {$ref: '#/components/schemas/KbTranslationRef'}
+          owner_id:
+            type: [string, 'null']
+            format: uuid
+          review_due_at:
+            type: [string, 'null']
+            format: date-time
+          scheduled_publish_at:
+            type: [string, 'null']
+            format: date-time
+          audience_scopes:
+            type: array
+            items: {$ref: '#/components/schemas/KbScope'}
+          translation_group_id: {type: string, format: uuid}
+          is_machine_translated_draft: {type: boolean}
+          draft: {$ref: '#/components/schemas/KbDraft'}
+          version: {type: integer, description: row version for expected_version}
+          etag: {type: string}
+          permissions:
+            type: object
+            properties:
+              can_edit: {type: boolean}
+              can_publish: {type: boolean}
+              can_review: {type: boolean}
+              can_delete: {type: boolean}
+    KbDraft:
+      type: [object, 'null']
+      properties:
+        version_id: {type: string, format: uuid}
+        version_no: {type: integer}
+        state:
+          type: string
+          enum: [draft, in_review, published, superseded]
+        review_state:
+          type: [string, 'null']
+          enum: [requested, approved, changes_requested, null]
+        review_comment:
+          type: [string, 'null']
+        reviewer_id:
+          type: [string, 'null']
+          format: uuid
+        author_id:
+          type: [string, 'null']
+          format: uuid
+        title: {type: string}
+        summary:
+          type: [string, 'null']
+        body: {$ref: '#/components/schemas/KbRichText'}
+        machine_translated: {type: boolean}
+        reviewed_human: {type: boolean}
+        stale_source: {type: boolean}
+        updated_at: {type: string, format: date-time}
+    KbArticleWrite:
+      type: object
+      required: [success, article]
+      properties:
+        success: {type: boolean}
+        article: {$ref: '#/components/schemas/KbArticle'}
+        last_sync_id: {type: integer}
+    KbArticleList:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/KbArticleSummary'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    KbArticleCreate:
+      type: object
+      required: [title]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 200}
+        summary: {type: string, maxLength: 300}
+        body_json: {type: object, additionalProperties: true, maxProperties: 16, description: editor document root (ProseMirror JSON); total size is bounded by the request body limit}
+        language: {type: string, description: default kb.default_language, maxLength: 35}
+        category_id:
+          type: [string, 'null']
+          format: uuid
+        audience:
+          type: string
+          enum: [public, customers, internal]
+          default: internal
+        slug: {type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 80}
+        tags:
+          type: array
+          maxItems: 20
+          items: {type: string, maxLength: 40}
+        owner_id:
+          type: [string, 'null']
+          format: uuid
+        translation_group_id: {type: string, format: uuid, description: join an existing group (use /translations instead normally)}
+    KbArticleUpdate:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        title: {type: string, minLength: 1, maxLength: 200}
+        summary:
+          type: [string, 'null']
+          maxLength: 300
+        body_json: {type: object, additionalProperties: true, maxProperties: 16, description: editor document root (ProseMirror JSON); total size is bounded by the request body limit}
+        category_id:
+          type: [string, 'null']
+          format: uuid
+        audience:
+          type: string
+          enum: [public, customers, internal]
+        slug: {type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 80}
+        tags:
+          type: array
+          maxItems: 20
+          items: {type: string, maxLength: 40}
+        owner_id:
+          type: [string, 'null']
+          format: uuid
+        review_due_at:
+          type: [string, 'null']
+          format: date-time
+        snapshot: {type: boolean, default: false, description: true = also freeze this draft state as a named version (change_note)}
+        change_note: {type: string, maxLength: 500}
+    KbVersion:
+      type: object
+      required: [id, version_no, state, title]
+      properties:
+        id: {type: string, format: uuid}
+        version_no: {type: integer}
+        state:
+          type: string
+          enum: [draft, in_review, published, superseded]
+        title: {type: string}
+        summary:
+          type: [string, 'null']
+        body: {$ref: '#/components/schemas/KbRichText'}
+        audience: {type: string}
+        category_id:
+          type: [string, 'null']
+          format: uuid
+        author_id:
+          type: [string, 'null']
+          format: uuid
+        reviewer_id:
+          type: [string, 'null']
+          format: uuid
+        review_state:
+          type: [string, 'null']
+        change_note:
+          type: [string, 'null']
+        machine_translated: {type: boolean}
+        created_at: {type: string, format: date-time}
+    KbVersionList:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/KbVersion'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    KbDiff:
+      type: object
+      required: [from, to, changes]
+      properties:
+        from: {type: integer}
+        to: {type: integer}
+        title_changed: {type: boolean}
+        changes:
+          type: array
+          items:
+            type: object
+            required: [op, block_index]
+            properties:
+              op:
+                type: string
+                enum: [added, removed, changed]
+              block_index: {type: integer}
+              before:
+                type: [object, 'null']
+              after:
+                type: [object, 'null']
+    KbTranslationRef:
+      type: object
+      required: [article_id, language, status, title]
+      properties:
+        article_id: {type: string, format: uuid}
+        language: {type: string, maxLength: 35}
+        status: {type: string}
+        title: {type: string}
+        path:
+          type: [string, 'null']
+        stale: {type: boolean}
+        machine_draft: {type: boolean}
+    KbCategory:
+      type: object
+      required: [id, name, slug, language, audience, sort_key, depth, path]
+      properties:
+        id: {type: string, format: uuid}
+        parent_id:
+          type: [string, 'null']
+          format: uuid
+        name: {type: string}
+        description:
+          type: [string, 'null']
+        icon:
+          type: [string, 'null']
+        slug: {type: string}
+        path: {type: string}
+        depth: {type: integer}
+        language: {type: string, maxLength: 35}
+        translation_group_id:
+          type: [string, 'null']
+          format: uuid
+        audience:
+          type: string
+          enum: [public, customers, internal]
+        sort_key: {type: string}
+        article_count: {type: integer}
+        audience_scopes:
+          type: array
+          items: {$ref: '#/components/schemas/KbScope'}
+        version: {type: integer}
+    KbCategoryCreate:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 120}
+        description: {type: string, maxLength: 500}
+        icon: {type: string, maxLength: 40}
+        slug: {type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 60}
+        parent_id:
+          type: [string, 'null']
+          format: uuid
+        language: {type: string, maxLength: 35}
+        audience:
+          type: string
+          enum: [public, customers, internal]
+          default: public
+        translation_group_id: {type: string, format: uuid}
+    KbCategoryUpdate:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name: {type: string, maxLength: 120}
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        icon:
+          type: [string, 'null']
+          maxLength: 40
+        slug: {type: string, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 60}
+        audience:
+          type: string
+          enum: [public, customers, internal]
+    KbSearchHit:
+      type: object
+      required: [article_id, title, path, language, audience, score]
+      properties:
+        article_id: {type: string, format: uuid}
+        title: {type: string}
+        snippet: {type: string, description: HTML-escaped text with <mark> highlights only}
+        path: {type: string}
+        language: {type: string, maxLength: 35}
+        audience: {type: string}
+        category_name:
+          type: [string, 'null']
+        score: {type: number}
+    KbFeedback:
+      type: object
+      required: [id, article_id, helpful, created_at, channel]
+      properties:
+        id: {type: string, format: uuid}
+        article_id: {type: string, format: uuid}
+        article_title: {type: string}
+        helpful: {type: boolean}
+        comment:
+          type: [string, 'null']
+        channel: {type: string}
+        language:
+          type: [string, 'null']
+        user_id:
+          type: [string, 'null']
+          format: uuid
+        handled_at:
+          type: [string, 'null']
+          format: date-time
+        created_at: {type: string, format: date-time}
+    KbFeedbackList:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/KbFeedback'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    KbGapList:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [normalized_query, searches]
+            properties:
+              normalized_query: {type: string}
+              example_query: {type: string}
+              searches: {type: integer}
+              last_seen_at: {type: string, format: date-time}
+              language:
+                type: [string, 'null']
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    KbArticleStats:
+      type: object
+      required: [days, totals]
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              stat_date: {type: string, format: date}
+              channel: {type: string}
+              views: {type: integer}
+              unique_viewers: {type: integer}
+              helpful_yes: {type: integer}
+              helpful_no: {type: integer}
+              search_clicks: {type: integer}
+              deflected: {type: integer}
+              inserted_in_replies: {type: integer}
+        totals:
+          type: object
+          additionalProperties: {type: integer}
+    KbOverview:
+      type: object
+      required: [days, deflection_rate]
+      properties:
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              stat_date: {type: string, format: date}
+              language: {type: string, maxLength: 35}
+              channel: {type: string}
+              searches: {type: integer}
+              searches_no_result: {type: integer}
+              suggestions_shown: {type: integer}
+              deflected: {type: integer}
+              tickets_after_suggestion: {type: integer}
+        deflection_rate:
+          type: [number, 'null']
+        top_articles:
+          type: array
+          items: {$ref: '#/components/schemas/KbArticleSummary'}
+        worst_rated:
+          type: array
+          items: {$ref: '#/components/schemas/KbArticleSummary'}
+    KbSite:
+      type: object
+      required: [is_public_enabled, public_slug, default_language, enabled_languages, seo, layout, domain_status, content_version, version]
+      properties:
+        is_public_enabled: {type: boolean}
+        public_slug: {type: string}
+        default_url: {type: string, format: uri, pattern: '^https://', maxLength: 2000, description: 'https://<slug>.kb.<root>'}
+        custom_domain:
+          type: [string, 'null']
+          maxLength: 253
+        domain_status:
+          type: string
+          enum: [none, pending, verified, failed]
+        domain_dns:
+          type: object
+          description: records the admin must create
+          properties:
+            txt_name: {type: string}
+            txt_value: {type: string}
+            cname_name: {type: string}
+            cname_value: {type: string}
+        default_language: {type: string, maxLength: 35}
+        enabled_languages:
+          type: array
+          maxItems: 50
+          items: {type: string, maxLength: 35}
+        seo: {$ref: '#/components/schemas/KbSiteSeo'}
+        layout: {$ref: '#/components/schemas/KbSiteLayout'}
+        content_version: {type: integer}
+        last_render_at:
+          type: [string, 'null']
+          format: date-time
+        version: {type: integer}
+    KbSiteUpdate:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        is_public_enabled: {type: boolean}
+        public_slug: {type: string, pattern: '^[a-z0-9-]{3,40}$'}
+        custom_domain:
+          type: [string, 'null']
+          maxLength: 253
+        default_language: {type: string, maxLength: 35}
+        enabled_languages:
+          type: array
+          maxItems: 50
+          items: {type: string, maxLength: 35}
+        seo: {$ref: '#/components/schemas/KbSiteSeo'}
+        layout: {$ref: '#/components/schemas/KbSiteLayout'}
+    KbSuccess:
+      type: object
+      required: [success]
+      properties:
+        success: {type: boolean}
+        last_sync_id: {type: integer}
+    KbRichText:
+      type: object
+      required: [json, text]
+      properties:
+        json: {type: object, additionalProperties: true, maxProperties: 16, description: editor document root; total size is bounded by the request body limit}
+        text: {type: string, maxLength: 200000}
+        markdown: {type: string, maxLength: 200000}
+    KbSiteSeo:
+      type: object
+      properties:
+        v: {type: integer}
+        title: {type: string, maxLength: 70}
+        description: {type: string, maxLength: 160}
+        og_image_file_id:
+          type: [string, 'null']
+          format: uuid
+        robots:
+          type: string
+          enum: [index, noindex]
+        canonical_base:
+          type: [string, 'null']
+          format: uri
+          pattern: ^https://
+          maxLength: 2000
+    KbSiteLayout:
+      type: object
+      properties:
+        v: {type: integer}
+        home_sections:
+          type: array
+          items:
+            type: string
+            enum: [popular, categories, recent]
+        show_search: {type: boolean}

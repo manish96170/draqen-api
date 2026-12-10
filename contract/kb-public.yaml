@@ -1,5 +1,280 @@
-# Placeholder. Owner feature: F13. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F13 (F13-KB-02). Pasted from features/F13-knowledge-base.md section 4.2, see PASTE-LOG/kb-public.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are absolute (/public/v1/kb/...) and every path item names the public origin: the fragment servers url is / because the merged file declares /v1 once for all fragments.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen kb-public (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: Draqen knowledge base public site, version: 1.0.0, description: Unauthenticated read and beacon API of the public knowledge base site (F13)}
+servers:
+- {url: /}
+tags:
+- {name: kb-public}
+paths:
+  /public/v1/kb/site:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    get:
+      tags: [kb-public]
+      operationId: publicKbSite
+      summary: Site config (cached 5 min at the edge). 404 when site disabled or domain unverified.
+      description: 'Rate limit: edge WAF 600 req / 5 min / IP.'
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KbPublicSite'}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /public/v1/kb/categories:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    get:
+      tags: [kb-public]
+      operationId: publicKbCategories
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      parameters:
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      responses:
+        '200':
+          description: OK (public categories only)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {type: object}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /public/v1/kb/articles:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    get:
+      tags: [kb-public]
+      operationId: publicKbArticles
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      parameters:
+      - name: category_path
+        in: query
+        schema: {type: string, maxLength: 255}
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      - name: first
+        in: query
+        schema: {type: integer, maximum: 100, default: 50}
+      - name: after
+        in: query
+        schema: {type: string, maxLength: 255}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, page_info]
+                properties:
+                  nodes:
+                    type: array
+                    items: {type: object}
+                  page_info: {type: object}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /public/v1/kb/articles/{language}/{path}:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    get:
+      tags: [kb-public]
+      operationId: publicKbArticle
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      parameters:
+      - name: language
+        in: path
+        required: true
+        schema: {type: string, maxLength: 35}
+      - name: path
+        in: path
+        required: true
+        schema: {type: string, maxLength: 255}
+        description: category path + slug
+      responses:
+        '200':
+          description: Sanitised public article (kb_public profile)
+          headers:
+            ETag:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {type: object}
+        '301': {description: slug redirect (Location)}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /public/v1/kb/search:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    get:
+      tags: [kb-public]
+      operationId: publicKbSearch
+      description: 'Rate limit: edge WAF 100 req / 5 min / IP, response cached 60 s per (host, q, language).'
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, minLength: 2, maxLength: 200}
+      - name: language
+        in: query
+        schema: {type: string, maxLength: 35}
+      - name: limit
+        in: query
+        schema: {type: integer, maximum: 20, default: 10}
+      responses:
+        '200':
+          description: Hits
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [hits]
+                properties:
+                  hits:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title: {type: string}
+                        snippet: {type: string}
+                        path: {type: string}
+                        language: {type: string, maxLength: 35}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /public/v1/kb/feedback:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    post:
+      tags: [kb-public]
+      operationId: publicKbFeedback
+      description: 'Rate limit: edge WAF 30 req / 5 min / IP; 1 vote per session_hash per article per day.'
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      x-idempotent: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [article_id, helpful]
+              properties:
+                article_id: {type: string, format: uuid}
+                helpful: {type: boolean}
+                comment:
+                  type: [string, 'null']
+                  maxLength: 1000
+      responses:
+        '204': {description: Recorded}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /public/v1/kb/events:
+    servers:
+    - url: https://{host}
+      variables:
+        host: {default: help.example.com}
+    post:
+      tags: [kb-public]
+      operationId: publicKbEvents
+      summary: Beacon batch (views, search clicks). sendBeacon, no cookies, no IP stored.
+      description: 'Rate limit: edge WAF 60 req / 5 min / IP.'
+      x-auth: public
+      security: []
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      x-idempotent: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                events:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: object
+                    required: [kind, article_id]
+                    properties:
+                      kind:
+                        type: string
+                        enum: [view, search_click]
+                      article_id: {type: string, format: uuid}
+      responses:
+        '204': {description: Accepted}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  schemas:
+    KbPublicSite:
+      type: object
+      required: [title, default_language, languages]
+      properties:
+        title: {type: string}
+        description: {type: string}
+        default_language: {type: string}
+        languages:
+          type: array
+          items: {type: string}
+        theme:
+          type: object
+          additionalProperties: {type: string}
+        logo_url:
+          type: [string, 'null']
+          format: uri
+          pattern: ^https://
+          maxLength: 2000
+        robots: {type: string}
