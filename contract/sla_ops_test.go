@@ -45,7 +45,7 @@ func TestSlaOperationsCarryTheExtensions(t *testing.T) {
 		perms, _ := o.op["x-permissions"].([]any)
 		checkPermsMode(t, where, o)
 		for _, p := range perms {
-			if s := p.(string); !(strings.HasPrefix(s, "sla.") || s == "team.settings.servicedesk.edit") || !catalogHas(t, "permissions.merged.yaml", s) {
+			if s := p.(string); (!strings.HasPrefix(s, "sla.") && s != "team.settings.servicedesk.edit") || !catalogHas(t, "permissions.merged.yaml", s) {
 				t.Errorf("%s: atom %v is not an sla atom of the permission catalogue", where, p)
 			}
 		}
