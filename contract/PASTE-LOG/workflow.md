@@ -24,3 +24,11 @@ Source: `features/F06-workflow-fields-gates.md` section 4.5, first YAML block (2
 Checked: canonical extension names only, every permission atom and entitlement key exists in the catalogue snapshot, no secret field, no URL field, no `security` override.
 
 Not done here: the row also names `internal/workflow/contract_test.go`, "every operation has a conformance test hitting a real handler" and "generated SDK builds". No handler exists (F06-06 and later), no stub or SDK generator is wired for fragments yet. Tests follow the earlier pastes: `contract/workflow_fields_ops_test.go` and `tools/contract/merge/workflow_fields_test.go`; `tools/gen/routes/catalogue_firstatom_f06_test.go` records the commented-atom operations. `redocly lint` was not run locally.
+
+## x-permissions-mode sweep (2026-12-11)
+
+Source: F06 section 4.5 table (header "Atoms (all)"), `x-permissions-mode` convention of lane A (`PASTE-LOG/README.md`).
+
+- `restoreWorkflowVersion`: `[config.version.restore, workflow.publish]`, mode `all` (doc: `config.version.restore` + `workflow.publish`). Removed from the first-atom registry.
+- OPEN, left as first atom plus comment (the extra atoms depend on the body): `patchWorkflowDraft` (`transition.*` and `acl.*` also `workflow.transitions.edit`, `gate.*` also `gate.manage`, `status.set_sla_pause` also `sla.policy.manage`). It stays in `catalogue_firstatom_f06_test.go`.
+- OPEN, doc names a conditional second atom the fragment does not carry: `putTeamIssueTypes` (`issue_type.enable`, plus `team.settings.workflow.edit` when the default workflow changes).

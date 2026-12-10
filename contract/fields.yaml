@@ -164,7 +164,8 @@ paths:
     get:
       tags: [field-jobs]
       operationId: getFieldChangeJob
-      x-permissions: [field.convert]
+      x-permissions: [field.convert, field.backfill]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: { base: 1 }
       responses:
@@ -174,7 +175,8 @@ paths:
     post:
       tags: [field-jobs]
       operationId: rollbackFieldChangeJob
-      x-permissions: [field.convert]
+      x-permissions: [field.convert, field.backfill]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: { base: 100 }
       responses:
@@ -186,7 +188,8 @@ paths:
     post:
       tags: [field-jobs]
       operationId: cancelFieldChangeJob
-      x-permissions: [field.convert]
+      x-permissions: [field.convert, field.backfill]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: { base: 5 }
       responses:
@@ -195,7 +198,8 @@ paths:
     get:
       tags: [field-configs]
       operationId: getFieldConfigMatrix
-      x-permissions: [field.config.read]   # + field.definition.read
+      x-permissions: [field.config.read, field.definition.read]
+      x-permissions-mode: all
       x-entitlement: null
       x-cost: { base: 20 }
       parameters:
@@ -283,7 +287,8 @@ paths:
     post:
       tags: [field-configs]
       operationId: restoreFieldConfigVersion
-      x-permissions: [config.version.restore]   # + field.config.publish
+      x-permissions: [config.version.restore, field.config.publish]
+      x-permissions-mode: all
       x-entitlement: draft_publish
       x-cost: { base: 50 }
       responses:
@@ -292,7 +297,8 @@ paths:
     get:
       tags: [field-configs]
       operationId: getRoleFieldAccess
-      x-permissions: [field.config.read]   # + role.read
+      x-permissions: [field.config.read, role.read]
+      x-permissions-mode: all
       x-entitlement: null
       x-cost: { base: 5 }
       parameters:

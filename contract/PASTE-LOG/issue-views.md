@@ -23,3 +23,12 @@ Source: `features/F08-list-board-layouts.md` section 4 (the YAML block of about 
 | Bounds added: `maxLength` on every free string (keys, field names, cursors, `tz`, `segment`), `maxItems` on arrays, `maxProperties` on filter, counts (20), `expected_versions`, `wip_limits`, `by_segment`; `minimum: 0` on counts and `version` | #136 hygiene rules (bounded query and filter DSL fields). |
 
 Not done here: the F08 row also lists `draqen-ui/mocks/issue-views/handlers.ts` (UI repo, not this PR) and Go and TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`). `redocly lint` was not run locally.
+
+## x-permissions-mode sweep (2026-12-11)
+
+Source: F08 section 4 endpoint summary and section 6; no operation moved to a mode in this sweep.
+
+- OPEN, left as first atom plus comment (conditional atoms): `reorderIssues` (`issue.transition` only when the patch has `status_id`, `field.<key>.edit` per patched field), `putViewMeDisplay` and `deleteViewMeDisplay` (`me.prefs.edit`). They stay in the `firstAtomOnly` list of `catalogue_check_test.go`.
+- OPEN, doc and fragment differ: the F08 table lists `view.read` + `me.prefs.edit` for `GET/PUT/DELETE /v1/views/{id}/me-display`, but `getViewMeDisplay` carries only `view.read` and the table does not say whether `+` means all. Section 6 says "Own display override: `me.prefs.edit`". Owner to decide.
+- OPEN, doc names conditional atoms the fragment does not carry: `getTeamIssueTabs` (`issue.triage` for the Triage tab, `servicedesk.read` for the Queue tab).
+- The F08 table does not state any ANY-of rule for these fragments.

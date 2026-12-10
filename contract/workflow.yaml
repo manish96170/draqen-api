@@ -166,7 +166,8 @@ paths:
     post:
       tags: [workflows]
       operationId: restoreWorkflowVersion
-      x-permissions: [config.version.restore]   # + workflow.publish
+      x-permissions: [config.version.restore, workflow.publish]
+      x-permissions-mode: all
       x-entitlement: draft_publish
       x-cost: { base: 50 }
       responses:

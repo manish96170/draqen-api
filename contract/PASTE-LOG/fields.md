@@ -22,3 +22,12 @@ Source: `features/F06-workflow-fields-gates.md` section 4.5, second YAML block, 
 Checked: canonical extension names only, atoms and entitlements exist in the catalogue, no secret field, no URL format field (the `url` field type is an enum value, not a schema field).
 
 Not done: conformance tests against real handlers and the SDK build (no handlers yet); see `workflow.md`. Tests: `contract/workflow_fields_ops_test.go` and `tools/contract/merge/workflow_fields_test.go`.
+
+## x-permissions-mode sweep (2026-12-11)
+
+Source: F06 section 4.5 table (header "Atoms (all)"), `x-permissions-mode` convention of lane A (`PASTE-LOG/README.md`).
+
+- Mode `all`: `getFieldConfigMatrix` (`field.config.read`, `field.definition.read`), `restoreFieldConfigVersion` (`config.version.restore`, `field.config.publish`), `getRoleFieldAccess` (`field.config.read`, `role.read`). Removed from the first-atom registry.
+- Mode `any`: `getFieldChangeJob`, `rollbackFieldChangeJob`, `cancelFieldChangeJob` now list `[field.convert, field.backfill]` (doc: "`field.convert` or `field.backfill`"; the paste kept only `field.convert`). Both atoms exist in the catalogue.
+- OPEN, left as first atom plus comment: `createField` (`role_field.manage` only when `is_role_field` is set). It stays in `catalogue_firstatom_f06_test.go`.
+- OPEN, doc silent: the list/restore pair `GET`/`POST /field-configs/versions...` is documented per operation, so each keeps its single atom.
