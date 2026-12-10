@@ -86,6 +86,14 @@ func TestIssuesTouchAndCounts(t *testing.T) {
 	if got := val(t, tx, `SELECT (search @@ to_tsquery('simple', 'hello'))::text || title_text || priority_sort FROM issues WHERE id = $1`, i); got != "truenew5" {
 		t.Errorf("generated columns: %s", got)
 	}
+}
+
+func TestIssuesCountsFollowTheRows(t *testing.T) {
+	e := setup(t)
+	e.issuesFixtureRows(t)
+	tx, done := issTx(e, t, wsA, iq(wsA, "u1"), "internal")
+	defer done()
+	i := newIssue(t, tx, wsA, 20, "it1", "started", "", "")
 	// counts: the fixture team has backlog 4, started 1 (+ this one), unstarted 1
 	cnt := func(cat string) string {
 		return val(t, tx, `SELECT coalesce((SELECT n FROM team_issue_counts WHERE team_id = $1 AND status_category = $2), 0)::text`, iq(wsA, "t1"), cat)
@@ -108,10 +116,17 @@ func TestIssuesTouchAndCounts(t *testing.T) {
 	}
 	must(t, tx, `UPDATE issues SET deleted_at = NULL WHERE id = $1`, i)
 	must(t, tx, `DELETE FROM issues WHERE id = $1`, i)
+	if cnt("backlog") != "4" || cnt("started") != "1" {
+		t.Errorf("delete of a counted issue: backlog %s started %s, want 4 and 1", cnt("backlog"), cnt("started"))
+	}
 	must(t, tx, `INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key)
 	  SELECT gen_random_uuid(), $1, $2, 100 + g, $3, 'B', $4, 'unstarted', 'q' FROM generate_series(1, 5) g`, wsA, iq(wsA, "t1"), iq(wsA, "it1"), iq(wsA, "st1"))
 	if cnt("unstarted") != "6" {
 		t.Errorf("bulk insert: unstarted %s, want 6", cnt("unstarted"))
+	}
+	must(t, tx, `DELETE FROM issues WHERE team_id = $1 AND number BETWEEN 101 AND 105`, iq(wsA, "t1"))
+	if cnt("unstarted") != "1" {
+		t.Errorf("bulk delete: unstarted %s, want 1", cnt("unstarted"))
 	}
 	// the status number and a negative drift cannot be written by hand
 	if _, st := try(tx, `UPDATE team_issue_counts SET n = -1 WHERE team_id = $1`, iq(wsA, "t1")); st != "23514" {

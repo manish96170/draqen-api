@@ -4,6 +4,8 @@ package roles
 
 import (
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 // issue_events: partitioned, registered with its DEFAULT partition and a gate row, append-only for the app role, no month in the migration.
@@ -53,5 +55,45 @@ func TestIssuesMutationsAndIdempotence(t *testing.T) {
 	_ = su.QueryRow(bg(), `SELECT coalesce(sum(n), 0) FROM team_issue_counts`).Scan(&after)
 	if before != after {
 		t.Errorf("the count changed without its trigger: %d -> %d", before, after)
+	}
+}
+
+// Dropping issues_counts_del (or the update trigger) is caught: after an insert and a delete the counters must be back where they were.
+func TestIssuesCountsTriggerMutationsAreCaught(t *testing.T) {
+	for _, drop := range []string{"", "DROP TRIGGER issues_counts_del ON issues", "DROP TRIGGER issues_counts_upd ON issues"} {
+		e := setup(t)
+		e.issuesFixtureRows(t)
+		su := e.conn(t, "postgres", "draqen")
+		if drop != "" {
+			if _, err := su.Exec(bg(), drop); err != nil {
+				t.Fatal(err)
+			}
+		}
+		sum := func() int {
+			var n int
+			if err := su.QueryRow(bg(), `SELECT coalesce(sum(n), 0)::int FROM team_issue_counts`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		before := sum()
+		id := uuid.New()
+		if _, err := su.Exec(bg(), `INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES ($1, $2, $3, 600, $4, 't', $5, 'backlog', 'k')`,
+			id, wsA, iq(wsA, "t1"), iq(wsA, "it1"), iq(wsA, "st1")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := su.Exec(bg(), `UPDATE issues SET status_category = 'started' WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		var started int
+		_ = su.QueryRow(bg(), `SELECT coalesce(sum(n), 0)::int FROM team_issue_counts WHERE status_category = 'started'`).Scan(&started)
+		upd := started == 3 // the fixture holds one started issue in each of the two workspaces; the update moved this one from backlog to started
+		if _, err := su.Exec(bg(), `DELETE FROM issues WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		after := sum()
+		if ok := upd && after == before; (drop == "") != ok {
+			t.Errorf("%q: counters %d -> %d after insert, update (started %d) and delete", drop, before, after, started)
+		}
 	}
 }

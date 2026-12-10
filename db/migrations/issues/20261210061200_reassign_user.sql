@@ -12,10 +12,11 @@
 --   issues.custom: values equal to the user id and arrays holding it are rewritten (every key; no read of custom_field_defs); external_refs rows of entity_type user are repointed;
 --   issues.assignee_id is re-derived from issue_assignees by the assignee trigger; issue_events is NOT rewritten (immutable, D-issues-9).
 -- SECURITY DEFINER, owner draqen_definer: the attribution columns are not writable by draqen_app, so the function holds the column grants below. It takes the workspace as an
--- argument (the 01 contract) and refuses any value other than the context workspace (42501); both users must be members of it with the same member type (22023,
--- reassign_precondition_failed). The forced ws_isolation policy still applies to the definer role. The restrictive guards of the module are scoped to draqen_app, so the definer
--- sees comments and attachments of every visibility. Triggers fire as the definer, which therefore also holds the privileges they need (the counts and stats tables, the primary
--- flag and the assignee mirror). Inventory rows: tools/lint/definerlint, tests/roles and the security suite (reason: user references of ONE workspace).
+-- argument (the 01 contract) and refuses any value other than the context workspace (42501). Preconditions of 01 11.1, all answered with 22023 (reassign_precondition_failed):
+-- from and to are two different users, each has a workspace_members row in the context workspace (the source may be a placeholder or a removed member), both rows have the same
+-- member type, and the target member is active. For that read the definer holds a column-only SELECT on workspace_members (workspace_id, user_id, member_type, status).
+-- NO CALLER AUTHORIZATION: the function checks the workspace and the preconditions only. EXECUTE is granted to draqen_app and the owner, so any code running as draqen_app in the
+-- workspace can call it; the caller (identity.reassign_user, the offboarding flow, the GDPR tooling) must have authorized the merge before it calls (member.merge or member.remove).
 -- Grants: EXECUTE for draqen_app and draqen_definer (the owner) only.
 -- +goose Up
 CREATE FUNCTION issues.reassign_user(p_workspace_id uuid, p_from uuid, p_to uuid, p_batch int DEFAULT 5000) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
@@ -23,12 +24,20 @@ DECLARE
   v_counts jsonb := '{}';
   v_all boolean := true;
   v_n int;
+  v_from_type text;
+  v_to_type text;
+  v_to_status text;
 BEGIN
   IF p_workspace_id IS DISTINCT FROM nullif(current_setting('app.workspace_id', true), '')::uuid THEN
     RAISE EXCEPTION 'issues.reassign_user: workspace is not the context workspace' USING ERRCODE = '42501';
   END IF;
   IF p_from IS NULL OR p_to IS NULL OR p_from = p_to OR p_batch IS NULL OR p_batch < 1 THEN
     RAISE EXCEPTION 'reassign_precondition_failed: from and to must be two users and the batch positive' USING ERRCODE = '22023';
+  END IF;
+  SELECT m.member_type INTO v_from_type FROM public.workspace_members m WHERE m.workspace_id = p_workspace_id AND m.user_id = p_from;
+  SELECT m.member_type, m.status INTO v_to_type, v_to_status FROM public.workspace_members m WHERE m.workspace_id = p_workspace_id AND m.user_id = p_to;
+  IF v_from_type IS NULL OR v_to_type IS NULL OR v_from_type <> v_to_type OR v_to_status <> 'active' THEN
+    RAISE EXCEPTION 'reassign_precondition_failed: both users need a membership of the same type and the target must be active' USING ERRCODE = '22023';
   END IF;
   UPDATE public.issues SET created_by_id = p_to WHERE workspace_id = p_workspace_id AND id IN (SELECT x.id FROM public.issues x WHERE x.workspace_id = p_workspace_id AND x.created_by_id = p_from AND x.created_by_type = 'user' LIMIT p_batch);
   GET DIAGNOSTICS v_n = ROW_COUNT;
@@ -220,9 +229,11 @@ END
 $f$;
 
 REVOKE ALL ON FUNCTION issues.reassign_user(uuid, uuid, uuid, int) FROM PUBLIC;
+-- no authorization inside the function: the callers authorize (see the header)
 GRANT EXECUTE ON FUNCTION issues.reassign_user(uuid, uuid, uuid, int) TO draqen_app;
 
 GRANT SELECT ON team_issue_counts, issue_stats TO draqen_definer;
+GRANT SELECT (workspace_id, user_id, member_type, status) ON workspace_members TO draqen_definer;
 GRANT INSERT ON team_issue_counts, issue_stats TO draqen_definer;
 GRANT UPDATE (n) ON team_issue_counts TO draqen_definer;
 GRANT UPDATE (child_count, child_done_count, comment_count, external_comment_count, attachment_count, customer_attachment_count, time_spent_s, updated_at) ON issue_stats TO draqen_definer;

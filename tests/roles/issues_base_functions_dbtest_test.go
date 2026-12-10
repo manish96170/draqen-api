@@ -103,3 +103,51 @@ func TestIssuesReassignUser(t *testing.T) {
 		t.Errorf("custom after reassign: %s", got)
 	}
 }
+
+// The preconditions of issues.reassign_user (01 11.1): two different users, both members of the context workspace with the same member type, an active target; the source may be
+// a member that is not active. Every refusal is 22023 and changes nothing; the success path rewrites the rows.
+func TestIssuesReassignUserPreconditions(t *testing.T) {
+	e := setup(t)
+	e.issuesFixtureRows(t)
+	u1, u2, u3 := iq(wsA, "u1"), iq(wsA, "u2"), iq(wsA, "u3")
+	tx, done := issTx(e, t, wsA, u1, "internal")
+	defer done()
+	call := `SELECT issues.reassign_user($1, $2, $3)`
+	for _, c := range []struct {
+		name     string
+		from, to uuid.UUID
+	}{
+		{"the same user", u1, u1},
+		{"a source that is not a member", uuid.New(), u3},
+		{"a target that is not a member", u1, uuid.New()},
+		{"member types that differ (internal to guest)", u1, u2},
+		{"member types that differ (guest to internal)", u2, u3},
+		{"a member of another workspace", iq(wsB, "u1"), u3},
+	} {
+		if _, st := try(tx, call, wsA, c.from, c.to); st != "22023" {
+			t.Errorf("%s: state %q, want 22023", c.name, st)
+		}
+	}
+	if _, st := try(tx, `SELECT issues.reassign_user($1, $2, $3, 0)`, wsA, u1, u3); st != "22023" {
+		t.Errorf("batch 0: state %q", st)
+	}
+	if got := val(t, tx, `SELECT count(*)::text FROM issues WHERE created_by_id = $1`, u1); got == "0" {
+		t.Errorf("a refused call changed rows")
+	}
+	if n, st := try(tx, call, wsA, u1, u3); n != 1 || st != "" {
+		t.Errorf("two active internal members: %d %q", n, st)
+	}
+	// a source that is not active (a removed or placeholder member) is allowed, a target that is not active is not
+	su := e.conn(t, "postgres", "draqen")
+	if _, err := su.Exec(bg(), `UPDATE workspace_members SET status = 'suspended' WHERE workspace_id = $1 AND user_id = $2`, wsA, u3); err != nil {
+		t.Fatal(err)
+	}
+	tx2, done2 := issTx(e, t, wsA, u1, "internal")
+	defer done2()
+	if _, st := try(tx2, call, wsA, u1, u3); st != "22023" {
+		t.Errorf("a suspended target: %q", st)
+	}
+	if n, st := try(tx2, call, wsA, u3, u1); n != 1 || st != "" {
+		t.Errorf("a suspended source: %d %q", n, st)
+	}
+}
