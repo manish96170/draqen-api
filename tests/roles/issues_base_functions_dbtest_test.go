@@ -13,7 +13,6 @@ import (
 // issue_events: partitioned, registered with its DEFAULT partition and a gate row, append-only for the app role, no month in the migration.
 func TestIssuesEventsPartitionAndAppendOnly(t *testing.T) {
 	e := setup(t)
-	e.issuesFixtureRows(t)
 	if got := column(t, e, `SELECT partition_name || '|' || class || '|' || range_from::text || '|' || range_to::text FROM partition_registry WHERE parent_table = 'issue_events'`); len(got) != 1 || got[0] != "issue_events_default|L|-infinity|infinity" {
 		t.Errorf("registry: %v", got)
 	}
@@ -25,6 +24,13 @@ func TestIssuesEventsPartitionAndAppendOnly(t *testing.T) {
 	}
 	if got := column(t, e, `SELECT partstrat FROM pg_partitioned_table WHERE partrelid = 'issue_events'::regclass`); got[0] != "r" {
 		t.Errorf("partition strategy: %v", got)
+	}
+	if got := column(t, e, `SELECT count(*)::text FROM pg_trigger WHERE tgrelid = 'issue_events_default'::regclass AND NOT tgisinternal AND tgname IN ('partition_default_count', 'partition_default_truncate')`); got[0] != "2" {
+		t.Errorf("default partition guard triggers: %v", got)
+	}
+	e.issuesFixtureRows(t) // four events land in the DEFAULT partition: the gate counts them
+	if got := column(t, e, `SELECT state || '|' || default_rows FROM partition_gate WHERE parent_table = 'issue_events'`); got[0] != "block|4" {
+		t.Errorf("gate after rows in the default partition: %v", got)
 	}
 	tx, done := issTx(e, t, wsA, iq(wsA, "u1"), "internal")
 	defer done()
