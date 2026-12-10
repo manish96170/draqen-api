@@ -1,0 +1,1283 @@
+# Owner feature: F29 (F29-U01). Pasted from features/F29-code-reviews.md section 4.3, see PASTE-LOG/reviews.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server (the same convention as platform.yaml and rules.yaml).
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
+openapi: 3.1.0
+x-draqen-stability: designed
+info:
+  title: "Draqen code reviews (F29)"
+  version: 1.0.0
+  description: "Pull request reviews on top of the git integrations: list, detail, files, diff stream, threads, submit, merge, guide, preferences, provider accounts and repo settings (F29)"
+servers:
+  - {url: "/v1"}
+tags:
+  - {name: reviews, description: "Reviews list, PR detail, diff, threads, submit, merge, guide"}
+  - {name: review-settings, description: "Repository code-access and review settings"}
+  - {name: review-accounts, description: "Personal review preferences and linked provider accounts"}
+paths:
+  "/reviews":
+    get:
+      operationId: listReviews
+      tags: [reviews]
+      summary: "Reviews list (tabs created and to_review), mirror data only"
+      description: "Data source: mirror (our database only, no provider call)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters:
+        - {name: tab, in: query, required: true, schema: {type: string, enum: [created, to_review, participating, all]}, description: "all needs team or repo filter and review.manage for other users' PRs"}
+        - {name: state, in: query, schema: {type: array, items: {type: string, enum: [open, merged, closed]}, default: [open]}}
+        - {name: include_draft, in: query, schema: {type: boolean, default: true}}
+        - {name: include_team_requests, in: query, schema: {type: boolean}, description: "default from preferences"}
+        - {name: review_state, in: query, schema: {type: array, items: {type: string, enum: [none, review_requested, approved, changes_requested]}}}
+        - {name: checks, in: query, schema: {type: array, items: {type: string, enum: [none, pending, success, failure, neutral]}}}
+        - {name: author_id, in: query, schema: {type: array, items: {type: string, format: uuid}}}
+        - {name: repo_link_id, in: query, schema: {type: array, items: {type: string, format: uuid}}}
+        - {name: team_id, in: query, schema: {type: array, items: {type: string, format: uuid}}}
+        - {name: project_id, in: query, schema: {type: array, items: {type: string, format: uuid}}}
+        - {name: size, in: query, schema: {type: array, items: {type: string, enum: [xs, s, m, l, xl]}}}
+        - {name: priority, in: query, schema: {type: array, items: {type: integer, minimum: 0, maximum: 4}}, description: "priority of the primary linked issue"}
+        - {name: label, in: query, schema: {type: array, items: {type: string, maxLength: 100}}, description: "provider labels (any of)"}
+        - {name: snoozed, in: query, schema: {type: string, enum: [exclude, only, include], default: exclude}}
+        - {name: q, in: query, schema: {type: string, maxLength: 200}, description: "title, number, branch, issue key"}
+        - {name: group_by, in: query, schema: {"$ref": "#/components/schemas/GroupBy"}}
+        - {name: order_by, in: query, schema: {type: string, enum: [updated_at, created_at, size, priority, review_state, merged_at], default: updated_at}}
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+        - {name: count, in: query, schema: {type: boolean}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/counters":
+    get:
+      operationId: getReviewCounters
+      tags: [reviews]
+      summary: "Badge numbers (to review, mine needing attention), honouring personal preferences"
+      description: "Data source: mirror (our database only, no provider call)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewCounters"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}":
+    parameters: [{"$ref": "#/components/parameters/PrId"}]
+    get:
+      operationId: getReview
+      tags: [reviews]
+      summary: "PR detail (metadata, reviewers, checks, risk, stack, linked issues, capabilities of this caller)"
+      description: "Data source: mirror (our database only, no provider call)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewDetail"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/resync":
+    post:
+      operationId: resyncReview
+      tags: [reviews]
+      summary: "Re-pull metadata, reviewers, checks and threads pointers from the provider (rate limited 1 per 30 s per PR)"
+      description: "Queues a background resync; rate limited to 1 per 30 s per PR."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {description: queued, content: {application/json: {schema: {type: object, required: [job_id], properties: {job_id: {type: string, format: uuid}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/files":
+    get:
+      operationId: listReviewFiles
+      tags: [reviews]
+      summary: "Changed files with categories, counts and the caller's reviewed marks (no patches)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.code.read]
+      x-entitlement: reviews
+      x-cost: {base: 3}
+      parameters:
+        - {"$ref": "#/components/parameters/PrId"}
+        - {name: commit, in: query, schema: {type: array, items: {type: string, pattern: "^[0-9a-f]{7,64}$"}, maxItems: 100}, description: "filter to these commits (commit by commit)"}
+        - {name: base_sha, in: query, schema: {type: string, pattern: "^[0-9a-f]{40,64}$"}, description: "changes since this head (re-review)"}
+        - {name: category, in: query, schema: {type: array, items: {"$ref": "#/components/schemas/FileCategory"}}}
+        - {"$ref": "common.yaml#/components/parameters/First"}
+        - {"$ref": "common.yaml#/components/parameters/After"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/FilePage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "413": {description: "diff_too_large (details.limit, details.bytes); the UI offers Open in provider", content: {"application/problem+json": {schema: {"$ref": "common.yaml#/components/schemas/Problem"}}}}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/files/diff":
+    get:
+      operationId: getReviewFileDiff
+      tags: [reviews]
+      summary: "Structured diff of one file (hunks as JSON lines, text only, size capped); streamed"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account). Audit: review_diff.viewed (first view per user, PR and day)."
+      x-permissions: [review.code.read]
+      x-entitlement: reviews
+      x-cost: {base: 2}
+      x-audit: log
+      parameters:
+        - {"$ref": "#/components/parameters/PrId"}
+        - {name: path, in: query, required: true, schema: {type: string, maxLength: 1024}}
+        - {name: commit, in: query, schema: {type: array, items: {type: string, pattern: "^[0-9a-f]{7,64}$"}, maxItems: 100}}
+        - {name: base_sha, in: query, schema: {type: string, pattern: "^[0-9a-f]{40,64}$"}}
+        - {name: context, in: query, schema: {type: integer, minimum: 0, maximum: 50, default: 3}}
+        - {name: expand, in: query, schema: {type: string, pattern: "^[0-9]+-[0-9]+$"}, description: "extra context lines range of the new file (expand collapsed region)"}
+        - {name: force_large, in: query, schema: {type: boolean, default: false}, description: "load a file above the soft cap (still below the hard cap)"}
+      responses:
+        "200": {description: "application/x-ndjson stream of DiffEvent objects", content: {application/x-ndjson: {schema: {"$ref": "#/components/schemas/DiffEvent"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "413": {description: "diff_too_large (details.limit, details.bytes); the UI offers Open in provider", content: {"application/problem+json": {schema: {"$ref": "common.yaml#/components/schemas/Problem"}}}}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/commits":
+    get:
+      operationId: listReviewCommits
+      tags: [reviews]
+      summary: "Commits of the PR (sha, subject, author, time, +/-); subjects are provider text, escaped by the client"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.code.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {"$ref": "#/components/schemas/ReviewCommit"}}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/threads":
+    get:
+      operationId: listReviewThreads
+      tags: [reviews]
+      summary: "Review threads and PR conversation, live from the provider (bodies are not stored here)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.code.read]
+      x-entitlement: reviews
+      x-cost: {base: 3}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {name: path, in: query, schema: {type: string, maxLength: 1024}}, {name: resolved, in: query, schema: {type: boolean}}, {name: include_outdated, in: query, schema: {type: boolean, default: true}}, {"$ref": "common.yaml#/components/parameters/First"}, {"$ref": "common.yaml#/components/parameters/After"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ThreadPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: createReviewThread
+      tags: [reviews]
+      summary: "Start an inline thread (or a PR-level comment when path is omitted)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {"$ref": "#/components/schemas/NewThread"}}
+      responses:
+        "201": {description: created, content: {application/json: {schema: {"$ref": "#/components/schemas/Thread"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/threads/{thread_id}/comments":
+    post:
+      operationId: replyReviewThread
+      tags: [reviews]
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "#/components/parameters/ThreadId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, required: [body], properties: {body: {type: string, minLength: 1, maxLength: 60000}}}}
+      responses:
+        "201": {description: created, content: {application/json: {schema: {"$ref": "#/components/schemas/Comment"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/threads/{thread_id}/resolution":
+    put:
+      operationId: setReviewThreadResolution
+      tags: [reviews]
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "#/components/parameters/ThreadId"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, required: [resolved], properties: {resolved: {type: boolean}}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/Thread"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/comments/{comment_id}":
+    parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "#/components/parameters/CommentId"}]
+    patch:
+      operationId: editReviewComment
+      tags: [reviews]
+      summary: "Edit own comment (provider enforces authorship)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, required: [body], properties: {body: {type: string, minLength: 1, maxLength: 60000}}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/Comment"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: deleteReviewComment
+      tags: [reviews]
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      responses:
+        "204": {description: deleted}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/comments/{comment_id}/reactions":
+    put:
+      operationId: setReviewReaction
+      tags: [reviews]
+      summary: "Add or remove the caller's reaction (provider emoji set intersection)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      x-idempotent: true
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "#/components/parameters/CommentId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, required: [emoji, "on"], properties: {emoji: {type: string, enum: ["+1", "-1", laugh, confused, heart, hooray, rocket, eyes]}, "on": {type: boolean}}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/Comment"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/submit":
+    post:
+      operationId: submitReview
+      tags: [reviews]
+      summary: "Submit a review (approve, request changes or comment) with optional pending inline comments"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account). Atom by event: review.comment for event=comment, review.approve for approve and request_changes; the handler enforces the choice."
+      x-permissions: [review.comment]  # also (by event; approve and request_changes need): review.approve
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {"$ref": "#/components/schemas/SubmitReview"}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewResult"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/merge":
+    get:
+      operationId: getMergePreflight
+      tags: [reviews]
+      summary: "What the caller may do now (methods, queue, auto-merge, blockers) as answered by the provider for the caller's token"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/MergeInfo"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: mergeReview
+      tags: [reviews]
+      summary: "Merge, enqueue in the merge queue, or enable auto-merge; needs review.merge AND provider rights"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.merge]
+      x-entitlement: reviews
+      x-cost: {base: 10}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {"$ref": "#/components/schemas/ReviewMergeRequest"}}
+      responses:
+        "200": {description: "merged or queued", content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewMergeResult"}}}}
+        "202": {description: "native stack merge in progress", content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewMergeResult"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/labels":
+    put:
+      operationId: setReviewLabels
+      tags: [reviews]
+      summary: "Add and remove provider labels (GitHub, GitLab; unsupported on Bitbucket)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, properties: {add: {type: array, maxItems: 20, items: {type: string, maxLength: 100}}, remove: {type: array, maxItems: 20, items: {type: string, maxLength: 100}}}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [labels], properties: {labels: {type: array, items: {type: string}}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/review-repos/{repo_link_id}/labels":
+    get:
+      operationId: listRepoLabels
+      tags: [reviews]
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: repo_link_id, in: path, required: true, schema: {type: string, format: uuid}}, {name: q, in: query, schema: {type: string, maxLength: 100}}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {"$ref": "#/components/schemas/ProviderLabel"}}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/ready":
+    post:
+      operationId: markReviewReady
+      tags: [reviews]
+      summary: "Convert a draft PR to ready for review (author or write access, provider decides)"
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account)."
+      x-permissions: [review.comment]
+      x-entitlement: reviews
+      x-cost: {base: 5}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewDetail"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/viewed":
+    put:
+      operationId: setViewedFiles
+      tags: [reviews]
+      summary: "Mark files reviewed or not for the caller at the current head (stored as path -> blob sha prefix)"
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, properties: {mark: {type: array, maxItems: 500, items: {"$ref": "#/components/schemas/ViewedFile"}}, unmark: {type: array, maxItems: 500, items: {type: string, maxLength: 1024}}}}}
+      responses:
+        "204": {description: ok}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/snooze":
+    put:
+      operationId: snoozeReview
+      tags: [reviews]
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {"$ref": "#/components/schemas/Snooze"}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/UserState"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    delete:
+      operationId: unsnoozeReview
+      tags: [reviews]
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      responses:
+        "204": {description: ok}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/seen":
+    put:
+      operationId: markReviewSeen
+      tags: [reviews]
+      summary: "Record last_seen (head sha, comment time) for unread markers"
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      requestBody:
+        content:
+          application/json: {schema: {type: object, properties: {head_sha: {type: string}, comment_at: {type: string, format: date-time}}}}
+      responses:
+        "204": {description: ok}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/stack":
+    get:
+      operationId: getReviewStack
+      tags: [reviews]
+      summary: "Stack members in order with per-member review, checks and merge state"
+      description: "Data source: mirror (our database only, no provider call)."
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/Stack"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/reviews/{pr_id}/guide":
+    get:
+      operationId: getReviewGuide
+      tags: [reviews]
+      summary: "AI guided review for the current head sha (status and sections)"
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.code.read]
+      x-entitlement: reviews_ai
+      x-cost: {base: 1}
+      parameters: [{"$ref": "#/components/parameters/PrId"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/Guide"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    post:
+      operationId: generateReviewGuide
+      tags: [reviews]
+      summary: "Request (re)generation for the current head sha; one per head sha per 10 minutes"
+      description: "Queues generation for the current head sha; one per head sha per 10 minutes."
+      x-permissions: [review.comment]
+      x-entitlement: reviews_ai
+      x-cost: {base: 20}
+      parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {description: queued, content: {application/json: {schema: {"$ref": "#/components/schemas/Guide"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/issues/{issue_id}/pull-requests":
+    get:
+      operationId: listIssuePullRequests
+      tags: [reviews]
+      summary: "Rich PR panel data for an issue (mirror only, available in mode list and above)"
+      description: "Data source: mirror (our database only, no provider call). Needs both issue.git_link.read and review.read."
+      x-permissions: [issue.git_link.read]  # also (ALL of): review.read
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: issue_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {"$ref": "#/components/schemas/PanelPr"}}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/review-preferences":
+    get:
+      operationId: getReviewPreferences
+      tags: [review-accounts]
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.preferences]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewPreferences"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    patch:
+      operationId: updateReviewPreferences
+      tags: [review-accounts]
+      description: "Data source: settings (Draqen-owned rows)."
+      x-permissions: [review.preferences]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {"$ref": "#/components/schemas/ReviewPreferencesPatch"}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewPreferences"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/review-accounts":
+    get:
+      operationId: listReviewAccounts
+      tags: [review-accounts]
+      summary: "Git integrations with review access and the caller's link state"
+      x-permissions: [review.preferences]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {"$ref": "#/components/schemas/ReviewAccount"}}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/review-accounts/{integration_id}/authorize":
+    post:
+      operationId: authorizeReviewAccount
+      tags: [review-accounts]
+      summary: "Start the per-user provider OAuth (or accept a personal access token for self-hosted providers)"
+      x-permissions: [review.preferences]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: integration_id, in: path, required: true, schema: {type: string, format: uuid}}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        content:
+          application/json: {schema: {type: object, properties: {method: {type: string, enum: [oauth, pat], default: oauth}, token: {type: string, writeOnly: true, description: "PAT only; validated with Whoami, stored encrypted, never echoed"}, purposes: {type: array, items: {type: string, enum: [code_read, review_write]}, default: [code_read, review_write]}}}}
+      responses:
+        "201": {description: "PAT accepted", content: {application/json: {schema: {"$ref": "#/components/schemas/ReviewAccount"}}}}
+        "202": {description: "redirect to provider", content: {application/json: {schema: {type: object, required: [authorize_url], properties: {authorize_url: {type: string, format: uri, pattern: "^https://", maxLength: 2000}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/me/review-accounts/{integration_id}":
+    delete:
+      operationId: unlinkReviewAccount
+      tags: [review-accounts]
+      x-permissions: [review.preferences]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: integration_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        "204": {description: "unlinked, token revoked at the provider best effort and wiped"}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/review-settings/repos":
+    get:
+      operationId: listRepoReviewSettings
+      tags: [review-settings]
+      summary: "Linked repos with code-access and AI consent state"
+      x-permissions: [review.code_access.manage]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: team_id, in: query, schema: {type: string, format: uuid}}, {"$ref": "common.yaml#/components/parameters/First"}, {"$ref": "common.yaml#/components/parameters/After"}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/RepoSettingsPage"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/review-settings/repos/{repo_link_id}":
+    parameters: [{name: repo_link_id, in: path, required: true, schema: {type: string, format: uuid}}]
+    get:
+      operationId: getRepoReviewSettings
+      tags: [review-settings]
+      x-permissions: [review.code_access.manage]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/RepoReviewSettings"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+    patch:
+      operationId: updateRepoReviewSettings
+      tags: [review-settings]
+      summary: "Category overrides, trusted extension authors, merge-from-Draqen switch, secret scan override; not the opt-in flags"
+      x-permissions: [review.manage]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {"$ref": "#/components/schemas/RepoReviewSettingsPatch"}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/RepoReviewSettings"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/review-settings/repos/{repo_link_id}/code-access":
+    put:
+      operationId: setRepoCodeAccess
+      tags: [review-settings]
+      summary: "Enable or disable code access (diff viewing) for the repository; disabling purges cache and guides"
+      x-permissions: [review.code_access.manage]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: repo_link_id, in: path, required: true, schema: {type: string, format: uuid}}]
+      requestBody:
+        required: true
+        content:
+          application/json: {schema: {type: object, required: [enabled, acknowledge], properties: {enabled: {type: boolean}, acknowledge: {type: boolean, description: "must be true when enabling: admin confirms the data-handling notice"}, ai_allowed: {type: boolean, description: "separate consent for sending diffs to the AI provider (level C)"}}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {"$ref": "#/components/schemas/RepoReviewSettings"}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "404": {"$ref": "common.yaml#/components/responses/NotFound"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/review-settings/effective":
+    get:
+      operationId: getEffectiveReviewMode
+      tags: [review-settings]
+      summary: "Effective mode for a team or project with its source scope (for the settings UIs)"
+      x-permissions: [review.read]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{name: team_id, in: query, schema: {type: string, format: uuid}}, {name: project_id, in: query, schema: {type: string, format: uuid}}]
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object, required: [mode, source], properties: {mode: {"$ref": "#/components/schemas/ReviewMode"}, source: {type: string, enum: [project, team, workspace, default]}, locked: {type: boolean}, plan_cap: {"$ref": "#/components/schemas/ReviewMode"}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+  "/review-settings/cache/purge":
+    post:
+      operationId: purgeReviewCache
+      tags: [review-settings]
+      summary: "Delete every shared-cache object and guide of the workspace (option 2 off-switch and incident tool)"
+      x-permissions: [review.code_access.manage]
+      x-entitlement: reviews
+      x-cost: {base: 1}
+      parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
+      responses:
+        "202": {description: queued, content: {application/json: {schema: {type: object, properties: {job_id: {type: string, format: uuid}}}}}}
+        "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
+        "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
+        "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
+        "409": {"$ref": "common.yaml#/components/responses/Conflict"}
+        "422": {"$ref": "common.yaml#/components/responses/ValidationFailed"}
+        "429": {"$ref": "common.yaml#/components/responses/RateLimited"}
+components:
+  parameters: {PrId: {name: pr_id, in: path, required: true, schema: {type: string, format: uuid}}, ThreadId: {name: thread_id, in: path, required: true, schema: {type: string, maxLength: 200}, description: "provider thread id, opaque"}, CommentId: {name: comment_id, in: path, required: true, schema: {type: string, maxLength: 200}}}
+  schemas:
+    ReviewMode:
+      type: string
+      enum: ["off", list, full, full_ai]
+    ProviderLabel:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, maxLength: 100}
+        color: {type: [string, "null"], pattern: "^[0-9a-fA-F]{6}$"}
+        description: {type: [string, "null"], maxLength: 200}
+    GroupBy:
+      type: string
+      enum: [none, review_state, author, repo, team, project, size, priority, checks, state]
+    FileCategory:
+      type: string
+      enum: [implementation, test, documentation, generated, agent_guidance, localization, assets]
+    PrRef:
+      type: object
+      required: [provider, repo, number, url]
+      properties:
+        provider: {type: string, enum: [github, gitlab, bitbucket, bitbucket_server]}
+        repo: {type: string, description: "full name, e.g. acme/api"}
+        number: {type: integer, format: int64}
+        url: {type: string, format: uri, description: "provider URL, never the Draqen URL", pattern: "^https://", maxLength: 2000}
+    UserRef:
+      type: object
+      properties:
+        user_id: {type: [string, "null"], format: uuid}
+        external_login: {type: string}
+        display_name: {type: string}
+        is_bot: {type: boolean}
+        agent: {"$ref": "#/components/schemas/AgentAttribution"}
+    AgentAttribution:
+      type: [object, "null"]
+      required: [agent]
+      properties:
+        agent: {type: string, maxLength: 60, description: "claude, codex, linear, pi, opencode, draqen, or any other value shown as generic agent"}
+        model: {type: string, maxLength: 200}
+    SizeCounts:
+      type: object
+      required: [total_additions, total_deletions, total_files, impl_additions, impl_deletions, impl_files, bucket, status]
+      properties:
+        total_additions: {type: integer}
+        total_deletions: {type: integer}
+        total_files: {type: integer}
+        impl_additions: {type: integer}
+        impl_deletions: {type: integer}
+        impl_files: {type: integer}
+        differs: {type: boolean, description: "true renders the [*] marker"}
+        bucket: {type: string, enum: [xs, s, m, l, xl]}
+        status: {type: string, enum: [provider_totals, computed, partial], description: "provider_totals when code access is off: implementation equals total"}
+    RiskArea:
+      type: object
+      required: [name, level]
+      properties:
+        name: {type: string, maxLength: 60}
+        level: {type: integer, minimum: 1, maximum: 4}
+        explanation: {type: string, maxLength: 200}
+    Risk:
+      type: [object, "null"]
+      required: [level]
+      properties:
+        level: {type: integer, minimum: 1, maximum: 4, description: "1 low, 2 typical, 3 high, 4 very high"}
+        explanations: {type: array, maxItems: 8, items: {type: string, maxLength: 200}}
+        areas: {type: array, maxItems: 8, items: {"$ref": "#/components/schemas/RiskArea"}}
+        reporter: {type: string}
+        updated_at: {type: string, format: date-time}
+        sha: {type: [string, "null"]}
+        stale: {type: boolean, description: "score was supplied for an older head sha"}
+    PreviewLink:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri, description: "https only", pattern: "^https://", maxLength: 2000}
+        label: {type: string, maxLength: 80}
+        source: {type: string, enum: [check, comment, description]}
+    ReviewPr:
+      type: object
+      required: [id, ref, title, state, draft, author, review_state, checks_state, merge_state, size, labels, last_event_at, effective_mode]
+      properties:
+        id: {type: string, format: uuid}
+        ref: {"$ref": "#/components/schemas/PrRef"}
+        title: {type: string, maxLength: 1000}
+        state: {type: string, enum: [open, merged, closed]}
+        draft: {type: boolean}
+        author: {"$ref": "#/components/schemas/UserRef"}
+        head_branch: {type: string}
+        base_branch: {type: string}
+        head_sha: {type: string}
+        review_state: {type: string, enum: [none, review_requested, approved, changes_requested]}
+        approvals: {type: object, properties: {count: {type: integer}, required: {type: [integer, "null"]}}}
+        checks_state: {type: string, enum: [none, pending, success, failure, neutral]}
+        merge_state: {type: string, enum: [unknown, mergeable, blocked, conflicting, behind, queued, merged]}
+        size: {"$ref": "#/components/schemas/SizeCounts"}
+        labels: {type: array, items: {type: string}}
+        team_id: {type: string, format: uuid}
+        project_id: {type: [string, "null"], format: uuid}
+        repo_link_id: {type: string, format: uuid}
+        primary_issue: {type: [object, "null"], properties: {id: {type: string, format: uuid}, identifier: {type: string}, priority: {type: integer}}}
+        linked_issue_count: {type: integer}
+        requested_from_me: {type: string, enum: [none, direct, team], description: "how the caller was asked, derived from git_pr_reviewers"}
+        risk: {"$ref": "#/components/schemas/Risk"}
+        preview_links: {type: array, maxItems: 10, items: {"$ref": "#/components/schemas/PreviewLink"}}
+        stack: {type: [object, "null"], properties: {id: {type: string, format: uuid}, position: {type: integer}, size: {type: integer}, kind: {type: string, enum: [native, inferred]}}}
+        user_state: {"$ref": "#/components/schemas/UserState"}
+        effective_mode: {"$ref": "#/components/schemas/ReviewMode"}
+        opened_at: {type: string, format: date-time}
+        last_event_at: {type: string, format: date-time}
+        version: {type: integer}
+    UserState:
+      type: object
+      properties:
+        last_seen_at: {type: [string, "null"], format: date-time}
+        unread: {type: boolean}
+        snooze: {"$ref": "#/components/schemas/Snooze"}
+    Snooze:
+      type: [object, "null"]
+      required: [mode]
+      properties:
+        mode: {type: string, enum: [time, until_comment, until_rereview]}
+        until: {type: string, format: date-time, description: "required for mode time; max 90 days ahead"}
+    ReviewPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {"$ref": "#/components/schemas/ReviewPr"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+        total_count: {type: integer}
+        group_counts: {type: array, items: {type: object, properties: {key: {type: string}, count: {type: integer}}}}
+    ReviewCounters:
+      type: object
+      required: [to_review, created_attention]
+      properties:
+        to_review: {type: integer}
+        created_attention: {type: integer, description: "own PRs with changes requested, failed checks or new comments"}
+        snoozed: {type: integer}
+    ReviewDetail:
+      allOf:
+        - {"$ref": "#/components/schemas/ReviewPr"}
+        -
+          type: object
+          properties:
+            description_text: {type: string, maxLength: 8192, description: "first 8 KB of the PR description, plain text with markdown; never HTML; not stored (fetched in resync and cached 60 s in memory) - null in mode list"}
+            reviewers: {type: array, items: {"$ref": "#/components/schemas/Reviewer"}}
+            linked_issues: {type: array, items: {type: object, properties: {id: {type: string, format: uuid}, identifier: {type: string}, title: {type: string}}}, description: "only issues the caller can see"}
+            checks: {type: array, maxItems: 10, items: {type: object, properties: {name: {type: string}, state: {type: string}, url: {type: string, format: uri, pattern: "^https://", maxLength: 2000}}}}
+            capabilities: {"$ref": "#/components/schemas/CallerCapabilities"}
+    CallerCapabilities:
+      type: object
+      description: "what this caller may do; computed from atoms, mode, repo opt-in, account link; provider rights are only known after GET merge"
+      properties:
+        view_code: {type: boolean}
+        comment: {type: boolean}
+        approve: {type: boolean}
+        merge: {type: boolean}
+        edit_labels: {type: boolean}
+        guide: {type: boolean}
+        blocked_reason: {type: string, enum: [mode_list, code_access_off, account_not_linked, account_needs_reauth, no_permission, plan, none]}
+    Reviewer:
+      type: object
+      required: [kind, status]
+      properties:
+        kind: {type: string, enum: [user, team]}
+        user: {"$ref": "#/components/schemas/UserRef"}
+        team: {type: object, properties: {name: {type: string}, member_count: {type: integer}}}
+        status: {type: string, enum: [requested, approved, changes_requested, commented, dismissed]}
+        reviewed_at: {type: [string, "null"], format: date-time}
+    FilePage:
+      type: object
+      required: [nodes, page_info, summary]
+      properties:
+        nodes: {type: array, items: {"$ref": "#/components/schemas/ReviewFile"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+        summary: {type: object, properties: {total_files: {type: integer}, truncated_by_provider: {type: boolean}, by_category: {type: object, additionalProperties: {type: integer}}, counts: {"$ref": "#/components/schemas/SizeCounts"}}}
+    ReviewFile:
+      type: object
+      required: [path, status, additions, deletions, category]
+      properties:
+        path: {type: string}
+        old_path: {type: [string, "null"]}
+        status: {type: string, enum: [added, modified, removed, renamed, copied, type_changed]}
+        additions: {type: integer}
+        deletions: {type: integer}
+        category: {"$ref": "#/components/schemas/FileCategory"}
+        flags: {type: array, items: {type: string, enum: [binary, large, minified, lockfile, generated, submodule, symlink, mode_change, too_large_for_provider, bidi_chars]}}
+        language: {type: [string, "null"]}
+        blob_sha: {type: [string, "null"]}
+        thread_count: {type: integer}
+        unresolved_thread_count: {type: integer}
+        viewed: {type: boolean}
+        changed_since_viewed: {type: boolean}
+    DiffEvent:
+      description: "one NDJSON line; first line is meta, then hunk and rows; all strings are plain text"
+      oneOf:
+        - {"$ref": "#/components/schemas/DiffMeta"}
+        - {"$ref": "#/components/schemas/DiffHunk"}
+        - {"$ref": "#/components/schemas/DiffEnd"}
+    DiffMeta:
+      type: object
+      required: [t, path, head_sha]
+      properties:
+        t: {type: string, enum: [meta]}
+        path: {type: string}
+        old_path: {type: [string, "null"]}
+        head_sha: {type: string}
+        language: {type: [string, "null"]}
+        binary: {type: boolean}
+        truncated: {type: boolean}
+        warnings: {type: array, items: {type: string, enum: [bidi_chars, secret_hint, long_lines_truncated, minified_skipped, generated, lfs_pointer, submodule]}}
+    DiffHunk:
+      type: object
+      required: [t, old_start, old_lines, new_start, new_lines, rows]
+      properties:
+        t: {type: string, enum: [hunk]}
+        header: {type: string, maxLength: 200}
+        old_start: {type: integer}
+        old_lines: {type: integer}
+        new_start: {type: integer}
+        new_lines: {type: integer}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [k, s]
+            properties:
+              k: {type: string, enum: [ctx, add, del, nonl], description: "nonl = no newline at end of file marker"}
+              o: {type: [integer, "null"], description: "old line number"}
+              "n": {type: [integer, "null"], description: "new line number"}
+              s: {type: string, maxLength: 4000, description: "line text, tabs preserved, CR stripped, truncated at 4000 chars (flag long_lines_truncated)"}
+              sec: {type: boolean, description: "secret_hint on this line; the text is still s (client masks)"}
+    DiffEnd:
+      type: object
+      required: [t]
+      properties:
+        t: {type: string, enum: [end]}
+        lines: {type: integer}
+        bytes: {type: integer}
+        stopped: {type: string, enum: [none, line_cap, byte_cap], default: none}
+    ReviewCommit:
+      type: object
+      required: [sha, subject]
+      properties:
+        sha: {type: string}
+        subject: {type: string, maxLength: 300}
+        author: {"$ref": "#/components/schemas/UserRef"}
+        committed_at: {type: string, format: date-time}
+        additions: {type: integer}
+        deletions: {type: integer}
+    ThreadPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {"$ref": "#/components/schemas/Thread"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    Thread:
+      type: object
+      required: [id, kind, resolved, comments]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [inline, file, conversation]}
+        path: {type: [string, "null"]}
+        side: {type: [string, "null"], enum: [old, new, null]}
+        line: {type: [integer, "null"]}
+        start_line: {type: [integer, "null"]}
+        outdated: {type: boolean}
+        resolved: {type: boolean}
+        can_resolve: {type: boolean}
+        comments: {type: array, items: {"$ref": "#/components/schemas/Comment"}}
+    Comment:
+      type: object
+      required: [id, author, body_markdown, created_at]
+      properties:
+        id: {type: string}
+        author: {"$ref": "#/components/schemas/UserRef"}
+        body_markdown: {type: string, description: "provider markdown with the extension block removed; rendered by the client sanitiser, never as HTML", maxLength: 60000}
+        suggestion: {type: [object, "null"], properties: {replacement: {type: string, maxLength: 60000}}}
+        reactions: {type: array, items: {type: object, properties: {emoji: {type: string}, count: {type: integer}, mine: {type: boolean}}}}
+        created_at: {type: string, format: date-time}
+        edited_at: {type: [string, "null"], format: date-time}
+        can_edit: {type: boolean}
+        on_behalf_of: {"$ref": "#/components/schemas/AgentAttribution"}
+        url: {type: string, format: uri, pattern: "^https://", maxLength: 2000}
+    NewThread:
+      type: object
+      required: [body]
+      properties:
+        body: {type: string, minLength: 1, maxLength: 60000}
+        path: {type: string, maxLength: 1024}
+        side: {type: string, enum: [old, new]}
+        line: {type: integer, minimum: 1}
+        start_line: {type: integer, minimum: 1}
+        commit_sha: {type: string, description: "head the user was looking at; required for inline"}
+        pending: {type: boolean, default: false, description: "true keeps the comment in the client draft until submit (never sent to the provider as a draft review)"}
+    SubmitReview:
+      type: object
+      required: [event, expected_head_sha]
+      properties:
+        event: {type: string, enum: [approve, request_changes, comment]}
+        body: {type: string, maxLength: 60000}
+        expected_head_sha: {type: string}
+        comments: {type: array, maxItems: 100, items: {"$ref": "#/components/schemas/NewThread"}}
+    ReviewResult:
+      type: object
+      required: [review_state]
+      properties:
+        review_state: {type: string, enum: [none, review_requested, approved, changes_requested]}
+        provider_review_id: {type: string}
+        url: {type: string, format: uri, pattern: "^https://", maxLength: 2000}
+        auto_converted_from_draft: {type: boolean}
+    MergeInfo:
+      type: object
+      required: [can_merge, methods, blockers]
+      properties:
+        can_merge: {type: boolean}
+        methods: {type: array, items: {type: string, enum: [squash, rebase, merge]}}
+        preferred_method: {type: string, enum: [squash, rebase, merge, ask]}
+        queue: {type: boolean}
+        auto_merge_available: {type: boolean}
+        blockers: {type: array, items: {type: string, enum: [checks_failed, checks_pending, changes_requested, not_approved, conflicts, behind, draft, queue_required, provider_rule, no_provider_rights, already_merged]}}
+        stack_members_affected: {type: integer, description: "native stack: PRs below that merge together"}
+        default_commit_title: {type: string, maxLength: 300}
+        default_commit_message: {type: string, maxLength: 4000}
+        checked_at: {type: string, format: date-time}
+    ReviewMergeRequest:
+      type: object
+      required: [method, expected_head_sha]
+      properties:
+        method: {type: string, enum: [squash, rebase, merge]}
+        mode: {type: string, enum: [now, queue, auto], default: now}
+        expected_head_sha: {type: string}
+        commit_title: {type: string, maxLength: 300}
+        commit_message: {type: string, maxLength: 4000}
+        delete_branch: {type: boolean, default: false}
+        auto_close_issue: {type: boolean, default: false, description: "also move linked issues per F20 status mapping synchronously (gate_failed possible); default false: the webhook-driven mapping does it"}
+    ReviewMergeResult:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: {type: string, enum: [merged, queued, auto_enabled, stack_merging]}
+        merge_commit_sha: {type: [string, "null"]}
+        stack_progress: {type: [object, "null"], properties: {total: {type: integer}, merged: {type: integer}}}
+    ViewedFile:
+      type: object
+      required: [path, blob_sha]
+      properties:
+        path: {type: string, maxLength: 1024}
+        blob_sha: {type: string, maxLength: 64}
+    PanelPr:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        ref: {"$ref": "#/components/schemas/PrRef"}
+        title: {type: string}
+        state: {type: string}
+        draft: {type: boolean}
+        review_state: {type: string}
+        checks_state: {type: string}
+        merge_state: {type: string}
+        size: {"$ref": "#/components/schemas/SizeCounts"}
+        labels: {type: array, items: {type: string}}
+        reviewers: {type: array, items: {"$ref": "#/components/schemas/Reviewer"}}
+        risk: {"$ref": "#/components/schemas/Risk"}
+        preview_links: {type: array, items: {"$ref": "#/components/schemas/PreviewLink"}}
+        stack: {type: [object, "null"]}
+        open_in_draqen: {type: boolean, description: "false when mode is off or caller lacks atoms: link goes to the provider"}
+    Stack:
+      type: object
+      required: [kind, members]
+      properties:
+        kind: {type: string, enum: [native, inferred]}
+        current_id: {type: string, format: uuid}
+        members: {type: array, items: {type: object, properties: {id: {type: string, format: uuid}, number: {type: integer}, title: {type: string}, state: {type: string}, review_state: {type: string}, checks_state: {type: string}, merge_state: {type: string}, position: {type: integer}}}}
+    Guide:
+      type: object
+      required: [status, head_sha]
+      properties:
+        status: {type: string, enum: [none, queued, running, ready, failed, stale, disabled]}
+        head_sha: {type: string}
+        generated_at: {type: [string, "null"], format: date-time}
+        model: {type: [string, "null"]}
+        error_code: {type: [string, "null"], enum: [quota, too_large, provider_error, not_allowed, null]}
+        sections:
+          type: array
+          items:
+            type: object
+            required: [id, title, summary, files]
+            properties:
+              id: {type: string}
+              title: {type: string, maxLength: 120}
+              kind: {type: string, enum: [core, supporting, test, generated, mechanical]}
+              summary: {type: string, maxLength: 1200}
+              why: {type: string, maxLength: 800}
+              files: {type: array, items: {type: object, required: [path], properties: {path: {type: string}, ranges: {type: array, items: {type: object, properties: {side: {type: string, enum: [old, new]}, from: {type: integer}, to: {type: integer}}}}}}}
+    ReviewAccount:
+      type: object
+      required: [integration_id, provider, status]
+      properties:
+        integration_id: {type: string, format: uuid}
+        provider: {type: string, enum: [github, gitlab, bitbucket, bitbucket_server]}
+        name: {type: string}
+        status: {type: string, enum: [not_linked, active, needs_reauth, revoked]}
+        external_handle: {type: [string, "null"]}
+        purposes: {type: array, items: {type: string}}
+        scopes: {type: array, items: {type: string}}
+        pat_allowed: {type: boolean}
+    ReviewPreferences:
+      type: object
+      required: [enabled, merge_strategy, notif_comments, notif_review_requests, notif_team_review_requests, notif_checks, version]
+      properties:
+        enabled: {type: boolean}
+        tab_order: {type: array, items: {type: string, enum: [created, to_review]}}
+        list_display: {type: object, additionalProperties: true, maxProperties: 40, description: "grouping, sub-grouping, ordering, filters, show draft or closed, extra fields, pinned groups; schema v1 validated server side, <= 4 KB"}
+        include_team_requests_in_list: {type: boolean}
+        count_team_requests_in_badge: {type: boolean}
+        merge_strategy: {type: string, enum: [squash, rebase, merge, ask]}
+        auto_convert_drafts: {type: boolean}
+        diff_layout: {type: string, enum: [unified, split]}
+        structural_highlight: {type: boolean}
+        hide_test: {type: boolean}
+        hide_generated: {type: boolean}
+        hide_reviewed: {type: boolean}
+        code_theme_light: {type: string}
+        code_theme_dark: {type: string}
+        theme_use_background: {type: boolean}
+        show_diagonal_lines: {type: boolean}
+        font_size: {type: integer, minimum: 10, maximum: 20}
+        line_height: {type: integer, minimum: 100, maximum: 200, description: percent}
+        notif_comments: {type: string, enum: [all, exclude_bots, none]}
+        notif_review_requests: {type: boolean}
+        notif_team_review_requests: {type: boolean}
+        notif_checks: {type: boolean}
+        open_prs_in: {type: string, enum: [draqen, provider]}
+        version: {type: integer}
+    ReviewPreferencesPatch:
+      type: object
+      description: "any subset of ReviewPreferences fields plus expected_version"
+      required: [expected_version]
+      additionalProperties: true
+      properties:
+        expected_version: {type: integer}
+    RepoSettingsPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {"$ref": "#/components/schemas/RepoReviewSettings"}}
+        page_info: {"$ref": "common.yaml#/components/schemas/PageInfo"}
+    RepoReviewSettings:
+      type: object
+      required: [repo_link_id, full_name, code_access_enabled, version]
+      properties:
+        repo_link_id: {type: string, format: uuid}
+        full_name: {type: string}
+        provider: {type: string}
+        team_id: {type: string, format: uuid}
+        review_enabled: {type: boolean}
+        code_access_enabled: {type: boolean}
+        code_access_enabled_by_id: {type: [string, "null"], format: uuid}
+        code_access_enabled_at: {type: [string, "null"], format: date-time}
+        ai_allowed: {type: boolean}
+        allow_merge_from_draqen: {type: boolean}
+        secret_scan: {type: [boolean, "null"], description: "null inherits setting reviews.secret_scan_warn"}
+        category_overrides: {type: array, maxItems: 100, items: {type: object, required: [glob, category], properties: {glob: {type: string, maxLength: 200}, category: {"$ref": "#/components/schemas/FileCategory"}}}}
+        trusted_extension_authors: {type: array, maxItems: 50, items: {type: string, maxLength: 100}}
+        attr_rules_sha: {type: [string, "null"]}
+        attr_rules_fetched_at: {type: [string, "null"], format: date-time}
+        allowed_merge_methods: {type: array, items: {type: string}}
+        hook_has_review_events: {type: boolean}
+        effective_mode: {"$ref": "#/components/schemas/ReviewMode"}
+        version: {type: integer}
+    RepoReviewSettingsPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        review_enabled: {type: boolean}
+        allow_merge_from_draqen: {type: boolean}
+        secret_scan: {type: [boolean, "null"]}
+        category_overrides: {type: array, items: {type: object}}
+        trusted_extension_authors: {type: array, items: {type: string}}

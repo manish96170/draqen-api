@@ -1,0 +1,1088 @@
+# table, column, type, nullability, default as pg_get_expr prints it, generated flag. Derived from data-model 04 (docs db/schema.json plus the DB fix pass) by the unit author for the 71 tables of F10-92; one line per column.
+# Deviations from the generated schema (OPEN items of the PR): surrogate id columns on the tables without id (UNIQUE (workspace_id, id) is required by migrationlint); project_statuses is not created, so projects.status_id has no foreign key; no foreign key to import_jobs, customers, statuses.
+analytics_cache	id	uuid	not null	gen_random_uuid()	
+analytics_cache	workspace_id	uuid	not null		
+analytics_cache	key_hash	bytea	not null		
+analytics_cache	visibility_hash	bytea	not null		
+analytics_cache	result	jsonb	not null		
+analytics_cache	as_of	timestamp with time zone	not null		
+analytics_cache	computed_at	timestamp with time zone	not null	now()	
+analytics_cache	expires_at	timestamp with time zone	not null		
+analytics_cache	hit_count	integer	not null	0	
+analytics_watermarks	id	uuid	not null	gen_random_uuid()	
+analytics_watermarks	workspace_id	uuid	not null		
+analytics_watermarks	rollup	text	not null		
+analytics_watermarks	last_sync_id	bigint	not null	0	
+analytics_watermarks	last_event_at	timestamp with time zone	null		
+analytics_watermarks	dirty	jsonb	not null	'[]'::jsonb	
+analytics_watermarks	last_run_at	timestamp with time zone	null		
+analytics_watermarks	last_ok_at	timestamp with time zone	null		
+analytics_watermarks	status	text	not null	'idle'::text	
+analytics_watermarks	error	text	null		
+collab_connections	id	uuid	not null	gen_random_uuid()	
+collab_connections	workspace_id	uuid	not null		
+collab_connections	connection_id	text	not null		
+collab_connections	document_id	uuid	not null		
+collab_connections	user_id	uuid	not null		
+collab_connections	member_type	text	not null		
+collab_connections	can_edit	boolean	not null		
+collab_connections	display_name	text	not null		
+collab_connections	color	text	not null		
+collab_connections	endpoint	text	not null		
+collab_connections	connected_at	timestamp with time zone	not null	now()	
+collab_connections	last_seen_at	timestamp with time zone	not null	now()	
+collab_connections	perm_checked_at	timestamp with time zone	not null	now()	
+collab_connections	expires_at	timestamp with time zone	not null		
+cycle_completion_items	id	uuid	not null	gen_random_uuid()	
+cycle_completion_items	workspace_id	uuid	not null		
+cycle_completion_items	completion_id	uuid	not null		
+cycle_completion_items	issue_id	uuid	not null		
+cycle_completion_items	action	text	not null		
+cycle_completion_items	from_cycle_id	uuid	not null		
+cycle_completion_items	to_cycle_id	uuid	null		
+cycle_completion_items	prev_status_id	uuid	null		
+cycle_completion_items	created_at	timestamp with time zone	not null	now()	
+cycle_completions	id	uuid	not null		
+cycle_completions	workspace_id	uuid	not null		
+cycle_completions	created_at	timestamp with time zone	not null	now()	
+cycle_completions	updated_at	timestamp with time zone	not null	now()	
+cycle_completions	cycle_id	uuid	not null		
+cycle_completions	mode	text	not null		
+cycle_completions	completed_by_id	uuid	null		
+cycle_completions	summary	jsonb	not null		
+cycle_completions	target_cycle_id	uuid	null		
+cycle_completions	undo_until	timestamp with time zone	not null		
+cycle_completions	undone_at	timestamp with time zone	null		
+cycle_completions	undone_by_id	uuid	null		
+cycle_snapshots	id	uuid	not null	gen_random_uuid()	
+cycle_snapshots	workspace_id	uuid	not null		
+cycle_snapshots	cycle_id	uuid	not null		
+cycle_snapshots	snapshot_date	date	not null		
+cycle_snapshots	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+cycle_snapshots	scope_count	integer	not null	0	
+cycle_snapshots	unstarted_count	integer	not null	0	
+cycle_snapshots	started_count	integer	not null	0	
+cycle_snapshots	completed_count	integer	not null	0	
+cycle_snapshots	canceled_count	integer	not null	0	
+cycle_snapshots	scope_estimate	numeric(12,2)	not null	0	
+cycle_snapshots	started_estimate	numeric(12,2)	not null	0	
+cycle_snapshots	completed_estimate	numeric(12,2)	not null	0	
+cycle_snapshots	scope_added_count	integer	not null	0	
+cycle_snapshots	scope_removed_count	integer	not null	0	
+cycle_snapshots	capacity_total	numeric(10,2)	null		
+cycle_snapshots	by_status	jsonb	not null	'{}'::jsonb	
+cycle_snapshots	is_final	boolean	not null	false	
+cycle_snapshots	computed_at	timestamp with time zone	not null	now()	
+cycle_snapshots	created_at	timestamp with time zone	not null	now()	
+cycles	id	uuid	not null		
+cycles	workspace_id	uuid	not null		
+cycles	created_at	timestamp with time zone	not null	now()	
+cycles	updated_at	timestamp with time zone	not null	now()	
+cycles	archived_at	timestamp with time zone	null		
+cycles	deleted_at	timestamp with time zone	null		
+cycles	version	integer	not null	1	
+cycles	origin	text	not null	'native'::text	
+cycles	origin_source	text	null		
+cycles	import_job_id	uuid	null		
+cycles	created_by_type	text	not null	'user'::text	
+cycles	created_by_id	uuid	null		
+cycles	team_id	uuid	not null		
+cycles	number	integer	not null		
+cycles	name	text	null		
+cycles	description_text	text	null		
+cycles	starts_at	timestamp with time zone	not null		
+cycles	ends_at	timestamp with time zone	not null		
+cycles	cooldown_ends_at	timestamp with time zone	not null		
+cycles	completed_at	timestamp with time zone	null		
+cycles	auto_created	boolean	not null	false	
+cycles	review_document_id	uuid	null		
+cycles	capacity_unit	text	not null	'points'::text	
+cycles	scope_count	integer	not null	0	
+cycles	started_count	integer	not null	0	
+cycles	completed_count	integer	not null	0	
+cycles	canceled_count	integer	not null	0	
+cycles	scope_estimate	numeric(12,2)	not null	0	
+cycles	completed_estimate	numeric(12,2)	not null	0	
+cycles	scope_added_count	integer	not null	0	
+cycles	scope_removed_count	integer	not null	0	
+cycles	capacity_total	numeric(10,2)	not null	0	
+cycles	completion_undone_at	timestamp with time zone	null		
+cycles	restricted_count	integer	not null	0	
+daily_issue_level_counts	id	uuid	not null	gen_random_uuid()	
+daily_issue_level_counts	workspace_id	uuid	not null		
+daily_issue_level_counts	stat_date	date	not null		
+daily_issue_level_counts	security_level_id	uuid	not null		
+daily_issue_level_counts	team_id	uuid	not null		
+daily_issue_level_counts	issue_type_id	uuid	not null		
+daily_issue_level_counts	priority	smallint	not null		
+daily_issue_level_counts	status_category	text	not null		
+daily_issue_level_counts	stock_count	integer	not null	0	
+daily_issue_level_counts	stock_estimate	numeric(14,2)	not null	0	
+daily_issue_level_counts	created_count	integer	not null	0	
+daily_issue_level_counts	completed_count	integer	not null	0	
+daily_issue_level_counts	canceled_count	integer	not null	0	
+daily_issue_level_counts	reopened_count	integer	not null	0	
+daily_issue_stats	id	uuid	not null	gen_random_uuid()	
+daily_issue_stats	workspace_id	uuid	not null		
+daily_issue_stats	stat_date	date	not null		
+daily_issue_stats	team_id	uuid	not null		
+daily_issue_stats	project_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_issue_stats	assignee_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_issue_stats	issue_type_id	uuid	not null		
+daily_issue_stats	priority	smallint	not null		
+daily_issue_stats	status_id	uuid	not null		
+daily_issue_stats	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_issue_stats	status_category	text	not null		
+daily_issue_stats	stock_count	integer	not null	0	
+daily_issue_stats	stock_estimate	numeric(14,2)	not null	0	
+daily_issue_stats	created_count	integer	not null	0	
+daily_issue_stats	started_count	integer	not null	0	
+daily_issue_stats	completed_count	integer	not null	0	
+daily_issue_stats	canceled_count	integer	not null	0	
+daily_issue_stats	reopened_count	integer	not null	0	
+daily_issue_stats	completed_estimate	numeric(14,2)	not null	0	
+daily_issue_stats	lead_time_sum_s	bigint	not null	0	
+daily_issue_stats	cycle_time_sum_s	bigint	not null	0	
+daily_issue_stats	lead_time_hist	integer[]	not null		
+daily_issue_stats	cycle_time_hist	integer[]	not null		
+daily_issue_stats	computed_at	timestamp with time zone	not null	now()	
+daily_issue_stats_by_customer	id	uuid	not null	gen_random_uuid()	
+daily_issue_stats_by_customer	workspace_id	uuid	not null		
+daily_issue_stats_by_customer	stat_date	date	not null		
+daily_issue_stats_by_customer	customer_id	uuid	not null		
+daily_issue_stats_by_customer	team_id	uuid	not null		
+daily_issue_stats_by_customer	status_category	text	not null		
+daily_issue_stats_by_customer	priority	smallint	not null		
+daily_issue_stats_by_customer	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_issue_stats_by_customer	stock_count	integer	not null	0	
+daily_issue_stats_by_customer	created_count	integer	not null	0	
+daily_issue_stats_by_customer	completed_count	integer	not null	0	
+daily_issue_stats_by_customer	canceled_count	integer	not null	0	
+daily_issue_stats_by_customer	reopened_count	integer	not null	0	
+daily_issue_stats_by_customer	lead_time_sum_s	bigint	not null	0	
+daily_issue_stats_by_customer	lead_time_hist	integer[]	not null		
+daily_issue_stats_by_customer	computed_at	timestamp with time zone	not null	now()	
+daily_issue_stats_by_label	id	uuid	not null	gen_random_uuid()	
+daily_issue_stats_by_label	workspace_id	uuid	not null		
+daily_issue_stats_by_label	stat_date	date	not null		
+daily_issue_stats_by_label	team_id	uuid	not null		
+daily_issue_stats_by_label	label_id	uuid	not null		
+daily_issue_stats_by_label	status_category	text	not null		
+daily_issue_stats_by_label	priority	smallint	not null		
+daily_issue_stats_by_label	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_issue_stats_by_label	stock_count	integer	not null	0	
+daily_issue_stats_by_label	created_count	integer	not null	0	
+daily_issue_stats_by_label	completed_count	integer	not null	0	
+daily_issue_stats_by_label	canceled_count	integer	not null	0	
+daily_issue_stats_by_label	computed_at	timestamp with time zone	not null	now()	
+daily_issue_stats_team	id	uuid	not null	gen_random_uuid()	
+daily_issue_stats_team	workspace_id	uuid	not null		
+daily_issue_stats_team	stat_date	date	not null		
+daily_issue_stats_team	team_id	uuid	not null		
+daily_issue_stats_team	issue_type_id	uuid	not null		
+daily_issue_stats_team	priority	smallint	not null		
+daily_issue_stats_team	status_category	text	not null		
+daily_issue_stats_team	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_issue_stats_team	stock_count	integer	not null	0	
+daily_issue_stats_team	stock_estimate	numeric(14,2)	not null	0	
+daily_issue_stats_team	created_count	integer	not null	0	
+daily_issue_stats_team	started_count	integer	not null	0	
+daily_issue_stats_team	completed_count	integer	not null	0	
+daily_issue_stats_team	canceled_count	integer	not null	0	
+daily_issue_stats_team	reopened_count	integer	not null	0	
+daily_issue_stats_team	completed_estimate	numeric(14,2)	not null	0	
+daily_issue_stats_team	lead_time_sum_s	bigint	not null	0	
+daily_issue_stats_team	cycle_time_sum_s	bigint	not null	0	
+daily_issue_stats_team	lead_time_hist	integer[]	not null		
+daily_issue_stats_team	cycle_time_hist	integer[]	not null		
+daily_issue_stats_team	computed_at	timestamp with time zone	not null	now()	
+daily_time_stats	id	uuid	not null	gen_random_uuid()	
+daily_time_stats	workspace_id	uuid	not null		
+daily_time_stats	stat_date	date	not null		
+daily_time_stats	user_id	uuid	not null		
+daily_time_stats	team_id	uuid	not null		
+daily_time_stats	project_id	uuid	not null		
+daily_time_stats	issue_type_id	uuid	not null		
+daily_time_stats	customer_id	uuid	not null		
+daily_time_stats	is_billable	boolean	not null		
+daily_time_stats	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+daily_time_stats	logged_s	bigint	not null		
+daily_time_stats	entry_count	integer	not null		
+daily_time_stats	estimate_s	bigint	null		
+daily_time_stats	computed_at	timestamp with time zone	not null	now()	
+dashboard_role_templates	id	uuid	not null		
+dashboard_role_templates	workspace_id	uuid	not null		
+dashboard_role_templates	created_at	timestamp with time zone	not null	now()	
+dashboard_role_templates	updated_at	timestamp with time zone	not null	now()	
+dashboard_role_templates	role_id	uuid	not null		
+dashboard_role_templates	dashboard_id	uuid	not null		
+dashboard_role_templates	auto_provision	boolean	not null	true	
+dashboard_role_templates	set_as_home	boolean	not null	false	
+dashboard_role_templates	sort_key	text	not null		
+dashboard_schedule_runs	id	uuid	not null		
+dashboard_schedule_runs	created_at	timestamp with time zone	not null	now()	
+dashboard_schedule_runs	workspace_id	uuid	not null		
+dashboard_schedule_runs	schedule_id	uuid	not null		
+dashboard_schedule_runs	status	text	not null		
+dashboard_schedule_runs	file_id	uuid	null		
+dashboard_schedule_runs	error	text	null		
+dashboard_schedule_runs	duration_ms	integer	null		
+dashboard_schedule_runs	scheduled_for	timestamp with time zone	not null		
+dashboard_schedule_runs	bytes	integer	null		
+dashboard_schedule_runs	widgets_total	integer	not null	0	
+dashboard_schedule_runs	hidden_state	text	null		
+dashboard_schedules	id	uuid	not null		
+dashboard_schedules	workspace_id	uuid	not null		
+dashboard_schedules	created_at	timestamp with time zone	not null	now()	
+dashboard_schedules	updated_at	timestamp with time zone	not null	now()	
+dashboard_schedules	archived_at	timestamp with time zone	null		
+dashboard_schedules	deleted_at	timestamp with time zone	null		
+dashboard_schedules	created_by_type	text	not null	'user'::text	
+dashboard_schedules	created_by_id	uuid	null		
+dashboard_schedules	dashboard_id	uuid	not null		
+dashboard_schedules	name	text	null		
+dashboard_schedules	cron	text	not null		
+dashboard_schedules	timezone	text	not null		
+dashboard_schedules	format	text	not null		
+dashboard_schedules	recipients	jsonb	not null		
+dashboard_schedules	widget_ids	uuid[]	null		
+dashboard_schedules	global_filters	jsonb	not null	'{}'::jsonb	
+dashboard_schedules	run_as_user_id	uuid	not null		
+dashboard_schedules	is_enabled	boolean	not null	true	
+dashboard_schedules	next_run_at	timestamp with time zone	not null		
+dashboard_schedules	last_run_at	timestamp with time zone	null		
+dashboard_schedules	lang	text	null		
+dashboard_schedules	consecutive_failures	integer	not null	0	
+dashboard_schedules	last_status	text	null		
+dashboard_shares	id	uuid	not null		
+dashboard_shares	workspace_id	uuid	not null		
+dashboard_shares	created_at	timestamp with time zone	not null	now()	
+dashboard_shares	updated_at	timestamp with time zone	not null	now()	
+dashboard_shares	created_by_type	text	not null	'user'::text	
+dashboard_shares	created_by_id	uuid	null		
+dashboard_shares	dashboard_id	uuid	not null		
+dashboard_shares	target_type	text	not null		
+dashboard_shares	target_id	uuid	null		
+dashboard_shares	permission	text	not null	'view'::text	
+dashboard_widgets	id	uuid	not null		
+dashboard_widgets	workspace_id	uuid	not null		
+dashboard_widgets	created_at	timestamp with time zone	not null	now()	
+dashboard_widgets	updated_at	timestamp with time zone	not null	now()	
+dashboard_widgets	version	integer	not null	1	
+dashboard_widgets	dashboard_id	uuid	not null		
+dashboard_widgets	type	text	not null		
+dashboard_widgets	title	text	null		
+dashboard_widgets	x	smallint	not null		
+dashboard_widgets	y	integer	not null		
+dashboard_widgets	w	smallint	not null		
+dashboard_widgets	h	smallint	not null		
+dashboard_widgets	config	jsonb	not null		
+dashboard_widgets	config_schema_version	smallint	not null	1	
+dashboard_widgets	cache_ttl_s	integer	not null	60	
+dashboard_widgets	timeout_ms	integer	not null	4000	
+dashboards	id	uuid	not null		
+dashboards	workspace_id	uuid	not null		
+dashboards	created_at	timestamp with time zone	not null	now()	
+dashboards	updated_at	timestamp with time zone	not null	now()	
+dashboards	archived_at	timestamp with time zone	null		
+dashboards	deleted_at	timestamp with time zone	null		
+dashboards	version	integer	not null	1	
+dashboards	created_by_type	text	not null	'user'::text	
+dashboards	created_by_id	uuid	null		
+dashboards	kind	text	not null	'custom'::text	
+dashboards	system_key	text	null		
+dashboards	name	text	not null		
+dashboards	description	text	null		
+dashboards	owner_id	uuid	null		
+dashboards	scope	text	not null	'personal'::text	
+dashboards	team_id	uuid	null		
+dashboards	cloned_from_id	uuid	null		
+dashboards	layout	jsonb	not null	'{"v": 1, "cols": 12, "row_height": 40}'::jsonb	
+dashboards	global_filters	jsonb	not null	'{}'::jsonb	
+dashboards	refresh_s	integer	not null	300	
+dashboards	widget_count	integer	not null	0	
+dashboards	is_tv_ready	boolean	not null	true	
+dashboards	sort_key	text	not null		
+dashboards	search	tsvector	null	to_tsvector('simple'::regconfig, ((COALESCE(name, ''::text) || ' '::text) || COALESCE(description, ''::text)))	generated
+doc_rooms	id	uuid	not null	gen_random_uuid()	
+doc_rooms	workspace_id	uuid	not null		
+doc_rooms	document_id	uuid	not null		
+doc_rooms	connection_count	integer	not null	0	
+doc_rooms	editor_count	integer	not null	0	
+doc_rooms	max_editors	integer	not null	25	
+doc_rooms	opened_at	timestamp with time zone	not null	now()	
+doc_rooms	last_activity_at	timestamp with time zone	not null	now()	
+doc_rooms	state	text	not null	'open'::text	
+doc_rooms	lease_owner	text	null		
+doc_rooms	lease_until	timestamp with time zone	null		
+doc_rooms	last_seq_seen	bigint	not null	0	
+doc_snapshots	id	uuid	not null	gen_random_uuid()	
+doc_snapshots	workspace_id	uuid	not null		
+doc_snapshots	document_id	uuid	not null		
+doc_snapshots	seq	bigint	not null		
+doc_snapshots	state	bytea	not null		
+doc_snapshots	state_vector	bytea	not null		
+doc_snapshots	size_bytes	integer	null		
+doc_snapshots	created_at	timestamp with time zone	not null	now()	
+doc_snapshots	created_by_type	text	not null	'system'::text	
+doc_snapshots	created_by_id	uuid	null		
+doc_updates	id	uuid	not null		
+doc_updates	created_at	timestamp with time zone	not null	now()	
+doc_updates	workspace_id	uuid	not null		
+doc_updates	document_id	uuid	not null		
+doc_updates	seq	bigint	not null		
+doc_updates	update	bytea	not null		
+doc_updates	client_id	text	null		
+doc_updates	user_id	uuid	null		
+doc_updates	origin	text	not null	'client'::text	
+doc_updates	size_bytes	integer	not null		
+document_comments	id	uuid	not null		
+document_comments	workspace_id	uuid	not null		
+document_comments	created_at	timestamp with time zone	not null	now()	
+document_comments	updated_at	timestamp with time zone	not null	now()	
+document_comments	created_by_type	text	not null	'user'::text	
+document_comments	created_by_id	uuid	null		
+document_comments	archived_at	timestamp with time zone	null		
+document_comments	deleted_at	timestamp with time zone	null		
+document_comments	document_id	uuid	not null		
+document_comments	parent_id	uuid	null		
+document_comments	author_id	uuid	not null		
+document_comments	body_json	jsonb	not null		
+document_comments	body_text	text	not null		
+document_comments	anchor	jsonb	null		
+document_comments	quoted_text	text	null		
+document_comments	resolved_at	timestamp with time zone	null		
+document_comments	resolved_by_id	uuid	null		
+document_comments	edited_at	timestamp with time zone	null		
+document_comments	is_orphaned	boolean	not null	false	
+document_links	id	uuid	not null		
+document_links	workspace_id	uuid	not null		
+document_links	created_at	timestamp with time zone	not null	now()	
+document_links	document_id	uuid	not null		
+document_links	target_type	text	not null		
+document_links	target_id	uuid	null		
+document_links	url	text	null		
+document_links	link_kind	text	not null		
+document_templates	id	uuid	not null		
+document_templates	workspace_id	uuid	not null		
+document_templates	created_at	timestamp with time zone	not null	now()	
+document_templates	updated_at	timestamp with time zone	not null	now()	
+document_templates	archived_at	timestamp with time zone	null		
+document_templates	deleted_at	timestamp with time zone	null		
+document_templates	version	integer	not null	1	
+document_templates	created_by_type	text	not null	'user'::text	
+document_templates	created_by_id	uuid	null		
+document_templates	key	text	null		
+document_templates	name	text	not null		
+document_templates	description	text	null		
+document_templates	scope_type	text	not null	'workspace'::text	
+document_templates	team_id	uuid	null		
+document_templates	content_json	jsonb	not null		
+document_templates	suggested_title	text	null		
+document_templates	is_system	boolean	not null	false	
+document_templates	sort_key	text	not null		
+document_versions	id	uuid	not null		
+document_versions	workspace_id	uuid	not null		
+document_versions	created_at	timestamp with time zone	not null	now()	
+document_versions	updated_at	timestamp with time zone	not null	now()	
+document_versions	document_id	uuid	not null		
+document_versions	version_no	integer	not null		
+document_versions	title	text	null		
+document_versions	content_json	jsonb	not null		
+document_versions	content_text	text	not null		
+document_versions	ydoc_seq	bigint	not null		
+document_versions	reason	text	not null		
+document_versions	label	text	null		
+document_versions	authors	uuid[]	not null	'{}'::uuid[]	
+document_versions	size_bytes	integer	null		
+documents	id	uuid	not null		
+documents	workspace_id	uuid	not null		
+documents	created_at	timestamp with time zone	not null	now()	
+documents	updated_at	timestamp with time zone	not null	now()	
+documents	archived_at	timestamp with time zone	null		
+documents	deleted_at	timestamp with time zone	null		
+documents	version	integer	not null	1	
+documents	created_by_type	text	not null	'user'::text	
+documents	created_by_id	uuid	null		
+documents	origin	text	not null	'native'::text	
+documents	origin_source	text	null		
+documents	import_job_id	uuid	null		
+documents	scope_type	text	not null		
+documents	team_id	uuid	null		
+documents	project_id	uuid	null		
+documents	cycle_id	uuid	null		
+documents	customer_id	uuid	null		
+documents	parent_id	uuid	null		
+documents	title	text	not null	''::text	
+documents	icon	text	null		
+documents	sort_key	text	not null		
+documents	content_json	jsonb	null		
+documents	content_text	text	null		
+documents	content_seq	bigint	not null	0	
+documents	last_seq	bigint	not null	0	
+documents	snapshot_seq	bigint	not null	0	
+documents	collab_state	text	not null	'idle'::text	
+documents	status	text	not null	'active'::text	
+documents	visibility	text	not null	'internal'::text	
+documents	last_edited_by_id	uuid	null		
+documents	last_edited_at	timestamp with time zone	null		
+documents	is_folder	boolean	not null	false	
+documents	edit_lock_holder	uuid	null		
+documents	edit_lock_until	timestamp with time zone	null		
+documents	edit_lock_conn	text	null		
+documents	edit_lock_since	timestamp with time zone	null		
+documents	edit_lock_epoch	integer	not null	0	
+documents	edit_lock_idle_since	timestamp with time zone	null		
+documents	edit_lock_last_beat_at	timestamp with time zone	null		
+documents	content_version	bigint	not null	0	
+documents	content_mode	text	not null	'lock'::text	
+documents	mode_handover	text	null		
+documents	word_count	integer	not null	0	
+documents	search	tsvector	null	to_tsvector('simple'::regconfig, ((title || ' '::text) || COALESCE(content_text, ''::text)))	generated
+favorite_folders	id	uuid	not null		
+favorite_folders	workspace_id	uuid	not null		
+favorite_folders	created_at	timestamp with time zone	not null	now()	
+favorite_folders	updated_at	timestamp with time zone	not null	now()	
+favorite_folders	user_id	uuid	not null		
+favorite_folders	name	text	not null		
+favorite_folders	sort_key	text	not null		
+favorites	id	uuid	not null		
+favorites	workspace_id	uuid	not null		
+favorites	created_at	timestamp with time zone	not null	now()	
+favorites	updated_at	timestamp with time zone	not null	now()	
+favorites	user_id	uuid	not null		
+favorites	target_type	text	not null		
+favorites	target_id	uuid	not null		
+favorites	sort_key	text	not null		
+favorites	folder_id	uuid	null		
+initiative_updates	id	uuid	not null		
+initiative_updates	workspace_id	uuid	not null		
+initiative_updates	created_at	timestamp with time zone	not null	now()	
+initiative_updates	updated_at	timestamp with time zone	not null	now()	
+initiative_updates	created_by_type	text	not null	'user'::text	
+initiative_updates	created_by_id	uuid	null		
+initiative_updates	deleted_at	timestamp with time zone	null		
+initiative_updates	initiative_id	uuid	not null		
+initiative_updates	author_id	uuid	not null		
+initiative_updates	health	text	not null		
+initiative_updates	body_json	jsonb	not null		
+initiative_updates	body_text	text	not null		
+initiative_updates	scope_snapshot	jsonb	not null	'{}'::jsonb	
+initiative_updates	is_system	boolean	not null	false	
+initiative_updates	edited_at	timestamp with time zone	null		
+initiative_updates	search	tsvector	null	to_tsvector('simple'::regconfig, body_text)	generated
+initiatives	id	uuid	not null		
+initiatives	workspace_id	uuid	not null		
+initiatives	created_at	timestamp with time zone	not null	now()	
+initiatives	updated_at	timestamp with time zone	not null	now()	
+initiatives	archived_at	timestamp with time zone	null		
+initiatives	deleted_at	timestamp with time zone	null		
+initiatives	version	integer	not null	1	
+initiatives	created_by_type	text	not null	'user'::text	
+initiatives	created_by_id	uuid	null		
+initiatives	origin	text	not null	'native'::text	
+initiatives	origin_source	text	null		
+initiatives	import_job_id	uuid	null		
+initiatives	name	text	not null		
+initiatives	slug	text	not null		
+initiatives	summary	text	null		
+initiatives	description_json	jsonb	null		
+initiatives	description_text	text	null		
+initiatives	status	text	not null	'planned'::text	
+initiatives	priority	smallint	not null	0	
+initiatives	priority_sort	smallint	null	CASE WHEN (priority = 0) THEN 5 ELSE (priority)::integer END	generated
+initiatives	health	text	null		
+initiatives	owner_id	uuid	null		
+initiatives	start_date	date	null		
+initiatives	target_date	date	null		
+initiatives	started_at	timestamp with time zone	null		
+initiatives	completed_at	timestamp with time zone	null		
+initiatives	canceled_at	timestamp with time zone	null		
+initiatives	icon	text	null		
+initiatives	color	text	null		
+initiatives	sort_key	text	not null		
+initiatives	latest_update_id	uuid	null		
+initiatives	latest_update_at	timestamp with time zone	null		
+initiatives	search	tsvector	null	to_tsvector('simple'::regconfig, ((((COALESCE(name, ''::text) || ' '::text) || COALESCE(summary, ''::text)) || ' '::text) || COALESCE(description_text, ''::text)))	generated
+issue_versions	id	uuid	not null	gen_random_uuid()	
+issue_versions	workspace_id	uuid	not null		
+issue_versions	issue_id	uuid	not null		
+issue_versions	version_id	uuid	not null		
+issue_versions	kind	text	not null		
+issue_versions	added_at	timestamp with time zone	not null	now()	
+issue_versions	added_by_id	uuid	null		
+kb_article_stats_daily	id	uuid	not null	gen_random_uuid()	
+kb_article_stats_daily	workspace_id	uuid	not null		
+kb_article_stats_daily	article_id	uuid	not null		
+kb_article_stats_daily	stat_date	date	not null		
+kb_article_stats_daily	channel	text	not null		
+kb_article_stats_daily	views	integer	not null	0	
+kb_article_stats_daily	unique_viewers	integer	not null	0	
+kb_article_stats_daily	helpful_yes	integer	not null	0	
+kb_article_stats_daily	helpful_no	integer	not null	0	
+kb_article_stats_daily	search_clicks	integer	not null	0	
+kb_article_stats_daily	deflected	integer	not null	0	
+kb_article_stats_daily	inserted_in_replies	integer	not null	0	
+kb_article_versions	id	uuid	not null		
+kb_article_versions	workspace_id	uuid	not null		
+kb_article_versions	created_at	timestamp with time zone	not null	now()	
+kb_article_versions	article_id	uuid	not null		
+kb_article_versions	version_no	integer	not null		
+kb_article_versions	state	text	not null		
+kb_article_versions	title	text	not null		
+kb_article_versions	summary	text	null		
+kb_article_versions	body_json	jsonb	not null		
+kb_article_versions	body_text	text	not null		
+kb_article_versions	category_id	uuid	null		
+kb_article_versions	audience	text	not null		
+kb_article_versions	author_id	uuid	null		
+kb_article_versions	reviewer_id	uuid	null		
+kb_article_versions	review_state	text	null		
+kb_article_versions	review_comment	text	null		
+kb_article_versions	change_note	text	null		
+kb_article_versions	machine_translated	boolean	not null	false	
+kb_article_versions	source_version_id	uuid	null		
+kb_article_versions	review_hash	text	null		
+kb_article_versions	reviewed_human	boolean	not null	false	
+kb_articles	id	uuid	not null		
+kb_articles	workspace_id	uuid	not null		
+kb_articles	created_at	timestamp with time zone	not null	now()	
+kb_articles	updated_at	timestamp with time zone	not null	now()	
+kb_articles	archived_at	timestamp with time zone	null		
+kb_articles	deleted_at	timestamp with time zone	null		
+kb_articles	version	integer	not null	1	
+kb_articles	created_by_type	text	not null	'user'::text	
+kb_articles	created_by_id	uuid	null		
+kb_articles	category_id	uuid	null		
+kb_articles	translation_group_id	uuid	not null		
+kb_articles	language	text	not null		
+kb_articles	slug	text	not null		
+kb_articles	audience	text	not null	'internal'::text	
+kb_articles	status	text	not null	'draft'::text	
+kb_articles	title	text	not null	''::text	
+kb_articles	summary	text	null		
+kb_articles	body_json	jsonb	null		
+kb_articles	body_text	text	null		
+kb_articles	tags	text[]	not null	'{}'::text[]	
+kb_articles	search_config	regconfig	not null	'simple'::regconfig	
+kb_articles	search	tsvector	null	((setweight(to_tsvector(search_config, COALESCE(title, ''::text)), 'A'::"char") || setweight(to_tsvector(search_config, COALESCE(summary, ''::text)), 'B'::"char")) || setweight(to_tsvector(search_config, COALESCE(body_text, ''::text)), 'C'::"char"))	generated
+kb_articles	published_version_id	uuid	null		
+kb_articles	draft_version_id	uuid	null		
+kb_articles	published_at	timestamp with time zone	null		
+kb_articles	scheduled_publish_at	timestamp with time zone	null		
+kb_articles	owner_id	uuid	null		
+kb_articles	review_due_at	timestamp with time zone	null		
+kb_articles	is_machine_translated_draft	boolean	not null	false	
+kb_articles	source_article_id	uuid	null		
+kb_articles	view_count	bigint	not null	0	
+kb_articles	helpful_yes	integer	not null	0	
+kb_articles	helpful_no	integer	not null	0	
+kb_articles	etag	text	not null		
+kb_audience_scopes	id	uuid	not null		
+kb_audience_scopes	workspace_id	uuid	not null		
+kb_audience_scopes	created_at	timestamp with time zone	not null	now()	
+kb_audience_scopes	updated_at	timestamp with time zone	not null	now()	
+kb_audience_scopes	target_type	text	not null		
+kb_audience_scopes	target_id	uuid	not null		
+kb_audience_scopes	scope_type	text	not null		
+kb_audience_scopes	scope_id	uuid	not null		
+kb_categories	id	uuid	not null		
+kb_categories	workspace_id	uuid	not null		
+kb_categories	created_at	timestamp with time zone	not null	now()	
+kb_categories	updated_at	timestamp with time zone	not null	now()	
+kb_categories	archived_at	timestamp with time zone	null		
+kb_categories	deleted_at	timestamp with time zone	null		
+kb_categories	version	integer	not null	1	
+kb_categories	parent_id	uuid	null		
+kb_categories	slug	text	not null		
+kb_categories	language	text	not null		
+kb_categories	translation_group_id	uuid	null		
+kb_categories	name	text	not null		
+kb_categories	description	text	null		
+kb_categories	icon	text	null		
+kb_categories	audience	text	not null	'public'::text	
+kb_categories	sort_key	text	not null		
+kb_categories	article_count	integer	not null	0	
+kb_categories	path	text	not null		
+kb_categories	depth	smallint	not null	1	
+kb_daily_stats	id	uuid	not null	gen_random_uuid()	
+kb_daily_stats	workspace_id	uuid	not null		
+kb_daily_stats	stat_date	date	not null		
+kb_daily_stats	language	text	not null		
+kb_daily_stats	channel	text	not null		
+kb_daily_stats	searches	integer	not null	0	
+kb_daily_stats	searches_no_result	integer	not null	0	
+kb_daily_stats	suggestions_shown	integer	not null	0	
+kb_daily_stats	deflected	integer	not null	0	
+kb_daily_stats	tickets_after_suggestion	integer	not null	0	
+kb_deflections	id	uuid	not null		
+kb_deflections	workspace_id	uuid	not null		
+kb_deflections	created_at	timestamp with time zone	not null	now()	
+kb_deflections	session_hash	bytea	null		
+kb_deflections	user_id	uuid	null		
+kb_deflections	suggested_article_ids	uuid[]	not null		
+kb_deflections	shown_at	timestamp with time zone	not null	now()	
+kb_deflections	outcome	text	not null	'shown'::text	
+kb_deflections	article_id	uuid	null		
+kb_deflections	issue_id	uuid	null		
+kb_deflections	query_text	text	null		
+kb_feedback	id	uuid	not null		
+kb_feedback	workspace_id	uuid	not null		
+kb_feedback	created_at	timestamp with time zone	not null	now()	
+kb_feedback	article_id	uuid	not null		
+kb_feedback	helpful	boolean	not null		
+kb_feedback	comment	text	null		
+kb_feedback	user_id	uuid	null		
+kb_feedback	session_hash	bytea	null		
+kb_feedback	channel	text	not null		
+kb_feedback	language	text	null		
+kb_feedback	article_version_id	uuid	null		
+kb_feedback	handled_at	timestamp with time zone	null		
+kb_search_log	id	uuid	not null		
+kb_search_log	workspace_id	uuid	not null		
+kb_search_log	created_at	timestamp with time zone	not null	now()	
+kb_search_log	query	text	not null		
+kb_search_log	normalized_query	text	not null		
+kb_search_log	language	text	null		
+kb_search_log	channel	text	not null		
+kb_search_log	result_count	integer	not null		
+kb_search_log	clicked_article_id	uuid	null		
+kb_search_log	user_id	uuid	null		
+kb_search_log	session_hash	bytea	null		
+kb_sites	id	uuid	not null		
+kb_sites	workspace_id	uuid	not null		
+kb_sites	created_at	timestamp with time zone	not null	now()	
+kb_sites	updated_at	timestamp with time zone	not null	now()	
+kb_sites	version	integer	not null	1	
+kb_sites	is_public_enabled	boolean	not null	false	
+kb_sites	public_slug	text	not null		
+kb_sites	custom_domain	text	null		
+kb_sites	domain_verified_at	timestamp with time zone	null		
+kb_sites	domain_txt_token	text	null		
+kb_sites	domain_check_at	timestamp with time zone	null		
+kb_sites	domain_status	text	not null	'none'::text	
+kb_sites	renderer_state	jsonb	not null	'{}'::jsonb	
+kb_sites	default_language	text	not null	'en'::text	
+kb_sites	enabled_languages	text[]	not null	'{en}'::text[]	
+kb_sites	seo	jsonb	not null	'{}'::jsonb	
+kb_sites	content_version	bigint	not null	0	
+kb_sites	layout	jsonb	not null	'{}'::jsonb	
+kb_translation_groups	id	uuid	not null		
+kb_translation_groups	workspace_id	uuid	not null		
+kb_translation_groups	created_at	timestamp with time zone	not null	now()	
+kb_translation_groups	updated_at	timestamp with time zone	not null	now()	
+kb_translation_groups	default_language	text	not null		
+kb_translation_groups	kind	text	not null		
+member_capacity	id	uuid	not null		
+member_capacity	workspace_id	uuid	not null		
+member_capacity	created_at	timestamp with time zone	not null	now()	
+member_capacity	updated_at	timestamp with time zone	not null	now()	
+member_capacity	cycle_id	uuid	not null		
+member_capacity	user_id	uuid	not null		
+member_capacity	capacity	numeric(8,2)	not null		
+member_capacity	unit	text	not null		
+member_capacity	availability_pct	smallint	not null	100	
+member_capacity	time_off_days	numeric(4,1)	not null	0	
+member_capacity	note	text	null		
+member_capacity	set_by_id	uuid	null		
+member_capacity	auto_copied	boolean	not null	false	
+milestones	id	uuid	not null		
+milestones	workspace_id	uuid	not null		
+milestones	created_at	timestamp with time zone	not null	now()	
+milestones	updated_at	timestamp with time zone	not null	now()	
+milestones	archived_at	timestamp with time zone	null		
+milestones	deleted_at	timestamp with time zone	null		
+milestones	created_by_type	text	not null	'user'::text	
+milestones	created_by_id	uuid	null		
+milestones	project_id	uuid	not null		
+milestones	name	text	not null		
+milestones	description_text	text	null		
+milestones	target_date	date	null		
+milestones	sort_key	text	not null		
+milestones	scope_count	integer	not null	0	
+milestones	completed_count	integer	not null	0	
+milestones	scope_estimate	numeric(12,2)	not null	0	
+milestones	completed_estimate	numeric(12,2)	not null	0	
+milestones	progress_pct	numeric(5,2)	not null	0	
+milestones	restricted_count	integer	not null	0	
+milestones	completed_at	timestamp with time zone	null		
+planning_events	id	uuid	not null		
+planning_events	created_at	timestamp with time zone	not null	now()	
+planning_events	workspace_id	uuid	not null		
+planning_events	entity_kind	text	not null		
+planning_events	entity_id	uuid	not null		
+planning_events	event_type	text	not null		
+planning_events	actor_type	text	not null		
+planning_events	actor_id	uuid	null		
+planning_events	change_group_id	uuid	not null		
+planning_events	sync_id	bigint	not null		
+planning_events	visibility	text	not null	'internal'::text	
+planning_events	payload	jsonb	not null		
+project_dependencies	id	uuid	not null		
+project_dependencies	workspace_id	uuid	not null		
+project_dependencies	created_at	timestamp with time zone	not null	now()	
+project_dependencies	updated_at	timestamp with time zone	not null	now()	
+project_dependencies	created_by_type	text	not null	'user'::text	
+project_dependencies	created_by_id	uuid	null		
+project_dependencies	blocker_project_id	uuid	not null		
+project_dependencies	blocked_project_id	uuid	not null		
+project_dependencies	anchor_blocker	text	not null	'end'::text	
+project_dependencies	anchor_blocked	text	not null	'start'::text	
+project_label_assignments	id	uuid	not null	gen_random_uuid()	
+project_label_assignments	workspace_id	uuid	not null		
+project_label_assignments	project_id	uuid	not null		
+project_label_assignments	label_id	uuid	not null		
+project_label_assignments	added_at	timestamp with time zone	not null	now()	
+project_labels	id	uuid	not null		
+project_labels	workspace_id	uuid	not null		
+project_labels	created_at	timestamp with time zone	not null	now()	
+project_labels	updated_at	timestamp with time zone	not null	now()	
+project_labels	name	text	not null		
+project_labels	color	text	not null	'#888888'::text	
+project_labels	applies_to	text[]	not null	'{project}'::text[]	
+project_labels	description	text	null		
+project_labels	sort_key	text	not null		
+project_labels	archived_at	timestamp with time zone	null		
+project_members	id	uuid	not null	gen_random_uuid()	
+project_members	workspace_id	uuid	not null		
+project_members	project_id	uuid	not null		
+project_members	user_id	uuid	not null		
+project_members	added_by_id	uuid	null		
+project_members	added_at	timestamp with time zone	not null	now()	
+project_resources	id	uuid	not null		
+project_resources	workspace_id	uuid	not null		
+project_resources	created_at	timestamp with time zone	not null	now()	
+project_resources	updated_at	timestamp with time zone	not null	now()	
+project_resources	created_by_type	text	not null	'user'::text	
+project_resources	created_by_id	uuid	null		
+project_resources	project_id	uuid	not null		
+project_resources	kind	text	not null		
+project_resources	title	text	not null		
+project_resources	url	text	null		
+project_resources	file_id	uuid	null		
+project_resources	sort_key	text	not null		
+project_snapshots	id	uuid	not null	gen_random_uuid()	
+project_snapshots	workspace_id	uuid	not null		
+project_snapshots	project_id	uuid	not null		
+project_snapshots	snapshot_date	date	not null		
+project_snapshots	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+project_snapshots	scope_count	integer	not null	0	
+project_snapshots	started_count	integer	not null	0	
+project_snapshots	completed_count	integer	not null	0	
+project_snapshots	canceled_count	integer	not null	0	
+project_snapshots	scope_estimate	numeric(12,2)	not null	0	
+project_snapshots	completed_estimate	numeric(12,2)	not null	0	
+project_snapshots	target_date	date	null		
+project_snapshots	created_at	timestamp with time zone	not null	now()	
+project_subscribers	id	uuid	not null	gen_random_uuid()	
+project_subscribers	workspace_id	uuid	not null		
+project_subscribers	project_id	uuid	not null		
+project_subscribers	user_id	uuid	not null		
+project_subscribers	source	text	not null	'manual'::text	
+project_subscribers	created_at	timestamp with time zone	not null	now()	
+project_teams	id	uuid	not null	gen_random_uuid()	
+project_teams	workspace_id	uuid	not null		
+project_teams	project_id	uuid	not null		
+project_teams	team_id	uuid	not null		
+project_teams	is_primary	boolean	not null	false	
+project_teams	added_at	timestamp with time zone	not null	now()	
+project_templates	id	uuid	not null		
+project_templates	workspace_id	uuid	not null		
+project_templates	created_at	timestamp with time zone	not null	now()	
+project_templates	updated_at	timestamp with time zone	not null	now()	
+project_templates	archived_at	timestamp with time zone	null		
+project_templates	deleted_at	timestamp with time zone	null		
+project_templates	version	integer	not null	1	
+project_templates	created_by_type	text	not null	'user'::text	
+project_templates	created_by_id	uuid	null		
+project_templates	name	text	not null		
+project_templates	description	text	null		
+project_templates	team_id	uuid	null		
+project_templates	definition	jsonb	not null		
+project_templates	definition_schema_version	smallint	not null	1	
+project_templates	is_default	boolean	not null	false	
+project_templates	sort_key	text	not null		
+project_updates	id	uuid	not null		
+project_updates	workspace_id	uuid	not null		
+project_updates	created_at	timestamp with time zone	not null	now()	
+project_updates	updated_at	timestamp with time zone	not null	now()	
+project_updates	created_by_type	text	not null	'user'::text	
+project_updates	created_by_id	uuid	null		
+project_updates	deleted_at	timestamp with time zone	null		
+project_updates	project_id	uuid	not null		
+project_updates	author_id	uuid	not null		
+project_updates	health	text	not null		
+project_updates	body_json	jsonb	not null		
+project_updates	body_text	text	not null		
+project_updates	scope_snapshot	jsonb	not null	'{}'::jsonb	
+project_updates	is_system	boolean	not null	false	
+project_updates	edited_at	timestamp with time zone	null		
+project_updates	search	tsvector	null	to_tsvector('simple'::regconfig, body_text)	generated
+projects	id	uuid	not null		
+projects	workspace_id	uuid	not null		
+projects	created_at	timestamp with time zone	not null	now()	
+projects	updated_at	timestamp with time zone	not null	now()	
+projects	archived_at	timestamp with time zone	null		
+projects	deleted_at	timestamp with time zone	null		
+projects	version	integer	not null	1	
+projects	created_by_type	text	not null	'user'::text	
+projects	created_by_id	uuid	null		
+projects	origin	text	not null	'native'::text	
+projects	origin_source	text	null		
+projects	import_job_id	uuid	null		
+projects	name	text	not null		
+projects	slug	text	not null		
+projects	summary	text	null		
+projects	description_json	jsonb	null		
+projects	description_text	text	null		
+projects	status_id	uuid	not null		
+projects	status_category	text	not null	'backlog'::text	
+projects	converted_from_issue_id	uuid	null		
+projects	health	text	null		
+projects	health_source	text	not null	'manual'::text	
+projects	priority	smallint	not null	0	
+projects	priority_sort	smallint	null	CASE WHEN (priority = 0) THEN 5 ELSE (priority)::integer END	generated
+projects	lead_id	uuid	null		
+projects	start_date	date	null		
+projects	target_date	date	null		
+projects	started_at	timestamp with time zone	null		
+projects	completed_at	timestamp with time zone	null		
+projects	canceled_at	timestamp with time zone	null		
+projects	icon	text	null		
+projects	color	text	null		
+projects	sort_key	text	not null		
+projects	template_id	uuid	null		
+projects	visibility	text	not null	'internal'::text	
+projects	custom	jsonb	not null	'{}'::jsonb	
+projects	progress_basis	text	null		
+projects	scope_count	integer	not null	0	
+projects	started_count	integer	not null	0	
+projects	completed_count	integer	not null	0	
+projects	canceled_count	integer	not null	0	
+projects	scope_estimate	numeric(12,2)	not null	0	
+projects	completed_estimate	numeric(12,2)	not null	0	
+projects	progress_pct	numeric(5,2)	not null	0	
+projects	progress_updated_at	timestamp with time zone	null		
+projects	restricted_count	integer	not null	0	
+projects	latest_update_id	uuid	null		
+projects	latest_update_at	timestamp with time zone	null		
+projects	search	tsvector	null	to_tsvector('simple'::regconfig, ((((COALESCE(name, ''::text) || ' '::text) || COALESCE(summary, ''::text)) || ' '::text) || COALESCE(description_text, ''::text)))	generated
+recent_items	id	uuid	not null	gen_random_uuid()	
+recent_items	workspace_id	uuid	not null		
+recent_items	user_id	uuid	not null		
+recent_items	target_type	text	not null		
+recent_items	target_id	uuid	not null		
+recent_items	visited_at	timestamp with time zone	not null	now()	
+recent_items	visit_count	integer	not null	1	
+recent_searches	id	uuid	not null		
+recent_searches	workspace_id	uuid	not null		
+recent_searches	created_at	timestamp with time zone	not null	now()	
+recent_searches	user_id	uuid	not null		
+recent_searches	query	text	not null		
+recent_searches	filters	jsonb	null		
+recent_searches	result_count	integer	null		
+release_pipelines	id	uuid	not null		
+release_pipelines	workspace_id	uuid	not null		
+release_pipelines	created_at	timestamp with time zone	not null	now()	
+release_pipelines	updated_at	timestamp with time zone	not null	now()	
+release_pipelines	archived_at	timestamp with time zone	null		
+release_pipelines	deleted_at	timestamp with time zone	null		
+release_pipelines	version	integer	not null	1	
+release_pipelines	created_by_type	text	not null	'user'::text	
+release_pipelines	created_by_id	uuid	null		
+release_pipelines	name	text	not null		
+release_pipelines	kind	text	not null		
+release_pipelines	scope_type	text	not null		
+release_pipelines	team_id	uuid	null		
+release_pipelines	project_id	uuid	null		
+release_pipelines	stages	jsonb	not null	'[]'::jsonb	
+release_pipelines	is_active	boolean	not null	true	
+release_pipelines	sort_key	text	not null		
+releases	id	uuid	not null		
+releases	workspace_id	uuid	not null		
+releases	created_at	timestamp with time zone	not null	now()	
+releases	updated_at	timestamp with time zone	not null	now()	
+releases	created_by_type	text	not null	'user'::text	
+releases	created_by_id	uuid	null		
+releases	version_id	uuid	not null		
+releases	status	text	not null	'draft'::text	
+releases	title	text	not null		
+releases	notes_json	jsonb	null		
+releases	notes_text	text	null		
+releases	generator_config	jsonb	not null	'{}'::jsonb	
+releases	audience	text	not null	'internal'::text	
+releases	slug	text	not null		
+releases	published_at	timestamp with time zone	null		
+releases	published_by_id	uuid	null		
+releases	publish_seq	integer	not null	0	
+releases	announce	jsonb	not null	'{}'::jsonb	
+releases	announced_at	timestamp with time zone	null		
+releases	version	integer	not null	1	
+releases	search	tsvector	null	to_tsvector('simple'::regconfig, ((COALESCE(title, ''::text) || ' '::text) || COALESCE(notes_text, ''::text)))	generated
+saved_view_pins	id	uuid	not null		
+saved_view_pins	workspace_id	uuid	not null		
+saved_view_pins	created_at	timestamp with time zone	not null	now()	
+saved_view_pins	updated_at	timestamp with time zone	not null	now()	
+saved_view_pins	saved_view_id	uuid	not null		
+saved_view_pins	pin_type	text	not null		
+saved_view_pins	team_id	uuid	null		
+saved_view_pins	user_id	uuid	null		
+saved_view_pins	sort_key	text	not null		
+saved_view_shares	id	uuid	not null		
+saved_view_shares	workspace_id	uuid	not null		
+saved_view_shares	created_at	timestamp with time zone	not null	now()	
+saved_view_shares	updated_at	timestamp with time zone	not null	now()	
+saved_view_shares	created_by_type	text	not null	'user'::text	
+saved_view_shares	created_by_id	uuid	null		
+saved_view_shares	saved_view_id	uuid	not null		
+saved_view_shares	target_type	text	not null		
+saved_view_shares	target_id	uuid	null		
+saved_view_shares	permission	text	not null	'view'::text	
+saved_view_shares	expires_at	timestamp with time zone	null		
+saved_view_subscription_seen	id	uuid	not null	gen_random_uuid()	
+saved_view_subscription_seen	workspace_id	uuid	not null		
+saved_view_subscription_seen	subscription_id	uuid	not null		
+saved_view_subscription_seen	entity_id	uuid	not null		
+saved_view_subscription_seen	first_matched_at	timestamp with time zone	not null	now()	
+saved_view_subscription_seen	notified_at	timestamp with time zone	null		
+saved_view_subscriptions	id	uuid	not null		
+saved_view_subscriptions	workspace_id	uuid	not null		
+saved_view_subscriptions	created_at	timestamp with time zone	not null	now()	
+saved_view_subscriptions	updated_at	timestamp with time zone	not null	now()	
+saved_view_subscriptions	saved_view_id	uuid	not null		
+saved_view_subscriptions	user_id	uuid	not null		
+saved_view_subscriptions	channels	jsonb	not null	'{"inbox": true}'::jsonb	
+saved_view_subscriptions	delivery	text	not null	'instant'::text	
+saved_view_subscriptions	last_checked_at	timestamp with time zone	not null	now()	
+saved_view_subscriptions	next_check_at	timestamp with time zone	not null	now()	
+saved_view_subscriptions	is_paused	boolean	not null	false	
+saved_view_subscriptions	last_match_sync_id	bigint	not null	0	
+saved_view_subscriptions	error_count	integer	not null	0	
+saved_view_subscriptions	last_error	text	null		
+saved_view_user_state	id	uuid	not null	gen_random_uuid()	
+saved_view_user_state	workspace_id	uuid	not null		
+saved_view_user_state	saved_view_id	uuid	not null		
+saved_view_user_state	user_id	uuid	not null		
+saved_view_user_state	display	jsonb	not null		
+saved_view_user_state	display_schema_version	smallint	not null	1	
+saved_view_user_state	collapsed_groups	jsonb	not null	'[]'::jsonb	
+saved_view_user_state	version	integer	not null	1	
+saved_view_user_state	created_at	timestamp with time zone	not null	now()	
+saved_view_user_state	updated_at	timestamp with time zone	not null	now()	
+saved_view_versions	id	uuid	not null	gen_random_uuid()	
+saved_view_versions	workspace_id	uuid	not null		
+saved_view_versions	saved_view_id	uuid	not null		
+saved_view_versions	version_no	integer	not null		
+saved_view_versions	name	text	not null		
+saved_view_versions	filter	jsonb	not null		
+saved_view_versions	filter_schema_version	smallint	not null	1	
+saved_view_versions	display	jsonb	not null		
+saved_view_versions	display_schema_version	smallint	not null	1	
+saved_view_versions	query_text	text	null		
+saved_view_versions	changed_by_id	uuid	null		
+saved_view_versions	change_note	text	null		
+saved_view_versions	created_at	timestamp with time zone	not null	now()	
+saved_views	id	uuid	not null		
+saved_views	workspace_id	uuid	not null		
+saved_views	created_at	timestamp with time zone	not null	now()	
+saved_views	updated_at	timestamp with time zone	not null	now()	
+saved_views	archived_at	timestamp with time zone	null		
+saved_views	deleted_at	timestamp with time zone	null		
+saved_views	version	integer	not null	1	
+saved_views	created_by_type	text	not null	'user'::text	
+saved_views	created_by_id	uuid	null		
+saved_views	entity_type	text	not null		
+saved_views	scope	text	not null		
+saved_views	owner_id	uuid	not null		
+saved_views	team_id	uuid	null		
+saved_views	name	text	not null		
+saved_views	description	text	null		
+saved_views	icon	text	null		
+saved_views	color	text	null		
+saved_views	filter	jsonb	not null	'{}'::jsonb	
+saved_views	filter_schema_version	smallint	not null	1	
+saved_views	query_text	text	null		
+saved_views	display	jsonb	not null	'{}'::jsonb	
+saved_views	display_schema_version	smallint	not null	1	
+saved_views	insights	jsonb	null		
+saved_views	is_system	boolean	not null	false	
+saved_views	system_key	text	null		
+saved_views	customer_visible	boolean	not null	false	
+saved_views	sort_key	text	not null		
+saved_views	last_version_no	integer	not null	1	
+saved_views	last_run_ms	integer	null		
+saved_views	last_run_at	timestamp with time zone	null		
+saved_views	search	tsvector	null	to_tsvector('simple'::regconfig, ((COALESCE(name, ''::text) || ' '::text) || COALESCE(description, ''::text)))	generated
+share_links	id	uuid	not null		
+share_links	workspace_id	uuid	not null		
+share_links	created_at	timestamp with time zone	not null	now()	
+share_links	updated_at	timestamp with time zone	not null	now()	
+share_links	created_by_type	text	not null	'user'::text	
+share_links	created_by_id	uuid	null		
+share_links	target_type	text	not null		
+share_links	target_id	uuid	null		
+share_links	purpose	text	not null	'share'::text	
+share_links	token_hash	bytea	not null		
+share_links	token_prefix	text	not null		
+share_links	mode	text	not null	'live'::text	
+share_links	permission_ceiling	text	not null	'view'::text	
+share_links	restrict_customer_id	uuid	null		
+share_links	restrict_mode	text	not null	'visibility'::text	
+share_links	config	jsonb	not null	'{}'::jsonb	
+share_links	expires_at	timestamp with time zone	not null		
+share_links	revoked_at	timestamp with time zone	null		
+share_links	revoked_by_id	uuid	null		
+share_links	snapshot_file_id	uuid	null		
+share_links	snapshot_refreshed_at	timestamp with time zone	null		
+share_links	snapshot_refresh_interval_s	integer	null		
+share_links	access_count	bigint	not null	0	
+share_links	last_accessed_at	timestamp with time zone	null		
+sla_stats_daily	id	uuid	not null	gen_random_uuid()	
+sla_stats_daily	workspace_id	uuid	not null		
+sla_stats_daily	stat_date	date	not null		
+sla_stats_daily	metric	text	not null		
+sla_stats_daily	team_id	uuid	not null		
+sla_stats_daily	policy_id	uuid	not null		
+sla_stats_daily	priority	smallint	not null		
+sla_stats_daily	customer_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+sla_stats_daily	security_level_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+sla_stats_daily	assignee_id	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+sla_stats_daily	started_count	integer	not null	0	
+sla_stats_daily	met_count	integer	not null	0	
+sla_stats_daily	met_late_count	integer	not null	0	
+sla_stats_daily	breached_count	integer	not null	0	
+sla_stats_daily	at_risk_count	integer	not null	0	
+sla_stats_daily	stopped_count	integer	not null	0	
+sla_stats_daily	elapsed_sum_s	bigint	not null	0	
+sla_stats_daily	target_sum_s	bigint	not null	0	
+sla_stats_daily	paused_sum_s	bigint	not null	0	
+sla_stats_daily	elapsed_hist	integer[]	not null		
+sla_stats_daily	computed_at	timestamp with time zone	not null	now()	
+versions	id	uuid	not null		
+versions	workspace_id	uuid	not null		
+versions	created_at	timestamp with time zone	not null	now()	
+versions	updated_at	timestamp with time zone	not null	now()	
+versions	archived_at	timestamp with time zone	null		
+versions	deleted_at	timestamp with time zone	null		
+versions	version	integer	not null	1	
+versions	created_by_type	text	not null	'user'::text	
+versions	created_by_id	uuid	null		
+versions	origin	text	not null	'native'::text	
+versions	origin_source	text	null		
+versions	import_job_id	uuid	null		
+versions	scope_type	text	not null		
+versions	team_id	uuid	null		
+versions	project_id	uuid	null		
+versions	name	text	not null		
+versions	description_text	text	null		
+versions	state	text	not null	'planned'::text	
+versions	start_date	date	null		
+versions	release_date	date	null		
+versions	released_at	timestamp with time zone	null		
+versions	sort_key	text	not null		
+versions	issue_count	integer	not null	0	
+versions	fixed_count	integer	not null	0	
+versions	done_count	integer	not null	0	
+versions	unresolved_count	integer	not null	0	
+versions	restricted_count	integer	not null	0	
+versions	pipeline_id	uuid	null		

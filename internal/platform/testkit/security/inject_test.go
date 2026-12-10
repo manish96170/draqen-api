@@ -17,9 +17,9 @@ import (
 var sortAllow = map[string]string{"title": "title", "created_at": "created_at", "id": "id"}
 
 var corpus = []string{
-	`' OR '1'='1`, `' OR 1=1 --`, `'; DROP TABLE public.issues; --`, `"; DROP TABLE issues; --`, `\'; SELECT pg_sleep(5); --`,
-	`') UNION SELECT id::text FROM public.issues --`, `%`, `_`, `\`, "t-issues-\x00", `$1`, `${jndi}`, `1; SELECT 1`, `workspace_id = '` + wsA + `'`,
-	`/*`, `*/`, `‘ OR ‘1’=’1`, strings.Repeat("A", 4096), `title`, `t-issues-` + wsA[:2], `NULL`, `E'\\x27'`,
+	`' OR '1'='1`, `' OR 1=1 --`, `'; DROP TABLE public.tickets; --`, `"; DROP TABLE tickets; --`, `\'; SELECT pg_sleep(5); --`,
+	`') UNION SELECT id::text FROM public.tickets --`, `%`, `_`, `\`, "t-tickets-\x00", `$1`, `${jndi}`, `1; SELECT 1`, `workspace_id = '` + wsA + `'`,
+	`/*`, `*/`, `‘ OR ‘1’=’1`, strings.Repeat("A", 4096), `title`, `t-tickets-` + wsA[:2], `NULL`, `E'\\x27'`,
 }
 
 // safeList is the sanctioned shape: filter value bound, sort column from an allow-list, cursor id bound as a typed uuid.
@@ -31,13 +31,13 @@ func safeList(order, dir, filter, afterID string) (string, []any) {
 	if dir != "desc" {
 		dir = "asc"
 	}
-	q := `SELECT id::text, title FROM public.issues WHERE title = $1 AND ($2 = '' OR id > $2::uuid) ORDER BY ` + col + ` ` + dir + `, id`
+	q := `SELECT id::text, title FROM public.tickets WHERE title = $1 AND ($2 = '' OR id > $2::uuid) ORDER BY ` + col + ` ` + dir + `, id`
 	return q, []any{filter, afterID}
 }
 
 // vulnerableList is the planted bug: the value is pasted into the text.
 func vulnerableList(order, dir, filter, afterID string) (string, []any) {
-	return `SELECT id::text, title FROM public.issues WHERE title = '` + filter + `' ORDER BY ` + order + ` ` + dir, nil
+	return `SELECT id::text, title FROM public.tickets WHERE title = '` + filter + `' ORDER BY ` + order + ` ` + dir, nil
 }
 
 // outcome rules per position. A bound value may be refused by the server as a value (invalid uuid 22P02, NUL byte 22021) but never reach
@@ -47,7 +47,7 @@ var valueRefusals = map[string]bool{"": true, "22P02": true, "22021": true}
 // injectionFailures runs every corpus entry as tenant B (filter, sort and cursor positions) against the expected outcome of that input
 // and returns what went wrong. An error is never a pass: only the listed refusals are accepted, and positive controls must return B's row.
 func injectionFailures(w world, build func(order, dir, filter, afterID string) (string, []any)) (fails []string) {
-	titleB, idA := w.titleB["issues"], w.idA["issues"]
+	titleB, idA := w.titleB["tickets"], w.idA["tickets"]
 	check := func(what, order, filter, after string, wantRows []int, refusals map[string]bool) {
 		q, args := build(order, "asc", filter, after)
 		var got []string
@@ -107,7 +107,7 @@ func TestInjectionCorpusOnFilterSortCursor(t *testing.T) {
 	if err := w.e.pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_class WHERE relname = 'issues'`).Scan(&n); err != nil || n != 1 {
 		t.Fatal("the issues table is gone")
 	}
-	if got, _ := count(w.e, wsA, `SELECT count(*) FROM public.issues`); got != 1 {
+	if got, _ := count(w.e, wsA, `SELECT count(*) FROM public.tickets`); got != 1 {
 		t.Fatalf("tenant A rows changed: %d", got)
 	}
 	if len(injectionFailures(w, vulnerableList)) == 0 {
@@ -132,7 +132,7 @@ func TestBrokenBuilderIsCaught(t *testing.T) {
 	if len(injectionFailures(w, broken)) == 0 {
 		t.Error("the corpus accepted a query builder that fails on every input")
 	}
-	q, args := safeList("title", "asc", w.titleB["issues"], "")
+	q, args := safeList("title", "asc", w.titleB["tickets"], "")
 	if n, err := count(w.e, wsB, `SELECT count(*) FROM (`+q+`) s`, args...); err != nil || n != 1 {
 		t.Errorf("positive control: the safe builder returned %d rows (%v), want tenant B's one row", n, err)
 	}

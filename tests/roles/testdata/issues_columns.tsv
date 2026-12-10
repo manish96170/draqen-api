@@ -1,0 +1,468 @@
+# table, column, type, nullability, default as pg_get_expr prints it, flag. Derived from data-model 02 section 3 (docs db/schema.json plus the DB fix pass and the owner-answer patches) by the unit author; one line per column.
+# Deviations from the generated schema (OPEN items of the PR): surrogate id columns on the ten tables without id (UNIQUE (workspace_id, id) is required by migrationlint); acceptance_criteria_text and
+# resolution_notes_text are separate columns (schema.json merges them into the _json row); security_levels.no_external_translation (D-F24-5, not in schema.json); issues has no storage_tier,
+# archive_manifest_id or tiered_at (archive feature, not in 02 section 3); issue_text_versions editor_type and editor_id are nullable (the table leaves them blank, an import or sync version has no
+# editor); created_at of issue_labels, issue_text_versions and mentions defaults to now().
+attachments	comment_id	uuid	null		
+attachments	created_at	timestamp with time zone	not null	now()	
+attachments	created_by_id	uuid	null		
+attachments	created_by_type	text	not null	'user'::text	
+attachments	deleted_at	timestamp with time zone	null		
+attachments	file_id	uuid	null		
+attachments	id	uuid	not null		
+attachments	import_job_id	uuid	null		
+attachments	issue_id	uuid	not null		
+attachments	kind	text	not null	'file'::text	
+attachments	origin	text	not null	'native'::text	
+attachments	origin_source	text	null		
+attachments	source	text	not null	'upload'::text	
+attachments	title	text	null		
+attachments	url	text	null		
+attachments	visibility	text	not null	'internal'::text	
+attachments	workspace_id	uuid	not null		
+checklist_items	assignee_id	uuid	null		
+checklist_items	converted_issue_id	uuid	null		
+checklist_items	created_at	timestamp with time zone	not null	now()	
+checklist_items	done_at	timestamp with time zone	null		
+checklist_items	done_by_id	uuid	null		
+checklist_items	id	uuid	not null		
+checklist_items	is_done	boolean	not null	false	
+checklist_items	issue_id	uuid	not null		
+checklist_items	sort_key	text	not null		collate_c
+checklist_items	text	text	not null		
+checklist_items	updated_at	timestamp with time zone	not null	now()	
+checklist_items	version	integer	not null	1	
+checklist_items	workspace_id	uuid	not null		
+comments	anchor_field	text	null		
+comments	anchor_mark_id	uuid	null		
+comments	anchor_quote	text	null		
+comments	anchor_state	text	null		
+comments	author_id	uuid	null		
+comments	author_type	text	not null	'user'::text	
+comments	body_json	jsonb	not null		
+comments	body_text	text	not null		
+comments	created_at	timestamp with time zone	not null	now()	
+comments	customer_seen_at	timestamp with time zone	null		
+comments	deleted_at	timestamp with time zone	null		
+comments	deleted_by_id	uuid	null		
+comments	deleted_by_type	text	null		
+comments	edited_at	timestamp with time zone	null		
+comments	email_message_id	uuid	null		
+comments	exposed_at	timestamp with time zone	null		
+comments	id	uuid	not null		
+comments	import_job_id	uuid	null		
+comments	issue_id	uuid	not null		
+comments	merged_from_issue_id	uuid	null		
+comments	origin	text	not null	'native'::text	
+comments	origin_source	text	null		
+comments	parent_comment_id	uuid	null		
+comments	resolved_at	timestamp with time zone	null		
+comments	resolved_by_id	uuid	null		
+comments	search	tsvector	not null		generated
+comments	sent_translation_json	jsonb	null		
+comments	sent_translation_lang	text	null		
+comments	sent_translation_provider	text	null		
+comments	source	text	not null	'web'::text	
+comments	source_lang	text	null		
+comments	updated_at	timestamp with time zone	not null	now()	
+comments	version	integer	not null	1	
+comments	visibility	text	not null		
+comments	workspace_id	uuid	not null		
+components	archived_at	timestamp with time zone	null		
+components	created_at	timestamp with time zone	not null	now()	
+components	default_assignee_id	uuid	null		
+components	description	text	null		
+components	id	uuid	not null		
+components	lead_id	uuid	null		
+components	name	text	not null		
+components	team_id	uuid	not null		
+components	updated_at	timestamp with time zone	not null	now()	
+components	version	integer	not null	1	
+components	workspace_id	uuid	not null		
+external_refs	connector_id	uuid	null		
+external_refs	created_at	timestamp with time zone	not null	now()	
+external_refs	entity_id	uuid	not null		
+external_refs	entity_type	text	not null		
+external_refs	external_id	text	not null		
+external_refs	external_key	text	null		
+external_refs	external_updated_at	timestamp with time zone	null		
+external_refs	external_url	text	null		
+external_refs	field_hashes	jsonb	null		
+external_refs	id	uuid	not null		
+external_refs	import_job_id	uuid	null		
+external_refs	kind	text	not null	'origin'::text	
+external_refs	last_synced_at	timestamp with time zone	null		
+external_refs	last_synced_hash	bytea	null		
+external_refs	redirect_until	timestamp with time zone	null		
+external_refs	source	text	not null		
+external_refs	sync_origin_tag	text	null		
+external_refs	updated_at	timestamp with time zone	not null	now()	
+external_refs	workspace_id	uuid	not null		
+files	created_at	timestamp with time zone	not null	now()	
+files	deleted_at	timestamp with time zone	null		
+files	extract_status	text	null		
+files	extracted_search	tsvector	null		
+files	extracted_text	text	null		
+files	filename	text	not null		
+files	height	integer	null		
+files	id	uuid	not null		
+files	importance	text	not null	'normal'::text	
+files	marked_at	timestamp with time zone	null		
+files	marked_by_id	uuid	null		
+files	mime_type	text	not null		
+files	purpose	text	not null	'attachment'::text	
+files	scan_engine	text	null		
+files	scan_status	text	not null	'pending'::text	
+files	scanned_at	timestamp with time zone	null		
+files	sha256	bytea	null		
+files	size_bytes	bigint	not null		
+files	status	text	not null	'pending'::text	
+files	storage_key	text	not null		
+files	uploaded_by_id	uuid	null		
+files	uploaded_by_type	text	not null		
+files	width	integer	null		
+files	workspace_id	uuid	not null		
+issue_assignees	added_at	timestamp with time zone	not null	now()	
+issue_assignees	added_by_id	uuid	null		
+issue_assignees	added_by_type	text	null		
+issue_assignees	id	uuid	not null	gen_random_uuid()	surrogate
+issue_assignees	is_primary	boolean	not null	false	
+issue_assignees	issue_id	uuid	not null		
+issue_assignees	user_id	uuid	not null		
+issue_assignees	workspace_id	uuid	not null		
+issue_components	component_id	uuid	not null		
+issue_components	created_at	timestamp with time zone	not null	now()	
+issue_components	id	uuid	not null	gen_random_uuid()	surrogate
+issue_components	issue_id	uuid	not null		
+issue_components	workspace_id	uuid	not null		
+issue_drafts	created_at	timestamp with time zone	not null	now()	
+issue_drafts	expires_at	timestamp with time zone	not null	(now() + '30 days'::interval)	
+issue_drafts	id	uuid	not null		
+issue_drafts	instance_id	uuid	not null		
+issue_drafts	payload	jsonb	not null		
+issue_drafts	team_id	uuid	null		
+issue_drafts	updated_at	timestamp with time zone	not null	now()	
+issue_drafts	user_id	uuid	not null		
+issue_drafts	workspace_id	uuid	not null		
+issue_events	actor_id	uuid	null		
+issue_events	actor_type	text	not null		
+issue_events	chain_depth	smallint	not null	0	
+issue_events	chain_id	uuid	null		
+issue_events	change_group_id	uuid	not null		
+issue_events	created_at	timestamp with time zone	not null	now()	
+issue_events	id	uuid	not null		
+issue_events	issue_id	uuid	not null		
+issue_events	on_behalf_of_user_id	uuid	null		
+issue_events	origin	jsonb	null		
+issue_events	origin_tag	text	null		
+issue_events	payload	jsonb	not null	'{"v": 1}'::jsonb	
+issue_events	request_id	text	null		
+issue_events	rule_run_id	uuid	null		
+issue_events	seq	smallint	not null	0	
+issue_events	source	text	not null	'ui'::text	
+issue_events	subject_id	uuid	null		
+issue_events	subject_type	text	null		
+issue_events	sync_id	bigint	not null		
+issue_events	team_id	uuid	null		
+issue_events	type	text	not null		
+issue_events	updated_from	jsonb	null		
+issue_events	visibility	text	not null	'internal'::text	
+issue_events	workspace_id	uuid	not null		
+issue_labels	created_at	timestamp with time zone	not null	now()	
+issue_labels	created_by_id	uuid	null		
+issue_labels	created_by_type	text	null		
+issue_labels	id	uuid	not null	gen_random_uuid()	surrogate
+issue_labels	issue_id	uuid	not null		
+issue_labels	label_id	uuid	not null		
+issue_labels	workspace_id	uuid	not null		
+issue_merges	change_group_id	uuid	not null		
+issue_merges	created_at	timestamp with time zone	not null	now()	
+issue_merges	cross_domain	jsonb	not null	'{}'::jsonb	
+issue_merges	id	uuid	not null		
+issue_merges	merged_by_id	uuid	not null		
+issue_merges	moved	jsonb	not null		
+issue_merges	source_issue_id	uuid	not null		
+issue_merges	target_issue_id	uuid	not null		
+issue_merges	undo_until	timestamp with time zone	not null		
+issue_merges	undone_at	timestamp with time zone	null		
+issue_merges	workspace_id	uuid	not null		
+issue_relations	created_at	timestamp with time zone	not null	now()	
+issue_relations	created_by_id	uuid	null		
+issue_relations	created_by_type	text	not null		
+issue_relations	id	uuid	not null		
+issue_relations	issue_id	uuid	not null		
+issue_relations	related_issue_id	uuid	not null		
+issue_relations	type	text	not null		
+issue_relations	workspace_id	uuid	not null		
+issue_stats	attachment_count	integer	not null	0	
+issue_stats	child_count	integer	not null	0	
+issue_stats	child_done_count	integer	not null	0	
+issue_stats	comment_count	integer	not null	0	
+issue_stats	customer_attachment_count	integer	not null	0	
+issue_stats	external_comment_count	integer	not null	0	
+issue_stats	id	uuid	not null	gen_random_uuid()	surrogate
+issue_stats	issue_id	uuid	not null		
+issue_stats	rollup_original_estimate_s	integer	not null	0	
+issue_stats	rollup_points	numeric(10,2)	not null	0	
+issue_stats	rollup_remaining_estimate_s	integer	not null	0	
+issue_stats	rollup_time_spent_s	integer	not null	0	
+issue_stats	time_spent_s	integer	not null	0	
+issue_stats	updated_at	timestamp with time zone	not null	now()	
+issue_stats	workspace_id	uuid	not null		
+issue_subscribers	created_at	timestamp with time zone	not null	now()	
+issue_subscribers	id	uuid	not null	gen_random_uuid()	surrogate
+issue_subscribers	issue_id	uuid	not null		
+issue_subscribers	source	text	not null	'manual'::text	
+issue_subscribers	state	text	not null	'subscribed'::text	
+issue_subscribers	updated_at	timestamp with time zone	not null	now()	
+issue_subscribers	user_id	uuid	not null		
+issue_subscribers	workspace_id	uuid	not null		
+issue_support	demand_customer_count	integer	not null	0	
+issue_support	demand_request_count	integer	not null	0	
+issue_support	demand_revenue_cents	bigint	not null	0	
+issue_support	has_sla	boolean	not null		generated
+issue_support	id	uuid	not null	gen_random_uuid()	surrogate
+issue_support	issue_id	uuid	not null		
+issue_support	last_agent_reply_at	timestamp with time zone	null		
+issue_support	last_customer_reply_at	timestamp with time zone	null		
+issue_support	sla_next_due_at	timestamp with time zone	null		
+issue_support	sla_state	text	not null	'none'::text	
+issue_support	team_id	uuid	not null		
+issue_support	updated_at	timestamp with time zone	not null	now()	
+issue_support	workspace_id	uuid	not null		
+issue_templates	archived_at	timestamp with time zone	null		
+issue_templates	created_at	timestamp with time zone	not null	now()	
+issue_templates	description	text	null		
+issue_templates	id	uuid	not null		
+issue_templates	is_default_for_type	boolean	not null	false	
+issue_templates	issue_type_id	uuid	null		
+issue_templates	name	text	not null		
+issue_templates	owner_id	uuid	null		
+issue_templates	payload	jsonb	not null		
+issue_templates	sort_key	text	not null		collate_c
+issue_templates	team_id	uuid	null		
+issue_templates	updated_at	timestamp with time zone	not null	now()	
+issue_templates	version	integer	not null	1	
+issue_templates	workspace_id	uuid	not null		
+issue_text_versions	body_json	jsonb	null		
+issue_text_versions	created_at	timestamp with time zone	not null	now()	
+issue_text_versions	editor_id	uuid	null		
+issue_text_versions	editor_type	text	null		
+issue_text_versions	field	text	not null		
+issue_text_versions	id	uuid	not null		
+issue_text_versions	issue_id	uuid	not null		
+issue_text_versions	reason	text	not null		
+issue_text_versions	seq	integer	not null		
+issue_text_versions	workspace_id	uuid	not null		
+issue_type_rules	child_type_id	uuid	not null		
+issue_type_rules	created_at	timestamp with time zone	not null	now()	
+issue_type_rules	id	uuid	not null	gen_random_uuid()	surrogate
+issue_type_rules	parent_type_id	uuid	not null		
+issue_type_rules	workspace_id	uuid	not null		
+issue_types	allow_top_level	boolean	not null	true	
+issue_types	archived_at	timestamp with time zone	null		
+issue_types	color	text	not null	'#6b7280'::text	
+issue_types	created_at	timestamp with time zone	not null	now()	
+issue_types	default_customer_visible	boolean	not null	false	
+issue_types	description	text	null		
+issue_types	icon	text	not null	'circle'::text	
+issue_types	id	uuid	not null		
+issue_types	is_system	boolean	not null	false	
+issue_types	key	text	not null		
+issue_types	level	smallint	not null	1	
+issue_types	name	jsonb	not null		
+issue_types	plural_name	jsonb	not null		
+issue_types	position	integer	not null	0	
+issue_types	updated_at	timestamp with time zone	not null	now()	
+issue_types	version	integer	not null	1	
+issue_types	workspace_id	uuid	not null		
+issue_undo_entries	actor_id	uuid	not null		
+issue_undo_entries	before	jsonb	not null		
+issue_undo_entries	change_group_id	uuid	not null		
+issue_undo_entries	consumed_at	timestamp with time zone	null		
+issue_undo_entries	expires_at	timestamp with time zone	not null	(now() + '24:00:00'::interval)	
+issue_undo_entries	id	uuid	not null		
+issue_undo_entries	issue_id	uuid	not null		
+issue_undo_entries	op	text	not null		
+issue_undo_entries	workspace_id	uuid	not null		
+issues	acceptance_criteria_json	jsonb	null		
+issues	acceptance_criteria_text	text	null		
+issues	archived_at	timestamp with time zone	null		
+issues	archived_by_id	uuid	null		
+issues	assignee_id	uuid	null		
+issues	canceled_at	timestamp with time zone	null		
+issues	channel	text	null		
+issues	client_id	uuid	null		
+issues	completed_at	timestamp with time zone	null		
+issues	content_version	integer	not null	0	
+issues	created_at	timestamp with time zone	not null	now()	
+issues	created_by_id	uuid	null		
+issues	created_by_type	text	not null	'user'::text	
+issues	custom	jsonb	not null	'{}'::jsonb	
+issues	customer_id	uuid	null		
+issues	cycle_id	uuid	null		
+issues	deleted_at	timestamp with time zone	null		
+issues	deleted_by_id	uuid	null		
+issues	deleted_by_type	text	null		
+issues	depth	smallint	not null	0	
+issues	description_json	jsonb	null		
+issues	description_text	text	null		
+issues	due_date	date	null		
+issues	estimate_points	numeric(8,2)	null		
+issues	id	uuid	not null		
+issues	import_job_id	uuid	null		
+issues	imported_at	timestamp with time zone	null		
+issues	intake_source_id	uuid	null		
+issues	is_support_item	boolean	not null	false	
+issues	issue_type_id	uuid	not null		
+issues	merged_into_issue_id	uuid	null		
+issues	milestone_id	uuid	null		
+issues	number	bigint	not null		
+issues	origin	text	not null	'native'::text	
+issues	origin_source	text	null		
+issues	original_estimate_s	integer	null		
+issues	parent_id	uuid	null		
+issues	priority	smallint	not null	0	
+issues	priority_sort	smallint	not null		generated
+issues	project_id	uuid	null		
+issues	remaining_estimate_s	integer	null		
+issues	reporter_id	uuid	null		
+issues	requester_contact_id	uuid	null		
+issues	resolution_id	uuid	null		
+issues	resolution_notes_json	jsonb	null		
+issues	resolution_notes_text	text	null		
+issues	search	tsvector	not null		generated
+issues	security_level_id	uuid	null		
+issues	sort_key	text	not null		collate_c
+issues	source_lang	text	null		
+issues	start_date	date	null		
+issues	started_at	timestamp with time zone	null		
+issues	status_category	text	not null		
+issues	status_id	uuid	not null		
+issues	sync_id	bigint	null		
+issues	team_id	uuid	not null		
+issues	title	text	not null		
+issues	title_text	text	not null		generated
+issues	triage_entered_at	timestamp with time zone	null		
+issues	triage_snoozed_until	timestamp with time zone	null		
+issues	triage_state	text	null		
+issues	triaged_at	timestamp with time zone	null		
+issues	triaged_by_id	uuid	null		
+issues	updated_at	timestamp with time zone	not null	now()	
+issues	version	integer	not null	1	
+issues	visibility	text	not null	'internal'::text	
+issues	workspace_id	uuid	not null		
+labels	archived_at	timestamp with time zone	null		
+labels	color	text	not null	'#6b7280'::text	
+labels	created_at	timestamp with time zone	not null	now()	
+labels	description	text	null		
+labels	id	uuid	not null		
+labels	is_customer_visible	boolean	not null	true	
+labels	is_group	boolean	not null	false	
+labels	is_system	boolean	not null	false	
+labels	name	text	not null		
+labels	name_i18n	jsonb	null		
+labels	parent_label_id	uuid	null		
+labels	system_key	text	null		
+labels	team_id	uuid	null		
+labels	updated_at	timestamp with time zone	not null	now()	
+labels	version	integer	not null	1	
+labels	workspace_id	uuid	not null		
+mentions	actor_id	uuid	null		
+mentions	created_at	timestamp with time zone	not null	now()	
+mentions	entity_id	uuid	not null		
+mentions	entity_type	text	not null		
+mentions	id	uuid	not null	gen_random_uuid()	surrogate
+mentions	issue_id	uuid	null		
+mentions	user_id	uuid	not null		
+mentions	visibility	text	not null		
+mentions	workspace_id	uuid	not null		
+reactions	created_at	timestamp with time zone	not null	now()	
+reactions	emoji	text	not null		
+reactions	id	uuid	not null		
+reactions	issue_id	uuid	null		
+reactions	target_id	uuid	not null		
+reactions	target_type	text	not null		
+reactions	user_id	uuid	not null		
+reactions	workspace_id	uuid	not null		
+resolutions	archived_at	timestamp with time zone	null		
+resolutions	created_at	timestamp with time zone	not null	now()	
+resolutions	id	uuid	not null		
+resolutions	key	text	not null		
+resolutions	kind	text	not null	'resolution'::text	
+resolutions	name	jsonb	not null		
+resolutions	position	integer	not null	0	
+resolutions	system_key	text	null		
+resolutions	workspace_id	uuid	not null		
+security_default_rules	created_at	timestamp with time zone	not null	now()	
+security_default_rules	created_by_id	uuid	not null		
+security_default_rules	id	uuid	not null		
+security_default_rules	issue_type_id	uuid	null		
+security_default_rules	level_id	uuid	not null		
+security_default_rules	project_id	uuid	null		
+security_default_rules	scope_type	text	not null		
+security_default_rules	team_id	uuid	null		
+security_default_rules	updated_at	timestamp with time zone	not null	now()	
+security_default_rules	workspace_id	uuid	not null		
+security_level_members	added_by_id	uuid	not null		
+security_level_members	created_at	timestamp with time zone	not null	now()	
+security_level_members	dynamic_kind	text	null		
+security_level_members	group_id	uuid	null		
+security_level_members	id	uuid	not null		
+security_level_members	level_id	uuid	not null		
+security_level_members	role_id	uuid	null		
+security_level_members	subject_member_type	text	not null	'internal'::text	
+security_level_members	subject_type	text	not null		
+security_level_members	user_id	uuid	null		
+security_level_members	workspace_id	uuid	not null		
+security_level_owners	created_at	timestamp with time zone	not null	now()	
+security_level_owners	created_by_id	uuid	not null		
+security_level_owners	group_id	uuid	null		
+security_level_owners	id	uuid	not null		
+security_level_owners	level_id	uuid	not null		
+security_level_owners	subject_member_type	text	not null	'internal'::text	
+security_level_owners	subject_type	text	not null		
+security_level_owners	user_id	uuid	null		
+security_level_owners	workspace_id	uuid	not null		
+security_levels	archived_at	timestamp with time zone	null		
+security_levels	color	text	not null	'#ef4444'::text	
+security_levels	created_at	timestamp with time zone	not null	now()	
+security_levels	created_by_id	uuid	not null		
+security_levels	description	text	null		
+security_levels	icon	text	not null	'lock'::text	
+security_levels	id	uuid	not null		
+security_levels	is_active	boolean	not null	true	
+security_levels	key	text	not null		
+security_levels	name	jsonb	not null		
+security_levels	no_external_translation	boolean	not null	false	
+security_levels	position	integer	not null	0	
+security_levels	updated_at	timestamp with time zone	not null	now()	
+security_levels	version	integer	not null	1	
+security_levels	workspace_id	uuid	not null		
+team_counters	id	uuid	not null	gen_random_uuid()	surrogate
+team_counters	next_number	bigint	not null	1	
+team_counters	team_id	uuid	not null		
+team_counters	updated_at	timestamp with time zone	not null	now()	
+team_counters	workspace_id	uuid	not null		
+team_issue_counts	id	uuid	not null	gen_random_uuid()	surrogate
+team_issue_counts	n	bigint	not null	0	
+team_issue_counts	status_category	text	not null		
+team_issue_counts	team_id	uuid	not null		
+team_issue_counts	workspace_id	uuid	not null		
+worklogs	created_at	timestamp with time zone	not null	now()	
+worklogs	description	text	null		
+worklogs	id	uuid	not null		
+worklogs	import_job_id	uuid	null		
+worklogs	is_billable	boolean	not null	false	
+worklogs	is_customer_visible	boolean	not null	false	
+worklogs	issue_id	uuid	not null		
+worklogs	origin	text	not null	'native'::text	
+worklogs	origin_source	text	null		
+worklogs	remaining_estimate_after_s	integer	null		
+worklogs	seconds	integer	not null		
+worklogs	started_at	timestamp with time zone	not null	now()	
+worklogs	started_on	date	not null		
+worklogs	updated_at	timestamp with time zone	not null	now()	
+worklogs	user_id	uuid	not null		
+worklogs	version	integer	not null	1	
+worklogs	workspace_id	uuid	not null		

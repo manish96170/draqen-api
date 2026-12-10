@@ -1,5 +1,639 @@
-# Placeholder. Owner feature: F06. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F06 (F06-17). Pasted from features/F06-workflow-fields-gates.md section 4.5, see PASTE-LOG/workflow.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen workflow (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: Draqen workflow API (F06), version: 1.0.0}
+servers: [{url: /v1}]
+tags: [{name: issue-types}, {name: workflows}, {name: statuses}, {name: team-workflow}, {name: gates}]
+paths:
+  /issue-types/{type_id}/restore:
+    parameters: [{name: type_id, in: path, required: true, schema: {$ref: 'common.yaml#/components/schemas/Id'}}]
+    post:
+      tags: [issue-types]
+      operationId: restoreIssueType
+      x-permissions: [issue_type.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'issues.yaml#/components/schemas/IssueType'}}}}
+  /workflows:
+    get:
+      tags: [workflows]
+      operationId: listWorkflows
+      x-permissions: [workflow.read]
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      parameters:
+        - {name: include_archived, in: query, schema: {type: boolean, default: false}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowPage'}}}}
+    post:
+      tags: [workflows]
+      operationId: createWorkflow
+      x-permissions: [workflow.edit]
+      x-entitlement: workflow_custom
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name_i18n]
+              properties:
+                name_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+                description_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+                clone_from_workflow_id: {type: string, format: uuid}
+                seed: {type: string, enum: [software, support, blank]}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
+        '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /workflows/{id}:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [workflows]
+      operationId: getWorkflow
+      x-permissions: [workflow.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters: [{name: include, in: query, schema: {type: string, enum: [draft]}}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+    patch:
+      tags: [workflows]
+      operationId: patchWorkflowDraft
+      description: Applies typed ops to the open draft (created if absent). Below the draft_publish plan the draft is validated and published in the same transaction and `published` is true.
+      x-permissions: [workflow.edit]   # by body op: {'transition.*': [workflow.transitions.edit], 'acl.*': [workflow.transitions.edit], 'gate.*': [gate.manage], 'status.set_sla_pause': [sla.policy.manage]}
+      x-entitlement: workflow_custom
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DraftPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowDraftResult'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /workflows/{id}/validate:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [workflows]
+      operationId: validateWorkflowDraft
+      x-permissions: [workflow.edit]
+      x-entitlement: null
+      x-cost: { base: 20 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Validation'}}}}
+  /workflows/{id}/publish:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [workflows]
+      operationId: publishWorkflowDraft
+      x-permissions: [workflow.publish]
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_draft_version]
+              properties:
+                expected_draft_version: {type: integer}
+                comment: {type: string, maxLength: 500}
+      responses:
+        '200': {description: Published, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowPublishResult'}}}}
+        '409': {description: Draft conflicted or base version changed, content: {application/problem+json: {schema: {$ref: '#/components/schemas/DraftConflict'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /workflows/{id}/draft:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    delete:
+      tags: [workflows]
+      operationId: discardWorkflowDraft
+      x-permissions: [workflow.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '204': {description: Discarded}
+  /workflows/{id}/archive:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [workflows]
+      operationId: archiveWorkflow
+      x-permissions: [workflow.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /workflows/{id}/restore:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [workflows]
+      operationId: restoreWorkflow
+      x-permissions: [workflow.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
+  /workflows/{id}/versions:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [workflows]
+      operationId: listWorkflowVersions
+      x-permissions: [config.version.read]
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      parameters:
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/VersionPage'}}}}
+  /workflows/{id}/versions/{number}/restore:
+    parameters:
+      - {$ref: '#/components/parameters/WorkflowId'}
+      - {name: number, in: path, required: true, schema: {type: integer, minimum: 1}}
+    post:
+      tags: [workflows]
+      operationId: restoreWorkflowVersion
+      x-permissions: [config.version.restore]   # + workflow.publish
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      responses:
+        '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowDraftResult'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /workflows/{id}/status-mapping:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [workflows]
+      operationId: proposeStatusMapping
+      x-permissions: [workflow.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters: [{name: to, in: query, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [pairs], properties: {pairs: {type: array, items: {$ref: '#/components/schemas/StatusPair'}}}}}}}
+  /gate-types:
+    get:
+      tags: [gates]
+      operationId: listGateTypes
+      x-permissions: [gate.read]
+      x-entitlement: gates
+      x-cost: { base: 1 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: '#/components/schemas/GateType'}}}}}}}
+  /teams/{id}/issue-types:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [team-workflow]
+      operationId: getTeamIssueTypes
+      x-permissions: [workflow.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TeamIssueTypes'}}}}
+    put:
+      tags: [team-workflow]
+      operationId: putTeamIssueTypes
+      x-permissions: [issue_type.enable]
+      x-entitlement: issue_types_custom
+      x-cost: { base: 20 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TeamIssueTypesInput'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TeamIssueTypes'}}}}
+        '202': {description: 'Rebind accepted, mapping job queued', content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowJobRef'}}}}
+        '409': {description: version conflict or workflow.unmapped_issues (body lists required_mapping), content: {application/problem+json: {schema: {$ref: '#/components/schemas/UnmappedProblem'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /teams/{id}/transitions:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [team-workflow]
+      operationId: getAllowedTransitions
+      x-permissions: [workflow.read]
+      x-entitlement: null
+      x-cost: { base: 2 }
+      parameters:
+        - {name: type, in: query, required: true, schema: {type: string}, description: issue type id or key}
+        - {name: from_status_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [workflow_id, mode, moves], properties: {workflow_id: {type: string, format: uuid}, mode: {type: string, enum: [free, strict]}, moves: {type: array, items: {$ref: '#/components/schemas/Move'}}}}}}}
+  /statuses/{id}/visibility:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [statuses]
+      operationId: getStatusVisibility
+      x-permissions: [workflow.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters: [{name: team_id, in: query, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+    put:
+      tags: [statuses]
+      operationId: putStatusVisibility
+      x-permissions: [workflow.status.visibility.manage]
+      x-entitlement: workflow_custom
+      x-cost: { base: 5 }
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /statuses/{id}/delete-plan:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [statuses]
+      operationId: createStatusDeletionPlan
+      x-permissions: [workflow.status.delete]
+      x-entitlement: workflow_custom
+      x-cost: { base: 20 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [replacements]
+              properties:
+                replacements: {type: array, minItems: 1, items: {$ref: '#/components/schemas/Replacement'}}
+                confirm_category_change: {type: boolean, default: false}
+                dry_run: {type: boolean, default: false}
+      responses:
+        '200': {description: Dry-run impact, content: {application/json: {schema: {$ref: '#/components/schemas/StatusDeletionPlan'}}}}
+        '201': {description: Plan created, content: {application/json: {schema: {$ref: '#/components/schemas/StatusDeletionPlan'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /status-deletion-plans/{id}:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    get:
+      tags: [statuses]
+      operationId: getStatusDeletionPlan
+      x-permissions: [workflow.status.delete]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusDeletionPlan'}}}}
+  /status-deletion-plans/{id}/execute:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [statuses]
+      operationId: executeStatusDeletionPlan
+      x-permissions: [workflow.status.delete]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      responses:
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowJobRef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /status-deletion-plans/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [statuses]
+      operationId: cancelStatusDeletionPlan
+      x-permissions: [workflow.status.delete]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusDeletionPlan'}}}}
+components:
+  parameters:
+    WorkflowId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    WorkflowI18n: {type: object, additionalProperties: {type: string, minLength: 1, maxLength: 200}, minProperties: 1}
+    WorkflowJobRef: {type: object, required: [job_id], properties: {job_id: {type: string, format: uuid}, plan_id: {type: string, format: uuid}}}
+    Status:
+      type: object
+      required: [id, workflow_id, name_i18n, name_default, category, color, is_default, sort_key]
+      properties:
+        id: {type: string, format: uuid}
+        workflow_id: {type: string, format: uuid}
+        name_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+        name_default: {type: string}
+        description_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+        category: {type: string, enum: [triage, backlog, unstarted, started, completed, canceled]}
+        color: {type: string, pattern: '^#[0-9A-Fa-f]{6}$'}
+        customer_label: {$ref: '#/components/schemas/WorkflowI18n'}
+        system_key: {type: [string, 'null'], enum: [duplicate, reopen_target, null]}
+        is_default: {type: boolean}
+        sla_pause: {type: object, properties: {enabled: {type: boolean}, applies_to: {type: string}, reason_key: {type: string}}}
+        sort_key: {type: string}
+        deleted_at: {type: [string, 'null'], format: date-time}
+    Subject:
+      type: object
+      required: [subject_type, effect]
+      properties:
+        subject_type: {type: string, enum: [role, group, member_type]}
+        role_id: {type: string, format: uuid}
+        group_id: {type: string, format: uuid}
+        member_type: {type: string, enum: [internal, customer, guest]}
+        effect: {type: string, enum: [allow, deny]}
+    Gate:
+      type: object
+      required: [id, transition_id, gate_type, config, position, is_enabled]
+      properties:
+        id: {type: string, format: uuid}
+        transition_id: {type: string, format: uuid}
+        gate_type: {type: string, enum: [required_fields, role_in, pr_merged, comment_required]}
+        config: {type: object}
+        config_schema_version: {type: integer}
+        when_filter: {type: [object, 'null']}
+        message_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+        position: {type: integer}
+        is_enabled: {type: boolean}
+    Transition:
+      type: object
+      required: [id, from_status_id, to_status_id, is_enabled, access_mode]
+      properties:
+        id: {type: string, format: uuid}
+        from_status_id: {type: [string, 'null'], format: uuid}
+        to_status_id: {type: string, format: uuid}
+        name_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+        is_enabled: {type: boolean}
+        access_mode: {type: string, enum: [everyone, restricted]}
+        acl: {type: array, items: {$ref: '#/components/schemas/Subject'}}
+        gates: {type: array, items: {$ref: '#/components/schemas/Gate'}}
+    WorkflowDoc:
+      type: object
+      required: [statuses, transitions]
+      properties:
+        statuses: {type: array, items: {$ref: '#/components/schemas/Status'}}
+        transitions: {type: array, items: {$ref: '#/components/schemas/Transition'}}
+        sla_pause_status_ids: {type: array, items: {type: string, format: uuid}}
+        deletions: {type: array, items: {type: object, properties: {status_id: {type: string, format: uuid}, plan_id: {type: string, format: uuid}}}}
+    Workflow:
+      type: object
+      required: [id, name_i18n, name_default, version, published_version, usage, created_at, updated_at, archived_at]
+      properties:
+        id: {type: string, format: uuid}
+        name_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+        name_default: {type: string}
+        description_i18n: {$ref: '#/components/schemas/WorkflowI18n'}
+        seed_key: {type: [string, 'null']}
+        version: {type: integer}
+        published_version: {type: integer}
+        usage: {type: object, properties: {teams: {type: integer}, issue_types: {type: integer}, issues: {type: integer}}}
+        live: {$ref: '#/components/schemas/WorkflowDoc'}
+        draft: {$ref: '#/components/schemas/WorkflowDraft'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        archived_at: {type: [string, 'null'], format: date-time}
+    WorkflowPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {$ref: '#/components/schemas/Workflow'}}
+        page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}
+    WorkflowDraft:
+      type: object
+      required: [id, version, base_version, status, document]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer}
+        base_version: {type: integer}
+        status: {type: string, enum: [open, publishing, conflicted]}
+        document: {$ref: '#/components/schemas/WorkflowDoc'}
+        validation: {$ref: '#/components/schemas/Validation'}
+        updated_by_id: {type: string, format: uuid}
+        updated_at: {type: string, format: date-time}
+    DraftOp:
+      type: object
+      required: [op, args]
+      properties:
+        op:
+          type: string
+          enum: [workflow.update_meta, status.add, status.update, status.reorder, status.remove, status.set_sla_pause, transition.upsert, transition.bulk_set, transition.remove, acl.set, gate.upsert, gate.remove]
+        args: {type: object}
+    DraftPatch:
+      type: object
+      required: [ops]
+      properties:
+        expected_draft_version: {type: integer}
+        validate: {type: boolean, default: true}
+        ops: {type: array, minItems: 1, maxItems: 200, items: {$ref: '#/components/schemas/DraftOp'}}
+    WorkflowDraftResult:
+      type: object
+      required: [draft, published]
+      properties:
+        draft: {oneOf: [{$ref: '#/components/schemas/WorkflowDraft'}, {type: 'null'}]}
+        published: {type: boolean}
+        version: {type: integer}
+        validation: {$ref: '#/components/schemas/Validation'}
+    Validation:
+      type: object
+      required: [v, ok, errors, warnings]
+      properties:
+        v: {type: integer}
+        ok: {type: boolean}
+        validated_at: {type: string, format: date-time}
+        stats: {type: object}
+        errors: {type: array, items: {$ref: '#/components/schemas/ValidationItem'}}
+        warnings: {type: array, items: {$ref: '#/components/schemas/ValidationItem'}}
+        resolutions: {type: array, items: {type: object}}
+    ValidationItem:
+      type: object
+      required: [code, path]
+      properties:
+        code: {type: string}
+        path: {type: string}
+        message_key: {type: string}
+        params: {type: object}
+    WorkflowPublishResult:
+      type: object
+      required: [version, published_version_id]
+      properties:
+        version: {type: integer}
+        published_version_id: {type: string, format: uuid}
+        diff_summary: {type: object, properties: {added: {type: integer}, changed: {type: integer}, removed: {type: integer}}}
+        last_sync_id: {type: integer}
+    DraftConflict:
+      allOf:
+        - {$ref: 'common.yaml#/components/schemas/Problem'}
+        - type: object
+          properties:
+            extensions:
+              type: object
+              properties:
+                conflicts: {type: array, items: {type: object, properties: {path: {type: string}, live: {}, draft: {}}}}
+                live_version: {type: integer}
+    VersionPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [version, source, published_at]
+            properties:
+              version: {type: integer}
+              source: {type: string, enum: [publish, restore, blueprint, import, system, autopublish]}
+              comment: {type: [string, 'null'], maxLength: 500}
+              diff_summary: {type: object}
+              published_by_id: {type: [string, 'null'], format: uuid}
+              published_at: {type: string, format: date-time}
+        page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}
+    StatusPair:
+      type: object
+      required: [from_status_id, to_status_id, basis]
+      properties:
+        from_status_id: {type: string, format: uuid}
+        to_status_id: {type: string, format: uuid}
+        basis: {type: string, enum: [same_name, same_category, default_fallback, manual]}
+    GateType:
+      type: object
+      required: [key, schema_version, params_schema, applicable_on]
+      properties:
+        key: {type: string}
+        schema_version: {type: integer}
+        params_schema: {type: object}
+        requires_entitlement: {type: [string, 'null']}
+        applicable_on: {type: array, items: {type: string, enum: [transition, create]}}
+        available: {type: boolean}
+    TeamIssueType:
+      type: object
+      required: [issue_type_id, workflow_id, enabled, position]
+      properties:
+        issue_type_id: {type: string, format: uuid}
+        workflow_id: {type: string, format: uuid}
+        enabled: {type: boolean}
+        position: {type: integer}
+        default_template_id: {type: [string, 'null'], format: uuid}
+        sla_policy_id: {type: [string, 'null'], format: uuid}
+        issue_count: {type: integer}
+    TeamIssueTypes:
+      type: object
+      required: [team_id, default_workflow_id, transition_mode, version, items]
+      properties:
+        team_id: {type: string, format: uuid}
+        default_workflow_id: {type: [string, 'null'], format: uuid}
+        transition_mode: {type: string, enum: [free, strict]}
+        version: {type: integer}
+        items: {type: array, items: {$ref: '#/components/schemas/TeamIssueType'}}
+    TeamIssueTypesInput:
+      type: object
+      required: [expected_version, items]
+      properties:
+        expected_version: {type: integer}
+        default_workflow_id: {type: string, format: uuid}
+        items:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/TeamIssueType'}
+              - type: object
+                properties:
+                  status_mapping: {type: array, items: {$ref: '#/components/schemas/StatusPair'}}
+    UnmappedProblem:
+      allOf:
+        - {$ref: 'common.yaml#/components/schemas/Problem'}
+        - type: object
+          properties:
+            extensions:
+              type: object
+              properties:
+                required_mapping:
+                  type: array
+                  items: {type: object, properties: {issue_type_id: {type: string, format: uuid}, from_status_id: {type: string, format: uuid}, issue_count: {type: integer}}}
+    Move:
+      type: object
+      required: [to_status_id, allowed]
+      properties:
+        to_status_id: {type: string, format: uuid}
+        transition_id: {type: [string, 'null'], format: uuid}
+        allowed: {type: boolean}
+        reason: {type: [string, 'null'], enum: [transition_not_allowed, transition_acl, null]}
+        requires:
+          type: object
+          properties:
+            fields: {type: array, items: {type: string}}
+            comment: {type: [object, 'null']}
+            gates: {type: array, items: {type: object, properties: {gate_id: {type: string, format: uuid}, gate_type: {type: string}}}}
+    StatusVisibility:
+      type: object
+      required: [team_id, hidden_for]
+      properties:
+        team_id: {type: string, format: uuid}
+        hidden_for:
+          type: array
+          items:
+            type: object
+            required: [subject_type]
+            properties:
+              subject_type: {type: string, enum: [everyone, role, group, member_type]}
+              role_id: {type: string, format: uuid}
+              group_id: {type: string, format: uuid}
+              member_type: {type: string, enum: [internal, customer, guest]}
+    Replacement:
+      type: object
+      required: [to_status_id]
+      properties:
+        issue_type_id: {type: [string, 'null'], format: uuid}
+        to_status_id: {type: string, format: uuid}
+    StatusDeletionPlan:
+      type: object
+      required: [id, status_id, workflow_id, status, issue_count, replacements, impact]
+      properties:
+        id: {type: string, format: uuid}
+        status_id: {type: string, format: uuid}
+        workflow_id: {type: string, format: uuid}
+        status: {type: string, enum: [planned, queued, running, completed, failed, cancelled]}
+        issue_count: {type: integer}
+        replacements: {type: array, items: {$ref: '#/components/schemas/Replacement'}}
+        impact:
+          type: object
+          properties:
+            confirm_category_change: {type: boolean}
+            items: {type: array, items: {type: object, properties: {referrer_type: {type: string}, referrer_id: {type: string, format: uuid}, name: {type: string}, ref_path: {type: string}, auto_remap: {type: boolean}}}}
+            blockers: {type: array, items: {type: string}}
+        moved_count: {type: integer}
+        failed_count: {type: integer}
+        job_id: {type: [string, 'null'], format: uuid}
+        error: {type: [string, 'null']}
+    GateFailedProblem:
+      allOf:
+        - {$ref: 'common.yaml#/components/schemas/Problem'}
+        - type: object
+          required: [extensions]
+          properties:
+            code: {const: gate_failed}
+            extensions:
+              type: object
+              required: [transition, gate, gates]
+              properties:
+                transition: {type: object, properties: {from_status_id: {type: [string, 'null'], format: uuid}, to_status_id: {type: string, format: uuid}}}
+                gate: {$ref: '#/components/schemas/WorkflowGateFailure'}
+                gates: {type: array, items: {$ref: '#/components/schemas/WorkflowGateFailure'}}
+                prompt:
+                  type: object
+                  properties:
+                    fields: {type: array, items: {type: object}}
+                    comment: {type: [object, 'null']}
+                    can_override: {type: boolean}
+                retry: {type: string}
+    WorkflowGateFailure:
+      type: object
+      required: [gate_id, gate_type, message, missing]
+      properties:
+        gate_id: {type: string, format: uuid}
+        gate_type: {type: string}
+        message: {type: string}
+        missing:
+          type: array
+          items:
+            type: object
+            required: [field, reason]
+            properties:
+              field: {type: string}
+              reason: {type: string, enum: [required, invalid, not_exempt, role_not_allowed, no_merged_pr, comment_missing, comment_too_short, comment_not_new, unknown_gate_type]}
+              detail: {type: object}

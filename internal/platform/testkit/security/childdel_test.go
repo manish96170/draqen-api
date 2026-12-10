@@ -18,17 +18,38 @@ const childTablesSQL = `SELECT DISTINCT c.conrelid::regclass::text FROM pg_const
 // statement, because a foreign key checked at the end of the statement would otherwise refuse the control for every parent that is probed after its children
 // (the probes roll back, so the children's rows are still there). The statement is built from the catalog, never from a list.
 func deleteWithChildren(e env, t table, where string) string {
-	rows, err := e.pool.Query(context.Background(), childTablesSQL, t.OID)
-	if err != nil {
-		return "DELETE FROM " + t.q() + where
-	}
-	defer rows.Close()
+	// the closure of the referencing tables, eight levels deep (a level is deleted with its issues, which are deleted with their merge rows): the statement is built from the catalog, never from a list
+	seen := map[string]bool{t.q(): true}
+	level := []uint32{t.OID}
 	var with []string
-	for rows.Next() {
-		var c string
-		if rows.Scan(&c) == nil {
-			with = append(with, fmt.Sprintf("d%d AS (DELETE FROM %s%s)", len(with), c, where))
+	for depth := 0; depth < 8 && len(level) > 0; depth++ {
+		var next []uint32
+		for _, oid := range level {
+			rows, err := e.pool.Query(context.Background(), childTablesSQL, oid)
+			if err != nil {
+				continue
+			}
+			var names []string
+			for rows.Next() {
+				var c string
+				if rows.Scan(&c) == nil {
+					names = append(names, c)
+				}
+			}
+			rows.Close()
+			for _, c := range names {
+				if seen[c] {
+					continue
+				}
+				seen[c] = true
+				with = append(with, fmt.Sprintf("d%d AS (DELETE FROM %s%s)", len(with), c, where))
+				var coid uint32
+				if e.pool.QueryRow(context.Background(), `SELECT $1::regclass::oid`, c).Scan(&coid) == nil {
+					next = append(next, coid)
+				}
+			}
 		}
+		level = next
 	}
 	if len(with) == 0 {
 		return "DELETE FROM " + t.q() + where

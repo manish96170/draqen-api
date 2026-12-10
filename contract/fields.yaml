@@ -1,5 +1,622 @@
-# Placeholder. Owner feature: F06. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F06 (F06-17). Pasted from features/F06-workflow-fields-gates.md section 4.5, see PASTE-LOG/fields.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen fields (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: Draqen fields API (F06), version: 1.0.0}
+servers: [{url: /v1}]
+tags: [{name: fields}, {name: field-configs}, {name: field-jobs}, {name: field-resolution}, {name: role-defaults}]
+paths:
+  /fields:
+    get:
+      tags: [fields]
+      operationId: listFields
+      x-permissions: [field.definition.read]
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      parameters:
+        - {name: kind, in: query, schema: {type: string, enum: [builtin, custom, role]}}
+        - {name: entity_type, in: query, schema: {type: string, enum: [issue, project], default: issue}}
+        - {name: include_archived, in: query, schema: {type: boolean, default: false}}
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldPage'}}}}
+    post:
+      tags: [fields]
+      operationId: createField
+      x-permissions: [field.definition.manage]   # by input: {is_role_field: [role_field.manage]}
+      x-entitlement: custom_fields
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FieldInput'}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /fields/{id}:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [fields]
+      operationId: getField
+      x-permissions: [field.definition.read]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+    patch:
+      tags: [fields]
+      operationId: updateField
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FieldPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /fields/{id}/options:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    put:
+      tags: [fields]
+      operationId: putFieldOptions
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, options]
+              properties:
+                expected_version: {type: integer}
+                options: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OptionInput'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/archive:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [fields]
+      operationId: archiveField
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/restore:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [fields]
+      operationId: restoreField
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+  /fields/{id}/convert-preview:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [field-jobs]
+      operationId: convertFieldPreview
+      x-permissions: [field.convert]
+      x-entitlement: null
+      x-cost: { base: 100 }
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ConvertParams'}}}}
+      responses:
+        '200': {description: Preview ready, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+        '202': {description: Preview computing, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /fields/{id}/convert:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [field-jobs]
+      operationId: convertField
+      x-permissions: [field.convert]
+      x-entitlement: null
+      x-cost: { base: 100 }
+      x-idempotent: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [job_id]
+              properties:
+                job_id: {type: string, format: uuid}
+      responses:
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '410': {description: Preview expired (30 min) or field changed since preview}
+  /fields/{id}/backfill:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [field-jobs]
+      operationId: backfillField
+      x-permissions: [field.backfill]
+      x-entitlement: null
+      x-cost: { base: 100 }
+      x-idempotent: true
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/BackfillParams'}}}}
+      responses:
+        '200': {description: Dry run counts, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+        '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/usage:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [fields]
+      operationId: getFieldUsage
+      x-permissions: [field.usage.read]
+      x-entitlement: null
+      x-cost: { base: 20 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldUsage'}}}}
+  /field-change-jobs/{id}:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [field-jobs]
+      operationId: getFieldChangeJob
+      x-permissions: [field.convert]
+      x-entitlement: null
+      x-cost: { base: 1 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+  /field-change-jobs/{id}/rollback:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [field-jobs]
+      operationId: rollbackFieldChangeJob
+      x-permissions: [field.convert]
+      x-entitlement: null
+      x-cost: { base: 100 }
+      responses:
+        '202': {description: Rollback queued, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '410': {description: Rollback window ended}
+  /field-change-jobs/{id}/cancel:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [field-jobs]
+      operationId: cancelFieldChangeJob
+      x-permissions: [field.convert]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
+  /field-configs:
+    get:
+      tags: [field-configs]
+      operationId: getFieldConfigMatrix
+      x-permissions: [field.config.read]   # + field.definition.read
+      x-entitlement: null
+      x-cost: { base: 20 }
+      parameters:
+        - {name: scope, in: query, required: true, schema: {type: string, enum: [workspace, team, issue_type, team_type]}}
+        - {name: team_id, in: query, schema: {type: string, format: uuid}}
+        - {name: issue_type_id, in: query, schema: {type: string, format: uuid}}
+        - {name: group_key, in: query, schema: {type: string}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Matrix'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+    put:
+      tags: [field-configs]
+      operationId: putFieldConfigCells
+      description: Edits cells of the open draft at one scope. Below the draft_publish plan the draft is published in the same transaction.
+      x-permissions: [field.config.edit]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CellsPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MatrixDraftResult'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /field-configs/validate:
+    post:
+      tags: [field-configs]
+      operationId: validateFieldConfigDraft
+      x-permissions: [field.config.edit]
+      x-entitlement: null
+      x-cost: { base: 20 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldValidation'}}}}
+  /field-configs/publish:
+    post:
+      tags: [field-configs]
+      operationId: publishFieldConfigDraft
+      x-permissions: [field.config.publish]
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_draft_version]
+              properties:
+                expected_draft_version: {type: integer}
+                comment: {type: string, maxLength: 500}
+                backfills:
+                  type: array
+                  items: {$ref: '#/components/schemas/BackfillChoice'}
+      responses:
+        '200': {description: Published, content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}, diff_summary: {type: object}}}}}}
+        '202': {description: Backfill jobs running; publish continues automatically, content: {application/json: {schema: {type: object, required: [status, job_ids], properties: {status: {type: string, enum: [waiting_backfill]}, job_ids: {type: array, items: {type: string, format: uuid}}}}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /field-configs/draft:
+    delete:
+      tags: [field-configs]
+      operationId: discardFieldConfigDraft
+      x-permissions: [field.config.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '204': {description: Discarded}
+  /field-configs/versions:
+    get:
+      tags: [field-configs]
+      operationId: listFieldConfigVersions
+      x-permissions: [config.version.read]
+      x-entitlement: null
+      x-cost: { base: 1, per_item: 1, item_param: first }
+      parameters:
+        - {$ref: 'common.yaml#/components/parameters/First'}
+        - {$ref: 'common.yaml#/components/parameters/After'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes, page_info], properties: {nodes: {type: array, items: {type: object}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}}}}}
+  /field-configs/versions/{number}/restore:
+    parameters: [{name: number, in: path, required: true, schema: {type: integer, minimum: 1}}]
+    post:
+      tags: [field-configs]
+      operationId: restoreFieldConfigVersion
+      x-permissions: [config.version.restore]   # + field.config.publish
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      responses:
+        '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: '#/components/schemas/MatrixDraftResult'}}}}
+  /field-configs/role-access:
+    get:
+      tags: [field-configs]
+      operationId: getRoleFieldAccess
+      x-permissions: [field.config.read]   # + role.read
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters:
+        - {name: role_id, in: query, schema: {type: string, format: uuid}}
+        - {name: member_type, in: query, schema: {type: string, enum: [internal, customer, guest]}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [fields], properties: {fields: {type: object, additionalProperties: {type: object, properties: {view: {type: boolean}, edit: {type: boolean}}}}}}}}}
+  /teams/{id}/create-config:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [field-resolution]
+      operationId: getCreateConfig
+      x-permissions: [field.config.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters:
+        - {name: type, in: query, required: true, schema: {type: string}, description: issue type id or key}
+        - {name: If-None-Match, in: header, schema: {type: string}}
+      responses:
+        '200':
+          description: OK
+          headers: {ETag: {schema: {type: string}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ResolvedConfig'}}}
+        '304': {description: Not modified}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '422': {description: Type not enabled in team (validation_failed not_enabled_in_team), content: {application/problem+json: {schema: {$ref: 'common.yaml#/components/schemas/Problem'}}}}
+  /issues/{id}/field-config:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [field-resolution]
+      operationId: getIssueFieldConfig
+      x-permissions: [field.config.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters: [{name: If-None-Match, in: header, schema: {type: string}}]
+      responses:
+        '200':
+          description: OK
+          headers: {ETag: {schema: {type: string}}}
+          content: {application/json: {schema: {$ref: '#/components/schemas/ResolvedConfig'}}}
+        '304': {description: Not modified}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+  /teams/{id}/role-defaults:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [role-defaults]
+      operationId: getTeamRoleDefaults
+      x-permissions: [field.config.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/RoleDefaults'}}}}
+    put:
+      tags: [role-defaults]
+      operationId: putTeamRoleDefaults
+      x-permissions: [role_field.defaults.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RoleDefaultsInput'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/RoleDefaults'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /projects/{id}/role-defaults:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    get:
+      tags: [role-defaults]
+      operationId: getProjectRoleDefaults
+      x-permissions: [field.config.read]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/RoleDefaults'}}}}
+    put:
+      tags: [role-defaults]
+      operationId: putProjectRoleDefaults
+      x-permissions: [role_field.defaults.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RoleDefaultsInput'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/RoleDefaults'}}}}
+components:
+  parameters:
+    FieldId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  schemas:
+    FieldI18n: {type: object, additionalProperties: {type: string, minLength: 1, maxLength: 2000}, minProperties: 1}
+    FieldType: {type: string, enum: [text, number, date, checkbox, url, select, multiselect, user, multiuser, issue_ref, project_ref, file]}
+    FieldKey: {type: string, description: 'builtin:<key> or custom:<key>', pattern: '^(builtin|custom):[a-z][a-z0-9_]{0,62}$'}
+    Option:
+      type: object
+      required: [id, key, label_i18n, sort_key]
+      properties:
+        id: {type: string, format: uuid}
+        key: {type: string, pattern: '^[a-z][a-z0-9_]{0,39}$'}
+        label_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        color: {type: [string, 'null'], pattern: '^#[0-9A-Fa-f]{6}$'}
+        sort_key: {type: string}
+        archived_at: {type: [string, 'null'], format: date-time}
+    OptionInput:
+      type: object
+      required: [key, label_i18n]
+      properties:
+        id: {type: string, format: uuid}
+        key: {type: string}
+        label_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        color: {type: string}
+    FieldDef:
+      type: object
+      required: [id, field, kind, key, type, name_i18n, version, archived]
+      properties:
+        id: {type: [string, 'null'], format: uuid}
+        field: {$ref: '#/components/schemas/FieldKey'}
+        kind: {type: string, enum: [builtin, custom, role]}
+        key: {type: string}
+        type: {type: string}
+        entity_type: {type: string, enum: [issue, project]}
+        name_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        description_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        is_role_field: {type: boolean}
+        type_config: {type: object}
+        options: {type: array, items: {$ref: '#/components/schemas/Option'}}
+        is_indexed: {type: boolean}
+        index_suggested_at: {type: [string, 'null'], format: date-time}
+        schema_version: {type: integer}
+        archived: {type: boolean}
+        locked_by_job_id: {type: [string, 'null'], format: uuid}
+        sort_key: {type: string}
+        version: {type: integer}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    FieldPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes: {type: array, items: {$ref: '#/components/schemas/FieldDef'}}
+        page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}
+    FieldInput:
+      type: object
+      required: [key, type, name_i18n]
+      properties:
+        key: {type: string, pattern: '^[a-z][a-z0-9_]{1,39}$'}
+        type: {$ref: '#/components/schemas/FieldType'}
+        entity_type: {type: string, enum: [issue, project], default: issue}
+        name_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        description_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        is_role_field: {type: boolean, default: false}
+        type_config: {type: object}
+        options: {type: array, items: {$ref: '#/components/schemas/OptionInput'}}
+    FieldPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer}
+        name_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        description_i18n: {$ref: '#/components/schemas/FieldI18n'}
+        type_config: {type: object}
+        is_indexed: {type: boolean}
+        sort_key: {type: string}
+    ConvertParams:
+      type: object
+      required: [to_type]
+      properties:
+        to_type: {$ref: '#/components/schemas/FieldType'}
+        on_fail: {type: string, enum: [clear, abort], default: abort}
+        create_options: {type: boolean, default: false}
+        option_map: {type: object, additionalProperties: {type: string, format: uuid}}
+        type_config: {type: object}
+    BackfillParams:
+      type: object
+      required: [strategy]
+      properties:
+        strategy: {type: string, enum: [set_value, exempt]}
+        filter: {type: object}
+        value: {}
+        scope: {type: object, properties: {team_id: {type: [string, 'null'], format: uuid}, issue_type_id: {type: [string, 'null'], format: uuid}}}
+        dry_run: {type: boolean, default: false}
+    BackfillChoice:
+      type: object
+      required: [field, strategy]
+      properties:
+        field: {$ref: '#/components/schemas/FieldKey'}
+        strategy: {type: string, enum: [set_value, exempt, block_publish]}
+        filter: {type: object}
+        value: {}
+    FieldChangeJob:
+      type: object
+      required: [id, field_id, kind, status, processed, failed]
+      properties:
+        id: {type: string, format: uuid}
+        field_id: {type: string, format: uuid}
+        kind: {type: string, enum: [convert, backfill]}
+        status: {type: string, enum: [previewed, queued, running, completed, failed, rolled_back, expired, cancelled]}
+        params: {type: object}
+        preview: {type: [object, 'null'], properties: {total: {type: integer}, convertible: {type: integer}, failing: {type: integer}, samples: {type: array, items: {type: object}}}}
+        processed: {type: integer}
+        failed: {type: integer}
+        job_id: {type: [string, 'null'], format: uuid}
+        rollback_until: {type: [string, 'null'], format: date-time}
+        error: {type: [string, 'null']}
+    FieldUsage:
+      type: object
+      required: [issues_with_value, references]
+      properties:
+        issues_with_value: {type: object, required: [count, estimated], properties: {count: {type: integer}, estimated: {type: boolean}}}
+        references:
+          type: array
+          items: {type: object, required: [referrer_type, referrer_id], properties: {referrer_type: {type: string}, referrer_id: {type: string, format: uuid}, name: {type: string}, ref_path: {type: string}, url: {type: string}}}
+        layers: {type: array, items: {type: object, properties: {scope: {type: string}, team_id: {type: [string, 'null']}, issue_type_id: {type: [string, 'null']}}}}
+    Cell:
+      type: object
+      required: [value, source]
+      properties:
+        value: {}
+        source: {type: string, enum: [default, workspace, team, issue_type, team_type]}
+        own: {type: boolean, description: row exists at the selected scope with this attribute set}
+        dirty: {type: boolean, description: differs from live (draft change)}
+    MatrixRow:
+      type: object
+      required: [field, kind, type, archived, cells]
+      properties:
+        field: {$ref: '#/components/schemas/FieldKey'}
+        kind: {type: string, enum: [builtin, custom, role]}
+        type: {type: string}
+        name: {type: string}
+        archived: {type: boolean}
+        group_key: {type: string}
+        flags: {type: object, properties: {fixed_required: {type: boolean}, can_hide: {type: boolean}, customer_capable: {type: boolean}}}
+        cells:
+          type: object
+          description: attribute name -> Cell; attributes are is_visible, required, customer_visible, customer_editable, edit, label, help, default, group, placement
+          additionalProperties: {$ref: '#/components/schemas/Cell'}
+    Matrix:
+      type: object
+      required: [scope, rows, fields_epoch]
+      properties:
+        scope: {type: object, properties: {scope: {type: string}, team_id: {type: [string, 'null']}, issue_type_id: {type: [string, 'null']}}}
+        draft: {type: [object, 'null'], properties: {id: {type: string, format: uuid}, version: {type: integer}, changed_cells: {type: integer}}}
+        fields_epoch: {type: integer}
+        rows: {type: array, items: {$ref: '#/components/schemas/MatrixRow'}}
+    CellsPatch:
+      type: object
+      required: [scope, cells]
+      properties:
+        expected_draft_version: {type: integer}
+        scope: {type: object, required: [scope], properties: {scope: {type: string, enum: [workspace, team, issue_type, team_type]}, team_id: {type: string, format: uuid}, issue_type_id: {type: string, format: uuid}}}
+        cells:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [field]
+            properties:
+              field: {$ref: '#/components/schemas/FieldKey'}
+              set: {type: object, description: attribute columns of field_configs, additionalProperties: true}
+              unset: {type: array, items: {type: string}}
+              reset: {type: boolean, description: delete the row at this scope (all attributes inherit)}
+    MatrixDraftResult:
+      type: object
+      required: [draft, published]
+      properties:
+        draft: {type: [object, 'null'], properties: {id: {type: string, format: uuid}, version: {type: integer}, changed_cells: {type: integer}}}
+        published: {type: boolean}
+        validation: {$ref: '#/components/schemas/FieldValidation'}
+    FieldValidation:
+      type: object
+      required: [ok, errors, warnings]
+      properties:
+        ok: {type: boolean}
+        errors: {type: array, items: {type: object, required: [code, path], properties: {code: {type: string}, path: {type: string}, params: {type: object}}}}
+        warnings: {type: array, items: {type: object, required: [code, path], properties: {code: {type: string}, path: {type: string}, params: {type: object}}}}
+        resolutions: {type: array, items: {type: object, properties: {code: {type: string}, field: {type: string}, options: {type: array, items: {type: string}}, violating_issues: {type: integer}}}}
+    ResolvedField:
+      type: object
+      required: [field, kind, key, type, visible, editable, required_always, required_on_create]
+      properties:
+        field: {$ref: '#/components/schemas/FieldKey'}
+        kind: {type: string}
+        key: {type: string}
+        type: {type: string}
+        label: {type: string}
+        help: {type: string}
+        visible: {type: boolean}
+        editable: {type: boolean}
+        required_always: {type: boolean}
+        required_on_create: {type: boolean}
+        required_on_transition: {type: object, properties: {status_ids: {type: array, items: {type: string, format: uuid}}, status_categories: {type: array, items: {type: string}}}}
+        exempt: {type: boolean}
+        group_key: {type: string}
+        sort_key: {type: string}
+        placement: {type: object, additionalProperties: {type: boolean}}
+        default_kind: {type: string, enum: [none, static, current_user, team_default, role_default]}
+        options: {type: array, items: {$ref: '#/components/schemas/Option'}}
+        type_config: {type: object}
+        archived: {type: boolean}
+    ResolvedConfig:
+      type: object
+      required: [team_id, fields_epoch, etag, items]
+      properties:
+        team_id: {type: string, format: uuid}
+        issue_type_id: {type: [string, 'null'], format: uuid}
+        fields_epoch: {type: integer}
+        etag: {type: string}
+        groups: {type: array, items: {type: string}}
+        items: {type: array, items: {$ref: '#/components/schemas/ResolvedField'}}
+        defaults: {type: object, additionalProperties: true}
+        transitions_requirements: {type: array, items: {type: object, properties: {to_status_id: {type: string, format: uuid}, fields: {type: array, items: {type: string}}, gates: {type: array, items: {type: object}}}}}
+    RoleDefaults:
+      type: object
+      required: [version, items]
+      properties:
+        version: {type: integer}
+        items:
+          type: array
+          items:
+            type: object
+            required: [field_id, user_ids]
+            properties:
+              field_id: {type: string, format: uuid}
+              issue_type_id: {type: [string, 'null'], format: uuid}
+              user_ids: {type: array, items: {type: string, format: uuid}}
+              explicit_none: {type: boolean}
+    RoleDefaultsInput:
+      type: object
+      required: [expected_version, items]
+      properties:
+        expected_version: {type: integer}
+        items: {$ref: '#/components/schemas/RoleDefaults/properties/items'}

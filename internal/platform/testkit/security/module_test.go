@@ -13,8 +13,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-// teams and issue_shares are real identity tables since F02-48, so the sample module uses other names
-var moduleTables = []string{"squads", "issues", "comments", "issue_links"}
+// teams, issue_shares, issues and comments are real tables since F02-48 and F04-U50, so the sample module uses other names
+var moduleTables = []string{"squads", "tickets", "notes", "ticket_links"}
 
 // moduleSQL is the sample module (the shape of the U11 fixture tables): declared owner DDL; rows are created through the app role only.
 func moduleSQL() string {

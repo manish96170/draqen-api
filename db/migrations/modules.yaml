@@ -69,7 +69,7 @@ modules:
     depends: [platform]
   - name: planning
     owner: F10
-    depends: [platform, identity]
+    depends: [platform, identity, issues]
   - name: cycles
     owner: F11
     depends: [platform, identity, issues, workflow]
@@ -147,10 +147,10 @@ modules:
     depends: [platform]
   - name: dashboards
     owner: F23
-    depends: [platform]
+    depends: [platform, identity, issues]
   - name: analytics
     owner: F23
-    depends: [platform]
+    depends: [platform, identity]
   - name: translation
     owner: F24
     depends: [platform]

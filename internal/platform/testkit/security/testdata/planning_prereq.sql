@@ -1,0 +1,13 @@
+-- Planning rows of one suite workspace (:WS:), idempotent, on top of the identity and issues prerequisites (u3 an internal member, t1 the team ENG, it1 the issue type, is1 an issue).
+INSERT INTO projects (id, workspace_id, name, slug, status_id, sort_key) VALUES (md5(':WS:' || 'p1')::uuid, ':WS:', 'Pre project', 'pre-project', md5(':WS:' || 'ps1')::uuid, 'a') ON CONFLICT DO NOTHING;
+INSERT INTO initiatives (id, workspace_id, name, slug, sort_key) VALUES (md5(':WS:' || 'in1')::uuid, ':WS:', 'Pre initiative', 'pre-initiative', 'a') ON CONFLICT DO NOTHING;
+INSERT INTO cycles (id, workspace_id, team_id, number, starts_at, ends_at, cooldown_ends_at) VALUES (md5(':WS:' || 'c1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 1, now() - interval '30 days', now() - interval '16 days', now() - interval '15 days') ON CONFLICT DO NOTHING;
+INSERT INTO cycle_completions (id, workspace_id, cycle_id, mode, summary, undo_until) VALUES (md5(':WS:' || 'cc1')::uuid, ':WS:', md5(':WS:' || 'c1')::uuid, 'manual', '{}', now() + interval '1 day') ON CONFLICT DO NOTHING;
+INSERT INTO versions (id, workspace_id, scope_type, name, sort_key) VALUES (md5(':WS:' || 'v1')::uuid, ':WS:', 'workspace', 'v1', 'a') ON CONFLICT DO NOTHING;
+INSERT INTO saved_views (id, workspace_id, entity_type, scope, owner_id, name, sort_key) VALUES (md5(':WS:' || 'sv1')::uuid, ':WS:', 'issue', 'personal', md5(':WS:' || 'u3')::uuid, 'Pre view', 'a') ON CONFLICT DO NOTHING;
+INSERT INTO saved_view_subscriptions (id, workspace_id, saved_view_id, user_id) VALUES (md5(':WS:' || 'svs1')::uuid, ':WS:', md5(':WS:' || 'sv1')::uuid, md5(':WS:' || 'u3')::uuid) ON CONFLICT DO NOTHING;
+INSERT INTO dashboards (id, workspace_id, kind, name, owner_id, scope, sort_key) VALUES (md5(':WS:' || 'db1')::uuid, ':WS:', 'custom', 'Pre dashboard', md5(':WS:' || 'u3')::uuid, 'personal', 'a') ON CONFLICT DO NOTHING;
+INSERT INTO dashboard_schedules (id, workspace_id, dashboard_id, cron, timezone, format, recipients, run_as_user_id, next_run_at) VALUES (md5(':WS:' || 'ds1')::uuid, ':WS:', md5(':WS:' || 'db1')::uuid, '0 9 * * 1', 'UTC', 'pdf', '{}', md5(':WS:' || 'u3')::uuid, now()) ON CONFLICT DO NOTHING;
+INSERT INTO documents (id, workspace_id, scope_type, sort_key) VALUES (md5(':WS:' || 'doc1')::uuid, ':WS:', 'workspace', 'a') ON CONFLICT DO NOTHING;
+INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) VALUES (md5(':WS:' || 'tg1')::uuid, ':WS:', 'en', 'article') ON CONFLICT DO NOTHING;
+INSERT INTO kb_articles (id, workspace_id, translation_group_id, language, slug, etag) VALUES (md5(':WS:' || 'ka1')::uuid, ':WS:', md5(':WS:' || 'tg1')::uuid, 'en', 'pre-article', 'e') ON CONFLICT DO NOTHING;

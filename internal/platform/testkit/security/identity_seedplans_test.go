@@ -43,11 +43,11 @@ var identityPlans = map[string]string{
 	"elevations":        cte("r", "roles", newRole, newRoleV) + `INSERT INTO public.elevations (id, workspace_id, user_id, role_id, reason, expires_at) SELECT gen_random_uuid(), ` + w0 + `, ` + pid("u3") + `, id, 'probe', now() + interval '1 hour' FROM r`,
 	"group_members":     cte("g", "groups", "name", rnd) + `INSERT INTO public.group_members (workspace_id, group_id, user_id, member_type) SELECT ` + w0 + `, id, ` + user1 + `, 'internal' FROM g`,
 	"groups":            `INSERT INTO public.groups (id, workspace_id, name) VALUES (gen_random_uuid(), ` + w0 + `, ` + rnd + `)`,
-	"invitation_shares": `INSERT INTO public.invitation_shares (id, workspace_id, invitation_id, issue_id) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("ginv1") + `, gen_random_uuid())`,
+	"invitation_shares": newIssueCTE("i") + `INSERT INTO public.invitation_shares (id, workspace_id, invitation_id, issue_id) SELECT gen_random_uuid(), ` + w0 + `, ` + pid("ginv1") + `, id FROM i`,
 	"invitation_teams": cte("i", "invitations", "email, member_type, role_id, token_hash, invited_by_id", rnd+`, 'internal', `+pid("r_dev")+`, `+hash+`, `+user1) +
 		`INSERT INTO public.invitation_teams (workspace_id, invitation_id, team_id) SELECT ` + w0 + `, id, ` + pid("t2") + ` FROM i`,
 	"invitations":         `INSERT INTO public.invitations (id, workspace_id, email, member_type, role_id, token_hash, invited_by_id) VALUES (gen_random_uuid(), ` + w0 + `, ` + rnd + ` || '@example.test', 'internal', ` + pid("r_dev") + `, ` + hash + `, ` + user1 + `)`,
-	"issue_shares":        `INSERT INTO public.issue_shares (id, workspace_id, issue_id, user_id, created_by_id) VALUES (gen_random_uuid(), ` + w0 + `, gen_random_uuid(), ` + pid("u2") + `, ` + user1 + `)`,
+	"issue_shares":        newIssueCTE("i") + `INSERT INTO public.issue_shares (id, workspace_id, issue_id, user_id, created_by_id) SELECT gen_random_uuid(), ` + w0 + `, id, ` + pid("u2") + `, ` + user1 + ` FROM i`,
 	"oauth_apps":          `INSERT INTO public.oauth_apps (id, workspace_id, client_id, name, redirect_uris, created_by_id) VALUES (gen_random_uuid(), ` + w0 + `, 'dqc_' || ` + rnd + `, 'p', '{https://x.example.test/cb}', ` + user1 + `)`,
 	"oauth_auth_codes":    `INSERT INTO public.oauth_auth_codes (code_hash, workspace_id, oauth_app_id, grantor_user_id, actor, scopes, redirect_uri, code_challenge, expires_at) VALUES (` + hash + `, ` + w0 + `, ` + pid("app1") + `, ` + user1 + `, 'user', '{read}', 'https://x.example.test/cb', 'c', now())`,
 	"oauth_auth_requests": `INSERT INTO public.oauth_auth_requests (id, workspace_id, request_hash, oauth_app_id, params, expires_at) VALUES (gen_random_uuid(), ` + w0 + `, ` + hash + `, ` + pid("app1") + `, '{}', now())`,
