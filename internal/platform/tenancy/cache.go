@@ -23,6 +23,7 @@ type cache struct {
 	bySlug map[string]uuid.UUID
 	negID  map[uuid.UUID]time.Time
 	negSlg map[string]time.Time
+	gen    uint64 // bumped by invalidate; a fetch that started before a bump must not be cached
 }
 
 func newCache(max int) *cache {
@@ -49,9 +50,19 @@ func (c *cache) lookup(ws uuid.UUID, slug string) (entry, bool) {
 	return out, true
 }
 
-func (c *cache) put(p Placement, now, expires, limitsExp time.Time) {
+func (c *cache) generation() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.gen
+}
+
+// put stores p unless an invalidate ran since gen was read (the row may predate it).
+func (c *cache) put(p Placement, gen uint64, now, expires, limitsExp time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if gen != c.gen {
+		return
+	}
 	if old, ok := c.byID[p.WorkspaceID]; ok && old.p.Slug != p.Slug {
 		delete(c.bySlug, old.p.Slug)
 	}
@@ -78,7 +89,9 @@ func (c *cache) evictOne() {
 
 func (c *cache) dropLocked(ws uuid.UUID) {
 	if e, ok := c.byID[ws]; ok {
-		delete(c.bySlug, e.p.Slug)
+		if c.bySlug[e.p.Slug] == ws {
+			delete(c.bySlug, e.p.Slug)
+		}
 		delete(c.byID, ws)
 	}
 }
@@ -104,6 +117,7 @@ func (c *cache) extendLimits(ws uuid.UUID, exp time.Time) {
 func (c *cache) invalidate(ws uuid.UUID, atLeast int64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen++
 	delete(c.negID, ws)
 	if e, ok := c.byID[ws]; ok {
 		delete(c.negSlg, e.p.Slug)

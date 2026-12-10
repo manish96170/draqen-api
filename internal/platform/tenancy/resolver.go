@@ -88,8 +88,18 @@ func (r *PlacementResolver) BySlug(ctx context.Context, slug string) (Placement,
 // ResolveAtLeast is Resolve for a caller that knows a newer epoch (a queue attribute, the authorizer context): a cached placement with a
 // lower epoch is refetched first (multi-company-deployment.md 4.3).
 func (r *PlacementResolver) ResolveAtLeast(ctx context.Context, ws uuid.UUID, epoch int64) (Placement, error) {
-	r.c.invalidate(ws, epoch)
-	return r.Resolve(ctx, ws)
+	var p Placement
+	var err error
+	for range 2 {
+		r.c.invalidate(ws, epoch)
+		if p, err = r.Resolve(ctx, ws); err != nil || p.Epoch >= epoch {
+			return p, err
+		}
+		// A fetch that began before the epoch bump may have been joined: forget it and read again once. A second miss means the control
+		// plane itself lags; the caller gets that row and the fence stays authoritative.
+		r.sf.Forget("id:" + ws.String())
+	}
+	return p, nil
 }
 
 // Invalidate drops a cached placement older than atLeastEpoch (atLeastEpoch <= 0 drops it whatever its epoch) and any negative entry.

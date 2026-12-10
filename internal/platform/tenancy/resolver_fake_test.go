@@ -39,21 +39,27 @@ func (m *memStore) setDown(v bool) {
 	m.mu.Unlock()
 }
 
+// get snapshots the row first and only then waits for the gate, like a read that started before a later write.
 func (m *memStore) get(ws uuid.UUID, slug string) (Placement, error) {
-	if m.gate != nil {
-		<-m.gate
-	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.down {
-		return Placement{}, errDown
-	}
-	for _, p := range m.rows {
-		if p.WorkspaceID == ws || (slug != "" && p.Slug == slug) {
-			return clonePlacement(p), nil
+	var out Placement
+	err := ErrUnknownTenant
+	switch {
+	case m.down:
+		err = errDown
+	default:
+		for _, p := range m.rows {
+			if p.WorkspaceID == ws || (slug != "" && p.Slug == slug) {
+				out, err = clonePlacement(p), nil
+			}
 		}
 	}
-	return Placement{}, ErrUnknownTenant
+	gate := m.gate
+	m.mu.Unlock()
+	if gate != nil {
+		<-gate
+	}
+	return out, err
 }
 
 func (m *memStore) ByID(_ context.Context, ws uuid.UUID) (Placement, error) {

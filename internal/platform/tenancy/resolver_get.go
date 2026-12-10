@@ -39,6 +39,7 @@ func (r *PlacementResolver) get(ctx context.Context, ws uuid.UUID, slug string) 
 func (r *PlacementResolver) fetch(ctx context.Context, ws uuid.UUID, slug string) (Placement, error) {
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), r.o.FetchTimeout)
 	defer cancel()
+	gen := r.c.generation()
 	var p Placement
 	var err error
 	if ws != uuid.Nil {
@@ -50,10 +51,10 @@ func (r *PlacementResolver) fetch(ctx context.Context, ws uuid.UUID, slug string
 	switch {
 	case err == nil && !hidden(p.Status):
 		jitter := 1 + r.o.JitterPct*(2*r.o.Jitter()-1)
-		r.c.put(p, now, now.Add(time.Duration(float64(r.o.TTL)*jitter)), now.Add(r.o.LimitsTTL))
+		r.c.put(p, gen, now, now.Add(time.Duration(float64(r.o.TTL)*jitter)), now.Add(r.o.LimitsTTL))
 		return clonePlacement(p), nil
 	case err == nil || errors.Is(err, ErrUnknownTenant):
-		r.c.putNegative(ws, slug, now.Add(r.o.NegativeTTL))
+		r.c.putNegative(ws, slug, gen, now.Add(r.o.NegativeTTL))
 		return Placement{}, ErrUnknownTenant
 	}
 	return Placement{}, errors.Join(ErrControlUnavailable, err)

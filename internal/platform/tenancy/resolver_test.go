@@ -125,3 +125,38 @@ func TestLimitsRefreshEvery15SecondsWithoutRefetchingThePlacement(t *testing.T) 
 		t.Fatal("callers must not alias the cached kill-switch map")
 	}
 }
+
+func TestResolveAtLeastNeverReturnsAJoinedPreBumpFetch(t *testing.T) {
+	r, st, _ := newRig(t)
+	p := placement("race", StatusActive, 1)
+	st.put(p)
+	st.gate = make(chan struct{})
+	first := make(chan Placement, 1)
+	go func() { got, _ := r.Resolve(ctx, p.WorkspaceID); first <- got }()
+	for st.byID.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	st.put(placement2(p, 2))
+	res := make(chan Placement, 1)
+	go func() { got, _ := r.ResolveAtLeast(ctx, p.WorkspaceID, 2); res <- got }()
+	time.Sleep(50 * time.Millisecond)
+	close(st.gate)
+	<-first
+	if got := <-res; got.Epoch < 2 {
+		t.Fatal("ResolveAtLeast(2) returned epoch", got.Epoch)
+	}
+	if got, _ := r.Resolve(ctx, p.WorkspaceID); got.Epoch < 2 {
+		t.Fatal("the pre-bump row was cached with a fresh TTL")
+	}
+}
+
+func TestDropKeepsASlugIndexThatPointsAtAnotherWorkspace(t *testing.T) {
+	c := newCache(10)
+	a, b := uuid.New(), uuid.New()
+	c.byID[a] = &entry{p: Placement{WorkspaceID: a, Slug: "x"}}
+	c.bySlug["x"] = b
+	c.dropLocked(a)
+	if c.bySlug["x"] != b {
+		t.Fatal("dropping a must not unindex b's slug")
+	}
+}

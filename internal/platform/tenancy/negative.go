@@ -22,9 +22,12 @@ func (c *cache) isNegative(ws uuid.UUID, slug string, now time.Time) bool {
 	return now.Before(until)
 }
 
-func (c *cache) putNegative(ws uuid.UUID, slug string, until time.Time) {
+func (c *cache) putNegative(ws uuid.UUID, slug string, gen uint64, until time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if gen != c.gen {
+		return
+	}
 	if len(c.negID)+len(c.negSlg) >= c.max {
 		clear(c.negID)
 		clear(c.negSlg)
