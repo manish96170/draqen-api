@@ -28,13 +28,20 @@ func tenantTables(root string) (map[string]bool, error) {
 		return nil, errors.New("no db/migrations under -root: the tenant tables cannot be derived")
 	}
 	rls, granted := map[string]bool{}, map[string]bool{}
+	var files []string
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".sql") {
-			return err
+		if err == nil && !d.IsDir() && strings.HasSuffix(p, ".sql") {
+			files = append(files, p)
 		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range files {
 		b, err := os.ReadFile(filepath.Clean(p))
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for _, st := range strings.Split(lineComment.ReplaceAllString(string(b), ""), ";") {
 			if m := rlsStmt.FindStringSubmatch(st); m != nil {
@@ -42,10 +49,6 @@ func tenantTables(root string) (map[string]bool, error) {
 			}
 			noteGrant(st, granted)
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
 	if len(rls) == 0 {
 		return nil, fmt.Errorf("no ROW LEVEL SECURITY table found under %s", dir)
