@@ -22,20 +22,20 @@ type ControlStore interface {
 	List(ctx context.Context, f ListFilter) ([]Placement, error)
 }
 
-// Querier is the read side of pgx.Tx and *pgxpool.Pool. Hand it a pool of the control database role, never a tenant transaction.
-type Querier interface {
+// pgQuerier is the read side of pgx.Tx and *pgxpool.Pool. Hand it a pool of the control database role, never a tenant transaction.
+type pgQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// SQLControlStore implements ControlStore over a Querier.
-type SQLControlStore struct{ q Querier }
+// SQLControlStore implements ControlStore over a pgQuerier.
+type SQLControlStore struct{ q pgQuerier }
 
 var _ ControlStore = (*SQLControlStore)(nil)
 
-// NewSQLControlStore fails on a nil Querier.
-func NewSQLControlStore(q Querier) (*SQLControlStore, error) {
+// NewSQLControlStore fails on a nil pgQuerier.
+func NewSQLControlStore(q pgQuerier) (*SQLControlStore, error) {
 	if q == nil {
-		return nil, errors.New("tenancy: NewSQLControlStore needs a Querier")
+		return nil, errors.New("tenancy: NewSQLControlStore needs a pgQuerier")
 	}
 	return &SQLControlStore{q: q}, nil
 }
