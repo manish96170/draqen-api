@@ -13,6 +13,8 @@ import (
 
 // overrides: columns whose CHECK constraint a type-based value would violate. Everything else is generated from the column type.
 var overrides = map[string]map[string]string{
+	"public.daily_issue_stats_default":       {"lead_time_hist": "array_fill(0, ARRAY[16])", "cycle_time_hist": "array_fill(0, ARRAY[16])", "priority": "0", "status_category": "'backlog'"},
+	"public.sla_stats_daily_default":         {"elapsed_hist": "array_fill(0, ARRAY[32])", "priority": "0", "metric": "'resolution'"},
 	"public.change_log":                      {"action": "'create'"},
 	"public.audit_log":                       {"actor_type": "'system'", "category": "'config'", "payload_hash": "decode('00', 'hex')"},
 	"public.audit_chain_heads":               {"last_hash": "decode(repeat('00', 32), 'hex')", "last_seq": "{n}"},

@@ -18,11 +18,11 @@ const childTablesSQL = `SELECT DISTINCT c.conrelid::regclass::text FROM pg_const
 // statement, because a foreign key checked at the end of the statement would otherwise refuse the control for every parent that is probed after its children
 // (the probes roll back, so the children's rows are still there). The statement is built from the catalog, never from a list.
 func deleteWithChildren(e env, t table, where string) string {
-	// the closure of the referencing tables, three levels deep (a level is deleted with its issues, which are deleted with their merge rows): the statement is built from the catalog, never from a list
+	// the closure of the referencing tables, eight levels deep (a level is deleted with its issues, which are deleted with their merge rows): the statement is built from the catalog, never from a list
 	seen := map[string]bool{t.q(): true}
 	level := []uint32{t.OID}
 	var with []string
-	for depth := 0; depth < 3 && len(level) > 0; depth++ {
+	for depth := 0; depth < 8 && len(level) > 0; depth++ {
 		var next []uint32
 		for _, oid := range level {
 			rows, err := e.pool.Query(context.Background(), childTablesSQL, oid)

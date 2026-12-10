@@ -50,3 +50,21 @@ func TestRoleSwitchIssueEventsGuardWindow(t *testing.T) {
 		}
 	}
 }
+
+// F10-92: the five files that attach the guard to the DEFAULT partitions of their partitioned tables, bound to module, version and name.
+func TestRoleSwitchPlanningGuardWindows(t *testing.T) {
+	set, reset := "SET LOCAL ROLE draqen_definer;", "RESET ROLE;"
+	lend := "GRANT EXECUTE ON FUNCTION ops.partition_default_guard() TO SESSION_USER;"
+	ok := []string{"planning/20261210120400_planning_events.sql", "dashboards/20261210120000_dashboards.sql", "analytics/20261210120000_rollups.sql", "collab/20261210120000_collab.sql", "kb/20261210120200_kb_feedback_stats.sql"}
+	bad := []string{"planning/20261210120000_planning_events.sql", "kb/20261210120000_kb_feedback_stats.sql", "planning/20261210120400_other.sql", "issues/20261210120000_documents.sql"}
+	for _, f := range ok {
+		if got := rules(lintTree(t, map[string]string{f: set + lend + reset})); got != "" {
+			t.Errorf("%s: got %q, want none", f, got)
+		}
+	}
+	for _, f := range bad {
+		if got := rules(lintTree(t, map[string]string{f: set + lend + reset})); got != "role-privilege,role-privilege" {
+			t.Errorf("%s: got %q, want the role switch refused", f, got)
+		}
+	}
+}
