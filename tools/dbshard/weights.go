@@ -10,13 +10,12 @@ import (
 
 // LoadWeights reads "<package path relative to the module> <seconds>" rows; blank lines and # lines are skipped.
 func LoadWeights(path string) (map[string]float64, error) {
-	f, err := os.Open(path)
+	data, err := os.ReadFile(path) // #nosec G304 -- the path is a flag of a developer tool
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
 	out := map[string]float64{}
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(strings.NewReader(string(data)))
 	for line := 1; sc.Scan(); line++ {
 		t := strings.TrimSpace(sc.Text())
 		if t == "" || strings.HasPrefix(t, "#") {
