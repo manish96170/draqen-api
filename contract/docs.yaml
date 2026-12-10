@@ -1364,7 +1364,7 @@ components:
         since: {type: string, format: date-time}
         until: {type: string, format: date-time}
         expires_in_s: {type: integer}
-        epoch: {type: integer, description: fencing token, +1 whenever the holder changes: null}
+        epoch: {type: integer, description: 'fencing token, +1 whenever the holder changes'}
         idle: {type: boolean}
         is_mine: {type: boolean}
         pending_requests: {type: integer}
@@ -1553,7 +1553,7 @@ components:
           type: string
           enum: [lock, yjs, readonly]
           description: effective mode (RULE-41)
-          default lock: null
+          default: lock
         content_version: {type: integer, format: int64, description: bumped by content writes only; the expected_version of PUT content in lock mode}
         mode_handover:
           type: [string, 'null']
