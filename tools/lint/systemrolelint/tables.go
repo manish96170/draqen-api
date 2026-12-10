@@ -32,7 +32,7 @@ func tenantTables(root string) (map[string]bool, error) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".sql") {
 			return err
 		}
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(filepath.Clean(p))
 		if err != nil {
 			return err
 		}
