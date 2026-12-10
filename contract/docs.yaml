@@ -323,7 +323,7 @@ paths:
       summary: One-time WebSocket ticket (30 s) and endpoint
       description: One-time WebSocket ticket (30 s) and endpoint, only when collab is effective (RULE-41); 409 collab_unavailable_infra otherwise.
       x-permissions: [doc.read]
-      x-entitlement: documents  # docs.collab also applies (RULE-41); it is not an entitlement key of the catalogue snapshot
+      x-entitlement: docs.collab  # RULE-41: Enterprise, or the add-on docs_collab; the document feature key documents also applies
       x-cost: {base: 2}
       x-idempotent: false
       responses:
