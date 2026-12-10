@@ -213,7 +213,7 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/TeamIssueTypesInput'}}}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/TeamIssueTypes'}}}}
-        '202': {description: Rebind accepted, mapping job queued, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowJobRef'}}}}
+        '202': {description: 'Rebind accepted, mapping job queued', content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowJobRef'}}}}
         '409': {description: version conflict or workflow.unmapped_issues (body lists required_mapping), content: {application/problem+json: {schema: {$ref: '#/components/schemas/UnmappedProblem'}}}}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /teams/{id}/transitions:

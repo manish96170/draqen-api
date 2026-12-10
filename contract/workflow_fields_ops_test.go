@@ -136,3 +136,19 @@ func TestF06FragmentsDoNotRedefineSharedPieces(t *testing.T) {
 		}
 	}
 }
+
+// A comma inside an unquoted flow description splits it into extra response keys (found by the OpenAPI lint on the 202 of putTeamIssueTypes).
+func TestF06ResponsesHaveOnlyOpenAPIKeys(t *testing.T) {
+	for file := range f06Fragments {
+		for _, o := range f06Ops(t, file) {
+			resp, _ := o.op["responses"].(map[string]any)
+			for code, r := range resp {
+				for k := range r.(map[string]any) {
+					if k != "description" && k != "content" && k != "headers" && k != "$ref" {
+						t.Errorf("%s %s %s %s: unexpected key %q", file, o.method, o.path, code, k)
+					}
+				}
+			}
+		}
+	}
+}
