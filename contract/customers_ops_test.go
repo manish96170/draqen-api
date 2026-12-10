@@ -48,13 +48,11 @@ func TestCustomersOperationsCarryTheExtensions(t *testing.T) {
 			t.Errorf("%s: tags = %v", where, o.op["tags"])
 			continue
 		}
+		checkPermsMode(t, where, o)
 		perms, _ := o.op["x-permissions"].([]any)
-		if len(perms) != 1 {
-			t.Errorf("%s: x-permissions = %v, want exactly the first atom", where, perms)
-		}
 		for _, p := range perms {
 			s := p.(string)
-			if (!strings.HasPrefix(s, "customer") && s != "issue.read" && s != "issue.create") || !catalogHas(t, "permissions.merged.yaml", s) {
+			if (!strings.HasPrefix(s, "customer") && s != "issue.read" && s != "issue.create" && s != "issue.update" && s != "project.read") || !catalogHas(t, "permissions.merged.yaml", s) {
 				t.Errorf("%s: atom %q is not an atom of the permission catalogue", where, s)
 			}
 		}

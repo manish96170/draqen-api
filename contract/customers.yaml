@@ -99,7 +99,8 @@ paths:
       operationId: getCustomer
       tags: ["customers"]
       description: "Permission in the doc (section 4.3): customer.read for staff, customer.org.read for a customer-type actor reading its own organisation (projection CustomerPublic). Any other customer returns 403."
-      x-permissions: ["customer.read"]  # also (ANY of): customer.org.read (customer-type actor, own organisation, projection CustomerPublic)
+      x-permissions: ["customer.read", "customer.org.read"]
+      x-permissions-mode: any
       x-entitlement: "customers"
       x-cost: {base: 1}
       parameters:
@@ -119,7 +120,8 @@ paths:
       operationId: updateCustomer
       tags: ["customers"]
       description: "Permission in the doc (section 4.3): customer.edit; contract and revenue fields also need customer.financial.edit. Audit class log; a change of contract fields also emits customer.contract_updated."
-      x-permissions: ["customer.edit"]  # also (by body value): customer.financial.edit (contract and revenue fields)
+      x-permissions: ["customer.edit", "customer.financial.edit"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-audit: "log"
       x-cost: {base: 1}
@@ -208,7 +210,8 @@ paths:
       tags: ["customers"]
       summary: "Issues of this customer (staff view; all visibilities the staff may see)"
       description: "Permission in the doc (section 4.3): customer.read + issue.read."
-      x-permissions: ["customer.read"]  # also (ALL of): issue.read
+      x-permissions: ["customer.read", "issue.read"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-cost: {base: 0, per_item: 1, item_param: "first"}
       parameters:
@@ -601,7 +604,8 @@ paths:
       operationId: linkCustomerProject
       tags: ["customers"]
       description: "Permission in the doc (section 4.3): customer.edit + project.read."
-      x-permissions: ["customer.edit"]  # also (ALL of): project.read
+      x-permissions: ["customer.edit", "project.read"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-cost: {base: 1}
       parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
@@ -946,7 +950,8 @@ paths:
       tags: ["customers"]
       summary: "CRM public path; matches by external_ref then by name; idempotent per item"
       description: "Permission in the doc (section 4.3): customer.create + customer.edit."
-      x-permissions: ["customer.create"]  # also (ALL of): customer.edit
+      x-permissions: ["customer.create", "customer.edit"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-cost: {base: 0, per_item: 1, item_param: "items"}
       parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
@@ -1052,7 +1057,8 @@ paths:
       operationId: linkRequestToIssue
       tags: ["customer-requests"]
       description: "Permission in the doc (section 4.3): customer_request.link + issue.update on the issue's team."
-      x-permissions: ["customer_request.link"]  # also (ALL of): issue.update (on the issue's team)
+      x-permissions: ["customer_request.link", "issue.update"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-cost: {base: 1}
       parameters:
