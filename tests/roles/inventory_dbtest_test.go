@@ -26,6 +26,7 @@ var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"ops.raise_partition_default_used(text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "writes the instance event system.partition_default_used for one table from its partition_gate row, once per table and day; no workspace, no caller-supplied count"},
 	{"ops.partition_default_guard()", "draqen_definer", "draqen_definer", "pg_catalog, pg_temp", "trigger on the DEFAULT partitions: counts their rows in partition_gate, refuses inserts while blocked; no argument, no workspace"},
 	{"ops.limiter_merge(uuid,jsonb)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "merges the buckets of ONE batch of the context workspace (items of another workspace: 42501, nothing written); no context: 42501"},
+	{"config.resolve_custom_domain(text)", "draqen_definer", "draqen_app,draqen_definer", "pg_catalog, pg_temp", "the workspace and purpose of the ACTIVE custom domain of one host (before the tenant is known); reads four columns of active rows only, no other tenant data"},
 }
 
 func TestDefinerInventoryIsComplete(t *testing.T) {
