@@ -883,7 +883,7 @@ paths:
       x-permissions: [member.role.assign]
       x-entitlement: null
       x-cost: { base: 5 }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { expires_at: { type: [string, "null"], format: date-time }, reason: { type: string, maxLength: 500 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { expires_at: { type: [string, "null"], format: date-time }, reason: { type: string, maxLength: 500 }, expected_version: { type: integer } } } } } }
       responses:
         "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/AssignmentResult' } } } }
         '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
@@ -947,7 +947,7 @@ paths:
       x-permissions: [issue.share.guest]  # also (ANY of): issue.share.customer
       x-entitlement: null
       x-cost: { base: 5 }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { level: { enum: [view, comment, edit] }, expires_at: { type: [string, "null"], format: date-time }, note: { type: string, maxLength: 500 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { level: { enum: [view, comment, edit] }, expires_at: { type: [string, "null"], format: date-time }, note: { type: string, maxLength: 500 }, expected_version: { type: integer } } } } } }
       responses:
         "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/ShareResult' } } } }
         '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
@@ -1013,7 +1013,7 @@ paths:
       x-permissions: [customer.org.member.manage]
       x-entitlement: null
       x-cost: { base: 5 }
-      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { role_system_key: { enum: [customer_user, customer_admin] } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { role_system_key: { enum: [customer_user, customer_admin] }, expected_version: { type: integer } } } } } }
       responses:
         "200": { description: updated, content: { application/json: { schema: { $ref: '#/components/schemas/MemberResult' } } } }
         '401': { $ref: 'common.yaml#/components/responses/Unauthorized' }
@@ -1165,6 +1165,7 @@ paths:
       x-cost: { base: 10 }
       x-reveal-once: true
       x-idempotent: claim-only
+      parameters: [ { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ViewAsStart' } } } }
       responses:
         "201": { description: session and token, content: { application/json: { schema: { $ref: '#/components/schemas/ViewAsSessionCreated' } } } }

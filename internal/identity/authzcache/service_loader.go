@@ -58,7 +58,7 @@ func (l *Loader) InvalidateActor(ws, user uuid.UUID) { l.acC.drop(ws, user) }
 
 // Workspace implements authz.SnapshotLoader. The result is a private copy.
 func (l *Loader) Workspace(ctx context.Context, q db.Querier, ws uuid.UUID) (*authz.WorkspaceSnapshot, error) {
-	share, ti, err := tenant(ctx, ws)
+	share, ti, err := tenant(ctx, q, ws)
 	if err != nil {
 		return nil, err
 	}

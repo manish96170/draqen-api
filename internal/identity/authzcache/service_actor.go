@@ -12,7 +12,7 @@ import (
 // Actor implements authz.SnapshotLoader. The result is a private copy; UserStatus is the value read now (it has no epoch). Only snapshots of
 // active members are cached: a deny snapshot (suspended, removed, no row) is rebuilt every time, so a miss is never remembered.
 func (l *Loader) Actor(ctx context.Context, q db.Querier, ws, user uuid.UUID) (*authz.ActorSnapshot, error) {
-	share, ti, err := tenant(ctx, ws)
+	share, ti, err := tenant(ctx, q, ws)
 	if err != nil {
 		return nil, err
 	}
