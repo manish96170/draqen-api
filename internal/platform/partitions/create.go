@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
@@ -83,8 +85,8 @@ func (c *Creator) cover(ctx context.Context, t Table, now time.Time, res *Result
 		}
 		made, err := c.one(ctx, t, sp)
 		switch {
-		case errors.Is(err, ErrLockTimeout):
-			return errors.Join(append(errs, err)...) // the rest of this table would wait for the same lock
+		case errors.Is(err, ErrLockTimeout), errors.Is(err, ErrDefaultHasRows):
+			return errors.Join(append(errs, err)...) // the rest of this table would wait for the same lock, or fail on the same rows
 		case err != nil:
 			errs = append(errs, fmt.Errorf("partitions: %s: %w", sp.Name, err))
 		case made:
@@ -129,10 +131,20 @@ func (c *Creator) once(ctx context.Context, t Table, sp Span) (made bool, err er
 		return false, fmt.Errorf("%s has no DEFAULT partition (migrations create it)", t.Parent)
 	}
 	if err = createPartition(ctx, tx, t, sp); err != nil {
-		return false, err
+		return false, defaultRowsError(t, sp, err)
 	}
 	if err = exec(ctx, tx, "RESET lock_timeout"); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)
+}
+
+// defaultRowsError turns the check violation Postgres raises when the DEFAULT partition holds rows of the new range (23514, "updated partition constraint for
+// default partition ... would be violated by some row") into ErrDefaultHasRows; any other error is returned as it is.
+func defaultRowsError(t Table, sp Span, err error) error {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23514" && strings.Contains(pe.Message, "default partition") {
+		return &Coded{Code: ErrDefaultHasRows.Code, Msg: t.Parent + "_default holds rows in " + sp.Name + " range; run `dq migrate rehome " + t.Parent + "`", Cause: err}
+	}
+	return err
 }
