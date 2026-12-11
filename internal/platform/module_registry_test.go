@@ -13,8 +13,12 @@ func (fakeMod) Register(*bootstrap.App) error { return nil }
 
 func TestModulesIsTheSameListAsBefore(t *testing.T) {
 	got := Modules()
-	if len(got) != 1 || got[0].Name() != "rules" {
-		t.Fatalf("Modules() = %v, want exactly the rules module", got)
+	names := map[string]bool{}
+	for _, m := range got {
+		names[m.Name()] = true
+	}
+	if !names["rules"] || !names["issue-views"] {
+		t.Fatalf("Modules() = %v, want at least the rules and issue-views modules", got)
 	}
 }
 

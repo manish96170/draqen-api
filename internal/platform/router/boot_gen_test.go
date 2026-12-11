@@ -11,6 +11,7 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/gen"
 	"github.com/manish96170/draqen-api/internal/platform/router"
+	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
 type mux struct{ h http.Handler }
@@ -33,7 +34,13 @@ func TestBootAgainstGeneratedRoutes(t *testing.T) {
 			t.Fatalf("%s: %v", rt.OperationID, err)
 		}
 	}
-	reg, err := router.NewRegistry(gen.Routes, router.Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	claim, reveal := map[string]bool{}, map[string]bool{}
+	for _, m := range gen.Meta {
+		claim[m.OperationID], reveal[m.OperationID] = m.IdempotentClaimOnly, m.RevealOnce
+	}
+	idem := &router.IdempotencyConfig{Store: &testkit.Idempotency{}, Options: router.IdempotencyOptions{
+		RevealOnce: func(op string) bool { return reveal[op] }, ClaimOnly: func(op string) bool { return claim[op] }}}
+	reg, err := router.NewRegistry(gen.Routes, router.Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Idempotency: idem})
 	if err != nil {
 		t.Fatal(err)
 	}
