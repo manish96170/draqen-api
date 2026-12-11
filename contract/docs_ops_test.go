@@ -43,9 +43,7 @@ func TestDocsOperationsCarryTheExtensions(t *testing.T) {
 			t.Errorf("%s: tags = %v", where, o.op["tags"])
 		}
 		perms, _ := o.op["x-permissions"].([]any)
-		if len(perms) != 1 {
-			t.Errorf("%s: x-permissions = %v, want exactly the first atom", where, perms)
-		}
+		checkPermsMode(t, where, o)
 		for _, p := range perms {
 			if s := p.(string); !catalogHas(t, "permissions.merged.yaml", s) {
 				t.Errorf("%s: atom %v is not in the permission catalogue", where, p)

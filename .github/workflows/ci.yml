@@ -1,14 +1,37 @@
 name: ci
 on:
-  pull_request:
+  pull_request: {types: [opened, synchronize, reopened, labeled, unlabeled]}   # labeled: the label ci:full forces a full run
   merge_group:
   push: {branches: [main]}
-  schedule: [{cron: "0 2 * * *"}]   # nightly extras (ci-cd.md section 3)
+  workflow_dispatch:
+  schedule: [{cron: "0 3,18 * * *"}]   # the scheduled FULL run (report-only, see full-scheduled.yml): 03:00 and 18:00 UTC, never more than 15 h apart
 
-concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+# the scheduled run has its own group so a push to main cannot cancel it
+concurrency: {group: "ci-${{ github.ref }}-${{ github.event_name == 'schedule' && 'scheduled' || 'ci' }}", cancel-in-progress: true}
 permissions: {contents: read, pull-requests: read}
 
 jobs:
+  select:   # tools/ci/impact: pull requests run what the change can affect, every other event runs everything
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    outputs:
+      full: ${{ steps.s.outputs.full }}
+      run_unit: ${{ steps.s.outputs.run_unit }}
+      run_contract: ${{ steps.s.outputs.run_contract }}
+      unit_packages: ${{ steps.s.outputs.unit_packages }}
+      computed: ${{ steps.s.outputs.computed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: s
+        uses: ./.github/actions/select
+        with:
+          event: ${{ github.event_name }}
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+          labels: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          mode: ${{ vars.CI_IMPACT_MODE || 'shadow' }}   # shadow: compute and report, run everything; select: enforce; full: roll back
+
   changes:   # path filters (ci-cd.md "CI caching and speed rules")
     runs-on: ubuntu-24.04-arm
     outputs:
@@ -45,6 +68,7 @@ jobs:
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
       - run: make lint-lines
+      - run: tools/ci/scheduled-report-selftest.sh   # the scheduled-run issue logic, against a fake gh
       - run: go vet ./...
       - run: go vet -tags ops ./cmd/dq
       - name: golangci-lint (pinned, zero findings)
@@ -59,20 +83,23 @@ jobs:
         uses: amannn/action-semantic-pull-request@e32d7e603df1aa1ba07e981f2a23455dee596825 # v5
         env: {GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}"}
 
-  unit:   # stage 2
-    needs: lint
+  unit:   # stage 2 (skipped, which counts as passing, when the selection finds nothing it can affect)
+    needs: [lint, select]
+    if: needs.select.outputs.run_unit == 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with: {go-version-file: go.mod, cache: true}
-      - run: make test TEST_ARGS=-coverprofile=coverage.out   # -short and the shared GO_TEST_TIMEOUT (Makefile); lockorderlint's full-repo tests run in platform-checks
+      - env: {UNIT_PACKAGES: "${{ needs.select.outputs.unit_packages }}"}
+        run: make test TEST_ARGS=-coverprofile=coverage.out TEST_PKGS="$UNIT_PACKAGES"   # the packages picked by the selection (./... on a full run); -short and the shared GO_TEST_TIMEOUT (Makefile); lockorderlint's full-repo tests run in platform-checks
       - run: go test -race -shuffle=on -tags ops ./cmd/dq   # the ops build keeps dq migrate
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: {name: coverage, path: coverage.out}
 
   contract:   # stage 3: fragment tests always run; the dq gen part runs only once dq gen exists (else NOT RUN, see vacuous-jobs-guard)
-    needs: [lint, vacuous-jobs-guard]
+    needs: [lint, vacuous-jobs-guard, select]
+    if: needs.select.outputs.run_contract == 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -110,7 +137,7 @@ jobs:
         with: {go-version-file: go.mod, cache: true}
       - run: go test -race -tags=integration ./...   # testcontainers Postgres 16 + pgvector
 
-  build-arm64:   # stage 5
+  build-arm64:   # stage 5 (needs unit: runs in shadow mode because unit runs; in select mode it is skipped on PRs that do not touch Go code)
     needs: unit
     runs-on: ubuntu-24.04-arm
     steps:

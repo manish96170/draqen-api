@@ -22,7 +22,7 @@ func TestRedactStringTable(t *testing.T) {
 		{"basic", "basic " + m + m},
 		{"jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0." + m},
 		{"vendor key", "key sk_live_" + m + m},
-		{"aws key", "AKIAABCDEFGHIJKLMNOP"},
+		{"aws key", "AK" + "IAABCDEFGHIJKLMNOP"},
 		{"hex", strings.Repeat("ab12", 10)},
 		{"mixed case key", "API_KEY: " + m},
 		{"api-key dash", "api-key=" + m},

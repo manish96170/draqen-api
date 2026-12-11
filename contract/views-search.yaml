@@ -1,5 +1,1624 @@
-# Placeholder. Owner feature: F07. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F07 (F07-U01). Pasted from features/F07-filters-search-views.md section 4a, see PASTE-LOG/views-search.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen views-search (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: 'Draqen filters, search, views, command menu', version: 1.0.0, description: 'Filter registry, parser and validator, multi-entity search, command menu, recents, saved views, shares, share links, pins and subscriptions (F07)'}
+servers:
+- {url: /v1}
+tags:
+- {name: filters}
+- {name: search}
+- {name: views}
+- {name: recents}
+paths:
+  /filters/registry:
+    get:
+      tags: [filters]
+      operationId: getFilterRegistry
+      summary: Field registry for the builder, query editor and local engine
+      description: No atom beyond authentication; fields are pruned for the viewer (member type, atoms, custom field view permission). ETag is registry_version.
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-auth: bearer
+      parameters:
+      - name: entity_type
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/EntityType'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FilterRegistry'}
+          headers:
+            ETag:
+              schema: {type: string, maxLength: 128}
+        '304': {description: Not modified}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /filters/parse:
+    post:
+      tags: [filters]
+      operationId: parseQuery
+      summary: Text query to AST with diagnostics, or AST to text
+      description: Pure function plus value resolution. Used as server fallback of the client parser, by the API explorer and by the CLI.
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 2}
+      x-idempotent: false
+      x-auth: bearer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ParseRequest'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParseResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /filters/validate:
+    post:
+      tags: [filters]
+      operationId: validateFilter
+      summary: Validate and normalise an AST for the viewer
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 2}
+      x-idempotent: false
+      x-auth: bearer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ValidateRequest'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ValidateResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /filters/suggest:
+    get:
+      tags: [filters]
+      operationId: suggestFilterValues
+      summary: Autocomplete values for a field (users, labels, statuses, projects, custom field options)
+      description: Server fallback for pickers beyond the local scope. The atom depends on the field (member.read, label.read, team.read, project.read); the handler checks the one of the requested field. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the atom depends on the requested field, the handler narrows by request.
+      x-permissions: [member.read, label.read, team.read, project.read]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1, per_item: 0.1, item_param: first}
+      parameters:
+      - name: entity_type
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/EntityType'}
+      - name: field
+        in: query
+        required: true
+        schema: {type: string, maxLength: 128}
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 100}
+      - name: first
+        in: query
+        schema: {type: integer, default: 20, minimum: 1, maximum: 50}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: '#/components/schemas/ValueSuggestion'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /search:
+    get:
+      tags: [search]
+      operationId: search
+      summary: Multi-entity search with ranking, snippets and a 500 result cap
+      description: Also needs the read atom of every requested type (issue.read, project.read, doc.read, customer.read, member.read, view.read), checked by the handler. Visibility predicate is inside the query (no post filtering). q accepts the text query language (free text, quoted phrases, -word, OR, field terms, @mentions). scope=attachments needs search.attachments and entitlement search_attachments; mode=semantic needs search.semantic and entitlement ai (402 entitlement_required). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the read atoms depend on the requested types, search.attachments on scope=attachments and search.semantic on mode=semantic, the handler narrows by request.
+      x-permissions: [search.use, issue.read, project.read, doc.read, customer.read, member.read, view.read, search.attachments, search.semantic]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 20, per_item: 0.1, item_param: first}
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema: {type: string, maxLength: 500, minLength: 1}
+      - name: types
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          maxItems: 6
+          items: {$ref: '#/components/schemas/SearchType'}
+          default: [issue]
+      - name: filter
+        in: query
+        description: URL-encoded JSON filter AST ANDed to the query (issue types only)
+        schema: {type: string, maxLength: 131072}
+      - name: order_by
+        in: query
+        schema:
+          type: string
+          enum: [relevance, updated_at, created_at]
+          default: relevance
+      - name: scope
+        in: query
+        schema:
+          type: string
+          enum: [default, attachments]
+      - name: mode
+        in: query
+        schema:
+          type: string
+          enum: [keyword, semantic]
+          default: keyword
+      - name: snippets
+        in: query
+        schema: {type: boolean, default: true}
+      - name: include_archived
+        in: query
+        schema: {type: boolean, default: false}
+      - name: first
+        in: query
+        schema: {type: integer, default: 50, minimum: 1, maximum: 50}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: quick
+        in: query
+        description: true is the as-you-type mode (prefix match on the last term, no comments, 8 hits per type, no cap marker)
+        schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SearchResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /search/command:
+    get:
+      tags: [search]
+      operationId: commandMenuSearch
+      summary: Command menu data provider (prefix search), server fallback of the local providers
+      description: Also needs the read atom of the provider. Returns at most 20 items. Empty q with no prefix returns recents. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the read atom depends on the provider, the handler narrows by request.
+      x-permissions: [search.use, issue.read, project.read, member.read, team.read, label.read, doc.read, view.read, customer.read]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 5}
+      parameters:
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 200}
+      - name: prefix
+        in: query
+        schema:
+          type: string
+          enum: [i, p, u, t, l, f, d, v, c, '']
+      - name: first
+        in: query
+        schema: {type: integer, default: 20, minimum: 1, maximum: 20}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 20
+                    items: {$ref: '#/components/schemas/CommandItem'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /search/recent:
+    get:
+      tags: [recents]
+      operationId: listRecentSearches
+      summary: My recent searches (max 20)
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 20
+                    items: {$ref: '#/components/schemas/RecentSearch'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [recents]
+      operationId: recordRecentSearch
+      summary: Record a search (the client calls it when the user opens a result or presses Enter)
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: {type: string, maxLength: 500}
+                filters: {type: object, additionalProperties: true, maxProperties: 64}
+                result_count: {type: integer, minimum: 0}
+      responses:
+        '204': {description: Recorded}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [recents]
+      operationId: clearRecentSearches
+      summary: Clear my recent searches
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '204': {description: Cleared}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /search/reindex:
+    post:
+      tags: [search]
+      operationId: reindexSearch
+      summary: Rebuild search structures (admin), enqueues job kind search_reindex
+      x-permissions: [search.reindex]
+      x-entitlement: core
+      x-cost: {base: 5}
+      x-audit: log
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                types:
+                  type: array
+                  maxItems: 6
+                  items: {$ref: '#/components/schemas/SearchType'}
+      responses:
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                properties:
+                  job_id: {type: string, format: uuid}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /me/recents:
+    get:
+      tags: [recents]
+      operationId: listRecentItems
+      summary: Recently opened items (O I, command menu empty input)
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1, per_item: 0.1, item_param: first}
+      parameters:
+      - name: types
+        in: query
+        style: form
+        explode: false
+        schema:
+          type: array
+          maxItems: 20
+          items: {type: string, maxLength: 32}
+      - name: first
+        in: query
+        schema: {type: integer, default: 30, minimum: 1, maximum: 100}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/RecentItem'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [recents]
+      operationId: touchRecentItems
+      summary: Batched visit upsert (the client batches, the server upserts at most once per 60 s per item)
+      x-permissions: [me.favorites.manage]
+      x-entitlement: core
+      x-cost: {base: 1, per_item: 0.1, item_param: items}
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [target_type, target_id, visited_at]
+                    properties:
+                      target_type: {type: string, maxLength: 32}
+                      target_id: {type: string, format: uuid}
+                      visited_at: {type: string, format: date-time}
+      responses:
+        '204': {description: Ok}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views:
+    get:
+      tags: [views]
+      operationId: listViews
+      summary: Views visible to the viewer (personal, team, workspace, shared with me)
+      description: Visible set query in section 8.8.1 of the feature doc. Keyset order (sort_key, id).
+      x-permissions: [view.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - name: entity_type
+        in: query
+        schema: {$ref: '#/components/schemas/EntityType'}
+      - name: tab
+        in: query
+        schema:
+          type: string
+          enum: [personal, team, workspace, shared_with_me, favorites, all]
+          default: all
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 100}
+      - name: include_archived
+        in: query
+        schema: {type: boolean, default: false}
+      - name: first
+        in: query
+        schema: {type: integer, default: 50, minimum: 1, maximum: 250}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewPage'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [views]
+      operationId: createView
+      summary: Create a view (Alt+V)
+      description: view.create for a personal view; team and workspace scope need view.create.shared (checked by the handler). Audit log for shared scopes. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies to team and workspace scope, the handler narrows by request.
+      x-permissions: [view.create, view.create.shared]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ViewCreate'}
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}:
+    get:
+      tags: [views]
+      operationId: getView
+      summary: Get a view (404 when not visible)
+      x-permissions: [view.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [views]
+      operationId: updateView
+      summary: Edit name, filter, display, scope, sort_key
+      description: Owner or share=edit; a scope change also needs view.create.shared. Writes a version when filter, display or name change. expected_version (or If-Match) mismatch answers 409 conflict with the current view. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies to a scope change, the handler narrows by request.
+      x-permissions: [view.edit, view.create.shared]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ViewPatch'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [views]
+      operationId: deleteView
+      summary: Soft delete (30 days)
+      description: System views cannot be deleted (403 forbidden, code view.system_immutable).
+      x-permissions: [view.delete]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '204': {description: Deleted}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/restore:
+    post:
+      tags: [views]
+      operationId: restoreView
+      summary: Undo delete within retention
+      x-permissions: [view.delete]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/items:
+    post:
+      tags: [views]
+      operationId: runView
+      summary: Execute the view for the viewer (never the owner)
+      description: Also needs the entity read atom (issue.read, project.read, customer.read), checked by the handler. The viewer's visibility predicates are appended. Body may add a transient extra filter, order and page. Cost is the underlying list. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the entity read atom depends on the view entity, the handler narrows by request.
+      x-permissions: [view.read, issue.read, project.read, customer.read]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 5, per_item: 1, item_param: first}
+      x-idempotent: false
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ViewRunRequest'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewItemsPage'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/versions:
+    get:
+      tags: [views]
+      operationId: listViewVersions
+      summary: History of filter and display saves
+      x-permissions: [view.read]
+      x-entitlement: core
+      x-cost: {base: 1, per_item: 0.1, item_param: first}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - name: first
+        in: query
+        schema: {type: integer, default: 50, minimum: 1, maximum: 100}
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewVersionPage'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/versions/{version_no}/restore:
+    post:
+      tags: [views]
+      operationId: restoreViewVersion
+      summary: Restore an earlier version (creates a new version)
+      x-permissions: [view.version.restore]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - name: version_no
+        in: path
+        required: true
+        schema: {type: integer, minimum: 1}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/shares:
+    get:
+      tags: [views]
+      operationId: listViewShares
+      summary: Grants on a view
+      description: Owner or view.share holder.
+      x-permissions: [view.share]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 200
+                    items: {$ref: '#/components/schemas/ViewShare'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [views]
+      operationId: setViewShares
+      summary: Replace the grant set (the diff is emitted as one view.shared)
+      description: Customer grants need view.share.customer, entitlement service_desk and customer_visible=true (checked by the handler). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.share.customer applies to customer grants, the handler narrows by request.
+      x-permissions: [view.share, view.share.customer]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: security
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grants]
+              properties:
+                grants:
+                  type: array
+                  maxItems: 200
+                  items: {$ref: '#/components/schemas/ViewShareInput'}
+                expected_version: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 200
+                    items: {$ref: '#/components/schemas/ViewShare'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/share-links:
+    get:
+      tags: [views]
+      operationId: listViewShareLinks
+      summary: Share links of the view (the token is never returned again)
+      x-permissions: [view.share_link.manage]
+      x-entitlement: share_links
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 100
+                    items: {$ref: '#/components/schemas/ShareLink'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [views]
+      operationId: createViewShareLink
+      summary: Create a read-only share link, the token is shown once
+      description: Entitlement share_links. Mode public_snapshot also needs view.public_snapshot and entitlement public_snapshot (checked by the handler). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.public_snapshot applies to mode public_snapshot, the handler narrows by request.
+      x-permissions: [view.share_link.manage, view.public_snapshot]
+      x-permissions-mode: all
+      x-entitlement: share_links
+      x-cost: {base: 1}
+      x-audit: security
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ShareLinkCreate'}
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLinkCreated'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/share-links/{link_id}:
+    delete:
+      tags: [views]
+      operationId: revokeViewShareLink
+      summary: Revoke a share link
+      x-permissions: [view.share_link.manage]
+      x-entitlement: share_links
+      x-cost: {base: 1}
+      x-audit: security
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - name: link_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '204': {description: Revoked}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/subscription:
+    get:
+      tags: [views]
+      operationId: getViewSubscription
+      summary: My subscription to the view
+      x-permissions: [view.subscribe]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewSubscription'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    put:
+      tags: [views]
+      operationId: subscribeView
+      summary: Subscribe or change channels, delivery and pause (idempotent upsert)
+      description: Max 50 per user (setting views.max_subscriptions_per_user, 422 over it).
+      x-permissions: [view.subscribe]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ViewSubscriptionInput'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewSubscription'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [views]
+      operationId: unsubscribeView
+      summary: Unsubscribe
+      x-permissions: [view.subscribe]
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '204': {description: Unsubscribed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/duplicate:
+    post:
+      tags: [views]
+      operationId: duplicateView
+      summary: Duplicate a view (batch 33 proposal, F07-U32)
+      description: A personal copy needs view.create, a shared copy view.create.shared (the handler checks the one of the target scope). The name gets the (copy) suffix, RULE-26. 409 view.name_taken. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies to a shared copy, the handler narrows by request.
+      x-permissions: [view.create, view.create.shared]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: {type: string, maxLength: 120}
+                scope:
+                  type: string
+                  enum: [personal, team, workspace]
+                team_id: {type: string, format: uuid}
+      responses:
+        '201':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/owner:
+    put:
+      tags: [views]
+      operationId: setViewOwner
+      summary: Change the owner (batch 33 proposal)
+      description: Also needs to be the current owner or hold view.create.shared. The new owner must be able to read the scope; RULE-36 applies. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies when the caller is not the current owner, the handler narrows by request.
+      x-permissions: [view.edit, view.create.shared]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/move:
+    post:
+      tags: [views]
+      operationId: moveView
+      summary: Move to another scope (Personal, Workspace, a team), batch 33 proposal
+      description: Team or workspace scope needs view.create.shared. 409 view.name_taken.
+      x-permissions: [view.create.shared]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope:
+                  type: string
+                  enum: [personal, team, workspace]
+                team_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/export.csv:
+    get:
+      tags: [views]
+      operationId: exportViewCsv
+      summary: CSV of the view items under the viewer predicate (batch 33 proposal)
+      description: Over 50,000 rows the response is the F21 export job (202).
+      x-permissions: [export.view]
+      x-entitlement: core
+      x-cost: {base: 25}
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      responses:
+        '200': {description: 'text/csv stream, 50,000 rows cap'}
+        '202': {description: 'Export job accepted, over the row cap (F21 export job)'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/{id}/pins:
+    put:
+      tags: [views]
+      operationId: pinView
+      summary: Pin as team tab or sidebar
+      description: Team tab (team_id required) needs view.pin. Own sidebar pin needs me.layout.edit; a sidebar pin for others or the team default needs view.pin (checked by the handler). Idempotent upsert. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); me.layout.edit applies to an own sidebar pin, the handler narrows by request.
+      x-permissions: [view.pin, me.layout.edit]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PinInput'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ViewPin'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [views]
+      operationId: unpinView
+      summary: Unpin
+      x-permissions: [view.pin, me.layout.edit]
+      x-permissions-mode: all
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-audit: log
+      parameters:
+      - {$ref: '#/components/parameters/ViewId'}
+      - name: pin_type
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [team_tab, sidebar]
+      - name: team_id
+        in: query
+        schema: {type: string, format: uuid}
+      responses:
+        '204': {description: Unpinned}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /views/subscriptions:
+    get:
+      tags: [views]
+      operationId: listMyViewSubscriptions
+      summary: All my subscriptions (preferences page)
+      x-permissions: [view.subscribe]
+      x-entitlement: core
+      x-cost: {base: 1}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    maxItems: 50
+                    items: {$ref: '#/components/schemas/ViewSubscription'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  parameters:
+    ViewId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  schemas:
+    EntityType:
+      type: string
+      enum: [issue, project, customer]
+    SearchType:
+      type: string
+      enum: [issue, project, document, customer, user, view]
+    Diag:
+      type: object
+      required: [code, message, start, end]
+      properties:
+        code: {type: string, maxLength: 64, description: ql.* or filter.*}
+        message: {type: string, maxLength: 1000}
+        message_key: {type: string, maxLength: 128, description: i18n key query.error.<code>}
+        start: {type: integer, minimum: 0, description: UTF-16 offset}
+        end: {type: integer, minimum: 0}
+        hint: {type: string, maxLength: 1000}
+        suggestions:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [text, replace_start, replace_end]
+            properties:
+              text: {type: string, maxLength: 500}
+              label: {type: string, maxLength: 200}
+              replace_start: {type: integer, minimum: 0}
+              replace_end: {type: integer, minimum: 0}
+    ParseRequest:
+      type: object
+      required: [entity_type]
+      properties:
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        text: {type: string, maxLength: 8192}
+        ast: {$ref: common.yaml#/components/schemas/FilterAst}
+        resolve_values: {type: boolean, default: true}
+      oneOf:
+      - required: [text]
+      - required: [ast]
+    ParseResponse:
+      type: object
+      required: [diagnostics]
+      properties:
+        ast: {$ref: common.yaml#/components/schemas/FilterAst}
+        text: {type: string, maxLength: 8192}
+        diagnostics:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        filter_hash: {type: string, maxLength: 64}
+        registry_version: {type: string, maxLength: 64}
+    ValidateRequest:
+      type: object
+      required: [entity_type, filter]
+      properties:
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+    ValidateResponse:
+      type: object
+      required: [valid, problems]
+      properties:
+        valid: {type: boolean}
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        problems:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        local_complete_hint: {type: boolean, description: 'true when every field is local:true'}
+    FilterRegistry:
+      type: object
+      required: [entity_type, registry_version, fields, operators, limits]
+      properties:
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        registry_version: {type: string, maxLength: 64}
+        fields:
+          type: array
+          maxItems: 500
+          items: {type: object, additionalProperties: true, maxProperties: 32}
+        operators: {type: object, additionalProperties: true, maxProperties: 64}
+        limits:
+          type: object
+          properties:
+            max_depth: {type: integer, minimum: 0}
+            max_comparators: {type: integer, minimum: 0}
+            max_bytes: {type: integer, minimum: 0}
+        aliases:
+          type: object
+          maxProperties: 200
+          additionalProperties: {type: string, maxLength: 64}
+        priority_names:
+          type: object
+          maxProperties: 16
+          additionalProperties: {type: integer, minimum: 0, maximum: 4}
+    ValueSuggestion:
+      type: object
+      required: [value, label]
+      properties:
+        value: {type: string, maxLength: 256}
+        label: {type: string, maxLength: 200}
+        sublabel: {type: string, maxLength: 200}
+        icon: {type: string, maxLength: 64}
+        color: {type: string, maxLength: 32}
+        count: {type: integer, minimum: 0}
+    SearchHit:
+      type: object
+      required: [type, id, title, score]
+      properties:
+        type: {$ref: '#/components/schemas/SearchType'}
+        id: {type: string, format: uuid}
+        identifier: {type: string, maxLength: 32, description: issue key}
+        title: {type: string, maxLength: 500}
+        url: {type: string, maxLength: 2048}
+        status:
+          type: object
+          properties:
+            id: {type: string, maxLength: 64}
+            name: {type: string, maxLength: 100}
+            category: {type: string, maxLength: 32}
+        team_id: {type: string, format: uuid}
+        updated_at: {type: string, format: date-time}
+        score: {type: integer, minimum: 0, description: quantised rank (floor(1000*rank))}
+        tier: {type: integer, minimum: 0, maximum: 4, description: '0 exact key, 1 started, 2 unstarted or backlog, 3 closed, 4 other types'}
+        match:
+          type: string
+          enum: [key, title, body, comment, attachment, name, email]
+        snippet:
+          type: object
+          properties:
+            field: {type: string, maxLength: 64}
+            html: {type: string, maxLength: 2000, description: escaped; only <mark> allowed}
+            comment_id: {type: string, format: uuid}
+    SearchSection:
+      type: object
+      required: [type, nodes, page_info]
+      properties:
+        type: {$ref: '#/components/schemas/SearchType'}
+        nodes:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/SearchHit'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        capped: {type: boolean, description: true when more than 500 matches exist; the UI shows the refine message}
+        total_estimate: {type: integer, minimum: 0, description: only when <= 500}
+    SearchResponse:
+      type: object
+      required: [sections, query]
+      properties:
+        sections:
+          type: array
+          maxItems: 6
+          items: {$ref: '#/components/schemas/SearchSection'}
+        query:
+          type: object
+          properties:
+            text: {type: string, maxLength: 500}
+            filter: {$ref: common.yaml#/components/schemas/FilterAst}
+            chips:
+              type: array
+              maxItems: 50
+              items: {type: object, additionalProperties: true, maxProperties: 16}
+            key_hit: {type: string, maxLength: 32}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        took_ms: {type: integer, minimum: 0}
+    CommandItem:
+      type: object
+      required: [kind, id, title]
+      properties:
+        kind:
+          type: string
+          enum: [issue, project, user, team, label, favorite, document, view, customer, action, recent]
+        id: {type: string, maxLength: 128}
+        title: {type: string, maxLength: 500}
+        subtitle: {type: string, maxLength: 500}
+        icon: {type: string, maxLength: 64}
+        url: {type: string, maxLength: 2048}
+        score: {type: number, minimum: 0}
+    RecentSearch:
+      type: object
+      required: [id, query, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        query: {type: string, maxLength: 500}
+        filters: {type: object, additionalProperties: true, maxProperties: 64}
+        result_count: {type: integer, minimum: 0}
+        created_at: {type: string, format: date-time}
+    RecentItem:
+      type: object
+      required: [target_type, target_id, visited_at]
+      properties:
+        target_type: {type: string, maxLength: 32}
+        target_id: {type: string, format: uuid}
+        visited_at: {type: string, format: date-time}
+        visit_count: {type: integer, minimum: 0}
+        title: {type: string, maxLength: 500}
+        url: {type: string, maxLength: 2048}
+    ViewDisplay: {type: object, additionalProperties: true, maxProperties: 64, description: display options v1 (04 9.8)}
+    View:
+      type: object
+      required: [id, entity_type, scope, name, filter, display, version, owner_id, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        scope:
+          type: string
+          enum: [personal, team, workspace]
+        team_id:
+          type: [string, 'null']
+          format: uuid
+        owner_id: {type: string, format: uuid}
+        name: {type: string, maxLength: 120, minLength: 1}
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        icon:
+          type: [string, 'null']
+          maxLength: 64
+        color:
+          type: [string, 'null']
+          maxLength: 32
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        query_text:
+          type: [string, 'null']
+          maxLength: 8192
+        display: {$ref: '#/components/schemas/ViewDisplay'}
+        insights:
+          type: [object, 'null']
+          additionalProperties: true
+          maxProperties: 32
+          description: 'batch 33, after the first release: {v, measure, slice, segment, granularity, hide_empty_segment, include_archived}; schema schemas/insights.v1.json; written by PATCH with view.edit and entitlement view_insights'
+        filter_schema_version: {type: integer, minimum: 1}
+        display_schema_version: {type: integer, minimum: 1}
+        is_system: {type: boolean}
+        system_key:
+          type: [string, 'null']
+          maxLength: 64
+        customer_visible: {type: boolean}
+        sort_key: {type: string, maxLength: 128}
+        version: {type: integer, minimum: 1}
+        last_version_no: {type: integer, minimum: 1}
+        my_rights:
+          type: string
+          enum: [owner, edit, view]
+        is_favorite: {type: boolean}
+        subscribed: {type: boolean}
+        pins:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ViewPin'}
+        archived_at:
+          type: [string, 'null']
+          format: date-time
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ViewResponse:
+      type: object
+      required: [success, view, last_sync_id]
+      properties:
+        success: {type: boolean}
+        view: {$ref: '#/components/schemas/View'}
+        last_sync_id: {type: integer, format: int64}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+    ViewPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          maxItems: 250
+          items: {$ref: '#/components/schemas/View'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    ViewCreate:
+      type: object
+      required: [entity_type, scope, name]
+      properties:
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        scope:
+          type: string
+          enum: [personal, team, workspace]
+        team_id: {type: string, format: uuid}
+        name: {type: string, maxLength: 120, minLength: 1}
+        description: {type: string, maxLength: 2000}
+        icon: {type: string, maxLength: 64}
+        color: {type: string, maxLength: 32}
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        query_text: {type: string, maxLength: 8192, description: if filter is absent the server parses this}
+        display: {$ref: '#/components/schemas/ViewDisplay'}
+        customer_visible: {type: boolean, default: false}
+        change_note: {type: string, maxLength: 200}
+    ViewPatch:
+      type: object
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer, minimum: 1}
+        name: {type: string, maxLength: 120, minLength: 1}
+        description:
+          type: [string, 'null']
+          maxLength: 2000
+        icon:
+          type: [string, 'null']
+          maxLength: 64
+        color:
+          type: [string, 'null']
+          maxLength: 32
+        scope:
+          type: string
+          enum: [personal, team, workspace]
+        team_id:
+          type: [string, 'null']
+          format: uuid
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        query_text:
+          type: [string, 'null']
+          maxLength: 8192
+        display: {$ref: '#/components/schemas/ViewDisplay'}
+        customer_visible: {type: boolean}
+        sort_key: {type: string, maxLength: 128}
+        change_note: {type: string, maxLength: 200}
+    OrderTerm:
+      type: object
+      required: [field]
+      properties:
+        field:
+          type: string
+          enum: [manual, priority, updated_at, created_at, due_date, start_date, completed_at, sla_due, estimate, demand, triage, relevance, name, target_date, health_score, open_issue_count]
+        dir:
+          type: string
+          enum: [asc, desc]
+    ViewRunRequest:
+      type: object
+      properties:
+        extra_filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        order_by:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/OrderTerm'}
+        first: {type: integer, default: 50, minimum: 1, maximum: 250}
+        after: {type: string, maxLength: 512}
+        count: {type: boolean, default: false}
+        include_archived: {type: boolean, default: false}
+    ViewItemsPage:
+      type: object
+      required: [entity_type, nodes, page_info]
+      properties:
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        nodes:
+          type: array
+          maxItems: 250
+          items: {type: object, additionalProperties: true, maxProperties: 64}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        total_count: {type: integer, minimum: 0}
+        count_capped: {type: boolean}
+        hidden_count: {type: integer, minimum: 0, description: 'restricted rows the viewer cannot see, only with setting security.show_hidden_counts'}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+    ViewVersion:
+      type: object
+      required: [version_no, name, filter, display, created_at]
+      properties:
+        version_no: {type: integer, minimum: 1}
+        name: {type: string, maxLength: 120}
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        query_text:
+          type: [string, 'null']
+          maxLength: 8192
+        display: {$ref: '#/components/schemas/ViewDisplay'}
+        changed_by_id:
+          type: [string, 'null']
+          format: uuid
+        change_note:
+          type: [string, 'null']
+          maxLength: 200
+        created_at: {type: string, format: date-time}
+    ViewVersionPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/ViewVersion'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    ViewShareInput:
+      type: object
+      required: [target_type, permission]
+      properties:
+        target_type:
+          type: string
+          enum: [user, group, role, team, customer, workspace]
+        target_id:
+          type: [string, 'null']
+          format: uuid
+        permission:
+          type: string
+          enum: [view, edit]
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    ViewShare:
+      allOf:
+      - {$ref: '#/components/schemas/ViewShareInput'}
+      - type: object
+        properties:
+          id: {type: string, format: uuid}
+          display_name: {type: string, maxLength: 200}
+          created_at: {type: string, format: date-time}
+    ShareLinkCreate:
+      type: object
+      required: [expires_at]
+      properties:
+        expires_at: {type: string, format: date-time}
+        mode:
+          type: string
+          enum: [live, public_snapshot]
+          default: live
+        restrict_customer_id: {type: string, format: uuid}
+        restrict_mode:
+          type: string
+          enum: [visibility, login]
+          default: visibility
+        hide_fields:
+          type: array
+          maxItems: 50
+          items: {type: string, maxLength: 64}
+    ShareLink:
+      type: object
+      required: [id, token_prefix, mode, expires_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        token_prefix: {type: string, maxLength: 16}
+        mode: {type: string, maxLength: 32}
+        restrict_customer_id:
+          type: [string, 'null']
+          format: uuid
+        restrict_mode: {type: string, maxLength: 32}
+        expires_at: {type: string, format: date-time}
+        revoked_at:
+          type: [string, 'null']
+          format: date-time
+        access_count: {type: integer, minimum: 0}
+        last_accessed_at:
+          type: [string, 'null']
+          format: date-time
+        created_at: {type: string, format: date-time}
+    ShareLinkCreated:
+      allOf:
+      - {$ref: '#/components/schemas/ShareLink'}
+      - type: object
+        required: [token, url]
+        properties:
+          token: {type: string, maxLength: 256, readOnly: true, description: shown once}
+          url: {type: string, maxLength: 2048, readOnly: true, format: uri, pattern: '^https://'}
+    ViewSubscriptionInput:
+      type: object
+      properties:
+        channels:
+          type: object
+          properties:
+            inbox: {type: boolean}
+            email: {type: boolean}
+            slack: {type: boolean}
+            teams: {type: boolean}
+            push: {type: boolean}
+        delivery:
+          type: string
+          enum: [instant, daily, weekly]
+          default: instant
+        is_paused: {type: boolean}
+    ViewSubscription:
+      allOf:
+      - {$ref: '#/components/schemas/ViewSubscriptionInput'}
+      - type: object
+        required: [view_id, user_id]
+        properties:
+          view_id: {type: string, format: uuid}
+          user_id: {type: string, format: uuid}
+          last_checked_at: {type: string, format: date-time}
+          last_error:
+            type: [string, 'null']
+            maxLength: 1000
+    PinInput:
+      type: object
+      required: [pin_type]
+      properties:
+        pin_type:
+          type: string
+          enum: [team_tab, sidebar]
+        team_id: {type: string, format: uuid}
+        for_user_id: {type: string, format: uuid, description: 'admin pins for another user, or the default when absent and scope is team or workspace'}
+        sort_key: {type: string, maxLength: 128}
+    ViewPin:
+      type: object
+      required: [id, pin_type, sort_key]
+      properties:
+        id: {type: string, format: uuid}
+        pin_type: {type: string, maxLength: 32}
+        team_id:
+          type: [string, 'null']
+          format: uuid
+        user_id:
+          type: [string, 'null']
+          format: uuid
+        sort_key: {type: string, maxLength: 128}
+    QueryRequest:
+      type: object
+      properties:
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        query_text: {type: string, maxLength: 8192}
+        order_by:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/OrderTerm'}
+        first: {type: integer, default: 50, minimum: 1, maximum: 250}
+        after: {type: string, maxLength: 512}
+        before: {type: string, maxLength: 512}
+        last: {type: integer, minimum: 1, maximum: 250}
+        count: {type: boolean, default: false}
+        include_archived: {type: boolean, default: false}
+      description: Shared request body of every entity query endpoint (POST /issues/query, /projects/query, /customers/query), implemented by their modules with this module's library. No operation of this fragment uses it yet.

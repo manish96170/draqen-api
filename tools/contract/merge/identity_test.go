@@ -8,10 +8,7 @@ import (
 
 // identity.yaml (F02-01) merges with the real shared components: 88 operations, all owned by module identity, none redefining a shared one.
 func TestIdentityFragment(t *testing.T) {
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var ops struct {
 		Operations []struct {
 			ID     string `json:"operation_id"`

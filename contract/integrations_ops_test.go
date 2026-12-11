@@ -58,7 +58,8 @@ func TestIntegrationsOperationsCarryTheExtensions(t *testing.T) {
 			t.Errorf("%s: tags = %v", where, o.op["tags"])
 		}
 		perms, _ := o.op["x-permissions"].([]any)
-		if auth, _ := o.op["x-auth"].(string); (auth == "" && len(perms) == 0) || (auth != "" && len(perms) != 0) {
+		auth, _ := o.op["x-auth"].(string)
+		if (auth == "" && len(perms) == 0) || (auth == "signed" && len(perms) != 0) || (auth == "public" && (len(perms) != 1 || perms[0] != "none")) {
 			t.Errorf("%s: x-auth %q with %d permissions", where, auth, len(perms))
 		}
 		for _, p := range perms {

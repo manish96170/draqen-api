@@ -2,7 +2,10 @@
 
 package roles
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 // F02-48 (3.16 to 3.27): assignments, groups, keys, OAuth, access tools and shares.
 func TestIdentityAssignmentKeyAndShareRules(t *testing.T) {
@@ -47,6 +50,9 @@ func TestIdentityOAuthShareAndAccessToolRules(t *testing.T) {
 	e.idFixture(t)
 	su := e.conn(t, "postgres", "draqen")
 	w := wsA.String()
+	if _, err := su.Exec(context.Background(), `INSERT INTO customers (id, workspace_id, name, slug) VALUES ('00000000-0000-4000-8000-0000000000c1', '`+w+`', 'c', 'c-share')`); err != nil {
+		t.Fatal(err)
+	}
 	share := func(user, cust, extra, vals string) string {
 		return `INSERT INTO issue_shares (id, workspace_id, issue_id, user_id, customer_id, created_by_id` + extra + `) VALUES (gen_random_uuid(), '` + w + `', ` + q("issue1") + `, ` + user + `, ` + cust + `, ` + q("u1") + vals + `)`
 	}
@@ -61,7 +67,7 @@ func TestIdentityOAuthShareAndAccessToolRules(t *testing.T) {
 		{"share with neither grantee", share("NULL", "NULL", "", ""), "23514"},
 		{"share to an internal member", share(q("u3"), "NULL", "", ""), "23514"},
 		{"share with an unknown level", share(q("u2"), "NULL", ", level", ", 'own'"), "23514"},
-		{"share to a customer organisation", share("NULL", "gen_random_uuid()", "", ""), ""},
+		{"share to a customer organisation", share("NULL", "'00000000-0000-4000-8000-0000000000c1'", "", ""), ""},
 		{"share to both", share(q("u2"), "gen_random_uuid()", "", ""), "23514"},
 		{"the same live share twice", `INSERT INTO issue_shares (id, workspace_id, issue_id, user_id, created_by_id) VALUES (gen_random_uuid(), '` + w + `', ` + q("issue1") + `, ` + q("u2") + `, ` + q("u1") + `)`, "23505"},
 		{"access request by a guest", `INSERT INTO access_requests (id, workspace_id, requester_user_id, resource_type, reason) VALUES (gen_random_uuid(), '` + w + `', ` + q("u2") + `, 'team', 'x')`, "23514"},

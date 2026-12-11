@@ -1279,6 +1279,9 @@ Cells in grant tables: A allow, `C:<o|c|k>` conditional (o own_only, c same_cust
 | `upload.max_bytes` | Free 2 / 250 / 10 MB | limit |
 | `seat_policy` | all plans all_active_humans | enum |
 | `members_all_admin` | Free only (T on Free, F on Pro, Plus, Enterprise, Internal) | feature |
+| `docs.collab` | Enterprise (Free, Pro and Plus through the add-on docs_collab) | boolean |
+| `sla.policies.max` | Pro 3, Plus 20, Enterprise unlimited | limit |
+| `sla.calendars.max` | Pro 1, Plus and Enterprise unlimited | limit |
 | `strict_data_rules` | Enterprise | feature |
 | `reviews` | Pro | feature |
 | `reviews_ai` | Plus | feature |

@@ -28,6 +28,7 @@ func itemName(ref string) (string, bool) {
 func (p *pruner) chainTooLong(name string) bool {
 	var ok bool
 	for n := 1; n <= maxChain; n++ {
+		p.steps++
 		src, _ := p.items()[name].(map[string]any)
 		next, isRef := src["$ref"].(string)
 		if !isRef {
