@@ -407,7 +407,9 @@ paths:
       tags: [cycles]
       operationId: patchCycleReview
       summary: Create the review document from template if absent (ensure=true) and/or set its title; body edits go through the documents API/collab
-      x-permissions: [cycle.review.edit]
+      x-permissions: [cycle.review.edit, doc.create]
+      x-permissions-mode: all
+      description: 'ensure=true creates the review document, which needs doc.create in addition to cycle.review.edit. Body edits use doc.edit through the documents API.'
       x-entitlement: core
       x-audit: log
       x-cost: {base: 5}
@@ -674,7 +676,7 @@ paths:
       operationId: listReleases
       summary: List releases
       x-permissions: [release.read]
-      x-entitlement: versions
+      x-entitlement: releases
       x-cost: {base: 0, per_item: 1, item_param: first}
       parameters:
       - name: team_id
@@ -711,7 +713,7 @@ paths:
       description: 'Counts toward releases.max_pipelines. 402 entitlement_required with extensions.feature set to releases or releases.max_pipelines, plus extensions.limit
         and extensions.used. Conflicts: release_exists or slug_taken.'
       x-permissions: [release.manage]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: log
       x-cost: {base: 5}
       x-idempotent: true
@@ -741,7 +743,7 @@ paths:
       operationId: getPipelineUsage
       summary: Pipeline usage against releases.max_pipelines
       x-permissions: [release.read]
-      x-entitlement: versions
+      x-entitlement: releases
       x-cost: {base: 1}
       responses:
         '200':
@@ -759,7 +761,7 @@ paths:
       operationId: getRelease
       summary: Get a release
       x-permissions: [release.read]
-      x-entitlement: versions
+      x-entitlement: releases
       x-cost: {base: 1}
       parameters:
       - name: id
@@ -782,7 +784,7 @@ paths:
       operationId: updateRelease
       summary: Title, slug, audience (audience change on a published release is rejected; unpublish first)
       x-permissions: [release.manage]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: log
       x-cost: {base: 3}
       x-idempotent: true
@@ -817,7 +819,7 @@ paths:
       summary: Delete the artefact (version stays); blocked while published
       description: 'Conflict: release_published.'
       x-permissions: [release.manage]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: log
       x-cost: {base: 3}
       parameters:
@@ -839,7 +841,7 @@ paths:
       operationId: getReleaseNotes
       summary: Read release notes
       x-permissions: [release.read]
-      x-entitlement: versions
+      x-entitlement: releases
       x-cost: {base: 2}
       parameters:
       - name: id
@@ -869,7 +871,7 @@ paths:
       operationId: putReleaseNotes
       summary: Replace notes (rich text, ADR-007) and generator_config; last-write-wins with expected_version
       x-permissions: [release.manage]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: log
       x-cost: {base: 5}
       x-idempotent: true
@@ -906,7 +908,7 @@ paths:
         issues.
       description: Never includes restricted issues; audiences customers and link only get customer_shared issues.
       x-permissions: [release.manage]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: log
       x-cost: {base: 30}
       x-idempotent: true
@@ -944,7 +946,7 @@ paths:
         version_not_released is a warning, not an error.'
       x-permissions: [release.notes.publish, doc.share_link.manage]
       x-permissions-mode: all
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: security
       x-cost: {base: 10}
       x-idempotent: true
@@ -979,7 +981,7 @@ paths:
       operationId: unpublishReleaseNotes
       summary: Take the page down, revoke the link
       x-permissions: [release.notes.publish]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: security
       x-cost: {base: 5}
       x-idempotent: true
@@ -1008,7 +1010,7 @@ paths:
       summary: Post to Slack/Teams route or email customer contacts; repeatable per channel (job)
       description: 'Conflict: not_published. Runs as a planning.release_announce job.'
       x-permissions: [release.notes.publish]
-      x-entitlement: versions
+      x-entitlement: releases
       x-audit: security
       x-cost: {base: 20}
       x-idempotent: true

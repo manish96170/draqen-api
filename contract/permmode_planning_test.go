@@ -8,6 +8,7 @@ import (
 // The reading of each multi-atom operation of F11 (PASTE-LOG/planning-cycles-releases.md, owner decision A3).
 func TestPlanningMultiAtomModes(t *testing.T) {
 	wants := map[string][]any{
+		"patchCycleReview":    {"cycle.review.edit", "doc.create"},
 		"updateVersion":       {"version.manage", "release.manage"},
 		"publishReleaseNotes": {"release.notes.publish", "doc.share_link.manage"},
 	}
