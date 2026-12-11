@@ -66,8 +66,11 @@ vacuous-jobs-selftest: ## the guard fails on missing or expired rows and passes 
 # One timeout for local and CI unit runs: Go's default 10m is too tight for the race detector on a loaded runner.
 GO_TEST_TIMEOUT ?= 30m
 
-test: ## unit tests (race, shuffle, -short); TEST_ARGS adds flags (CI passes -coverprofile)
-	go test -race -shuffle=on -short -timeout $(GO_TEST_TIMEOUT) $(TEST_ARGS) ./...
+# CI passes the packages picked by tools/ci/impact on pull requests; every other event and local runs test ./...
+TEST_PKGS ?= ./...
+
+test: ## unit tests (race, shuffle, -short); TEST_ARGS adds flags (CI passes -coverprofile), TEST_PKGS limits the packages
+	go test -race -shuffle=on -short -timeout $(GO_TEST_TIMEOUT) $(TEST_ARGS) $(TEST_PKGS)
 
 lint-lockorder-full: ## lockorderlint package tests without -short: whole-module analysis and mutations of real callers (about 4 min)
 	go test -race -count=1 -timeout $(GO_TEST_TIMEOUT) ./tools/lint/lockorderlint
