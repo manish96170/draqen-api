@@ -4,7 +4,7 @@
 -- email.resolve_inbound_address(p_address text) and email.resolve_email_provider_message(p_provider text, p_message_id text): the pre-tenant resolvers of the inbound mail pipeline and the
 -- bounce and complaint webhooks. SECURITY DEFINER, owner draqen_definer, EXECUTE for draqen_system only. They return ids and nothing else: (workspace_id, email_address_id, intake_source_id) of an enabled
 -- address, and (workspace_id, email_message_id) of a message. The address argument is text (lower-cased inside, so the pinned signature stays); the comparison is the citext equality operator written schema-qualified (the search path is pg_catalog), the
-form that can use the unique index ux_email_addresses_address. draqen_definer gets column grants and one SELECT policy per table, no write. No dynamic SQL. CREATE on schema email is lent to draqen_definer for the ownership change only.
+-- form that can use the unique index ux_email_addresses_address. draqen_definer gets column grants and one SELECT policy per table, no write. No dynamic SQL. CREATE on schema email is lent to draqen_definer for the ownership change only.
 -- Grants: EXECUTE for draqen_system.
 -- +goose Up
 CREATE SCHEMA IF NOT EXISTS email;
