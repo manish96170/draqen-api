@@ -1,0 +1,35 @@
+name: full-scheduled
+# Report-only gate of the scheduled FULL pipeline. The full run itself is the `schedule` trigger (03:00 and 18:00 UTC, so
+# never more than 15 hours between two runs) of ci.yml and platform-checks.yml: on a schedule event tools/ci/impact always
+# selects everything (all unit tests, every dbtest shard, contract, security, integration-floci). This workflow runs when
+# one of them finishes, looks at the newest finished scheduled run of each, and opens or updates ONE issue "Scheduled full
+# pipeline failing" (label scheduled-full) when one is red, or closes it when all are green. It does not run on pull
+# requests and gates nothing. workflow_dispatch re-evaluates the state; dry_run (default) only prints.
+on:
+  workflow_run:
+    workflows: [ci, platform-checks]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry_run: {description: "print the issue text, change nothing", type: boolean, default: true}
+
+# issues: write opens and closes the issue, actions: read lists runs and jobs, contents: read compares commits
+permissions: {issues: write, contents: read, actions: read}
+
+# one report at a time, so two finishing workflows cannot open two issues
+concurrency: {group: full-scheduled-report, cancel-in-progress: false}
+
+jobs:
+  report:
+    if: github.repository == 'manish96170/draqen-api' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'schedule' && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - run: tools/ci/scheduled-report-selftest.sh
+      - name: report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
+        run: tools/ci/scheduled-report.sh | tee -a "$GITHUB_STEP_SUMMARY"

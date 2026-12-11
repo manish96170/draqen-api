@@ -90,17 +90,17 @@ func isLockTimeout(err error) bool {
 func lockMillis(d time.Duration) string { return strconv.FormatInt(d.Milliseconds(), 10) }
 
 // one creates one partition; made is false when it already existed. A lock timeout is retried, then ErrLockTimeout.
-func (c *Creator) one(ctx context.Context, t Table, sp Span) (made bool, err error) {
+func (c *Creator) one(ctx context.Context, t Table, spans []Span) (made []string, err error) {
 	for attempt := 1; ; attempt++ {
-		made, err = c.once(ctx, t, sp)
+		made, err = c.once(ctx, t, spans)
 		if !isLockTimeout(err) {
 			return made, err
 		}
 		if attempt >= c.attempts() {
-			return false, &Coded{Code: ErrLockTimeout.Code, Msg: fmt.Sprintf("%s: no lock on %s in %v after %d attempts", sp.Name, t.Parent, c.lockTimeout(), attempt), Cause: err}
+			return nil, &Coded{Code: ErrLockTimeout.Code, Msg: fmt.Sprintf("no lock on %s in %v after %d attempts", t.Parent, c.lockTimeout(), attempt), Cause: err}
 		}
 		if perr := c.pause(ctx, attempt); perr != nil {
-			return false, perr
+			return nil, perr
 		}
 	}
 }

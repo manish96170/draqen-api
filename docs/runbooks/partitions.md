@@ -18,6 +18,12 @@ Creating a partition needs the table owner (`draqen_migrate` or `draqen_owner`);
 - A failure **fails the migrate run** (fail closed) with the code `partition_step_failed` and the coded cause: `partition_lock_timeout` (the table lock was not granted; retry), `partition_bounds_mismatch` (a relation of the expected name exists with other bounds; a person must fix it), or the database error.
 - `dq migrate partitions` runs only this step (DSN from `DB_MIGRATE_DSN`, the owner role). It is allowed in every stage, like `up`.
 
+### Tables that start with only their DEFAULT partition (rule H)
+
+A base migration registers a partitioned table with its DEFAULT partition only and writes no month (`issue_events`, `planning_events`, `kb_search_log` and others). The creator bootstraps such a table on the next run: the registry row of the DEFAULT partition has the infinite range, so the table is read as "DEFAULT only" and gets the current period and the horizon (monthly: this month and three more; daily: today and 30 days) with the same lock, grants, ENABLE and FORCE RLS and registry rows as every other partition. The period comes from `partition_registry.period` (`day` or `month`, migration `20261211020900`); a registration that leaves it NULL is monthly, so a daily table must register its DEFAULT partition with `period = 'day'`. A table with any bounded registry row keeps reading its period from the width of its newest partition.
+
+If the DEFAULT partition already holds rows of a range to create, Postgres refuses the partition. The creator reports `partition_default_has_rows` (the run fails, nothing is created for that table, no row is moved or lost; the gate alert `system.partition_default_used` is already raised for the table). Re-home the rows (next section), then run the creator again.
+
 ### The scheduled owner job (between deploys)
 
 Deploys can be weeks apart, so the same step also runs on a schedule, **daily**, by an owner job. The runtime roles cannot do it, so it never runs in the scheduler or worker process (those hold no owner DSN):
