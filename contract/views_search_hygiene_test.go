@@ -87,11 +87,14 @@ func TestViewsSearchRequestsAreBounded(t *testing.T) {
 	}
 }
 
-// The ANY-of operations use x-permissions-mode, not a comment, and no operation of the fragment is listed as first-atom only.
+// Owner decision A3 (2026-12-11): every atom an operation can need is listed, with mode all, and no operation of the fragment is ANY-of.
 func TestViewsSearchMultiAtomOperationsDeclareTheMode(t *testing.T) {
 	doc := load(t, "views-search.yaml")
-	want := map[string]bool{"suggestFilterValues": true, "duplicateView": true, "pinView": true, "unpinView": true}
-	got := map[string]bool{}
+	want := map[string]int{
+		"suggestFilterValues": 4, "search": 9, "commandMenuSearch": 9, "createView": 2, "updateView": 2, "runView": 4,
+		"setViewShares": 2, "createViewShareLink": 2, "setViewOwner": 2, "duplicateView": 2, "pinView": 2, "unpinView": 2,
+	}
+	got := map[string]int{}
 	for _, item := range doc["paths"].(map[string]any) {
 		for _, m := range httpMethods {
 			op, ok := item.(map[string]any)[m].(map[string]any)
@@ -100,16 +103,21 @@ func TestViewsSearchMultiAtomOperationsDeclareTheMode(t *testing.T) {
 			}
 			perms, _ := op["x-permissions"].([]any)
 			if len(perms) > 1 {
-				got[op["operationId"].(string)] = true
-				if op["x-permissions-mode"] != "any" {
-					t.Errorf("%v: multi-atom operation without x-permissions-mode", op["operationId"])
+				got[op["operationId"].(string)] = len(perms)
+				if op["x-permissions-mode"] != "all" {
+					t.Errorf("%v: multi-atom operation must declare x-permissions-mode all", op["operationId"])
 				}
 			}
 		}
 	}
-	for id := range want {
-		if !got[id] {
-			t.Errorf("%s should list several atoms", id)
+	for id, n := range want {
+		if got[id] != n {
+			t.Errorf("%s lists %d atoms, want %d", id, got[id], n)
+		}
+	}
+	for id := range got {
+		if _, ok := want[id]; !ok {
+			t.Errorf("%s: multi-atom operation without a recorded reading", id)
 		}
 	}
 }

@@ -96,9 +96,9 @@ paths:
       tags: [filters]
       operationId: suggestFilterValues
       summary: Autocomplete values for a field (users, labels, statuses, projects, custom field options)
-      description: Server fallback for pickers beyond the local scope. The atom depends on the field (member.read, label.read, team.read, project.read); any one of them allows the call and the handler checks the one of the requested field.
+      description: Server fallback for pickers beyond the local scope. The atom depends on the field (member.read, label.read, team.read, project.read); the handler checks the one of the requested field. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the atom depends on the requested field, the handler narrows by request.
       x-permissions: [member.read, label.read, team.read, project.read]
-      x-permissions-mode: any
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1, per_item: 0.1, item_param: first}
       parameters:
@@ -138,8 +138,9 @@ paths:
       tags: [search]
       operationId: search
       summary: Multi-entity search with ranking, snippets and a 500 result cap
-      description: Also needs the read atom of every requested type (issue.read, project.read, doc.read, customer.read, member.read, view.read), checked by the handler. Visibility predicate is inside the query (no post filtering). q accepts the text query language (free text, quoted phrases, -word, OR, field terms, @mentions). scope=attachments needs search.attachments and entitlement search_attachments; mode=semantic needs search.semantic and entitlement ai (402 entitlement_required).
-      x-permissions: [search.use]
+      description: Also needs the read atom of every requested type (issue.read, project.read, doc.read, customer.read, member.read, view.read), checked by the handler. Visibility predicate is inside the query (no post filtering). q accepts the text query language (free text, quoted phrases, -word, OR, field terms, @mentions). scope=attachments needs search.attachments and entitlement search_attachments; mode=semantic needs search.semantic and entitlement ai (402 entitlement_required). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the read atoms depend on the requested types, search.attachments on scope=attachments and search.semantic on mode=semantic, the handler narrows by request.
+      x-permissions: [search.use, issue.read, project.read, doc.read, customer.read, member.read, view.read, search.attachments, search.semantic]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 20, per_item: 0.1, item_param: first}
       parameters:
@@ -207,8 +208,9 @@ paths:
       tags: [search]
       operationId: commandMenuSearch
       summary: Command menu data provider (prefix search), server fallback of the local providers
-      description: Also needs the read atom of the provider. Returns at most 20 items. Empty q with no prefix returns recents.
-      x-permissions: [search.use]
+      description: Also needs the read atom of the provider. Returns at most 20 items. Empty q with no prefix returns recents. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the read atom depends on the provider, the handler narrows by request.
+      x-permissions: [search.use, issue.read, project.read, member.read, team.read, label.read, doc.read, view.read, customer.read]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 5}
       parameters:
@@ -454,8 +456,9 @@ paths:
       tags: [views]
       operationId: createView
       summary: Create a view (Alt+V)
-      description: view.create for a personal view; team and workspace scope need view.create.shared (checked by the handler). Audit log for shared scopes.
-      x-permissions: [view.create]
+      description: view.create for a personal view; team and workspace scope need view.create.shared (checked by the handler). Audit log for shared scopes. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies to team and workspace scope, the handler narrows by request.
+      x-permissions: [view.create, view.create.shared]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       x-audit: log
@@ -503,8 +506,9 @@ paths:
       tags: [views]
       operationId: updateView
       summary: Edit name, filter, display, scope, sort_key
-      description: Owner or share=edit; a scope change also needs view.create.shared. Writes a version when filter, display or name change. expected_version (or If-Match) mismatch answers 409 conflict with the current view.
-      x-permissions: [view.edit]
+      description: Owner or share=edit; a scope change also needs view.create.shared. Writes a version when filter, display or name change. expected_version (or If-Match) mismatch answers 409 conflict with the current view. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies to a scope change, the handler narrows by request.
+      x-permissions: [view.edit, view.create.shared]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       x-audit: log
@@ -574,8 +578,9 @@ paths:
       tags: [views]
       operationId: runView
       summary: Execute the view for the viewer (never the owner)
-      description: Also needs the entity read atom (issue.read, project.read, customer.read), checked by the handler. The viewer's visibility predicates are appended. Body may add a transient extra filter, order and page. Cost is the underlying list.
-      x-permissions: [view.read]
+      description: Also needs the entity read atom (issue.read, project.read, customer.read), checked by the handler. The viewer's visibility predicates are appended. Body may add a transient extra filter, order and page. Cost is the underlying list. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the entity read atom depends on the view entity, the handler narrows by request.
+      x-permissions: [view.read, issue.read, project.read, customer.read]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 5, per_item: 1, item_param: first}
       x-idempotent: false
@@ -682,8 +687,9 @@ paths:
       tags: [views]
       operationId: setViewShares
       summary: Replace the grant set (the diff is emitted as one view.shared)
-      description: Customer grants need view.share.customer, entitlement service_desk and customer_visible=true (checked by the handler).
-      x-permissions: [view.share]
+      description: Customer grants need view.share.customer, entitlement service_desk and customer_visible=true (checked by the handler). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.share.customer applies to customer grants, the handler narrows by request.
+      x-permissions: [view.share, view.share.customer]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       x-audit: security
@@ -754,8 +760,9 @@ paths:
       tags: [views]
       operationId: createViewShareLink
       summary: Create a read-only share link, the token is shown once
-      description: Entitlement share_links. Mode public_snapshot also needs view.public_snapshot and entitlement public_snapshot (checked by the handler).
-      x-permissions: [view.share_link.manage]
+      description: Entitlement share_links. Mode public_snapshot also needs view.public_snapshot and entitlement public_snapshot (checked by the handler). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.public_snapshot applies to mode public_snapshot, the handler narrows by request.
+      x-permissions: [view.share_link.manage, view.public_snapshot]
+      x-permissions-mode: all
       x-entitlement: share_links
       x-cost: {base: 1}
       x-audit: security
@@ -869,9 +876,9 @@ paths:
       tags: [views]
       operationId: duplicateView
       summary: Duplicate a view (batch 33 proposal, F07-U32)
-      description: A personal copy needs view.create, a shared copy view.create.shared (the handler checks the one of the target scope). The name gets the (copy) suffix, RULE-26. 409 view.name_taken.
+      description: A personal copy needs view.create, a shared copy view.create.shared (the handler checks the one of the target scope). The name gets the (copy) suffix, RULE-26. 409 view.name_taken. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies to a shared copy, the handler narrows by request.
       x-permissions: [view.create, view.create.shared]
-      x-permissions-mode: any
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       parameters:
@@ -907,8 +914,9 @@ paths:
       tags: [views]
       operationId: setViewOwner
       summary: Change the owner (batch 33 proposal)
-      description: Also needs to be the current owner or hold view.create.shared. The new owner must be able to read the scope; RULE-36 applies.
-      x-permissions: [view.edit]
+      description: Also needs to be the current owner or hold view.create.shared. The new owner must be able to read the scope; RULE-36 applies. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); view.create.shared applies when the caller is not the current owner, the handler narrows by request.
+      x-permissions: [view.edit, view.create.shared]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       x-audit: log
@@ -997,9 +1005,9 @@ paths:
       tags: [views]
       operationId: pinView
       summary: Pin as team tab or sidebar
-      description: Team tab (team_id required) needs view.pin. Own sidebar pin needs me.layout.edit; a sidebar pin for others or the team default needs view.pin (checked by the handler). Idempotent upsert.
+      description: Team tab (team_id required) needs view.pin. Own sidebar pin needs me.layout.edit; a sidebar pin for others or the team default needs view.pin (checked by the handler). Idempotent upsert. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); me.layout.edit applies to an own sidebar pin, the handler narrows by request.
       x-permissions: [view.pin, me.layout.edit]
-      x-permissions-mode: any
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       x-audit: log
@@ -1027,7 +1035,7 @@ paths:
       operationId: unpinView
       summary: Unpin
       x-permissions: [view.pin, me.layout.edit]
-      x-permissions-mode: any
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: {base: 1}
       x-audit: log

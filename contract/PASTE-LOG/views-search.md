@@ -12,7 +12,7 @@ Source: `features/F07-filters-search-views.md` section 4a (the sections 6 and 8.
 |---|---|
 | `FilterAst` is no longer a local schema: it is added to `common.yaml` (`type: object`, `maxProperties: 64`, `and` and `or` arrays of at most 50 `FilterAst`, `additionalProperties: true`) and every fragment `$ref`s `common.yaml#/components/schemas/FilterAst`. `issue-views.yaml` dropped its `IssueViewFilter` placeholder for the same reference (see `PASTE-LOG/issue-views.md`) | One shared type; the comparator shapes stay in `contract/schemas/filter-ast.v1.json` and in `Validate` (registry driven). |
 | `x-permission`-less source: the atoms were prose in `summary` and `description`. Each operation now has `x-permissions` (see the atom table below), `x-entitlement` (`core`; `share_links` on the 3 share-link operations), `x-cost`, `x-audit` where section 6.1 names an audit level, `tags` (`filters`, `search`, `views`, `recents`) and root `x-draqen-stability: designed` | Canonical extensions (B48-1, F00-U74). No handler exists, so the routes generator validates the fragment and emits no route. Remove the marker in the unit that builds the handlers (F07-U11, U13, U30). |
-| Multi-atom operations use `x-permissions-mode` (PR #166): `any` for `suggestFilterValues` (`member.read`, `label.read`, `team.read`, `project.read`, the atom depends on the field), `duplicateView` (`view.create`, `view.create.shared`), `pinView` and `unpinView` (`view.pin`, `me.layout.edit`). No operation uses the comment form, so nothing is added to a `catalogue_firstatom_*_test.go` list | Section 6.1 says ANY of for these. The mode is approximate for `duplicateView` and `pinView`: the handler still picks the atom of the target scope (own sidebar `me.layout.edit`, team tab or other user `view.pin`). |
+| Multi-atom operations list every atom they can need with `x-permissions-mode: all` (owner decision A3, 2026-12-11, the stricter reading; `any` only where the doc says ANY-of, and this section has none). Twelve operations, see the atom table. No operation uses the comment form, so nothing is in a `catalogue_firstatom_*_test.go` list | The conditional atoms (by scope, request type, body value or field) are not ANY and not unconditional ALL; per A3 they are `all`. The handler still narrows by request (own sidebar pin needs `me.layout.edit`, a team tab `view.pin`, and so on), so the contract list over-restricts the common path once the runtime reads the mode. Same wording as `sla.md` and `docs.md`. |
 | `x-cost`: `GET /search` = 20 + 0.1 per row is `{ base: 20, per_item: 0.1, item_param: first }`; command menu 5 is `{ base: 5 }`; `/filters/parse` and `/filters/validate` 2 is `{ base: 2 }`; view CRUD 1 is `{ base: 1 }`; `runView` "cost of the underlying list (`first` + 5)" is `{ base: 5, per_item: 1, item_param: first }`; `exportViewCsv` is `{ base: 25 }` (not in the doc: proposal); the paged lists carry `per_item: 0.1` on `first` (proposal, the doc gives no figure); `listRecentItems`, `touchRecentItems` and `suggestFilterValues` likewise | Canonical object. OPEN (owner): the numbers marked proposal. |
 | `[authenticated]` (with `x-auth: bearer`) on `getFilterRegistry`, `parseQuery` and `validateFilter` | The doc says "no atom beyond authentication"; lane A convention. |
 | Local `Problem` response and schema, `securitySchemes`, the local `IdempotencyKey` parameter, `PageInfo` (the source `PageInfo` had `has_previous_page` required and no `total_count`) removed; shared responses used: `Unauthorized`, `Forbidden`, `NotFound`, `ValidationFailed` (400 and 422), `EntitlementRequired` (402), `Conflict`, `RateLimited`. 401, 403 and 429 on every operation; 404 on every `{id}` path; 400 on bodies and queries; 409 and 422 on the writes; 402 where an entitlement applies | Explicit references per operation (F28-U02 lint). `page_info` now follows the forward-only common `PageInfo` (the source asked for a backward cursor on view lists; no `before` parameter exists in the source operations either). |
@@ -27,28 +27,34 @@ Source: `features/F07-filters-search-views.md` section 4a (the sections 6 and 8.
 
 ### Permission atoms and entitlements per operation
 
-| Operation(s) | `x-permissions` | Notes kept in the description (conditional atoms the handler checks) |
+All multi-atom rows use `x-permissions-mode: all` (owner decision A3, 2026-12-11).
+
+| Operation(s) | `x-permissions` | Notes kept in the description (why the atoms are listed) |
 |---|---|---|
 | `getFilterRegistry`, `parseQuery`, `validateFilter` | `[authenticated]` | |
-| `suggestFilterValues` | `member.read`, `label.read`, `team.read`, `project.read`, mode any | |
-| `search` | `search.use` | Per-type read atoms (`issue.read`, `project.read`, `doc.read`, `customer.read`, `member.read`, `view.read`), `search.attachments` with entitlement `search_attachments`, `search.semantic` with entitlement `ai` |
-| `commandMenuSearch` | `search.use` | per-provider read atom |
+| `suggestFilterValues` | `member.read`, `label.read`, `team.read`, `project.read` | the atom depends on the requested field |
+| `search` | `search.use`, `issue.read`, `project.read`, `doc.read`, `customer.read`, `member.read`, `view.read`, `search.attachments`, `search.semantic` | per-type read atoms; `search.attachments` with entitlement `search_attachments` for `scope=attachments`; `search.semantic` with entitlement `ai` for `mode=semantic` |
+| `commandMenuSearch` | `search.use`, `issue.read`, `project.read`, `member.read`, `team.read`, `label.read`, `doc.read`, `view.read`, `customer.read` | per-provider read atom (section 8.9) |
 | `listRecentSearches`, `recordRecentSearch`, `clearRecentSearches`, `listRecentItems`, `touchRecentItems` | `me.favorites.manage` | |
 | `reindexSearch` | `search.reindex` | audit log |
-| `listViews`, `getView`, `runView`, `listViewVersions` | `view.read` | `runView` also needs the entity read atom |
-| `createView` | `view.create` | `view.create.shared` for team and workspace scope |
-| `updateView`, `setViewOwner` | `view.edit` | scope change needs `view.create.shared`; `setViewOwner` also current owner or `view.create.shared` |
+| `listViews`, `getView`, `listViewVersions` | `view.read` | |
+| `runView` | `view.read`, `issue.read`, `project.read`, `customer.read` | the entity read atom depends on the view entity |
+| `createView` | `view.create`, `view.create.shared` | the second for team and workspace scope |
+| `updateView` | `view.edit`, `view.create.shared` | the second for a scope change |
+| `setViewOwner` | `view.edit`, `view.create.shared` | the second unless the caller is the current owner |
 | `deleteView`, `restoreView` | `view.delete` | |
 | `restoreViewVersion` | `view.version.restore` | |
-| `listViewShares`, `setViewShares` | `view.share` | customer grants `view.share.customer` and entitlement `service_desk` |
-| share-link operations | `view.share_link.manage`, entitlement `share_links` | snapshot mode `view.public_snapshot` and entitlement `public_snapshot` |
+| `listViewShares` | `view.share` | |
+| `setViewShares` | `view.share`, `view.share.customer` | the second for customer grants, with entitlement `service_desk` |
+| `listViewShareLinks`, `revokeViewShareLink` | `view.share_link.manage` | entitlement `share_links` |
+| `createViewShareLink` | `view.share_link.manage`, `view.public_snapshot` | the second for mode `public_snapshot`, with entitlement `public_snapshot` |
 | subscription operations, `listMyViewSubscriptions` | `view.subscribe` | |
-| `duplicateView` | `view.create`, `view.create.shared`, mode any | |
+| `duplicateView` | `view.create`, `view.create.shared` | the second for a shared copy |
 | `moveView` | `view.create.shared` | |
 | `exportViewCsv` | `export.view` | |
-| `pinView`, `unpinView` | `view.pin`, `me.layout.edit`, mode any | |
+| `pinView`, `unpinView` | `view.pin`, `me.layout.edit` | `me.layout.edit` for an own sidebar pin |
 
-OPEN (owner): the "AND with a conditional atom" cases (`search`, `createView`, `updateView`, `runView`, `setViewShares`, `createViewShareLink`, `setViewOwner`) are listed with the one unconditional atom and the rest in the description. Runtime enforcement of `x-permissions-mode` is a follow-up of lane A; for these operations the later sweep can add the second atom with `x-permissions-mode: all` once handlers exist (U11, U13, U30, U15, U32).
+Sweep 2026-12-11 (owner decision A3, stricter reading of atoms): CLOSED, replaces the earlier OPEN note on the deferred conditional atoms. `suggestFilterValues`, `duplicateView`, `pinView` and `unpinView` moved from `any` to `all` (their atom depends on a field or the target scope, the doc has no ANY-of statement). `contract/views_search_hygiene_test.go` pins the atom count and `all` for the twelve operations. Known over-restriction, to revisit when the authorisation wiring reads the mode: a caller holding only the unconditional atom cannot pass the static list. Runtime enforcement of `x-permissions-mode` is a lane A follow-up.
 
 ### Other files of the row
 
@@ -56,7 +62,7 @@ OPEN (owner): the "AND with a conditional atom" cases (`search`, `createView`, `
 - `contract/conformance/query/tokens.json` and `registry.fixture.json`: skeletons (the token set of the EBNF in 8.4.1 and a 7 field frozen registry in the entry shape of 4.6). F07-U02, U08 and U09 extend or replace them; no case files (`*.jsonl`, `datasets/`) are added (F07-U10).
 
 Not done (OPEN):
-- No mock server and no `mock/` fixtures ("mock server serves every path" of the row): no mock server exists in the repo (as `kb.md`, `sla.md`, `docs.md`). No `contract/examples/views-search`.
+- OPEN (non-blocking, waived by owner, 2026-12-11): mock-server coverage ("mock server serves every path" of the row F07-U01). The mock lives in draqen-ui and is tracked in F26-U29; no `mock/` fixtures and no `contract/examples/views-search` here.
 - No Go or TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`).
 - The 36 operations: the doc's list is complete, no operation was omitted. No path or operationId clashes with another fragment (`/views/{id}/me-display` of `issue-views.yaml` is a different path; the F08 `/search`-like routes do not exist).
 - Section 4a describes `GET /v1/search` filter semantics (`filter` query is url-encoded JSON); the shared query parameter `Filter` of `common.yaml` is not used because `search` caps it at 131072 characters here.
