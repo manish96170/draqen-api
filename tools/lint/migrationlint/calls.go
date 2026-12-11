@@ -33,10 +33,13 @@ func inList(l []string, s string) bool {
 	return false
 }
 
-// unknownCall returns the first function call in t whose name is neither safe nor defined in the migration tree.
+// unknownCall returns the first function call in t whose name is neither safe nor defined in the migration tree. The INCLUDE of `(keys) INCLUDE (cols)` is an index clause, not a call.
 func unknownCall(t []sqlscan.Token, defined map[string]bool) string {
 	for i := 0; i+1 < len(t); i++ {
 		if !isName(t[i]) || t[i+1].Kind != sqlscan.Punct || t[i+1].Text != "(" || t[i].Kind == sqlscan.Word && inList(callKeywords, t[i].Text) {
+			continue
+		}
+		if i > 0 && t[i].Is("include") && t[i-1].Kind == sqlscan.Punct && t[i-1].Text == ")" {
 			continue
 		}
 		j := i
