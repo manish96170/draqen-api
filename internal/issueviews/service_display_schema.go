@@ -117,10 +117,10 @@ func (p *problems) checkObject(path string, v any, r rule) {
 	}
 	for _, k := range sortedKeys(m) {
 		sub := path + "." + k
-		switch {
-		case r.kind == kMap:
+		switch r.kind {
+		case kMap:
 			p.check(sub, m[k], *r.item)
-		case r.kind == kObject:
+		case kObject:
 			pr, known := r.props[k]
 			if !known {
 				p.add(sub, "unknown_key", "Unknown key.")
