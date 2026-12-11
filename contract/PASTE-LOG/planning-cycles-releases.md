@@ -37,7 +37,8 @@ Source: `features/F11-cycles-releases.md` section 4 (section 6 was read for the 
 | `createRelease`, `updateRelease`, `deleteRelease`, `putReleaseNotes`, `generateReleaseNotes` | `release.manage` | `versions` | |
 | `publishReleaseNotes`, `unpublishReleaseNotes`, `announceReleaseNotes` | `release.notes.publish` | `versions` | `share_links` for audience `link` |
 
-No section 4 or section 6 row is an ANY-of list, so `x-permissions-mode` is not used and no `catalogue_firstatom_f11_test.go` is added (each operation lists one atom and the extra conditions are in descriptions only). OPEN (owner F11): confirm, or list `[release.manage, version.manage]` with mode `any` on `updateVersion`; the AND and conditional atoms (`share_links`, `doc.edit`) can be listed once the handlers exist.
+Atoms (2026-12-11, owner decision A3, stricter reading; replaces the deferred conditional atoms OPEN note): every atom an operation can need is listed. No section 4 or 6 row is an ANY-of list, so the multi-atom operations use `x-permissions-mode: all`: `updateVersion` `[version.manage, release.manage]` (rename and date edits need `version.manage`, a state change or `move_unresolved_to` needs `release.manage`; the doc is silent on ANY, so `all`, the handler narrows by body field) and `publishReleaseNotes` `[release.notes.publish, doc.share_link.manage]` (`doc.share_link.manage` only for audience `link`, together with the `share_links` entitlement). `putCycleCapacity` keeps `[cycle.capacity.edit]`: `own_only` is a condition of that atom in the catalogue, not a second atom; the description says so. No `catalogue_firstatom_f11_test.go` exists, so no registry file was removed. `contract/permmode_planning_test.go` pins atoms and mode of these two operations.
+OPEN (non-blocking, waived by owner): mock-server coverage, tracked in F26-U29 (draqen-ui).
 
 ### Omitted operations
 

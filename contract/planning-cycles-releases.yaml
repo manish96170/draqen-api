@@ -350,7 +350,7 @@ paths:
       tags: [cycles]
       operationId: putCycleCapacity
       summary: Upsert capacity rows. Users holding only cycle.capacity.edit with own_only may send exactly their own row.
-      description: A caller holding cycle.capacity.edit under the own_only condition may send exactly their own row.
+      description: cycle.capacity.edit carries the own_only condition (catalogue); a caller holding it only under own_only may send exactly their own row, the handler enforces that.
       x-permissions: [cycle.capacity.edit]
       x-entitlement: core
       x-audit: log
@@ -533,9 +533,9 @@ paths:
       tags: [versions]
       operationId: updateVersion
       summary: Edit metadata; `state` change uses the same body (planned|in_progress|released|archived) with optional move_unresolved_to
-      description: Section 6 gives rename and date edits to version.manage and a state change or move_unresolved_to to release.manage; the source operation lists release.manage
-        and that is the atom listed here. OPEN (owner F11) - whether metadata edits should also list version.manage.
-      x-permissions: [release.manage]
+      description: Section 6 gives rename and date edits to version.manage and a state change or move_unresolved_to to release.manage. Both atoms are listed with mode all (the atom depends on the body fields; owner decision A3, stricter reading); the handler narrows by the fields sent.
+      x-permissions: [version.manage, release.manage]
+      x-permissions-mode: all
       x-entitlement: versions
       x-audit: log
       x-cost: {base: 5}
@@ -940,9 +940,10 @@ paths:
       tags: [releases]
       operationId: publishReleaseNotes
       summary: Publish the notes page; audience link creates a share link (token returned once)
-      description: 'Also needs the share_links entitlement when audience is link (402), and the link creator needs release.notes.publish. 422 validation_failed: notes_empty;
+      description: 'When audience is link the call also needs the share_links entitlement (402) and the atom doc.share_link.manage (the link creator also needs release.notes.publish); both atoms are listed with mode all (owner decision A3, conditional on the body), the handler checks doc.share_link.manage only for audience link. 422 validation_failed: notes_empty;
         version_not_released is a warning, not an error.'
-      x-permissions: [release.notes.publish]
+      x-permissions: [release.notes.publish, doc.share_link.manage]
+      x-permissions-mode: all
       x-entitlement: versions
       x-audit: security
       x-cost: {base: 10}
