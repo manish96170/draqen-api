@@ -54,6 +54,9 @@ func TestBaseTablesAppConstraints(t *testing.T) {
 	}
 	tm, cu := uuid.New(), uuid.New()
 	e.seedTeam(t, wsA, tm)
+	if _, err := su.Exec(ctx, `INSERT INTO customers (id, workspace_id, name, slug) VALUES ($1, $2, 'c', 'c-gloss')`, cu, wsA); err != nil {
+		t.Fatal(err)
+	}
 	runSeq(t, e, wsA, []cfgTry{
 		{"second workspace glossary", insGlossary, []any{wsA, "x", "workspace", nil, nil}, 0, "23505"},
 		{"unknown glossary scope", insGlossary, []any{wsA, "x", "bogus", nil, nil}, 0, "23514"},
