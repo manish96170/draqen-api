@@ -10,8 +10,6 @@ func TestSlaDocsMultiAtomModes(t *testing.T) {
 	}
 	wants := map[string]want{
 		"replaceSlaCalendarAssignments": {"any", []string{"sla.calendar.manage", "team.settings.servicedesk.edit"}},
-		"acquireEditLock":               {"any", []string{"doc.edit", "doc.lock"}},
-		"putDocumentContent":            {"any", []string{"doc.edit", "doc.lock"}},
 		"respondEditRequest":            {"any", []string{"doc.edit", "doc.lock"}},
 		"deleteDocumentComment":         {"any", []string{"doc.comment", "doc.comment.moderate"}},
 		"resolveDocumentComment":        {"any", []string{"doc.comment", "doc.comment.moderate"}},
@@ -64,6 +62,8 @@ func TestSlaDocsSingleAtomOps(t *testing.T) {
 		"publishSlaPolicyVersion": "sla.policy.manage",
 		"listSlaOverrides":        "sla.report.read",
 		"updateDocument":          "doc.edit",
+		"acquireEditLock":         "doc.edit",
+		"putDocumentContent":      "doc.edit",
 	}
 	for _, o := range ops {
 		want, ok := single[o.id]

@@ -1154,8 +1154,8 @@ paths:
     get:
       tags: [sla-overrides]
       operationId: listSlaOverrides
-      summary: Override audit report (needs sla.report.read and sla.override scope)
-      description: 'Needs sla.report.read. sla.override is a scope filter, not a second gate: the list is limited to overrides on issues whose team or customer scope the caller holds sla.override for (checked by the handler).'
+      summary: Override audit report (needs sla.report.read)
+      description: 'Needs sla.report.read; the report is scoped by the team dimension of that grant (F15 section 6). Reading of F15: sla.override is a scope filter, not a second gate; owner to confirm.'
       x-permissions: [sla.report.read]
       x-entitlement: sla
       x-cost: {base: 0, per_item: 1, item_param: first}
