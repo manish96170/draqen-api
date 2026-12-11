@@ -48,8 +48,12 @@ func TestTriageHomeOperationsCarryTheExtensions(t *testing.T) {
 			t.Errorf("%s: x-entitlement must be a key", where)
 		}
 		perms, _ := op["x-permissions"].([]any)
-		if mode, has := op["x-permissions-mode"]; has && len(perms) < 2 {
+		mode, has := op["x-permissions-mode"]
+		if has && len(perms) < 2 {
 			t.Errorf("%s: x-permissions-mode %v needs 2 or more atoms", where, mode)
+		}
+		if len(perms) > 1 && mode != "all" {
+			t.Errorf("%s: %d atoms need x-permissions-mode all (owner decision A3), got %v", where, len(perms), mode)
 		}
 		if op["security"] != nil {
 			t.Errorf("%s: fragment security belongs to _base.yaml", where)
@@ -124,5 +128,25 @@ func walkChildren(k string, c any, where string, walk func(string, any)) {
 		for _, e := range c.([]any) {
 			walk(where, e)
 		}
+	}
+}
+
+// Owner decision A3 (2026-12-11): the conditional atoms of the triage actions are listed with mode all.
+func TestTriageHomeActionsListEveryAtom(t *testing.T) {
+	want := map[string]int{"listTriageQueue": 2, "triageAccept": 5, "triageDecline": 2, "triageDuplicate": 3, "triageBatch": 7}
+	ops := map[string]int{}
+	for _, op := range triageHomeOps(t) {
+		perms, _ := op["x-permissions"].([]any)
+		if len(perms) > 1 {
+			ops[op["operationId"].(string)] = len(perms)
+		}
+	}
+	for id, n := range want {
+		if ops[id] != n {
+			t.Errorf("%s lists %d atoms, want %d", id, ops[id], n)
+		}
+	}
+	if len(ops) != len(want) {
+		t.Errorf("multi-atom operations %v, want %v", ops, want)
 	}
 }

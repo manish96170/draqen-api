@@ -21,6 +21,7 @@ paths:
       summary: Triage queue of a team (oldest first)
       description: Internal members only. Both atoms are required. The visibility predicate is appended. 409 triage_disabled when the team has triage.enabled=false.
       x-permissions: [triage.queue.read, issue.read]
+      x-permissions-mode: all
       x-entitlement: triage
       x-cost: {base: 0, per_item: 1, item_param: first}
       parameters:
@@ -100,8 +101,9 @@ paths:
       operationId: triageAccept
       summary: Accept an issue out of triage
       description: 'Gates run. Also checked by the handler: field.<key>.edit for each provided field, issue.move_team when the team changes, comment.create.internal or comment.create.external when note
-        is present. The SLA policy is picked from the allowed list without an atom. 422 is gate_failed or validation_failed.'
-      x-permissions: [issue.triage]
+        is present. The SLA policy is picked from the allowed list without an atom. 422 is gate_failed or validation_failed. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); field.<key>.edit applies to each provided field, issue.move_team to a team change and the comment atoms to a note, the handler narrows by request.'
+      x-permissions: [issue.triage, field.<key>.edit, issue.move_team, comment.create.internal, comment.create.external]
+      x-permissions-mode: all
       x-entitlement: triage
       x-cost: {base: 5}
       x-idempotent: true
@@ -132,8 +134,9 @@ paths:
       tags: [triage]
       operationId: triageDecline
       summary: Decline an issue out of triage
-      description: comment.create.external is also checked when notify_requester is true. 422 is gate_failed or validation_failed (decline_reason_required, decline_text_required).
-      x-permissions: [issue.triage]
+      description: comment.create.external is also checked when notify_requester is true. 422 is gate_failed or validation_failed (decline_reason_required, decline_text_required). The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); comment.create.external applies when notify_requester is true, the handler narrows by request.
+      x-permissions: [issue.triage, comment.create.external]
+      x-permissions-mode: all
       x-entitlement: triage
       x-cost: {base: 5}
       x-idempotent: true
@@ -164,8 +167,9 @@ paths:
       tags: [triage]
       operationId: triageDuplicate
       summary: Mark an issue as a duplicate of another
-      description: Both atoms are required, and issue.read on the original. 422 duplicate_target_invalid or duplicate_self.
-      x-permissions: [issue.triage, issue.relation.manage]
+      description: Both atoms are required, and issue.read on the original. 422 duplicate_target_invalid or duplicate_self. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); issue.read applies to the original, the handler narrows by request.
+      x-permissions: [issue.triage, issue.relation.manage, issue.read]
+      x-permissions-mode: all
       x-entitlement: triage
       x-cost: {base: 5}
       x-idempotent: true
@@ -287,8 +291,9 @@ paths:
       tags: [triage]
       operationId: triageBatch
       summary: Apply one triage action to up to 100 issues
-      description: Atoms as per action (see the single operations). One transaction per item; a failing item does not fail the others.
-      x-permissions: [issue.triage]
+      description: Atoms as per action (see the single operations). One transaction per item; a failing item does not fail the others. The extension lists every atom the operation can need with x-permissions-mode all (owner decision A3); the atoms of the single operations apply per action, the handler narrows by request.
+      x-permissions: [issue.triage, field.<key>.edit, issue.move_team, comment.create.internal, comment.create.external, issue.relation.manage, issue.read]
+      x-permissions-mode: all
       x-entitlement: triage
       x-cost: {base: 0, per_item: 5, item_param: items}
       x-idempotent: true

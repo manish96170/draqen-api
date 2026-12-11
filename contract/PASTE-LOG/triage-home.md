@@ -33,23 +33,23 @@ Source: `features/F09-triage-my-issues-home.md` section 4 (sections 6 and 10 wer
 
 | Operation(s) | `x-permissions` | Entitlement | Notes kept in the description (conditional atoms the handler checks) |
 |---|---|---|---|
-| `listTriageQueue` | `triage.queue.read`, `issue.read` (mode `all`, the default) | `triage` | both required |
+| `listTriageQueue` | `triage.queue.read`, `issue.read` (mode `all`) | `triage` | both required |
 | `getTriageCount`, `getTriageConfig` | `triage.queue.read` | `triage` | |
-| `triageAccept` | `issue.triage` | `triage` | `field.<key>.edit` per provided field, `issue.move_team` on a team change, `comment.create.internal` or `comment.create.external` with a note |
-| `triageDecline` | `issue.triage` | `triage` | `comment.create.external` when `notify_requester` |
-| `triageDuplicate` | `issue.triage`, `issue.relation.manage` (mode `all`) | `triage` | `issue.read` on the original |
+| `triageAccept` | `issue.triage`, `field.<key>.edit`, `issue.move_team`, `comment.create.internal`, `comment.create.external` (mode `all`) | `triage` | `field.<key>.edit` per provided field, `issue.move_team` on a team change, `comment.create.internal` or `comment.create.external` with a note |
+| `triageDecline` | `issue.triage`, `comment.create.external` (mode `all`) | `triage` | `comment.create.external` when `notify_requester` |
+| `triageDuplicate` | `issue.triage`, `issue.relation.manage`, `issue.read` (mode `all`) | `triage` | `issue.read` on the original |
 | `triageSnooze`, `triageUnsnooze`, `triageReopen` | `issue.triage` | `triage` | |
-| `triageBatch` | `issue.triage` | `triage` | atoms as per action |
+| `triageBatch` | `issue.triage`, `field.<key>.edit`, `issue.move_team`, `comment.create.internal`, `comment.create.external`, `issue.relation.manage`, `issue.read` (mode `all`) | `triage` | the atoms of accept, decline and duplicate (snooze needs none more) |
 | `listMyIssues`, `getMyIssueCounts`, `getMyIssueState`, `putMyIssueTabState`, `resetMyIssueTabState`, `getHome`, `getHomeData` | `issue.read` | `core` | customers: tabs `created` and `reported` only; home is internal only |
 | `putHomeLayout`, `resetHomeLayout`, `putDefaultHome`, `putShellLayout`, `resetShellLayout` | `me.layout.edit` | `core` | |
 | `getNavigation` | `me.permissions.read` | `core` | |
 | the 6 admin layout operations | `workspace.settings.edit` | `core` | writes and deletes `x-audit: log` (event `setting.updated`) |
 | the 8 favorite and folder operations | `me.favorites.manage` | `core` | read of the target |
 
-No section 4 row is an ANY-of list, so `x-permissions-mode: any` is not used; the two multi-atom lists (`listTriageQueue`, `triageDuplicate`) are "all must pass" and keep the default. No operation uses the comment form, so no `catalogue_firstatom_*_test.go` list changes. OPEN (owner): the conditional atoms (accept, decline, batch) are only in the description; a later sweep can add them once the handlers exist (F09-05 to F09-08).
+Owner decision A3 (2026-12-11, the stricter reading of atoms): every operation lists all atoms it can need, and `x-permissions-mode: all` is explicit on the five multi-atom operations (`listTriageQueue`, `triageAccept`, `triageDecline`, `triageDuplicate`, `triageBatch`); no section 4 row is ANY-of, so `any` is not used. CLOSED, replaces the earlier OPEN note on the deferred conditional atoms. The conditional atoms (`field.<key>.edit` per provided field, `issue.move_team` on a team change, the comment atoms with a note or `notify_requester`) are body-dependent, so the stricter `all` is recorded; the handler still narrows by request, a known over-restriction to revisit when the authorisation wiring reads the mode. `triageDuplicate` gained `issue.read` (the original). `contract/triage_home_hygiene_test.go` pins the atom counts and requires `all` on multi-atom lists. No operation uses the comment form, so no `catalogue_firstatom_*_test.go` list changes.
 
 Not done (OPEN):
-- No mock server and no `draqen-ui/mocks/f09/*.json` (UI repo, not this PR); the row's "mock server serves every path" is open. No `contract/examples/triage-home`.
+- OPEN (non-blocking, waived by owner, 2026-12-11): mock-server coverage ("mock server serves every path" of the row F09-01), tracked in F26-U29 (draqen-ui). No `draqen-ui/mocks/f09/*.json` and no `contract/examples/triage-home` here.
 - No Go or TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`).
 - `redocly lint` was not run (not in the repo tooling).
 - The F07-U01 branch (not on `main` yet) was merged locally into this one for a throwaway check: `contract merge --check` and the contract and merge tests passed with no path, operationId or component clash. Re-run after F07-U01 lands.
