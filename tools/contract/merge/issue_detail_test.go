@@ -11,10 +11,7 @@ import (
 // issue-detail.yaml (F05-U14) merges with the real shared components: 34 operations, all owned by module issue-detail's
 // tags, none redefining a shared one; relations, duplicate and subscribers stay with issues.yaml (F04).
 func TestIssueDetailFragment(t *testing.T) {
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var ops struct {
 		Operations []struct {
 			ID   string `json:"operation_id"`

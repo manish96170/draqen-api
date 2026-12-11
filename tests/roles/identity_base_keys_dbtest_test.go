@@ -63,4 +63,10 @@ var identityKeyExtras = []string{
 	"fk|saml_realm_config|workspace_id,jit_default_role_id|roles|workspace_id,id|no action",
 	"fk|team_key_aliases|workspace_id,team_id|teams|workspace_id,id|set null",
 	"fk|invitation_teams|workspace_id,team_id|teams|workspace_id,id|cascade",
+	"fk|issue_shares|workspace_id,customer_id|customers|workspace_id,id|no action",
+	"fk|invitations|workspace_id,customer_id|customers|workspace_id,id|no action",
+	"fk|view_as_sessions|workspace_id,target_customer_id|customers|workspace_id,id|no action",
+	"fk|workspace_members|workspace_id,customer_id|customers|workspace_id,id|no action",
+	"fk|groups|workspace_id,customer_id|customers|workspace_id,id|no action",
+	"fk|domain_join_rules|workspace_id,customer_id|customers|workspace_id,id|no action",
 }

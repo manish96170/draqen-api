@@ -297,6 +297,7 @@ paths:
       description: "Permission: apikey.personal.manage | apikey.read.all"
       summary: Own personal keys by default; all=true needs apikey.read.all; kind=workspace needs apikey.workspace.manage or apikey.read.all
       x-permissions: [apikey.personal.manage, apikey.read.all]
+      x-permissions-mode: any
       x-entitlement: api
       parameters: [{$ref: 'common.yaml#/components/parameters/First'}, {$ref: 'common.yaml#/components/parameters/After'},
         {name: kind, in: query, schema: {type: string, enum: [personal, workspace]}},
@@ -314,6 +315,7 @@ paths:
       x-write-envelope: bare
       x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
       x-permissions: [apikey.personal.manage, apikey.workspace.manage]
+      x-permissions-mode: any
       x-entitlement: api   # limit api_keys.max_per_user
       x-audit: security
       x-reveal-once: true            # D-01
@@ -337,6 +339,7 @@ paths:
       x-cost: { base: 1 }
       description: "Permission: apikey.personal.manage (own) | apikey.read.all"
       x-permissions: [apikey.personal.manage, apikey.read.all]
+      x-permissions-mode: any
       responses:
         '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKey'}}}}
     patch:
@@ -349,6 +352,7 @@ paths:
       x-write-envelope: bare
       summary: Only name and team_ids (scopes and expiry are immutable; rotate instead)
       x-permissions: [apikey.personal.manage, apikey.workspace.manage]
+      x-permissions-mode: any
       requestBody: {required: true, content: {application/json: {schema: {type: object, properties: {name: {type: string, maxLength: 80}, team_ids: {type: array, items: {type: string, format: uuid}}}}}}}
       responses:
         '200': {description: ok, content: {application/json: {schema: {$ref: '#/components/schemas/ApiKey'}}}}
@@ -361,6 +365,7 @@ paths:
       description: "Permission: apikey.personal.manage (own) | apikey.revoke.any"
       x-write-envelope: bare
       x-permissions: [apikey.personal.manage, apikey.revoke.any]
+      x-permissions-mode: any
       x-audit: security
       responses:
         '204': {description: revoked; cache purged within 30 s}
@@ -377,6 +382,7 @@ paths:
       x-mints-secret: true              # R2-S1: returns a new secret or confers authority; needs the policy check (key minting or webhook create) and a 403 response
       x-escalation-check: true          # R2-S1: rotator atoms versus the key current effective atoms (role of the app user, scope, teams); for rotateOauthSecret only when the app consent has actor=app
       x-permissions: [apikey.personal.manage, apikey.workspace.manage]
+      x-permissions-mode: any
       x-reveal-once: true
       requestBody: {content: {application/json: {schema: {type: object, properties: {grace_hours: {type: integer, minimum: 0, maximum: 24, default: 0}}}}}}
       responses:
@@ -586,6 +592,7 @@ paths:
       description: "Permission: oauth.authorize (actor=user) | oauth_app.manage (actor=app)"
       x-write-envelope: bare
       x-permissions: [oauth.authorize, oauth_app.manage]
+      x-permissions-mode: any
       x-audit: log
       requestBody: {required: true, content: {application/json: {schema: {type: object, required: [approve], properties: {approve: {type: boolean}, team_ids: {type: array, items: {type: string, format: uuid}}}}}}}
       responses:

@@ -13,10 +13,7 @@ import (
 // f19Ops returns the merged operations of webhooks-apikeys-oauth.yaml (F19-01) keyed by operationId.
 func f19Ops(t *testing.T) map[string]map[string]any {
 	t.Helper()
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var idx struct {
 		Operations []struct {
 			ID     string `json:"operation_id"`
@@ -87,10 +84,7 @@ func TestWebhooksApikeysOauthFragment(t *testing.T) {
 			t.Errorf("%s belongs to developer-platform.yaml", dup)
 		}
 	}
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	if strings.Contains(string(out[FileOpenAPIYAML]), "webhooks-apikeys-oauth.yaml#") {
 		t.Error("a file reference survived the merge")
 	}

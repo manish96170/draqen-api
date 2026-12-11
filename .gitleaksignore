@@ -1,0 +1,2 @@
+# The fake AWS key literal of the redaction test table, removed from the tree since (assembled at run time now).
+c4d71197ff4c7dc5f738fc2b401d423e5b4b111e:internal/platform/obs/redact_test.go:aws-access-token:25

@@ -40,10 +40,8 @@ func TestReviewsOperationsCarryTheExtensions(t *testing.T) {
 		if tags, _ := o.op["tags"].([]any); len(tags) != 1 || !want[tags[0].(string)] {
 			t.Errorf("%s: tags = %v", where, o.op["tags"])
 		}
+		checkPermsMode(t, where, o)
 		perms, _ := o.op["x-permissions"].([]any)
-		if len(perms) != 1 {
-			t.Errorf("%s: x-permissions = %v", where, perms)
-		}
 		for _, p := range perms {
 			if !catalogHas(t, "permissions.merged.yaml", p.(string)) {
 				t.Errorf("%s: atom %v is not in the permission catalogue", where, p)

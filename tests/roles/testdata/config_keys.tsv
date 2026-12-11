@@ -120,3 +120,4 @@ fk	field_change_backups	workspace_id,issue_id	issues	workspace_id,id	no action
 fk	branding	workspace_id,logo_file_id	files	workspace_id,id	no action
 fk	branding	workspace_id,logo_dark_file_id	files	workspace_id,id	no action
 fk	branding	workspace_id,favicon_file_id	files	workspace_id,id	no action
+fk	team_issue_types	workspace_id,sla_policy_id	sla_policies	workspace_id,id	set null

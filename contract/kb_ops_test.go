@@ -39,10 +39,8 @@ func TestKbOperationsCarryTheExtensions(t *testing.T) {
 				t.Errorf("%s: legacy extension %s", where, old)
 			}
 		}
+		checkPermsMode(t, where, o)
 		perms, _ := o.op["x-permissions"].([]any)
-		if len(perms) != 1 {
-			t.Errorf("%s: x-permissions = %v, want exactly the first atom", where, perms)
-		}
 		for _, p := range perms {
 			if s := p.(string); !strings.HasPrefix(s, "kb.") || !catalogHas(t, "permissions.merged.yaml", s) {
 				t.Errorf("%s: atom %v is not a kb atom of the permission catalogue", where, p)

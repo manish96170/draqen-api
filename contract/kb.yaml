@@ -20,7 +20,8 @@ paths:
       operationId: listKbArticles
       summary: Authoring list (all statuses the caller may see). Readers use /kb/search or /kb/home.
       description: 'Permission: kb.author, kb.review or kb.publish (any).'
-      x-permissions: [kb.author]  # also (ANY of): kb.review, kb.publish
+      x-permissions: [kb.author, kb.review, kb.publish]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 0, per_item: 1, item_param: first}
       parameters:
@@ -131,7 +132,8 @@ paths:
       operationId: getKbArticle
       summary: Reader gets published content under audience rules; authors may request view=draft.
       description: 'Permission: kb.read for published content, kb.read.internal for the internal audience, kb.author or kb.review for view=draft.'
-      x-permissions: [kb.read]  # also (ANY of): kb.read.internal (internal audience), kb.author (view=draft), kb.review (view=draft)
+      x-permissions: [kb.read, kb.read.internal, kb.author, kb.review]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 1}
       parameters:
@@ -196,7 +198,8 @@ paths:
       operationId: updateKbArticle
       summary: Edit working draft content and/or metadata. Draft autosave target.
       description: 'Permission: kb.author for content, title, tags, owner, slug and category; kb.publish for audience and audience_scopes on a published article. kb.category.manage is not needed. 409: version conflict or slug_taken; the body has the current object.'
-      x-permissions: [kb.author]  # also (ANY of): kb.publish (audience and audience_scopes of a published article)
+      x-permissions: [kb.author, kb.publish]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 5}
       parameters:
@@ -484,7 +487,8 @@ paths:
       tags: [kb-articles]
       operationId: listKbVersions
       description: 'Permission: kb.author or kb.review.'
-      x-permissions: [kb.author]  # also (ANY of): kb.review
+      x-permissions: [kb.author, kb.review]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 0, per_item: 1, item_param: first}
       parameters:
@@ -512,7 +516,8 @@ paths:
       tags: [kb-articles]
       operationId: getKbVersion
       description: 'Permission: kb.author or kb.review.'
-      x-permissions: [kb.author]  # also (ANY of): kb.review
+      x-permissions: [kb.author, kb.review]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 1}
       responses:
@@ -569,7 +574,8 @@ paths:
       tags: [kb-articles]
       operationId: diffKbVersions
       description: 'Permission: kb.author or kb.review.'
-      x-permissions: [kb.author]  # also (ANY of): kb.review
+      x-permissions: [kb.author, kb.review]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 1}
       parameters:
@@ -627,7 +633,8 @@ paths:
       tags: [kb-articles]
       operationId: listKbTranslations
       description: 'Permission: kb.read for published siblings, kb.author for all.'
-      x-permissions: [kb.read]  # also (ANY of): kb.author (all siblings)
+      x-permissions: [kb.read, kb.author]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 1}
       responses:
@@ -723,7 +730,8 @@ paths:
       operationId: prepareKbInsert
       summary: Content to insert into a reply (no side effects).
       description: 'Permission: kb.read, plus kb.read.internal for internal articles. 422: internal article into an external reply (code kb.insert_internal_in_external).'
-      x-permissions: [kb.read]  # also (ANY of): kb.read.internal (internal articles)
+      x-permissions: [kb.read, kb.read.internal]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 5}
       parameters:
@@ -1065,7 +1073,8 @@ paths:
       operationId: searchKb
       summary: FTS with language awareness; same endpoint for customers and the agent composer.
       description: 'Permission: kb.read; internal-audience results need kb.read.internal.'
-      x-permissions: [kb.read]  # also (ANY of): kb.read.internal (internal audience results)
+      x-permissions: [kb.read, kb.read.internal]
+      x-permissions-mode: any
       x-entitlement: kb
       x-cost: {base: 5}
       parameters:

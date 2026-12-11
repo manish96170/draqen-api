@@ -22,3 +22,5 @@ Source: `features/F28-sdks-cli-mcp-explorer.md` section 4 (draqen-docs `62c4f8d1
 Checked and unchanged: canonical names only (`x-permissions` lists, `x-cost` objects, `x-entitlement`, `x-slice`, `x-write-envelope`, `x-reveal-once`, `x-audit`, `x-draqen-paginated`); `x-internal` appears once, as the plain boolean `false` on `mcpRpc`; no YAML merge keys, aliases, tags, `$dynamicRef`, `$anchor`, `externalValue` or `externalDocs`.
 
 Spectral on the merged files: 0 errors. New warning codes against the U78 baseline: `operation-description` (the block has no operation descriptions) and one `operation-success-response` (`mcpStreamNotSupported` answers only 405 by design).
+
+x-permissions-mode sweep (Dec 10 2026 owner decision): every operation has one atom, `[authenticated]` (`getCapabilities`) or `[none]`; nothing to list and no mode is set.

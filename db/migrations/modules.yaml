@@ -84,13 +84,13 @@ modules:
     depends: [platform, identity, docs]
   - name: kb
     owner: F13
-    depends: [platform, identity, issues, releases]
+    depends: [platform, identity, issues, releases, planning, cycles, views, docs, collab]
   - name: customers
     owner: F14
-    depends: [platform, identity, issues, sla, config]
+    depends: [platform, identity, issues, sla, config, views, docs]
   - name: sla
     owner: F15
-    depends: [platform, identity, issues, workflow]
+    depends: [platform, identity, issues, workflow, config]
   - name: desk
     owner: F16
     depends: [platform, identity, issues, config, customers, email]

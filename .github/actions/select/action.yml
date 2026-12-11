@@ -1,0 +1,55 @@
+name: select
+description: >-
+  Decides which CI suites a pull request runs (tools/ci/impact). Every other event runs everything. Needs a checkout with
+  full history (fetch-depth 0). Never fails the job: any error is answered with a full run.
+inputs:
+  event: {description: github.event_name, required: true}
+  base: {description: pull request base commit, required: false, default: ""}
+  head: {description: pull request head commit, required: false, default: "HEAD"}
+  labels: {description: comma separated pull request labels, required: false, default: ""}
+  mode: {description: "shadow (compute and report, run everything), select (enforce) or full; anything else runs everything", required: false, default: shadow}
+outputs:
+  full: {description: everything runs, value: "${{ steps.impact.outputs.full }}"}
+  run_unit: {description: unit job, value: "${{ steps.impact.outputs.run_unit }}"}
+  run_dbtest: {description: dbtest shards, value: "${{ steps.impact.outputs.run_dbtest }}"}
+  run_contract: {description: contract job, value: "${{ steps.impact.outputs.run_contract }}"}
+  run_lint: {description: lint job, value: "${{ steps.impact.outputs.run_lint }}"}
+  run_security: {description: security job, value: "${{ steps.impact.outputs.run_security }}"}
+  run_lockorder: {description: lockorderlint full-repo tests, value: "${{ steps.impact.outputs.run_lockorder }}"}
+  unit_packages: {description: go test arguments of the unit job, value: "${{ steps.impact.outputs.unit_packages }}"}
+  mode: {description: the mode in effect, value: "${{ steps.impact.outputs.mode }}"}
+  computed: {description: the computed plan as one line of JSON (what select mode would enforce), value: "${{ steps.impact.outputs.computed }}"}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+      with: {go-version-file: go.mod, cache: true}
+    - name: shadow (record the selection decision in the job summary)
+      id: impact
+      shell: bash
+      env:
+        EVENT: ${{ inputs.event }}
+        BASE: ${{ inputs.base }}
+        HEAD_SHA: ${{ inputs.head }}
+        LABELS: ${{ inputs.labels }}
+        MODE: ${{ inputs.mode }}
+        PLAN: ${{ runner.temp }}/impact-plan.json
+      run: |
+        if ! go run ./tools/ci/impact -event "$EVENT" -base "$BASE" -head "$HEAD_SHA" -labels "$LABELS" -mode "$MODE" -plan "$PLAN" \
+            -output "$GITHUB_OUTPUT" -summary "$GITHUB_STEP_SUMMARY"; then
+          echo "::warning::tools/ci/impact failed: running everything"
+          {
+            echo "full=true"; echo "run_unit=true"; echo "run_dbtest=true"; echo "run_contract=true"
+            echo "run_lint=true"; echo "run_security=true"; echo "run_lockorder=true"; echo "unit_packages=./..."; echo "mode=full"
+          } >> "$GITHUB_OUTPUT"
+          echo "### Test selection: impact tool failed, FULL run" >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: miss log (the computed plan, to compare with what the PR needed)
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: impact-plan-${{ github.workflow }}
+        path: ${{ runner.temp }}/impact-plan.json
+        if-no-files-found: ignore
+        retention-days: 30
