@@ -24,6 +24,17 @@ Source: `features/F08-list-board-layouts.md` section 4 (the YAML block of about 
 
 Not done here: the F08 row also lists `draqen-ui/mocks/issue-views/handlers.ts` (UI repo, not this PR) and Go and TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`). `redocly lint` was not run locally.
 
+## x-permissions-mode sweep (2026-12-11)
+
+Source: F08 section 4 endpoint summary and section 6; no operation moved to a mode in this sweep.
+
+- OPEN, left as first atom plus comment (conditional atoms): `reorderIssues` (`issue.transition` only when the patch has `status_id`, `field.<key>.edit` per patched field), `putViewMeDisplay` and `deleteViewMeDisplay` (`me.prefs.edit`). They stay in the `firstAtomOnly` list of `catalogue_check_test.go`.
+- OPEN, doc and fragment differ: the F08 table lists `view.read` + `me.prefs.edit` for `GET/PUT/DELETE /v1/views/{id}/me-display`, but `getViewMeDisplay` carries only `view.read` and the table does not say whether `+` means all. Section 6 says "Own display override: `me.prefs.edit`". Owner to decide.
+- OPEN, doc names conditional atoms the fragment does not carry: `getTeamIssueTabs` (`issue.triage` for the Triage tab, `servicedesk.read` for the Queue tab).
+- The F08 table does not state any ANY-of rule for these fragments.
+
+Owner decision A3 (2026-12-11, the stricter reading of atoms): CLOSED for `reorderIssues` and `getTeamIssueTabs`, replaces their OPEN notes. `reorderIssues` lists `[issue.update, issue.transition, "field.<key>.edit"]` (the dynamic family literal, as `triageAccept` does), `getTeamIssueTabs` lists `[issue.read, issue.triage, servicedesk.read]`, both `x-permissions-mode: all`; the F08 table says "+" and the doc has no ANY-of statement. Known over-restriction, to revisit when the authorisation wiring reads the mode: the handler narrows by `status_id` in the patch, by the patched fields and by the tabs shown. `reorderIssues` left the `firstAtomOnly` list. NOT changed here: `getViewMeDisplay`, `putViewMeDisplay`, `deleteViewMeDisplay` (they move to `issue-views-display.yaml` in PR #180, which sweeps them; their `firstAtomOnly` names stay).
+
 ## F08-U22 (2026-12-11): per-user display override split into its own fragment
 
 | Change | Why |
@@ -35,3 +46,4 @@ Not done here: the F08 row also lists `draqen-ui/mocks/issue-views/handlers.ts` 
 
 Owner decision A3 (2026-12-11): stricter reading of atoms. `getViewMeDisplay` now lists `[view.read, me.prefs.edit]` like the other two display operations, all three with explicit `x-permissions-mode: all` (F08 sections 4 and 6 list no ANY-of). No `catalogue_firstatom_*` registry covered these operations, so none was removed.
 OPEN (non-blocking, waived by owner): mock-server coverage, tracked in F26-U29 (draqen-ui).
+Merge note (#180 after #175): `putViewMeDisplay` and `deleteViewMeDisplay` left the `firstAtomOnly` list here, since both list `[view.read, me.prefs.edit]` with mode `all`; the sweep note above that keeps their names is superseded.

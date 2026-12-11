@@ -58,8 +58,12 @@ func TestF06OperationsCarryTheExtensions(t *testing.T) {
 				}
 			}
 			perms, _ := o.op["x-permissions"].([]any)
-			if len(perms) != 1 {
-				t.Errorf("%s: x-permissions = %v, want exactly the first atom", where, perms)
+			mode, hasMode := o.op["x-permissions-mode"].(string)
+			switch {
+			case len(perms) == 1 && !hasMode:
+			case len(perms) > 1 && (mode == "any" || mode == "all"):
+			default:
+				t.Errorf("%s: x-permissions = %v, mode %q: want one atom, or several atoms with x-permissions-mode any|all", where, perms, mode)
 			}
 			for _, p := range perms {
 				if !catalogHas(t, "permissions.merged.yaml", p.(string)) {

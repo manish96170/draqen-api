@@ -22,7 +22,8 @@ paths:
       x-idempotent: true
       x-write-envelope: bare   # the response carries both `version` and `content_version`
       summary: Autosave one rich-text section (description, acceptance criteria, resolution notes)
-      x-permissions: [issue.update]  # also: field.<field>.edit
+      x-permissions: [issue.update, "field.<key>.edit"]
+      x-permissions-mode: all
       x-entitlement: core
       parameters:
         - { $ref: '#/components/parameters/DetailIssueRef' }
@@ -81,7 +82,8 @@ paths:
       x-entitlement: null
       x-cost: { base: 5 }
       x-write-envelope: bare
-      x-permissions: [issue.description_history.restore]  # also: field.<field>.edit
+      x-permissions: [issue.description_history.restore, "field.<key>.edit"]
+      x-permissions-mode: all
       parameters:
         - { $ref: '#/components/parameters/DetailIssueRef' }
         - { name: seq, in: path, required: true, schema: { type: integer, minimum: 1 } }
@@ -97,7 +99,8 @@ paths:
       operationId: listComments
       x-entitlement: null
       x-cost: { base: 1, per_item: 1, item_param: first }
-      x-permissions: [comment.read.external]  # also: comment.read.internal
+      x-permissions: [comment.read.external, comment.read.internal]
+      x-permissions-mode: all
       parameters:
         - { $ref: '#/components/parameters/DetailIssueRef' }
         - { $ref: 'common.yaml#/components/parameters/First' }
@@ -116,7 +119,8 @@ paths:
       x-cost: { base: 5 }
       x-idempotent: true
       x-write-envelope: bare
-      x-permissions: [comment.create.external]  # also: comment.create.internal, comment.inline.create
+      x-permissions: [comment.create.external, comment.create.internal, comment.inline.create]
+      x-permissions-mode: all
       parameters:
         - { $ref: '#/components/parameters/DetailIssueRef' }
         - { $ref: 'common.yaml#/components/parameters/IdempotencyKey' }
@@ -134,7 +138,8 @@ paths:
       operationId: listReplies
       x-entitlement: null
       x-cost: { base: 1, per_item: 1, item_param: first }
-      x-permissions: [comment.read.external]  # also: comment.read.internal
+      x-permissions: [comment.read.external, comment.read.internal]
+      x-permissions-mode: all
       parameters:
         - { $ref: '#/components/parameters/DetailIssueRef' }
         - { name: parent_comment_id, in: query, required: true, schema: { type: string, format: uuid } }
@@ -163,7 +168,8 @@ paths:
       operationId: getComment
       x-entitlement: null
       x-cost: { base: 1 }
-      x-permissions: [comment.read.external]  # also: comment.read.internal
+      x-permissions: [comment.read.external, comment.read.internal]
+      x-permissions-mode: all
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/IssueDetailComment' } } } }
@@ -175,7 +181,8 @@ paths:
       x-cost: { base: 5 }
       x-write-envelope: bare
       summary: Edit body or change visibility (visibility change needs comment.visibility.change)
-      x-permissions: [comment.edit]  # also: comment.visibility.change
+      x-permissions: [comment.edit, comment.visibility.change]
+      x-permissions-mode: all
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       requestBody:
         required: true
@@ -297,7 +304,8 @@ paths:
       x-entitlement: null
       x-cost: { base: 1 }
       summary: Metadata, or 302 to a 60 s presigned GET when download=1 / inline=1
-      x-permissions: [attachment.read]  # also: attachment.read.internal
+      x-permissions: [attachment.read, attachment.read.internal]
+      x-permissions-mode: all
       parameters:
         - { $ref: '#/components/parameters/DetailResourceId' }
         - { name: download, in: query, schema: { type: boolean } }
@@ -314,7 +322,8 @@ paths:
       operationId: listAttachments
       x-entitlement: null
       x-cost: { base: 1 }
-      x-permissions: [attachment.read]  # also: attachment.read.internal
+      x-permissions: [attachment.read, attachment.read.internal]
+      x-permissions-mode: all
       parameters: [ { $ref: '#/components/parameters/DetailIssueRef' } ]
       responses:
         '200': { description: ok, content: { application/json: { schema: { type: object, properties: { nodes: { type: array, items: { $ref: '#/components/schemas/Attachment' } } } } } } }
@@ -423,7 +432,8 @@ paths:
       x-cost: { base: 5 }
       x-write-envelope: bare
       summary: Create a sub-issue from the item (issues-core create) and remove or mark the item
-      x-permissions: [issue.checklist.manage]  # also: issue.create
+      x-permissions: [issue.checklist.manage, issue.create]
+      x-permissions-mode: all
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       requestBody:
         content: { application/json: { schema: { type: object, properties: { issue_type_id: { type: string, format: uuid } } } } }
@@ -436,7 +446,8 @@ paths:
       operationId: listWorklogs
       x-entitlement: null
       x-cost: { base: 1, per_item: 1, item_param: first }
-      x-permissions: [worklog.read]  # also: worklog.read.customer
+      x-permissions: [worklog.read, worklog.read.customer]
+      x-permissions-mode: all
       parameters: [ { $ref: '#/components/parameters/DetailIssueRef' }, { $ref: 'common.yaml#/components/parameters/First' }, { $ref: 'common.yaml#/components/parameters/After' } ]
       responses:
         '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/WorklogPage' } } } }
@@ -446,7 +457,8 @@ paths:
       x-cost: { base: 5 }
       x-idempotent: true
       x-write-envelope: bare
-      x-permissions: [worklog.create]  # also: worklog.visibility.set
+      x-permissions: [worklog.create, worklog.visibility.set]
+      x-permissions-mode: all
       x-entitlement: time_tracking
       parameters: [ { $ref: '#/components/parameters/DetailIssueRef' }, { $ref: 'common.yaml#/components/parameters/IdempotencyKey' } ]
       requestBody:
@@ -463,7 +475,8 @@ paths:
       x-entitlement: null
       x-cost: { base: 5 }
       x-write-envelope: bare
-      x-permissions: [worklog.edit]  # also: worklog.visibility.set
+      x-permissions: [worklog.edit, worklog.visibility.set]
+      x-permissions-mode: all
       parameters: [ { $ref: '#/components/parameters/DetailResourceId' } ]
       requestBody:
         content: { application/json: { schema: { allOf: [ { $ref: '#/components/schemas/WorklogInput' }, { type: object, required: [expected_version], properties: { expected_version: { type: integer } } } ] } } }
