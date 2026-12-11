@@ -13,7 +13,8 @@ paths:
       tags: [issue-views]
       operationId: getTeamIssueTabs
       summary: Tab strip for the team issues page
-      x-permissions: [issue.read]
+      x-permissions: [issue.read, issue.triage, servicedesk.read]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: { base: 1 }
       parameters:
@@ -127,7 +128,8 @@ paths:
         and, when `patch` is present, applies the patch to every id in the same transaction (gates run in-transaction; one
         failure rolls back everything). Omitting both anchors keeps existing keys (drop into an empty group). All ids must be
         in the same team. Retry after `gate_failed` with the same body plus the missing fields in `patch`.
-      x-permissions: [issue.update]   # plus issue.transition when patch has status_id, and field.<key>.edit per patched field (conditional or dynamic, checked by the handler; owner convention undecided)
+      x-permissions: [issue.update, issue.transition, "field.<key>.edit"]
+      x-permissions-mode: all
       x-entitlement: core
       x-cost: { base: 0, per_item: 1, item_param: ids }
       x-idempotent: true
