@@ -84,11 +84,11 @@ CREATE TABLE sla_calendar_assignments (
   PRIMARY KEY (id),
   UNIQUE (workspace_id, id),
   FOREIGN KEY (workspace_id) REFERENCES workspaces (id) ON DELETE CASCADE,
+  UNIQUE NULLS NOT DISTINCT (workspace_id, team_id),
   CONSTRAINT fk_sla_calendar_assignments_calendar_id FOREIGN KEY (workspace_id, calendar_id) REFERENCES calendars (workspace_id, id) ON DELETE CASCADE,
   CONSTRAINT fk_sla_calendar_assignments_team_id FOREIGN KEY (workspace_id, team_id) REFERENCES teams (workspace_id, id)
 );
 CREATE INDEX ix_sla_calendar_assignments_calendar_id ON sla_calendar_assignments (workspace_id, calendar_id);
-CREATE UNIQUE INDEX ux_sla_calendar_assignments_team ON sla_calendar_assignments (workspace_id, team_id) NULLS NOT DISTINCT;
 CREATE TRIGGER touch_updated_at BEFORE UPDATE ON sla_calendar_assignments FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 REVOKE ALL ON calendars, calendar_hours, holidays, sla_calendar_assignments FROM PUBLIC;

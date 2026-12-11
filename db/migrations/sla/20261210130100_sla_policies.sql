@@ -74,6 +74,7 @@ CREATE TABLE sla_targets (
   PRIMARY KEY (id),
   UNIQUE (workspace_id, id),
   FOREIGN KEY (workspace_id) REFERENCES workspaces (id) ON DELETE CASCADE,
+  UNIQUE NULLS NOT DISTINCT (policy_version_id, priority, issue_type_id),
   CHECK (priority BETWEEN 0 AND 4),
   CHECK (triage_s > 0),
   CHECK (first_response_s > 0),
@@ -86,7 +87,6 @@ CREATE TABLE sla_targets (
   CONSTRAINT fk_sla_targets_policy_version_id FOREIGN KEY (workspace_id, policy_version_id) REFERENCES sla_policy_versions (workspace_id, id) ON DELETE CASCADE
 );
 CREATE INDEX ix_sla_targets_issue_type_id ON sla_targets (workspace_id, issue_type_id) WHERE issue_type_id IS NOT NULL;
-CREATE UNIQUE INDEX ux_sla_targets_key ON sla_targets (policy_version_id, priority, issue_type_id) NULLS NOT DISTINCT;
 
 CREATE TABLE sla_applicability_rules (
   id uuid NOT NULL,
@@ -160,6 +160,7 @@ CREATE TABLE sla_escalation_steps (
   PRIMARY KEY (id),
   UNIQUE (workspace_id, id),
   FOREIGN KEY (workspace_id) REFERENCES workspaces (id) ON DELETE CASCADE,
+  UNIQUE NULLS NOT DISTINCT (policy_version_id, metric, trigger_kind, percent, offset_s),
   CHECK (metric IN ('first_response', 'resolution', 'triage')),
   CHECK (trigger_kind IN ('percent', 'after_breach')),
   CHECK (percent BETWEEN 1 AND 99),
@@ -170,7 +171,6 @@ CREATE TABLE sla_escalation_steps (
   CONSTRAINT fk_sla_escalation_steps_policy_version_id FOREIGN KEY (workspace_id, policy_version_id) REFERENCES sla_policy_versions (workspace_id, id) ON DELETE CASCADE
 );
 CREATE INDEX ix_sla_escalation_steps_policy_version_id_metric_position ON sla_escalation_steps (policy_version_id, metric, position);
-CREATE UNIQUE INDEX ux_sla_escalation_steps_key ON sla_escalation_steps (policy_version_id, metric, trigger_kind, percent, offset_s) NULLS NOT DISTINCT;
 
 ALTER TABLE sla_policies ADD CONSTRAINT fk_sla_policies_current_version_id FOREIGN KEY (workspace_id, current_version_id) REFERENCES sla_policy_versions (workspace_id, id) DEFERRABLE INITIALLY DEFERRED NOT VALID;
 ALTER TABLE sla_policies VALIDATE CONSTRAINT fk_sla_policies_current_version_id;
