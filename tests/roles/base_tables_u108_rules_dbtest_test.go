@@ -9,9 +9,12 @@ import (
 	"github.com/google/uuid"
 )
 
-const (
+// owner of every rule these tests write: user u1 of the identity fixture (users is global, so the key is the same for both workspaces).
+var ownerLit = `'` + idOf(wsA, "u1").String() + `'`
+
+var (
 	insRule = `INSERT INTO rules (id, workspace_id, name, trigger_type, definition, definition_hash, sort_key, owner_id, run_as_type, run_as_role_id, is_template, is_enabled)
-	  VALUES (` + idExpr + `, $1, $2, $3, $4::jsonb, '\x00', 'a', gen_random_uuid(), $5, $6, $7, $8)`
+	  VALUES (` + idExpr + `, $1, $2, $3, $4::jsonb, '\x00', 'a', ` + ownerLit + `, $5, $6, $7, $8)`
 	insIntg = `INSERT INTO integrations (id, workspace_id, type, name, scope_type, team_id, variant, base_url, auth_method, external_account_id, deleted_at)
 	  VALUES (` + idExpr + `, $1, $2, 'n', $3, $4, $5, $6, 'token', $7, $8)`
 	insRuleRun = `INSERT INTO rule_runs (id, created_at, workspace_id, rule_id, rule_version_no, trigger_type, chain_id, actor_type, run_as_type, status, skip_reason)
@@ -21,7 +24,8 @@ const (
 // F00-U108: checks, partial unique indexes and composite foreign keys of rules and integrations, as the app role writes them.
 func TestU108RulesAndIntegrations(t *testing.T) {
 	e := setup(t)
-	tm, role := uuid.New(), uuid.New()
+	e.idFixture(t)
+	tm, role := idOf(wsA, "t1"), idOf(wsA, "r_dev")
 	d := `{"v":1}`
 	runSeq(t, e, wsA, []cfgTry{
 		{"rule", insRule, []any{wsA, "r1", "issue_created", d, "system", nil, false, false}, 1, ""},
@@ -51,17 +55,18 @@ func TestU108RulesAndIntegrations(t *testing.T) {
 // Rows of one workspace cannot reach another through the composite foreign keys, and the run partitions take rows by month.
 func TestU108ChildrenAndRuns(t *testing.T) {
 	e := setup(t)
+	e.idFixture(t)
 	su, ctx := e.conn(t, "postgres", "draqen"), context.Background()
 	var rA, rB, iA uuid.UUID
 	for ws, p := range map[uuid.UUID]*uuid.UUID{wsA: &rA, wsB: &rB} {
-		if err := su.QueryRow(ctx, `INSERT INTO rules (id, workspace_id, name, trigger_type, definition, definition_hash, sort_key, owner_id) VALUES (`+idExpr+`, $1, 'r', 'schedule', '{}', '\x00', 'a', gen_random_uuid()) RETURNING id`, ws).Scan(p); err != nil {
+		if err := su.QueryRow(ctx, `INSERT INTO rules (id, workspace_id, name, trigger_type, definition, definition_hash, sort_key, owner_id) VALUES (`+idExpr+`, $1, 'r', 'schedule', '{}', '\x00', 'a', `+ownerLit+`) RETURNING id`, ws).Scan(p); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := su.QueryRow(ctx, `INSERT INTO integrations (id, workspace_id, type, name, auth_method) VALUES (`+idExpr+`, $1, 'slack', 'n', 'oauth') RETURNING id`, wsA).Scan(&iA); err != nil {
 		t.Fatal(err)
 	}
-	u, run := uuid.New(), uuid.New()
+	u, run := idOf(wsA, "u1"), uuid.New()
 	acct := `INSERT INTO user_integration_accounts (id, workspace_id, user_id, integration_id, external_user_id) VALUES (` + idExpr + `, $1, $2, $3, $4)`
 	runSeq(t, e, wsA, []cfgTry{
 		{"schedule", `INSERT INTO rule_schedules (rule_id, workspace_id, kind, interval_s) VALUES ($1, $2, 'interval', 300)`, []any{rA, wsA}, 1, ""},
@@ -79,8 +84,8 @@ func TestU108ChildrenAndRuns(t *testing.T) {
 		{"unknown delay state", `UPDATE rule_delays SET state = 'bogus'`, nil, 0, "23514"},
 		{"account", acct, []any{wsA, u, iA, "x1"}, 1, ""},
 		{"account of the user again", acct, []any{wsA, u, iA, "x2"}, 0, "23505"},
-		{"external user twice", acct, []any{wsA, uuid.New(), iA, "x1"}, 0, "23505"},
-		{"account of an integration of another workspace", acct, []any{wsB, uuid.New(), iA, "x3"}, 0, "42501"},
+		{"external user twice", acct, []any{wsA, idOf(wsA, "u2"), iA, "x1"}, 0, "23505"},
+		{"account of an integration of another workspace", acct, []any{wsB, idOf(wsB, "u1"), iA, "x3"}, 0, "42501"},
 		{"run in a month partition", insRuleRun, []any{wsA, run, "2026-12-15", "applied", nil}, 1, ""},
 		{"run in the default partition", insRuleRun, []any{wsA, uuid.New(), "2031-01-01", "applied", nil}, 1, ""},
 		{"unknown run status", insRuleRun, []any{wsA, uuid.New(), "2026-12-15", "bogus", nil}, 0, "23514"},
