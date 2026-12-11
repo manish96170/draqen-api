@@ -133,7 +133,7 @@ func TestU67ReportAlertsAndNamesUnwatchedTables(t *testing.T) {
 		t.Fatal("an unknown table passes the gate")
 	}
 	res, err := u67Creator(e, t, "draqen_migrate", u67Now).Run(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "no DEFAULT partition") || len(res.Created) != 38 {
+	if err == nil || !strings.Contains(err.Error(), "no DEFAULT partition") || len(res.Created) != 74 {
 		t.Fatalf("a table without a DEFAULT partition: created %d, err %v", len(res.Created), err)
 	}
 }

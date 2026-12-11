@@ -1,12 +1,16 @@
 name: platform-checks
 # Generators, lints and database suites of the platform kit (F00-U77). The catalogues come from the vendored snapshot
 # catalogs-snapshot/ (see its README), so no cross-repo credential is needed. No pull_request_target.
+# Pull requests compute the suites tools/ci/impact selects; with CI_IMPACT_MODE=select they are enforced, by default (shadow) everything runs and the plan is only reported; push to main, merge_group, schedule and workflow_dispatch run everything.
+# The schedule is the FULL run, report-only (full-scheduled.yml opens or updates one issue when it fails): 03:00 and 18:00 UTC.
 on:
-  pull_request:
+  pull_request: {types: [opened, synchronize, reopened, labeled, unlabeled]}   # labeled: the label ci:full forces a full run
   merge_group:
   push: {branches: [main]}
+  workflow_dispatch:
+  schedule: [{cron: "0 3,18 * * *"}]
 
-concurrency: {group: "platform-${{ github.ref }}", cancel-in-progress: true}
+concurrency: {group: "platform-${{ github.ref }}-${{ github.event_name == 'schedule' && 'scheduled' || 'ci' }}", cancel-in-progress: true}
 permissions: {contents: read}
 
 env:
@@ -14,7 +18,29 @@ env:
   DRAQEN_CATALOGS: ${{ github.workspace }}/catalogs-snapshot
 
 jobs:
+  select:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    outputs:
+      run_unit: ${{ steps.s.outputs.run_unit }}
+      run_dbtest: ${{ steps.s.outputs.run_dbtest }}
+      run_lockorder: ${{ steps.s.outputs.run_lockorder }}
+      unit_packages: ${{ steps.s.outputs.unit_packages }}
+      computed: ${{ steps.s.outputs.computed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: s
+        uses: ./.github/actions/select
+        with:
+          event: ${{ github.event_name }}
+          base: ${{ github.event.pull_request.base.sha }}
+          head: ${{ github.event.pull_request.head.sha || 'HEAD' }}
+          labels: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          mode: ${{ vars.CI_IMPACT_MODE || 'shadow' }}   # shadow: compute and report, run everything; select: enforce; full: roll back
+
   generate-and-lint:
+    needs: select
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 25
     steps:
@@ -39,11 +65,15 @@ jobs:
         run: make lint-platform BASE=origin/main
       - name: bad fixtures must fail (tenantctxlint, cachekeylint)
         run: make lint-fixtures
-      - name: tests
-        run: make test
+      - name: tests (the packages the selection picked; every package on a full run)
+        if: needs.select.outputs.run_unit == 'true'
+        env: {UNIT_PACKAGES: "${{ needs.select.outputs.unit_packages }}"}
+        run: make test TEST_PKGS="$UNIT_PACKAGES"
       - name: lockorderlint full-repo tests (skipped by -short above)
+        if: needs.select.outputs.run_lockorder == 'true'
         run: make lint-lockorder-full
       - name: tests with the generated event catalogue
+        if: needs.select.outputs.run_unit == 'true'
         run: go test -race -tags eventcat -count=1 ./internal/platform/events/...
 
   dbtest-shard:
@@ -53,7 +83,8 @@ jobs:
     # the matrix to add a shard. The two heaviest packages (testkit/security, tests/roles) are split by test into parts
     # (tools/dbshard/split.txt), because testkit/security alone ran longer than the 35 minute go test limit. Each shard job runs on its own machine and starts its own postgres
     # container through the testkit (docker), so no service container is declared and nothing is shared between shards.
-    needs: generate-and-lint
+    needs: [select, generate-and-lint]
+    if: needs.select.outputs.run_dbtest == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 40
     strategy:
@@ -76,12 +107,19 @@ jobs:
 
   dbtest:
     # Blocking: require the check "platform-checks / dbtest" on pull requests and the merge queue. It is the aggregate of
-    # all dbtest-shard jobs: it passes only when every shard passed (a failed, cancelled or skipped shard fails it).
-    needs: dbtest-shard
+    # all dbtest-shard jobs: it passes only when every shard passed (a failed, cancelled or skipped shard fails it). The one
+    # exception is a pull request whose selection (tools/ci/impact) skipped the shards on purpose: then this job still runs
+    # and passes, so the required check never stays missing or pending. If the selection itself failed it fails.
+    needs: [select, dbtest-shard]
     if: always()
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
-      - run: |
-          echo "dbtest-shard: ${{ needs.dbtest-shard.result }}"
-          test "${{ needs.dbtest-shard.result }}" = success
+      - env:
+          SELECT: ${{ needs.select.result }}
+          RUN_DBTEST: ${{ needs.select.outputs.run_dbtest }}
+          SHARDS: ${{ needs.dbtest-shard.result }}
+        run: |
+          echo "select: $SELECT, run_dbtest: $RUN_DBTEST, dbtest-shard: $SHARDS"
+          test "$SELECT" = success
+          if [ "$RUN_DBTEST" = true ]; then test "$SHARDS" = success; else echo "dbtest skipped by the selection"; test "$SHARDS" = skipped; fi

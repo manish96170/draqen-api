@@ -100,7 +100,11 @@ func Load(ctx context.Context, q sender) ([]Table, error) {
 	if err != nil {
 		return nil, fmt.Errorf("partitions: read the registry: %w", err)
 	}
-	return out, nil
+	boot, err := loadDefaultOnly(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, boot...), nil
 }
 
 func build(parent string, classes []string, from, to time.Time) (Table, error) {
