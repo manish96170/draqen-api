@@ -47,7 +47,18 @@ func TestSlaDocsMultiAtomModes(t *testing.T) {
 			}
 		}
 	}
-	// Owner decision B58-PERM1 (Dec 11 2026): body-dependent atoms are not listed.
+	for id := range wants {
+		if !multi[id] {
+			t.Errorf("%s: recorded reading but the operation is not multi-atom", id)
+		}
+	}
+}
+
+// Owner decision B58-PERM1 (Dec 11 2026): body-dependent atoms are not listed.
+func TestSlaDocsSingleAtomOps(t *testing.T) {
+	var ops []opRef
+	ops = append(ops, slaOps(t, 38)...)
+	ops = append(ops, docsOps(t, 46)...)
 	single := map[string]string{
 		"createSlaPolicy":         "sla.policy.manage",
 		"publishSlaPolicyVersion": "sla.policy.manage",
@@ -70,10 +81,5 @@ func TestSlaDocsMultiAtomModes(t *testing.T) {
 	}
 	for id := range single {
 		t.Errorf("%s: operation not found", id)
-	}
-	for id := range wants {
-		if !multi[id] {
-			t.Errorf("%s: recorded reading but the operation is not multi-atom", id)
-		}
 	}
 }

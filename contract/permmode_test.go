@@ -70,6 +70,16 @@ func TestKbReviewsCustomersMultiAtomModes(t *testing.T) {
 			}
 		}
 	}
+	for id := range wants {
+		if !multi[id] {
+			t.Errorf("%s: recorded reading but the operation is not multi-atom", id)
+		}
+	}
+}
+
+// Owner decision B58-PERM1 (Dec 11 2026): body-dependent atoms are not listed.
+func TestUpdateCustomerSingleAtom(t *testing.T) {
+	ops := customersOps(t)
 	for _, o := range ops {
 		if o.id != "updateCustomer" {
 			continue
@@ -77,11 +87,6 @@ func TestKbReviewsCustomersMultiAtomModes(t *testing.T) {
 		perms, _ := o.op["x-permissions"].([]any)
 		if _, has := o.op["x-permissions-mode"]; len(perms) != 1 || perms[0] != "customer.edit" || has {
 			t.Errorf("updateCustomer: x-permissions %v, want [customer.edit] without mode (B58-PERM1)", perms)
-		}
-	}
-	for id := range wants {
-		if !multi[id] {
-			t.Errorf("%s: recorded reading but the operation is not multi-atom", id)
 		}
 	}
 }
