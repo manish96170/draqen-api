@@ -1,0 +1,31 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"filter-ast.v1",
+ "$defs":{
+  "idCmp":{"type":"object","additionalProperties":false,"properties":{
+     "eq":{"$ref":"#/$defs/idv"},"neq":{"$ref":"#/$defs/idv"},
+     "in":{"type":"array","items":{"$ref":"#/$defs/idv"},"maxItems":200},
+     "nin":{"type":"array","items":{"$ref":"#/$defs/idv"},"maxItems":200},"null":{"type":"boolean"}}},
+  "idv":{"type":"string","description":"uuid | 'DQ-123' | 'me' (viewer) | team key; resolved at execution"},
+  "strCmp":{"type":"object","additionalProperties":false,"properties":{
+     "eq":{"type":"string"},"neq":{"type":"string"},"in":{"type":"array","items":{"type":"string"},"maxItems":200},"nin":{"type":"array","items":{"type":"string"},"maxItems":200},"null":{"type":"boolean"},
+     "eqIgnoreCase":{"type":"string"},"neqIgnoreCase":{"type":"string"},
+     "startsWith":{"type":"string"},"notStartsWith":{"type":"string"},"endsWith":{"type":"string"},"notEndsWith":{"type":"string"},
+     "contains":{"type":"string"},"notContains":{"type":"string"},"containsIgnoreCase":{"type":"string"},"notContainsIgnoreCase":{"type":"string"}}},
+  "numCmp":{"type":"object","additionalProperties":false,"properties":{
+     "eq":{"type":"number"},"neq":{"type":"number"},"in":{"type":"array","items":{"type":"number"},"maxItems":200},"nin":{"type":"array","items":{"type":"number"},"maxItems":200},"null":{"type":"boolean"},
+     "lt":{"type":"number"},"lte":{"type":"number"},"gt":{"type":"number"},"gte":{"type":"number"}}},
+  "dateCmp":{"type":"object","additionalProperties":false,"properties":{
+     "eq":{"$ref":"#/$defs/dv"},"neq":{"$ref":"#/$defs/dv"},"in":{"type":"array","items":{"$ref":"#/$defs/dv"},"maxItems":200},"nin":{"type":"array","items":{"$ref":"#/$defs/dv"},"maxItems":200},"null":{"type":"boolean"},
+     "lt":{"$ref":"#/$defs/dv"},"lte":{"$ref":"#/$defs/dv"},"gt":{"$ref":"#/$defs/dv"},"gte":{"$ref":"#/$defs/dv"}}},
+  "dv":{"type":"string","description":"ISO-8601 date/datetime or duration relative to now: 'P2W', '-P2W'"},
+  "boolCmp":{"type":"object","additionalProperties":false,"properties":{"eq":{"type":"boolean"},"neq":{"type":"boolean"},"null":{"type":"boolean"}}},
+  "relFilter":{"allOf":[{"$ref":"#/$defs/filter"}],"description":"nested filter on the related entity; to-many = 'some' by default"},
+  "toMany":{"type":"object","additionalProperties":false,"properties":{
+     "some":{"$ref":"#/$defs/filter"},"every":{"$ref":"#/$defs/filter"},"none":{"$ref":"#/$defs/filter"}}},
+  "filter":{"type":"object","properties":{
+     "and":{"type":"array","items":{"$ref":"#/$defs/filter"},"maxItems":50},
+     "or":{"type":"array","items":{"$ref":"#/$defs/filter"},"maxItems":50}},
+   "additionalProperties":{"anyOf":[{"$ref":"#/$defs/idCmp"},{"$ref":"#/$defs/strCmp"},{"$ref":"#/$defs/numCmp"},{"$ref":"#/$defs/dateCmp"},{"$ref":"#/$defs/boolCmp"},{"$ref":"#/$defs/toMany"},{"$ref":"#/$defs/relFilter"}]}}
+ },
+ "$ref":"#/$defs/filter"
+}

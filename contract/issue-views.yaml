@@ -186,11 +186,6 @@ paths:
         '504': { description: insights_timeout (4 s), content: { application/problem+json: { schema: { $ref: 'common.yaml#/components/schemas/Problem' } } } }
 components:
   schemas:
-    IssueViewFilter:
-      type: object
-      description: "Filter AST (filter-ast.v1, 04 9.7). Local placeholder: common.yaml has no FilterAst and F07 owns the schema. OPEN: replace with the shared reference when F07 pastes views-search.yaml."
-      additionalProperties: true
-      maxProperties: 64
     IssueTab:
       type: object
       required: [key, kind, route, label, visible]
@@ -209,7 +204,7 @@ components:
       properties:
         team_id: { type: [string, 'null'], format: uuid }
         scope: { type: object, description: 'optional {project_id|cycle_id|saved_view_id}; ANDed with filter', additionalProperties: false, properties: { project_id: { type: string, format: uuid }, cycle_id: { type: string, format: uuid }, saved_view_id: { type: string, format: uuid } } }
-        filter: { $ref: '#/components/schemas/IssueViewFilter' }
+        filter: { $ref: 'common.yaml#/components/schemas/FilterAst' }
         group_by:
           type: array
           maxItems: 2

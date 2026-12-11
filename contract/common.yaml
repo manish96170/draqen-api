@@ -117,6 +117,14 @@ components:
         has_previous_page: { type: boolean }
         start_cursor: { type: [string, "null"] }
         total_count: { type: [integer, "null"], description: "Only with count=true." }
+    FilterAst:
+      type: object
+      description: "Filter AST v1 (contract/schemas/filter-ast.v1.json, 04 9.7, semantics in F07 section 4). Keys in one object are ANDed; and and or take arrays. Every other key is a field of the entity registry whose value is a comparator object (eq neq in nin null lt lte gt gte and the string comparators), a to-many some, every or none object, or a nested filter. The comparator shapes are checked by Validate against the registry, not by this schema. Service limits: depth 6, 50 comparators, 64 KB, in and nin arrays 200."
+      maxProperties: 64
+      properties:
+        and: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/FilterAst' } }
+        or: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/FilterAst' } }
+      additionalProperties: true
     MutationResult:
       type: object
       description: "Base of the issue-family write envelope (x-write-envelope: issue-family). Modules extend it with the resource, for example allOf plus {issue}. success is redundant with the HTTP status and kept for compatibility. A bare write (x-write-envelope: bare) returns the resource itself and no last_sync_id."
