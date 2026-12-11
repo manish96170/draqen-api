@@ -47,8 +47,10 @@ type DisplayStore interface {
 	// ViewTeam checks the view is visible to the user and returns its team id (uuid.Nil for workspace views).
 	ViewTeam(ctx context.Context, q db.Querier, k Key) (uuid.UUID, error)
 	Read(ctx context.Context, q db.Querier, k Key) (State, error)
-	Replace(ctx context.Context, q db.Querier, k Key, in PutInput) (State, error)
-	Reset(ctx context.Context, q db.Querier, k Key) error
+	// Replace and Reset revalidate inside the write transaction: they lock the view row (FOR SHARE) and return ErrViewNotFound, writing
+	// nothing, when the view is no longer visible to the user or its team differs from team, the one the caller authorized.
+	Replace(ctx context.Context, q db.Querier, k Key, team uuid.UUID, in PutInput) (State, error)
+	Reset(ctx context.Context, q db.Querier, k Key, team uuid.UUID) error
 }
 
 // PgDisplayStore implements DisplayStore over saved_view_user_state.
@@ -61,8 +63,12 @@ func emptyState(k Key) State {
 }
 
 func (PgDisplayStore) ViewTeam(ctx context.Context, q db.Querier, k Key) (uuid.UUID, error) {
+	return viewTeam(ctx, q, sqlViewRef, k)
+}
+
+func viewTeam(ctx context.Context, q db.Querier, sql string, k Key) (uuid.UUID, error) {
 	var team *uuid.UUID
-	err := q.QueryRow(ctx, sqlViewRef, k.Workspace, k.View, k.User).Scan(&team)
+	err := q.QueryRow(ctx, sql, k.Workspace, k.View, k.User).Scan(&team)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return uuid.Nil, ErrViewNotFound
@@ -72,6 +78,19 @@ func (PgDisplayStore) ViewTeam(ctx context.Context, q db.Querier, k Key) (uuid.U
 		return uuid.Nil, nil
 	}
 	return *team, nil
+}
+
+// lockView re-checks, in the caller's write transaction, that the view is visible to the user and still in the authorized team, and
+// holds a share lock on it so a soft delete or a team change waits for this transaction.
+func lockView(ctx context.Context, q db.Querier, k Key, team uuid.UUID) error {
+	got, err := viewTeam(ctx, q, sqlViewLock, k)
+	if err != nil {
+		return err
+	}
+	if got != team {
+		return ErrViewNotFound
+	}
+	return nil
 }
 
 func scanState(row pgx.Row) (State, error) {
@@ -97,7 +116,10 @@ func (PgDisplayStore) Read(ctx context.Context, q db.Querier, k Key) (State, err
 	return s, err
 }
 
-func (p PgDisplayStore) Replace(ctx context.Context, q db.Querier, k Key, in PutInput) (State, error) {
+func (p PgDisplayStore) Replace(ctx context.Context, q db.Querier, k Key, team uuid.UUID, in PutInput) (State, error) {
+	if err := lockView(ctx, q, k, team); err != nil {
+		return State{}, err
+	}
 	disp, err := json.Marshal(in.Display)
 	if err != nil {
 		return State{}, err
@@ -130,7 +152,10 @@ func (p PgDisplayStore) Replace(ctx context.Context, q db.Querier, k Key, in Put
 	return s, err
 }
 
-func (PgDisplayStore) Reset(ctx context.Context, q db.Querier, k Key) error {
+func (PgDisplayStore) Reset(ctx context.Context, q db.Querier, k Key, team uuid.UUID) error {
+	if err := lockView(ctx, q, k, team); err != nil {
+		return err
+	}
 	_, err := q.Exec(ctx, sqlStateDelete, k.Workspace, k.View, k.User)
 	return err
 }

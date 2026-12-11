@@ -16,7 +16,11 @@ import (
 type memStore struct {
 	mu    sync.Mutex
 	views map[uuid.UUID]bool
-	rows  map[issueviews.Key]issueviews.State
+	// vanishAfterCheck makes the view invisible right after ViewTeam answered, like a share revoke or a soft delete between the
+	// authorization transaction and the write transaction; retargetAfterCheck moves it to another team instead.
+	vanishAfterCheck, retargetAfterCheck bool
+	team                                 uuid.UUID
+	rows                                 map[issueviews.Key]issueviews.State
 }
 
 func newMemStore(views ...uuid.UUID) *memStore {
@@ -34,7 +38,22 @@ func (m *memStore) ViewTeam(_ context.Context, _ db.Querier, k issueviews.Key) (
 	if m.views != nil && !m.views[k.View] {
 		return uuid.Nil, issueviews.ErrViewNotFound
 	}
-	return uuid.Nil, nil
+	team := m.team
+	if m.vanishAfterCheck {
+		m.views = map[uuid.UUID]bool{}
+	}
+	if m.retargetAfterCheck {
+		m.team = uuid.New()
+	}
+	return team, nil
+}
+
+// lock is the revalidation of the write transaction.
+func (m *memStore) lock(k issueviews.Key, team uuid.UUID) error {
+	if m.views != nil && !m.views[k.View] || m.team != team {
+		return issueviews.ErrViewNotFound
+	}
+	return nil
 }
 
 func (m *memStore) Read(_ context.Context, _ db.Querier, k issueviews.Key) (issueviews.State, error) {
@@ -46,7 +65,10 @@ func (m *memStore) Read(_ context.Context, _ db.Querier, k issueviews.Key) (issu
 	return issueviews.State{SavedViewID: k.View, Display: json.RawMessage("{}"), CollapsedGroups: []string{}}, nil
 }
 
-func (m *memStore) Replace(ctx context.Context, q db.Querier, k issueviews.Key, in issueviews.PutInput) (issueviews.State, error) {
+func (m *memStore) Replace(ctx context.Context, q db.Querier, k issueviews.Key, team uuid.UUID, in issueviews.PutInput) (issueviews.State, error) {
+	if err := m.lock(k, team); err != nil {
+		return issueviews.State{}, err
+	}
 	cur, _ := m.Read(ctx, q, k)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -63,7 +85,10 @@ func (m *memStore) Replace(ctx context.Context, q db.Querier, k issueviews.Key, 
 	return s, nil
 }
 
-func (m *memStore) Reset(_ context.Context, _ db.Querier, k issueviews.Key) error {
+func (m *memStore) Reset(_ context.Context, _ db.Querier, k issueviews.Key, team uuid.UUID) error {
+	if err := m.lock(k, team); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.rows, k)

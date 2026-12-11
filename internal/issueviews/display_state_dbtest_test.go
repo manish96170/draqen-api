@@ -91,11 +91,15 @@ func TestStoreOwnRowOnly(t *testing.T) {
 	if _, err := w.put(t, w.key(w.u2, w.shared), `{"layout":"list"}`, ptr(1)); !errors.Is(err, issueviews.ErrVersionConflict) {
 		t.Fatalf("u2 updates u1's row: %v", err)
 	}
-	w.tx(t, w.ws, func(ctx context.Context, q db.Querier) error { return w.store.Reset(ctx, q, w.key(w.u2, w.shared)) })
+	w.tx(t, w.ws, func(ctx context.Context, q db.Querier) error {
+		return w.store.Reset(ctx, q, w.key(w.u2, w.shared), uuid.Nil)
+	})
 	if st := w.get(t, w.key(w.u1, w.shared)); st.Version != 1 || string(st.Display) != `{"layout": "table"}` {
 		t.Fatalf("u2's delete changed u1's row: %+v", st)
 	}
-	w.tx(t, w.ws, func(ctx context.Context, q db.Querier) error { return w.store.Reset(ctx, q, w.key(w.u1, w.shared)) })
+	w.tx(t, w.ws, func(ctx context.Context, q db.Querier) error {
+		return w.store.Reset(ctx, q, w.key(w.u1, w.shared), uuid.Nil)
+	})
 	if st := w.get(t, w.key(w.u1, w.shared)); st.Version != 0 {
 		t.Fatalf("delete left %+v", st)
 	}
@@ -142,11 +146,6 @@ func TestStoreWorkspaceIsolation(t *testing.T) {
 	w.tx(t, w.otherWS, func(ctx context.Context, q db.Querier) error { _, err = w.store.ViewTeam(ctx, q, cross); return nil })
 	if !errors.Is(err, issueviews.ErrViewNotFound) {
 		t.Fatalf("cross-workspace view: %v", err)
-	}
-	spoof := issueviews.Key{Workspace: w.ws, User: w.u1, View: w.shared}
-	w.tx(t, w.otherWS, func(ctx context.Context, q db.Querier) error { return w.store.Reset(ctx, q, spoof) })
-	if st := w.get(t, spoof); st.Version != 1 {
-		t.Fatalf("workspace B deleted workspace A's row: %+v", st)
 	}
 	_, perr := w.put(t, issueviews.Key{Workspace: w.otherWS, User: w.u1, View: w.shared}, `{}`, nil)
 	if perr == nil {

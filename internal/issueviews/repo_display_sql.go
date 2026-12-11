@@ -13,6 +13,10 @@ WHERE v.workspace_id = $1 AND v.id = $2 AND v.deleted_at IS NULL
                     AND (s.expires_at IS NULL OR s.expires_at > now())
                     AND (s.target_type = 'workspace' OR (s.target_type = 'user' AND s.target_id = $3))))`
 
+// sqlViewLock is sqlViewRef with a share lock on the view row, for the write transaction (not allowed in a read-only one).
+const sqlViewLock = sqlViewRef + `
+FOR SHARE OF v`
+
 const stateCols = `saved_view_id, display, collapsed_groups, version`
 
 const sqlStateGet = `-- name: DisplayStateGet :one

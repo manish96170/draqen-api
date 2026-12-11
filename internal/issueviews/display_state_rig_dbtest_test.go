@@ -89,7 +89,7 @@ func (w *world) put(t *testing.T, k issueviews.Key, display string, exp *int) (i
 	var st issueviews.State
 	err = w.h.WithTx(bg, db.TxOptions{Workspace: k.Workspace}, func(ctx context.Context, tx db.Tx) error {
 		var perr error
-		st, perr = w.store.Replace(ctx, tx, k, issueviews.PutInput{Display: d, CollapsedGroups: []string{"g"}, Expected: exp})
+		st, perr = w.store.Replace(ctx, tx, k, uuid.Nil, issueviews.PutInput{Display: d, CollapsedGroups: []string{"g"}, Expected: exp})
 		return perr
 	})
 	return st, err
