@@ -8,10 +8,7 @@ import (
 
 // workflow.yaml and fields.yaml (F06-17) merge with the real shared components and the other pasted fragments.
 func TestWorkflowAndFieldsFragments(t *testing.T) {
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var ops struct {
 		Operations []struct {
 			ID     string `json:"operation_id"`

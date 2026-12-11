@@ -1,8 +1,8 @@
 {
-  "docs_commit": "ed6fcc78d0a277d95bc3b034caf614259f8cfda4",
+  "docs_commit": "41b7c276baa1ece3308c5ba8ba7a26df88119018",
   "source": "docs/catalogs of the private docs repository",
   "files": {
-    "MERGE-REPORT.md": "3963fb747fdbce38a2f450bab9e122c76728154b3092d2ae2cf12ed6ce6aa592",
+    "MERGE-REPORT.md": "96db38bc603c1897def31b9813336373e93d45c98b6740b698192f6b6d3f54e7",
     "README.md": "da73bcd6e0aa67f4017702b87414e9bfa134f573333eba6cab7860941391622c",
     "addenda/00-merge-fixes-events.md": "122a04434c0ef9a97ca79bed216b400ecc71e0d6b79d1ef75001d501cfb45bcc",
     "addenda/00-merge-fixes-permissions.md": "d96fd338c1d9620a1b30c24bd899df09e3d50cb853702a0a9088b02063de6e85",
@@ -38,11 +38,12 @@
     "addenda/F10c-permissions.md": "c1b1d2cc9fdc89b32e8187b027d5ccd6e3f7c36297e3d4df2aea81ca20b393d4",
     "addenda/F10d-events.md": "13e5c574518f8bac22aa513ddad46d8c403f79c05db26575bb08fc4724bc9f4b",
     "addenda/F12-events.md": "aee70edcbbd1e0bfdf5f4563fabff7bb85c9d364b0ae56a56d628d2ef9d55fb5",
-    "addenda/F12-permissions.md": "fe72e7e0bc532fa93b723968ca1fdf80c9f1f2b00cff9db737ce2b8bc75eb046",
+    "addenda/F12-permissions.md": "0027f47dc435ba76beebf0e6415e798d052f97cc6dfc249c4b96eab142ac54f1",
     "addenda/F13-events.md": "5fe0a61b9529c37dacd4fcd781cd376e2acec4ed5f181674df2e7fc25abcbf2b",
     "addenda/F14-events.md": "e9156a0f72ff557e6eaedd819009b19fa7fd70b238e3667e4714c736fecbb212",
     "addenda/F14-permissions.md": "4fca4e8f3dd82b7f7ff7e8a52c0ca258666c4e5ea358c5c96af754e3add74bd3",
     "addenda/F15-events.md": "e25438d85e86ccd34e1a5725c8a6bd5c322ed27a692f997da1546178fc8fc022",
+    "addenda/F15-permissions.md": "ec6142c739a0c6707cac44b91ff1dd3efda325413b5fb22a8720179a514b34b6",
     "addenda/F16-events.md": "39eb396fd29208a931bc9c5d5a24f39c7ad1586de1743b0b09e5c88bea6c7bc4",
     "addenda/F16-permissions.md": "c0daa3c419a44ba544b40c71b1fdf6b3f7a119569d3b169844dd7fca6f5402b7",
     "addenda/F17-events.md": "788d304ddb5fb88ca569fe5c956da34b62c6b509c4a78f2b35f3536791db4c48",
@@ -76,8 +77,8 @@
     "events.merged.md": "cadad7c76f75153c01fe2065eb107267dcae0d73ce1155ec31bf88f26b151ce1",
     "events.merged.yaml": "ea03d297ec8f52cc657c8226f86f746c20a5c976b7a98d8f966a114a0b41da52",
     "permissions.md": "c64ead73c552a012ad5563b81986473c658e3c6c7356e47b124e3eca1b7bb47e",
-    "permissions.merged.md": "b3c471119d3961cb98cfa800279f0c11d8d5b4cbd94d7228c87bf8f51fab045b",
-    "permissions.merged.yaml": "936a0b40273bf540ccbc13b2480178ef9e85941f097184754dd2801eff2e53d8",
+    "permissions.merged.md": "338b943fb4fcfafdb6eef194fcb0bf281a711ef088e0debb8465a92369917f5c",
+    "permissions.merged.yaml": "e10ccf619faafb4ddaf0a7eb45e77cacb680232fe760e8795e1dc47fd24bda2f",
     "tools/merge.py": "ba3bbdae03f21036902c09f7f6654abe34c8701aab3559b5cb075df5d1bd8408"
   }
 }

@@ -38,12 +38,12 @@ func catalogueKeys(t *testing.T) map[string]bool {
 }
 
 // registryOnly are the seeded registry keys the permission catalogue does not list: the numeric limits and quotas of 06 section 25 and the
-// features modelled separately later (docs.collab is its own key, 06 24.1 amendment). The catalogue lists 96 keys, the registry seeds 120:
+// features modelled separately later. docs.collab, sla.policies.max and sla.calendars.max are in both since the docs catalogue sync of Dec 10 2026 (docs #97), so they left this list. The catalogue lists 99 keys, the registry seeds 120:
 // both are right for what they are, and this test pins the difference so a rename, deletion or unreviewed addition on either side fails.
 var registryOnly = []string{"ai.tokens_per_month", "api.rate_multiplier", "api_keys.max_per_user", "audit.retention_days", "custom_fields.max",
-	"customers.max", "docs.collab", "email.addresses.max", "email.custom_domains.max", "export.max_bytes", "groups.max", "integrations.max_count",
+	"customers.max", "email.addresses.max", "email.custom_domains.max", "export.max_bytes", "groups.max", "integrations.max_count",
 	"members.max", "oauth_apps.max", "rules.actions_per_rule", "rules.limits_raisable", "rules.max_delay_days", "rules.per_workspace",
-	"rules.runs_per_month", "sla.calendars.max", "sla.policies.max", "statuses.per_workflow.max", "storage.bytes", "translation.chars_per_month",
+	"rules.runs_per_month", "statuses.per_workflow.max", "storage.bytes", "translation.chars_per_month",
 	"webhooks.max_count", "workflows.max"}
 
 // instance_admin is an instance role (06 section 25), not a plan feature, so it is the one catalogue key without a registry row.
@@ -71,8 +71,8 @@ func TestRegistryAndCatalogueAgreeExceptTheReviewedDifference(t *testing.T) {
 		}
 	}
 	cat := catalogueKeys(t)
-	if len(cat) != 96 || len(reg) != 120 {
-		t.Fatalf("catalogue lists %d keys (want 96), registry seeds %d (want 120)", len(cat), len(reg))
+	if len(cat) != 99 || len(reg) != 120 {
+		t.Fatalf("catalogue lists %d keys (want 99), registry seeds %d (want 120)", len(cat), len(reg))
 	}
 	var missing, extra []string
 	for k := range cat {

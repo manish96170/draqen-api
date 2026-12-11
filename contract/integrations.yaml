@@ -31,6 +31,7 @@ paths:
       tags: [integrations]
       x-cost: { base: 1 }
       x-permissions: [integration.git.manage, integration.slack.manage, integration.teams.manage]
+      x-permissions-mode: any
       x-entitlement: null
       x-audit: security
       description: "The atom is chosen by type: git needs integration.git.manage, slack integration.slack.manage, teams integration.teams.manage. The entitlement is integrations_git for git and chat_integrations for slack and teams, plus the limit integrations.max_count. The handler enforces the per-type choice (F20-U07); the extension lists every atom the operation can need."
@@ -50,7 +51,7 @@ paths:
       operationId: integrationOAuthCallback
       tags: [integrations]
       x-auth: public
-      x-permissions: []
+      x-permissions: [none]
       x-entitlement: null
       x-cost: { base: 0 }
       summary: "Provider redirect target; validates state, stores tokens, redirects (302) to the admin page"
@@ -80,6 +81,7 @@ paths:
       x-cost: { base: 1 }
       summary: "Edit name, scope, non-secret config, status mapping defaults. Secrets only via /rotate."
       x-permissions: [integration.git.manage, integration.slack.manage, integration.teams.manage]
+      x-permissions-mode: any
       x-audit: security
       parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
       requestBody:
@@ -106,6 +108,7 @@ paths:
       x-entitlement: null
       summary: "Run Health now (git: GET account; chat: auth.test). Optional chat test message."
       x-permissions: [integration.git.manage, integration.slack.manage, integration.teams.manage]
+      x-permissions-mode: any
       x-cost: { base: 5 }
       parameters: [{$ref: "#/components/parameters/IntegrationId"}]
       requestBody:
@@ -149,6 +152,7 @@ paths:
       x-entitlement: chat_integrations
       summary: "Slack channels / Teams channels for pickers (public by default; private only with slack.private_channels entitlement)"
       x-permissions: [integration.slack.manage, integration.teams.manage, channel_route.manage]
+      x-permissions-mode: any
       x-cost: { base: 5 }
       parameters:
         - {$ref: "#/components/parameters/IntegrationId"}
