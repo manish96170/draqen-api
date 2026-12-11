@@ -34,6 +34,11 @@ var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"planning.claim_due_schedules(integer)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "cross-tenant claim of due dashboard report schedules: (workspace_id, id) only, lease on next_run_at"},
 	{"planning.claim_idle_rooms(integer,integer,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "cross-tenant claim of idle document rooms: (workspace_id, document_id) only, lease columns"},
 	{"planning.claim_due_kb_publications(integer)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "cross-tenant read-only scan of KB articles whose scheduled publication is due: (workspace_id, id) only"},
+	{"sla.claim_due_sla(integer)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "cross-tenant claim of running SLA timers that are due: (workspace_id, id) only, lease on next_check_at"},
+	{"desk.claim_due_csat(integer)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "cross-tenant claim of CSAT surveys that are due: (workspace_id, id) only, lease on lease_until"},
+	{"desk.resolve_csat_token(bytea)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "pre-tenant resolution of a survey link by the hash of its token: (workspace_id, survey_id) only"},
+	{"email.resolve_inbound_address(text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "pre-tenant resolution of an inbound mail address: ids of an enabled address only"},
+	{"email.resolve_email_provider_message(text,text)", "draqen_definer", "draqen_definer,draqen_system", "pg_catalog, pg_temp", "pre-tenant resolution of a provider message id for bounce and complaint webhooks: (workspace_id, email_message_id) only"},
 }
 
 func TestDefinerInventoryIsComplete(t *testing.T) {

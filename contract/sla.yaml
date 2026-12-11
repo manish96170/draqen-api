@@ -58,7 +58,8 @@ paths:
       operationId: createSlaPolicy
       summary: Create a policy with its first content version
       description: 'Needs sla.policy.manage; a non-empty escalation_steps list additionally needs sla.escalation.manage (403 forbidden_section otherwise). Limit sla.policies.max: over the limit answers 402 entitlement_required with extensions.limit.'
-      x-permissions: [sla.policy.manage]  # also (AND, by body value or section): sla.escalation.manage (when escalation_steps is not empty)
+      x-permissions: [sla.policy.manage, sla.escalation.manage]
+      x-permissions-mode: all
       x-entitlement: sla  # limit sla.policies.max (a catalogue key)
       x-cost: {base: 10}
       parameters:
@@ -191,7 +192,8 @@ paths:
         (server diffs against the current version; a changed section the caller may not edit returns 403 forbidden_section).
 
         recalculate_open=true needs sla.recalculate and queues job sla.rebase_policy after commit.'
-      x-permissions: [sla.policy.manage]  # also (AND, by body value or section): sla.escalation.manage (when escalation_steps changed), sla.recalculate (when recalculate_open=true)
+      x-permissions: [sla.policy.manage, sla.escalation.manage, sla.recalculate]
+      x-permissions-mode: all
       x-entitlement: sla
       x-cost: {base: 10}
       parameters:
@@ -923,7 +925,8 @@ paths:
       tags: [sla-calendars]
       operationId: replaceSlaCalendarAssignments
       description: Needs sla.calendar.manage or team.settings.servicedesk.edit on every team touched.
-      x-permissions: [sla.calendar.manage]  # also (ANY of): team.settings.servicedesk.edit (on every team touched)
+      x-permissions: [sla.calendar.manage, team.settings.servicedesk.edit]
+      x-permissions-mode: any
       x-entitlement: sla
       x-cost: {base: 10}
       x-idempotent: true
@@ -1152,7 +1155,8 @@ paths:
       tags: [sla-overrides]
       operationId: listSlaOverrides
       summary: Override audit report (needs sla.report.read and sla.override scope)
-      x-permissions: [sla.report.read]  # also (AND, by body value or section): sla.override (scope)
+      x-permissions: [sla.report.read, sla.override]
+      x-permissions-mode: all
       x-entitlement: sla
       x-cost: {base: 0, per_item: 1, item_param: first}
       parameters:

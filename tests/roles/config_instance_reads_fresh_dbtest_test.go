@@ -10,7 +10,7 @@ import (
 // The platform module runs before config on a fresh install: the two config read functions must create without the config tables (plpgsql resolves the
 // tables at the first call), and must work once the config module has run.
 func TestConfigInstanceReadFunctionsCreateBeforeConfigTables(t *testing.T) {
-	e := setupFS(t, copyWithout(t, "20261210050", "2026121006", "2026121008", "2026121012")) // every config file, and the issues files (their cross-domain keys point at config tables)
+	e := setupFS(t, copyWithout(t, "20261210050", "2026121006", "2026121008", "2026121012", "2026121013")) // every config file, and the issues files (their cross-domain keys point at config tables)
 	su, ctx := e.conn(t, "postgres", "draqen"), context.Background()
 	var funcs, tables int
 	if err := su.QueryRow(ctx, `SELECT count(*) FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang

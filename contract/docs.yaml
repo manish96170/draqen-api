@@ -178,7 +178,8 @@ paths:
       tags: [docs-documents]
       operationId: updateDocument
       summary: Title, icon and tree moves (never content)
-      x-permissions: [doc.edit]  # also: doc.create (target scope of a cross-scope move, RULE-4)
+      x-permissions: [doc.edit, doc.create]
+      x-permissions-mode: all
       x-entitlement: null
       x-cost: {base: 2}
       x-idempotent: true
@@ -254,7 +255,8 @@ paths:
       operationId: putDocumentContent
       summary: Replace content
       description: Replace content (lock mode holder, or workspace admin recovery in yjs mode). Last write wins with expected_version; a lock_epoch mismatch is 409 lock_lost.
-      x-permissions: [doc.edit]  # also: doc.lock (yjs mode admin recovery, RULE-9)
+      x-permissions: [doc.edit, doc.lock]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 5}
       x-idempotent: true
@@ -386,7 +388,8 @@ paths:
       operationId: acquireEditLock
       summary: 'Lock mode: acquire the single-editor lock'
       description: Lock mode. Acquire the single-editor lock (TTL docs.lock.ttl_s, default 60 s, renewed by PUT every ttl/3). With take_over=true only when LOCK-5 (12.2) holds; 409 locked_by_other carries holder, since, can_request, takeover_at.
-      x-permissions: [doc.edit]  # also: doc.lock (take_over over a live, non-idle holder)
+      x-permissions: [doc.edit, doc.lock]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 1}
       x-idempotent: true
@@ -507,7 +510,8 @@ paths:
       tags: [docs-collab]
       operationId: respondEditRequest
       summary: Holder (or doc.lock) grants or denies; grant hands the lock over atomically (epoch+1)
-      x-permissions: [doc.edit]  # also (ANY of): doc.lock (the lock holder needs only doc.edit)
+      x-permissions: [doc.edit, doc.lock]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 1}
       x-idempotent: true
@@ -979,7 +983,8 @@ paths:
     delete:
       tags: [docs-comments]
       operationId: deleteDocumentComment
-      x-permissions: [doc.comment]  # also (ANY of): doc.comment.moderate (comments of others)
+      x-permissions: [doc.comment, doc.comment.moderate]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 2}
       responses:
@@ -997,7 +1002,8 @@ paths:
     post:
       tags: [docs-comments]
       operationId: resolveDocumentComment
-      x-permissions: [doc.comment]  # also (ANY of): doc.comment.moderate (threads of others)
+      x-permissions: [doc.comment, doc.comment.moderate]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 1}
       x-idempotent: true
@@ -1022,7 +1028,8 @@ paths:
     post:
       tags: [docs-comments]
       operationId: unresolveDocumentComment
-      x-permissions: [doc.comment]  # also (ANY of): doc.comment.moderate (threads of others)
+      x-permissions: [doc.comment, doc.comment.moderate]
+      x-permissions-mode: any
       x-entitlement: null
       x-cost: {base: 1}
       x-idempotent: true

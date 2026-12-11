@@ -128,3 +128,4 @@ fk	workflow_gates	workspace_id,workflow_id	workflows	workspace_id,id	no action
 fk	workflow_transitions	workspace_id,workflow_id	workflows	workspace_id,id	no action
 fk	team_issue_types	workspace_id,workflow_id	workflows	workspace_id,id	no action
 fk	workflow_transitions	workspace_id,to_status_id	statuses	workspace_id,id	no action
+fk	team_issue_types	workspace_id,sla_policy_id	sla_policies	workspace_id,id	set null

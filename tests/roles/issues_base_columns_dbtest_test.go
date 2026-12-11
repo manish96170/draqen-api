@@ -66,7 +66,7 @@ func TestIssuesColumnsMatchTheDataModel(t *testing.T) {
 	if n := len(issuesTables()); n != 33 {
 		t.Errorf("%d tables in the expectation, want the 33 of the row", n)
 	}
-	if got := column(t, e, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('rich_text_file_refs', 'customers', 'import_jobs')`); len(got) != 0 {
+	if got := column(t, e, `SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('rich_text_file_refs', 'import_jobs')`); len(got) != 0 {
 		t.Errorf("tables of other units exist: %v", got)
 	}
 }
@@ -161,7 +161,7 @@ func TestIssuesCrossDomainKeys(t *testing.T) {
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("validated cross-domain keys:\n got  %v\n want %v", got, want)
 	}
-	if n := column(t, e, `SELECT count(*)::text FROM pg_constraint WHERE contype = 'f' AND conrelid::regclass::text = ANY($1) AND confrelid::regclass::text IN ('customers', 'customer_contacts', 'intake_sources', 'email_messages', 'import_jobs', 'sync_connectors')`, issuesTables()); n[0] != "0" {
+	if n := column(t, e, `SELECT count(*)::text FROM pg_constraint WHERE contype = 'f' AND conrelid::regclass::text = ANY($1) AND confrelid::regclass::text IN ('import_jobs', 'sync_connectors')`, issuesTables()); n[0] != "0" {
 		t.Errorf("%s foreign keys into later modules were created", n[0])
 	}
 }
