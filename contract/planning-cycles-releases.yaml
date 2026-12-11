@@ -911,6 +911,10 @@ paths:
       x-cost: {base: 30}
       x-idempotent: true
       parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: common.yaml#/components/schemas/Id}
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
         required: true
@@ -944,6 +948,10 @@ paths:
       x-cost: {base: 10}
       x-idempotent: true
       parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: common.yaml#/components/schemas/Id}
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
         required: true
@@ -975,6 +983,10 @@ paths:
       x-cost: {base: 5}
       x-idempotent: true
       parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: common.yaml#/components/schemas/Id}
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       responses:
         '200':
@@ -1000,6 +1012,10 @@ paths:
       x-cost: {base: 20}
       x-idempotent: true
       parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {$ref: common.yaml#/components/schemas/Id}
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
         required: true
@@ -1648,8 +1664,7 @@ components:
         release: {$ref: '#/components/schemas/Release'}
         link_token:
           type: [string, 'null']
-          description: shown once
-          only for audience link: null
+          description: Shown once. Only set for audience link; null otherwise.
           maxLength: 512
         warnings:
           type: array
