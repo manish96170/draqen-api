@@ -87,3 +87,42 @@ func TestF14BaseResolversAndCallers(t *testing.T) {
 		}
 	}
 }
+
+// Provider message ids are unique per workspace, redelivery dedupes, and the pre-tenant resolver fails closed on an id held by several workspaces.
+func TestF14ProviderMessageUniqueness(t *testing.T) {
+	e := setup(t)
+	e.f14Fixture(t)
+	ctx := context.Background()
+	sys := e.conn(t, "draqen_system", "draqen")
+	su := e.conn(t, "postgres", "draqen")
+	ins := `INSERT INTO email_messages (id, workspace_id, direction, status, message_id_header, from_address, received_at, provider, provider_message_id)
+  VALUES (gen_random_uuid(), $1, 'in', 'received', $3, 'c@acme.test', now(), 'imap', $2) `
+	const onConflict = `ON CONFLICT (workspace_id, provider, provider_message_id) WHERE provider_message_id IS NOT NULL DO NOTHING`
+	if _, err := su.Exec(ctx, ins, wsA, "dup-1", "h1-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := su.Exec(ctx, ins, wsA, "dup-1", "h2-a"); err == nil {
+		t.Error("the same provider id twice in one workspace was accepted")
+	} else {
+		expectRefused(t, "duplicate provider id", err, "23505")
+	}
+	tag, err := su.Exec(ctx, ins+onConflict, wsA, "dup-1", "h3-a")
+	if err != nil || tag.RowsAffected() != 0 {
+		t.Errorf("redelivery must dedupe with ON CONFLICT DO NOTHING: %v rows=%d", err, tag.RowsAffected())
+	}
+	if got := f14Pairs(t, sys, `SELECT * FROM email.resolve_email_provider_message('imap', 'dup-1')`); len(got) != 1 || got[0][0] != wsA {
+		t.Errorf("a unique provider id must resolve to its workspace: %v", got)
+	}
+	if _, err := su.Exec(ctx, ins, wsB, "dup-1", "h1-b"); err != nil {
+		t.Errorf("the same provider id in another workspace must be allowed: %v", err)
+	}
+	if got := f14Pairs(t, sys, `SELECT * FROM email.resolve_email_provider_message('imap', 'dup-1')`); len(got) != 0 {
+		t.Errorf("an id held by two workspaces must not resolve: %v", got)
+	}
+	if _, err := su.Exec(ctx, ins, wsA, nil, "h4-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := su.Exec(ctx, ins, wsA, nil, "h5-a"); err != nil {
+		t.Errorf("messages without a provider id must not collide: %v", err)
+	}
+}
