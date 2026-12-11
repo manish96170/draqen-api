@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/issueviews"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -100,5 +101,52 @@ func TestResetFromOtherWorkspaceFails(t *testing.T) {
 	})
 	if st := w.get(t, spoof); st.Version != 1 {
 		t.Fatalf("workspace B deleted workspace A's row: %+v", st)
+	}
+}
+
+// A revoke on a second connection must wait for a display write that has seen the share, and must win cleanly once that write is
+// done. lock_timeout makes the wait observable without sleeping: the revoke fails with lock_not_available while the writer holds the
+// share row lock.
+func TestShareRevokeWaitsForDisplayWrite(t *testing.T) {
+	w := newWorld(t)
+	k := w.key(w.u2, w.priv)
+	w.owner(t, `INSERT INTO saved_view_shares (id, workspace_id, saved_view_id, target_type, target_id)
+		VALUES (gen_random_uuid(), '`+w.ws.String()+`', '`+w.priv.String()+`', 'user', '`+w.u2.String()+`')`)
+	revoke := func(timeout string) error {
+		return w.h.WithTx(bg, db.TxOptions{Workspace: w.ws}, func(ctx context.Context, tx db.Tx) error {
+			if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout = '"+timeout+"'"); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `DELETE FROM saved_view_shares WHERE workspace_id = $1 AND saved_view_id = $2`, w.ws, w.priv)
+			return err
+		})
+	}
+	d, err := issueviews.ParseDisplay([]byte(`{"layout":"table"}`), "display")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blocked error
+	err = w.h.WithTx(bg, db.TxOptions{Workspace: w.ws}, func(ctx context.Context, tx db.Tx) error {
+		if _, err := w.store.Replace(ctx, tx, k, uuid.Nil, issueviews.PutInput{Display: d}); err != nil {
+			return err
+		}
+		blocked = revoke("300ms")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pg *pgconn.PgError
+	if !errors.As(blocked, &pg) || pg.Code != "55P03" {
+		t.Fatalf("revoke while the display write held the share lock: %v", blocked)
+	}
+	if err := revoke("5s"); err != nil {
+		t.Fatalf("revoke after the display write committed: %v", err)
+	}
+	if _, err := w.put(t, k, `{"layout":"list"}`, nil); !errors.Is(err, issueviews.ErrViewNotFound) {
+		t.Fatalf("put after the revoke: %v", err)
+	}
+	if st := w.get(t, k); st.Version != 1 {
+		t.Fatalf("state = %+v", st)
 	}
 }

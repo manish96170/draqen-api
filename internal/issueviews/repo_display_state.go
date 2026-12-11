@@ -80,19 +80,6 @@ func viewTeam(ctx context.Context, q db.Querier, sql string, k Key) (uuid.UUID, 
 	return *team, nil
 }
 
-// lockView re-checks, in the caller's write transaction, that the view is visible to the user and still in the authorized team, and
-// holds a share lock on it so a soft delete or a team change waits for this transaction.
-func lockView(ctx context.Context, q db.Querier, k Key, team uuid.UUID) error {
-	got, err := viewTeam(ctx, q, sqlViewLock, k)
-	if err != nil {
-		return err
-	}
-	if got != team {
-		return ErrViewNotFound
-	}
-	return nil
-}
-
 func scanState(row pgx.Row) (State, error) {
 	var s State
 	var groups []byte
