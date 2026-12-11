@@ -1,0 +1,11 @@
+-- +module: email
+-- +phase: expand
+-- +notx
+-- Owner: F16 module (email), written by F14 (follow-up of F14-44, data-model 05 section 6.4 and 7.6)
+-- A provider message id is unique per workspace and provider, not globally: the provider enum includes imap (and later mailbox providers), whose ids are per mailbox, and an id is only written by the owning
+-- workspace. A global unique index would let one tenant's id block another tenant's ingest, so the unique index is workspace-scoped: ux_email_messages_provider_message (workspace_id, provider, provider_message_id)
+-- WHERE provider_message_id IS NOT NULL. Redelivery of a webhook or a mail must dedupe, not fail. Handlers insert with
+--   INSERT INTO email_messages (...) VALUES (...) ON CONFLICT (workspace_id, provider, provider_message_id) WHERE provider_message_id IS NOT NULL DO NOTHING
+-- and treat zero inserted rows as "already ingested" (look the row up and carry on). The plain index ix_email_messages_provider_provider_message_id stays: it serves the pre-tenant resolver, which has no workspace.
+-- +goose Up
+CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ux_email_messages_provider_message ON email_messages (workspace_id, provider, provider_message_id) WHERE provider_message_id IS NOT NULL;

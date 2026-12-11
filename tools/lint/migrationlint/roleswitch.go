@@ -44,6 +44,12 @@ func f10Guard(f migrate.File) bool {
 	return false
 }
 
+// f16ResolverFile is the fifth: it redefines email.resolve_email_provider_message (owned by draqen_definer since 20261210130300) so that an id held by several workspaces
+// resolves to nothing instead of an arbitrary tenant (F16 follow-up of F14-44). Bound like the others: module, version, name and the expand phase.
+func f16ResolverFile(f migrate.File) bool {
+	return f.Module == "email" && f.Version == 20261210131100 && f.Name == "provider_message_resolver" && f.Phase == migrate.Expand
+}
+
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.
 type definerWindow struct {
 	fn, sig, full string
@@ -74,8 +80,9 @@ func newGrantWindow(stmts ...string) *definerWindow {
 const setContextFn = "app.set_context(uuid, uuid, text, text, uuid, boolean)"
 
 var (
-	setContextWindow = newWindow("app.set_context", setContextSignature, setContextFn, "draqen_app, draqen_worker")
-	claimInboxWindow = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
+	setContextWindow       = newWindow("app.set_context", setContextSignature, setContextFn, "draqen_app, draqen_worker")
+	providerResolverWindow = newWindow("email.resolve_email_provider_message", "text,text", "email.resolve_email_provider_message(text, text)", "draqen_system")
+	claimInboxWindow       = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
 )
 
 // flagsReadWindow defines no function: its only statement as the definer is the one grant on the view.
@@ -91,6 +98,8 @@ func windowOf(f migrate.File) *definerWindow {
 		return setContextWindow
 	case u85File(f):
 		return claimInboxWindow
+	case f16ResolverFile(f):
+		return providerResolverWindow
 	case u119File(f):
 		return flagsReadWindow
 	case guardLendFile(f):
