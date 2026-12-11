@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -75,4 +76,20 @@ func wantCode(t *testing.T, files map[string]string, code, detail string) {
 		}
 	}
 	t.Fatalf("want %s containing %q, got %v", code, detail, ps)
+}
+
+var (
+	repoOnce sync.Once
+	repoOut  map[string][]byte
+	repoErr  error
+)
+
+// repoRender is Render("../../../contract") computed once per test binary. The result is shared, so tests must not modify it.
+func repoRender(t *testing.T) map[string][]byte {
+	t.Helper()
+	repoOnce.Do(func() { repoOut, repoErr = Render("../../../contract") })
+	if repoErr != nil {
+		t.Fatal(repoErr)
+	}
+	return repoOut
 }

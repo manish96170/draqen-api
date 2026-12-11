@@ -15,7 +15,7 @@ var planningTablesTxt string
 
 func planningTables() []string { return strings.Fields(planningTablesTxt) }
 
-// F10-92: the grant matrix rows of the 71 planning tables, four views and the claim-function tables. draqen_app holds table-level privileges as the migrations state (full by default, append-only for the
+// F10-92: the grant matrix rows of the 71 planning tables, four views and the claim-function tables. draqen_app holds table-level privileges as the migrations state (full by default, no DELETE on the versions, snapshots and kb_feedback tables, append-only for the
 // event and log tables, read only for the rollups); draqen_rollup is the sole writer of the rollups; draqen_definer holds the column grants of the four claim functions; draqen_public and
 // draqen_reporting hold no table privilege (they read the views); no other role holds anything.
 var planningApp = func() map[string]string {
@@ -26,17 +26,17 @@ var planningApp = func() map[string]string {
 	for _, t := range []string{"planning_events", "doc_updates", "kb_search_log"} {
 		m[t] = "SELECT,INSERT"
 	}
-	for _, t := range []string{"dashboard_schedule_runs", "kb_deflections"} {
+	for _, t := range []string{"dashboard_schedule_runs", "kb_deflections", "cycle_snapshots", "project_snapshots", "saved_view_versions", "document_versions", "doc_snapshots", "kb_article_versions", "kb_feedback"} {
 		m[t] = "SELECT,INSERT,UPDATE"
 	}
-	for _, t := range []string{"daily_issue_stats", "daily_issue_stats_team", "daily_issue_stats_by_label", "daily_issue_stats_by_customer", "sla_stats_daily", "daily_time_stats", "daily_issue_level_counts", "analytics_watermarks"} {
+	for _, t := range []string{"daily_issue_stats", "daily_issue_stats_team", "daily_issue_stats_by_label", "daily_issue_stats_by_customer", "sla_stats_daily", "daily_time_stats", "daily_issue_level_counts", "analytics_watermarks", "kb_article_stats_daily", "kb_daily_stats"} {
 		m[t] = "SELECT"
 	}
 	return m
 }()
 
 var planningRollup = map[string]bool{"daily_issue_stats": true, "daily_issue_stats_team": true, "daily_issue_stats_by_label": true, "daily_issue_stats_by_customer": true, "sla_stats_daily": true,
-	"daily_time_stats": true, "daily_issue_level_counts": true, "analytics_watermarks": true, "analytics_cache": true}
+	"daily_time_stats": true, "daily_issue_level_counts": true, "analytics_watermarks": true, "analytics_cache": true, "kb_article_stats_daily": true, "kb_daily_stats": true}
 
 // planningDefiner: select columns, update columns of draqen_definer per table (the claim functions).
 var planningDefiner = map[string][2]string{

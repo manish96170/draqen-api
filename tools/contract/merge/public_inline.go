@@ -61,6 +61,7 @@ func (p *pruner) use(t *target, level int) {
 // before anything is built, so a long chain is rejected after at most maxChain steps. A failure that depends only on the target is
 // remembered; one caused by the depth of this particular chain is not, because the target may be fine as the start of a chain.
 func (p *pruner) resolve(ref string, depth int) *target {
+	p.steps++
 	name, named := itemName(ref)
 	if !named {
 		p.c.add(CodePublicUnprunable, "path item $ref %q is not a local components.pathItems reference", ref)

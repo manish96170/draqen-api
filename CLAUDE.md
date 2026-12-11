@@ -36,11 +36,19 @@ Work is split into six lanes. Package ownership follows the feature id (`interna
 - Commits are Conventional Commits `type(scope): summary` with footer `Unit: <id>`. Never push to `main`.
 
 ## Commands
-- `make test` unit tests (race, shuffle, short); `make test-db` dbtests (docker, 20-25 min).
+- `make test` unit tests (race, shuffle, short); `make test-db` dbtests (docker, 20-25 min per shard; CI runs 4 shards in parallel, `make test-db SHARDS=4 SHARD=0` runs one, see `tools/dbshard`).
 - `make lint-platform` (migrationlint needs `origin/main`), `make lint-lines`, `make catalog-check`.
 - `make gen-platform` then `make check-gen` (same as `dq gen`, `dq gen --check`).
 - `make lint-golangci`: golangci-lint v2.15.0 (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0`).
 - Before a PR: gofmt, `go vet ./...`, the targets above, `go test -race -shuffle=on -p 4 ./...`.
+
+## Testing guide (CI selection)
+- `tools/ci/impact` computes what a PR can affect. It ships in SHADOW mode (repo variable `CI_IMPACT_MODE`, default shadow): everything still runs, and the `select` job summary lists what it WOULD skip and why. When about 30 PRs or one week show zero misses the owner sets `CI_IMPACT_MODE=select` (PRs then run only the selection; skipped required checks still report success); `CI_IMPACT_MODE=full` rolls back. Details: `.github/workflows/README.md`.
+- Anything the rules do not cover runs EVERYTHING (new top-level dir, unmapped file, any selector error). Shared infra (`internal/platform/db`, `internal/platform/testkit`, any `modules.yaml`, `go.mod`/`go.sum`, `.github/**`, `Makefile`, `tools/ci/**`, `tools/dbshard/**`) always runs everything. Push to `main`, merge queue and manual runs are always full.
+- Force a full run on a PR: label `ci:full`, the token `[ci full]` in a commit message, or `workflow_dispatch`. Do it when your change reaches further than imports (a test reading a file by path, a script).
+- A scheduled FULL run (03:00 and 18:00 UTC) is report-only. When it fails it opens or updates one issue, `Scheduled full pipeline failing` (label `scheduled-full`), with the failing jobs, the run URL and the commits since the last green run. A red scheduled run is everyone's problem: the commit list names suspects, check whether one is yours.
+- Never add path-specific skips or `paths:` filters to a workflow by hand. A new top-level dir, root file or build tag needs a rule and a test in `tools/ci/impact`.
+- Locally run the same selection: `go run ./tools/ci/impact -base origin/main -head HEAD`.
 
 ## Repo lints
 - Files <= 150 code lines (`handler_*.go` <= 80), functions <= 60 preferred (hard cap 100). Tests count too.
@@ -51,7 +59,7 @@ Work is split into six lanes. Package ownership follows the feature id (`interna
 - GitHub Actions sometimes does not start on a push: push one empty commit, once.
 - gitleaks flags fake secrets in fixtures: assemble them at run time (string concatenation), never literal.
 - golangci-lint, gosec and staticcheck findings often show only in CI; run v2.15 locally when you can.
-- The `dbtest` job takes about 20-25 minutes; do not stack pushes while it runs.
+- The `dbtest` job is 4 parallel shards (`dbtest-shard`); the slowest takes about 20-30 minutes. Do not stack pushes while it runs.
 - Merge only on green CI and after an independent review. Do not approve deploy jobs.
 
 ## Hygiene (public repo)

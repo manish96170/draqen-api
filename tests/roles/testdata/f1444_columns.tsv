@@ -1,0 +1,607 @@
+# table, column, type, nullability, default as pg_get_expr prints it, generated flag. Derived from data-model 05 (docs db/schema.json plus the DB fix pass and the owner-answer patches) by the unit author for the 40 tables of F14-44; one line per column.
+# Deviations from the generated schema (OPEN items of the PR): surrogate id columns on the tables without id (UNIQUE (workspace_id, id) is required by migrationlint); workspace_id added to customer_merge_items and canned_response_translations; template_version and lease_until on csat_surveys; template_usage_daily.team_key is a uuid; email_message_attachments.file_id is nullable; no foreign key to statuses (F06-01) or import_jobs.
+calendars	id	uuid	not null		
+calendars	workspace_id	uuid	not null		
+calendars	name	text	not null		
+calendars	description	text	null		
+calendars	time_zone	text	not null		
+calendars	is_24x7	boolean	not null	false	
+calendars	is_default	boolean	not null	false	
+calendars	version	integer	not null	1	
+calendars	archived_at	timestamp with time zone	null		
+calendars	created_at	timestamp with time zone	not null	now()	
+calendars	updated_at	timestamp with time zone	not null	now()	
+calendar_hours	id	uuid	not null		
+calendar_hours	workspace_id	uuid	not null		
+calendar_hours	calendar_id	uuid	not null		
+calendar_hours	weekday	smallint	not null		
+calendar_hours	start_minute	smallint	not null		
+calendar_hours	end_minute	smallint	not null		
+calendar_hours	created_at	timestamp with time zone	not null	now()	
+calendar_hours	updated_at	timestamp with time zone	not null	now()	
+holidays	id	uuid	not null		
+holidays	workspace_id	uuid	not null		
+holidays	calendar_id	uuid	not null		
+holidays	holiday_date	date	not null		
+holidays	name	text	not null		
+holidays	kind	text	not null	'closed'::text	
+holidays	hours	jsonb	null		
+holidays	source	text	not null	'manual'::text	
+holidays	created_at	timestamp with time zone	not null	now()	
+holidays	updated_at	timestamp with time zone	not null	now()	
+sla_calendar_assignments	id	uuid	not null		
+sla_calendar_assignments	workspace_id	uuid	not null		
+sla_calendar_assignments	team_id	uuid	null		
+sla_calendar_assignments	calendar_id	uuid	not null		
+sla_calendar_assignments	created_at	timestamp with time zone	not null	now()	
+sla_calendar_assignments	updated_at	timestamp with time zone	not null	now()	
+sla_policies	id	uuid	not null		
+sla_policies	workspace_id	uuid	not null		
+sla_policies	team_id	uuid	null		
+sla_policies	name	text	not null		
+sla_policies	description	text	null		
+sla_policies	is_enabled	boolean	not null	true	
+sla_policies	is_default	boolean	not null	false	
+sla_policies	current_version_id	uuid	null		
+sla_policies	version	integer	not null	1	
+sla_policies	archived_at	timestamp with time zone	null		
+sla_policies	created_at	timestamp with time zone	not null	now()	
+sla_policies	updated_at	timestamp with time zone	not null	now()	
+sla_policy_versions	id	uuid	not null		
+sla_policy_versions	workspace_id	uuid	not null		
+sla_policy_versions	policy_id	uuid	not null		
+sla_policy_versions	version	integer	not null		
+sla_policy_versions	reopen_behavior	text	not null	'resume'::text	
+sla_policy_versions	skip_first_response_if_staff_created	boolean	not null	true	
+sla_policy_versions	count_automated_replies	boolean	not null	false	
+sla_policy_versions	escalate_when_paused	boolean	not null	false	
+sla_policy_versions	change_note	text	null		
+sla_policy_versions	created_by_id	uuid	not null		
+sla_policy_versions	created_at	timestamp with time zone	not null	now()	
+sla_policy_versions	updated_at	timestamp with time zone	not null	now()	
+sla_targets	id	uuid	not null		
+sla_targets	workspace_id	uuid	not null		
+sla_targets	policy_version_id	uuid	not null		
+sla_targets	priority	smallint	not null		
+sla_targets	issue_type_id	uuid	null		
+sla_targets	triage_s	integer	null		
+sla_targets	triage_mode	text	not null	'business'::text	
+sla_targets	first_response_s	integer	null		
+sla_targets	first_response_mode	text	not null	'business'::text	
+sla_targets	resolution_s	integer	null		
+sla_targets	resolution_mode	text	not null	'business'::text	
+sla_targets	created_at	timestamp with time zone	not null	now()	
+sla_targets	updated_at	timestamp with time zone	not null	now()	
+sla_applicability_rules	id	uuid	not null		
+sla_applicability_rules	workspace_id	uuid	not null		
+sla_applicability_rules	team_id	uuid	null		
+sla_applicability_rules	sort_key	text	not null		
+sla_applicability_rules	name	text	not null		
+sla_applicability_rules	filter	jsonb	not null		
+sla_applicability_rules	policy_id	uuid	not null		
+sla_applicability_rules	is_enabled	boolean	not null	true	
+sla_applicability_rules	created_at	timestamp with time zone	not null	now()	
+sla_applicability_rules	updated_at	timestamp with time zone	not null	now()	
+sla_pause_rules	id	uuid	not null		
+sla_pause_rules	workspace_id	uuid	not null		
+sla_pause_rules	scope	text	not null	'policy_version'::text	
+sla_pause_rules	policy_version_id	uuid	null		
+sla_pause_rules	kind	text	not null		
+sla_pause_rules	status_id	uuid	null		
+sla_pause_rules	filter	jsonb	null		
+sla_pause_rules	applies_to	text	not null	'resolution'::text	
+sla_pause_rules	reason_key	text	not null		
+sla_pause_rules	reason_label	text	null		
+sla_pause_rules	position	smallint	not null	0	
+sla_pause_rules	is_enabled	boolean	not null	true	
+sla_pause_rules	source	text	not null	'policy'::text	
+sla_pause_rules	created_at	timestamp with time zone	not null	now()	
+sla_pause_rules	updated_at	timestamp with time zone	not null	now()	
+sla_escalation_steps	id	uuid	not null		
+sla_escalation_steps	workspace_id	uuid	not null		
+sla_escalation_steps	policy_version_id	uuid	not null		
+sla_escalation_steps	metric	text	not null		
+sla_escalation_steps	trigger_kind	text	not null		
+sla_escalation_steps	percent	smallint	null		
+sla_escalation_steps	offset_s	integer	null		
+sla_escalation_steps	webhook_event	text	null		
+sla_escalation_steps	actions	jsonb	not null	'[]'::jsonb	
+sla_escalation_steps	position	smallint	not null	0	
+sla_escalation_steps	created_at	timestamp with time zone	not null	now()	
+sla_escalation_steps	updated_at	timestamp with time zone	not null	now()	
+issue_sla	id	uuid	not null		
+issue_sla	workspace_id	uuid	not null		
+issue_sla	issue_id	uuid	not null		
+issue_sla	metric	text	not null		
+issue_sla	policy_id	uuid	not null		
+issue_sla	policy_version_id	uuid	not null		
+issue_sla	calendar_id	uuid	not null		
+issue_sla	calendar_version	integer	not null		
+issue_sla	time_mode	text	not null		
+issue_sla	target_s	integer	not null		
+issue_sla	extension_s	integer	not null	0	
+issue_sla	started_at	timestamp with time zone	not null		
+issue_sla	paused_since	timestamp with time zone	null		
+issue_sla	paused_total_s	integer	not null	0	
+issue_sla	due_at	timestamp with time zone	null		
+issue_sla	state	text	not null	'running'::text	
+issue_sla	breached_at	timestamp with time zone	null		
+issue_sla	stopped_at	timestamp with time zone	null		
+issue_sla	elapsed_s	integer	null		
+issue_sla	next_check_at	timestamp with time zone	null		
+issue_sla	fired_step_ids	uuid[]	not null	'{}'::uuid[]	
+issue_sla	epoch	integer	not null	1	
+issue_sla	recomputed_at	timestamp with time zone	not null	now()	
+issue_sla	version	integer	not null	1	
+issue_sla	stop_reason	text	null		
+issue_sla	created_at	timestamp with time zone	not null	now()	
+issue_sla	updated_at	timestamp with time zone	not null	now()	
+issue_sla	is_cancelled	boolean	not null	false	
+issue_sla_pauses	id	uuid	not null		
+issue_sla_pauses	workspace_id	uuid	not null		
+issue_sla_pauses	issue_sla_id	uuid	not null		
+issue_sla_pauses	issue_id	uuid	not null		
+issue_sla_pauses	paused_at	timestamp with time zone	not null		
+issue_sla_pauses	resumed_at	timestamp with time zone	null		
+issue_sla_pauses	reason_key	text	not null		
+issue_sla_pauses	counted	boolean	not null	true	
+issue_sla_pauses	rule_id	uuid	null		
+issue_sla_pauses	status_id	uuid	null		
+issue_sla_pauses	work_s	integer	null		
+issue_sla_pauses	created_at	timestamp with time zone	not null	now()	
+issue_sla_pauses	updated_at	timestamp with time zone	not null	now()	
+sla_overrides	id	uuid	not null		
+sla_overrides	workspace_id	uuid	not null		
+sla_overrides	issue_sla_id	uuid	not null		
+sla_overrides	issue_id	uuid	not null		
+sla_overrides	action	text	not null		
+sla_overrides	delta_s	integer	null		
+sla_overrides	reason	text	not null		
+sla_overrides	actor_id	uuid	not null		
+sla_overrides	before	jsonb	not null		
+sla_overrides	after	jsonb	not null		
+sla_overrides	created_at	timestamp with time zone	not null	now()	
+sla_overrides	updated_at	timestamp with time zone	not null	now()	
+customer_tiers	id	uuid	not null		
+customer_tiers	workspace_id	uuid	not null		
+customer_tiers	key	text	not null		
+customer_tiers	name	text	not null		
+customer_tiers	color	text	null		
+customer_tiers	sort_key	text	not null		
+customer_tiers	sla_policy_id	uuid	null		
+customer_tiers	sla_calendar_id	uuid	null		
+customer_tiers	is_default	boolean	not null	false	
+customer_tiers	archived_at	timestamp with time zone	null		
+customer_tiers	version	integer	not null	1	
+customer_tiers	created_at	timestamp with time zone	not null	now()	
+customer_tiers	updated_at	timestamp with time zone	not null	now()	
+customers	id	uuid	not null		
+customers	workspace_id	uuid	not null		
+customers	name	text	not null		
+customers	slug	text	not null		
+customers	status	text	not null	'active'::text	
+customers	tier_id	uuid	null		
+customers	organization_id	uuid	null		
+customers	owner_id	uuid	null		
+customers	description_json	jsonb	null		
+customers	description_text	text	null		
+customers	website_url	text	null		
+customers	logo_file_id	uuid	null		
+customers	contract_plan	text	null		
+customers	contract_start	date	null		
+customers	contract_end	date	null		
+customers	arr_cents	bigint	null		
+customers	currency	character(3)	null		
+customers	arr_base_cents	bigint	null		
+customers	arr_base_fx_version	text	null		
+customers	visibility_mode	text	null		
+customers	visibility_filter	jsonb	null		
+customers	visibility_filter_version	integer	not null	0	
+customers	hide_label_id	uuid	null		
+customers	assignee_display	text	null		
+customers	sla_policy_id	uuid	null		
+customers	sla_calendar_id	uuid	null		
+customers	health_score	smallint	null		
+customers	health_band	text	null		
+customers	health_signals	jsonb	null		
+customers	health_computed_at	timestamp with time zone	null		
+customers	open_issue_count	integer	not null	0	
+customers	breached_open_count	integer	not null	0	
+customers	last_activity_at	timestamp with time zone	null		
+customers	merged_into_customer_id	uuid	null		
+customers	origin	text	not null	'native'::text	
+customers	origin_source	text	null		
+customers	import_job_id	uuid	null		
+customers	version	integer	not null	1	
+customers	archived_at	timestamp with time zone	null		
+customers	deleted_at	timestamp with time zone	null		
+customers	search	tsvector	null	to_tsvector('simple'::regconfig, ((name || ' '::text) || COALESCE(description_text, ''::text)))	generated
+customers	created_at	timestamp with time zone	not null	now()	
+customers	updated_at	timestamp with time zone	not null	now()	
+customers	no_external_translation	boolean	not null	false	
+customer_health_configs	id	uuid	not null		
+customer_health_configs	workspace_id	uuid	not null		
+customer_health_configs	is_enabled	boolean	not null	false	
+customer_health_configs	window_days	smallint	not null	90	
+customer_health_configs	weights	jsonb	not null	'{"csat": 0.25, "sla_breaches": 0.30, "schema_version": 1, "open_escalations": 0.30, "ticket_volume_trend": 0.15}'::jsonb	
+customer_health_configs	bands	jsonb	not null	'{"watch_min": 40, "healthy_min": 70}'::jsonb	
+customer_health_configs	signal_params	jsonb	not null	'{"v": 1, "csat": {"min_responses": 3}, "sla_breaches": {"bad_at": 10}, "open_escalations": {"bad_at": 5}, "ticket_volume_trend": {"bad_at": 1.0}}'::jsonb	
+customer_health_configs	recompute_cron	text	not null	'0 3 * * *'::text	
+customer_health_configs	version	integer	not null	1	
+customer_health_configs	created_at	timestamp with time zone	not null	now()	
+customer_health_configs	updated_at	timestamp with time zone	not null	now()	
+customer_domains	id	uuid	not null		
+customer_domains	workspace_id	uuid	not null		
+customer_domains	customer_id	uuid	not null		
+customer_domains	domain	citext	not null		
+customer_domains	create_contacts_from_email	boolean	not null	true	
+customer_domains	verified_at	timestamp with time zone	null		
+customer_domains	verified_by_id	uuid	null		
+customer_domains	verification_token	text	null		
+customer_domains	created_at	timestamp with time zone	not null	now()	
+customer_domains	updated_at	timestamp with time zone	not null	now()	
+customer_contacts	id	uuid	not null		
+customer_contacts	workspace_id	uuid	not null		
+customer_contacts	customer_id	uuid	not null		
+customer_contacts	user_id	uuid	null		
+customer_contacts	email	citext	not null		
+customer_contacts	name	text	null		
+customer_contacts	title	text	null		
+customer_contacts	phone	text	null		
+customer_contacts	is_primary	boolean	not null	false	
+customer_contacts	is_billing_contact	boolean	not null	false	
+customer_contacts	locale	text	null		
+customer_contacts	source	text	not null	'manual'::text	
+customer_contacts	status	text	not null	'active'::text	
+customer_contacts	last_seen_at	timestamp with time zone	null		
+customer_contacts	invited_at	timestamp with time zone	null		
+customer_contacts	invitation_id	uuid	null		
+customer_contacts	archived_at	timestamp with time zone	null		
+customer_contacts	created_at	timestamp with time zone	not null	now()	
+customer_contacts	updated_at	timestamp with time zone	not null	now()	
+customer_notes	id	uuid	not null		
+customer_notes	workspace_id	uuid	not null		
+customer_notes	customer_id	uuid	not null		
+customer_notes	author_id	uuid	not null		
+customer_notes	body_json	jsonb	not null		
+customer_notes	body_text	text	not null		
+customer_notes	is_pinned	boolean	not null	false	
+customer_notes	edited_at	timestamp with time zone	null		
+customer_notes	deleted_at	timestamp with time zone	null		
+customer_notes	created_at	timestamp with time zone	not null	now()	
+customer_notes	updated_at	timestamp with time zone	not null	now()	
+customer_requests	id	uuid	not null		
+customer_requests	workspace_id	uuid	not null		
+customer_requests	customer_id	uuid	not null		
+customer_requests	contact_id	uuid	null		
+customer_requests	source	text	not null	'manual'::text	
+customer_requests	source_ref	text	null		
+customer_requests	source_email_message_id	uuid	null		
+customer_requests	title	text	null		
+customer_requests	body_json	jsonb	not null		
+customer_requests	body_text	text	not null		
+customer_requests	state	text	not null	'open'::text	
+customer_requests	needs_priority	smallint	null		
+customer_requests	created_by_type	text	not null	'user'::text	
+customer_requests	created_by_id	uuid	null		
+customer_requests	origin	text	not null	'native'::text	
+customer_requests	external_ref	text	null		
+customer_requests	search	tsvector	null	to_tsvector('simple'::regconfig, ((COALESCE(title, ''::text) || ' '::text) || body_text))	generated
+customer_requests	archived_at	timestamp with time zone	null		
+customer_requests	deleted_at	timestamp with time zone	null		
+customer_requests	created_at	timestamp with time zone	not null	now()	
+customer_requests	updated_at	timestamp with time zone	not null	now()	
+customer_request_issues	id	uuid	not null	gen_random_uuid()	
+customer_request_issues	workspace_id	uuid	not null		
+customer_request_issues	request_id	uuid	not null		
+customer_request_issues	issue_id	uuid	not null		
+customer_request_issues	customer_id	uuid	not null		
+customer_request_issues	linked_by_id	uuid	null		
+customer_request_issues	linked_at	timestamp with time zone	not null	now()	
+customer_request_issues	created_at	timestamp with time zone	not null	now()	
+customer_request_issues	updated_at	timestamp with time zone	not null	now()	
+customer_merges	id	uuid	not null		
+customer_merges	workspace_id	uuid	not null		
+customer_merges	source_customer_id	uuid	not null		
+customer_merges	target_customer_id	uuid	not null		
+customer_merges	performed_by_id	uuid	not null		
+customer_merges	performed_at	timestamp with time zone	not null	now()	
+customer_merges	undo_until	timestamp with time zone	not null	(now() + '7 days'::interval)	
+customer_merges	state	text	not null	'running'::text	
+customer_merges	error	text	null		
+customer_merges	progress	jsonb	not null	'{}'::jsonb	
+customer_merges	undone_at	timestamp with time zone	null		
+customer_merges	undone_by_id	uuid	null		
+customer_merges	source_snapshot	jsonb	not null		
+customer_merges	field_choices	jsonb	null		
+customer_merges	created_at	timestamp with time zone	not null	now()	
+customer_merges	updated_at	timestamp with time zone	not null	now()	
+customer_merge_items	id	uuid	not null	gen_random_uuid()	
+customer_merge_items	workspace_id	uuid	not null		
+customer_merge_items	merge_id	uuid	not null		
+customer_merge_items	entity_type	text	not null		
+customer_merge_items	entity_id	uuid	not null		
+email_domains	id	uuid	not null		
+email_domains	workspace_id	uuid	not null		
+email_domains	domain	citext	not null		
+email_domains	integration_id	uuid	null		
+email_domains	status	text	not null	'pending'::text	
+email_domains	spf_status	text	not null	'unknown'::text	
+email_domains	dkim_status	text	not null	'unknown'::text	
+email_domains	dmarc_status	text	not null	'unknown'::text	
+email_domains	dns_records	jsonb	not null		
+email_domains	last_checked_at	timestamp with time zone	null		
+email_domains	verified_at	timestamp with time zone	null		
+email_domains	next_check_at	timestamp with time zone	null		
+email_domains	created_at	timestamp with time zone	not null	now()	
+email_domains	updated_at	timestamp with time zone	not null	now()	
+intake_sources	id	uuid	not null		
+intake_sources	workspace_id	uuid	not null		
+intake_sources	kind	text	not null		
+intake_sources	name	text	not null		
+intake_sources	team_id	uuid	not null		
+intake_sources	issue_type_id	uuid	null		
+intake_sources	integration_id	uuid	null		
+intake_sources	template_id	uuid	null		
+intake_sources	default_priority	smallint	null		
+intake_sources	default_assignee_id	uuid	null		
+intake_sources	initial_status_id	uuid	null		
+intake_sources	default_visibility	text	not null	'customer_shared'::text	
+intake_sources	is_enabled	boolean	not null	true	
+intake_sources	config	jsonb	not null	'{}'::jsonb	
+intake_sources	last_received_at	timestamp with time zone	null		
+intake_sources	archived_at	timestamp with time zone	null		
+intake_sources	created_at	timestamp with time zone	not null	now()	
+intake_sources	updated_at	timestamp with time zone	not null	now()	
+email_addresses	id	uuid	not null		
+email_addresses	workspace_id	uuid	not null		
+email_addresses	intake_source_id	uuid	not null		
+email_addresses	address	citext	not null		
+email_addresses	display_name	text	null		
+email_addresses	domain_id	uuid	null		
+email_addresses	inbound_mode	text	not null		
+email_addresses	inbound_integration_id	uuid	null		
+email_addresses	inbound_state	text	not null	'unverified'::text	
+email_addresses	inbound_last_polled_at	timestamp with time zone	null		
+email_addresses	inbound_cursor	text	null		
+email_addresses	inbound_last_error	text	null		
+email_addresses	outbound_integration_id	uuid	null		
+email_addresses	reply_to_mode	text	not null	'same'::text	
+email_addresses	sender_policy	text	not null	'anyone'::text	
+email_addresses	unknown_sender_action	text	not null	'quarantine'::text	
+email_addresses	send_ack	boolean	not null	true	
+email_addresses	ack_template_key	text	not null	'ticket_received'::text	
+email_addresses	signature_json	jsonb	null		
+email_addresses	signature_text	text	null		
+email_addresses	max_attachment_bytes	integer	not null	10485760	
+email_addresses	is_enabled	boolean	not null	true	
+email_addresses	created_at	timestamp with time zone	not null	now()	
+email_addresses	updated_at	timestamp with time zone	not null	now()	
+email_messages	id	uuid	not null		
+email_messages	workspace_id	uuid	not null		
+email_messages	direction	text	not null		
+email_messages	purpose	text	not null	'ticket'::text	
+email_messages	template_key	text	null		
+email_messages	notification_id	uuid	null		
+email_messages	status	text	not null		
+email_messages	status_detail	text	null		
+email_messages	email_address_id	uuid	null		
+email_messages	issue_id	uuid	null		
+email_messages	comment_id	uuid	null		
+email_messages	match_method	text	null		
+email_messages	message_id_header	text	not null		
+email_messages	in_reply_to	text	null		
+email_messages	references_ids	text[]	not null	'{}'::text[]	
+email_messages	thread_key	text	null		
+email_messages	from_address	citext	not null		
+email_messages	from_name	text	null		
+email_messages	to_addrs	jsonb	not null	'[]'::jsonb	
+email_messages	cc_addrs	jsonb	not null	'[]'::jsonb	
+email_messages	bcc_addrs	jsonb	not null	'[]'::jsonb	
+email_messages	reply_to_address	citext	null		
+email_messages	subject	text	null		
+email_messages	body_text	text	null		
+email_messages	body_has_html	boolean	not null	false	
+email_messages	raw_s3_key	text	null		
+email_messages	raw_size_bytes	integer	null		
+email_messages	raw_sha256	bytea	null		
+email_messages	is_auto_submitted	boolean	not null	false	
+email_messages	auto_reason	text	null		
+email_messages	spam_score	real	null		
+email_messages	provider	text	null		
+email_messages	provider_message_id	text	null		
+email_messages	attempts	smallint	not null	0	
+email_messages	next_attempt_at	timestamp with time zone	null		
+email_messages	sent_at	timestamp with time zone	null		
+email_messages	delivered_at	timestamp with time zone	null		
+email_messages	received_at	timestamp with time zone	null		
+email_messages	bounced_at	timestamp with time zone	null		
+email_messages	bounce_type	text	null		
+email_messages	bounce_diagnostic	text	null		
+email_messages	bounced_address	citext	null		
+email_messages	complained_at	timestamp with time zone	null		
+email_messages	created_by_type	text	null		
+email_messages	created_by_id	uuid	null		
+email_messages	importance	text	not null	'normal'::text	
+email_messages	marked_by_id	uuid	null		
+email_messages	marked_at	timestamp with time zone	null		
+email_messages	created_at	timestamp with time zone	not null	now()	
+email_messages	updated_at	timestamp with time zone	not null	now()	
+email_messages	from_display_name	text	null		
+email_message_attachments	id	uuid	not null	gen_random_uuid()	
+email_message_attachments	workspace_id	uuid	not null		
+email_message_attachments	email_message_id	uuid	not null		
+email_message_attachments	file_id	uuid	null		
+email_message_attachments	attachment_id	uuid	null		
+email_message_attachments	content_id	text	null		
+email_message_attachments	disposition	text	not null		
+email_message_attachments	original_filename	text	null		
+email_message_attachments	skipped_reason	text	null		
+email_message_attachments	created_at	timestamp with time zone	not null	now()	
+email_message_attachments	updated_at	timestamp with time zone	not null	now()	
+issue_email_participants	id	uuid	not null	gen_random_uuid()	
+issue_email_participants	workspace_id	uuid	not null		
+issue_email_participants	issue_id	uuid	not null		
+issue_email_participants	email	citext	not null		
+issue_email_participants	name	text	null		
+issue_email_participants	role	text	not null		
+issue_email_participants	contact_id	uuid	null		
+issue_email_participants	user_id	uuid	null		
+issue_email_participants	added_from_message_id	uuid	null		
+issue_email_participants	is_muted	boolean	not null	false	
+issue_email_participants	removed_at	timestamp with time zone	null		
+issue_email_participants	created_at	timestamp with time zone	not null	now()	
+issue_email_participants	updated_at	timestamp with time zone	not null	now()	
+email_suppressions	id	uuid	not null		
+email_suppressions	workspace_id	uuid	not null		
+email_suppressions	address	citext	not null		
+email_suppressions	reason	text	not null		
+email_suppressions	integration_id	uuid	null		
+email_suppressions	source_message_id	uuid	null		
+email_suppressions	expires_at	timestamp with time zone	null		
+email_suppressions	created_by_id	uuid	null		
+email_suppressions	released_at	timestamp with time zone	null		
+email_suppressions	created_at	timestamp with time zone	not null	now()	
+email_suppressions	updated_at	timestamp with time zone	not null	now()	
+email_loop_state	id	uuid	not null	gen_random_uuid()	
+email_loop_state	workspace_id	uuid	not null		
+email_loop_state	sender_address	citext	not null		
+email_loop_state	window_started_at	timestamp with time zone	not null	now()	
+email_loop_state	inbound_count	integer	not null	0	
+email_loop_state	blocked_until	timestamp with time zone	null		
+email_loop_state	last_ack_at	timestamp with time zone	null		
+email_loop_state	auto_reply_count_24h	smallint	not null	0	
+email_loop_state	updated_at	timestamp with time zone	not null	now()	
+canned_response_categories	id	uuid	not null		
+canned_response_categories	workspace_id	uuid	not null		
+canned_response_categories	name	jsonb	not null		
+canned_response_categories	team_id	uuid	null		
+canned_response_categories	sort_key	text	not null		
+canned_response_categories	archived_at	timestamp with time zone	null		
+canned_response_categories	created_at	timestamp with time zone	not null	now()	
+canned_response_categories	updated_at	timestamp with time zone	not null	now()	
+canned_responses	id	uuid	not null		
+canned_responses	workspace_id	uuid	not null		
+canned_responses	scope	text	not null		
+canned_responses	team_id	uuid	null		
+canned_responses	owner_id	uuid	null		
+canned_responses	category_id	uuid	null		
+canned_responses	title	text	not null		
+canned_responses	shortcut	text	null		
+canned_responses	default_language	text	not null		
+canned_responses	merge_fields	text[]	not null	'{}'::text[]	
+canned_responses	visibility	text	not null	'external'::text	
+canned_responses	is_active	boolean	not null	true	
+canned_responses	usage_count	integer	not null	0	
+canned_responses	last_used_at	timestamp with time zone	null		
+canned_responses	sort_key	text	not null		
+canned_responses	version	integer	not null	1	
+canned_responses	archived_at	timestamp with time zone	null		
+canned_responses	created_at	timestamp with time zone	not null	now()	
+canned_responses	updated_at	timestamp with time zone	not null	now()	
+canned_response_translations	id	uuid	not null	gen_random_uuid()	
+canned_response_translations	workspace_id	uuid	not null		
+canned_response_translations	canned_response_id	uuid	not null		
+canned_response_translations	language_code	text	not null		
+canned_response_translations	subject	text	null		
+canned_response_translations	body_json	jsonb	not null		
+canned_response_translations	body_text	text	not null		
+canned_response_translations	is_machine_translated	boolean	not null	false	
+macros	id	uuid	not null		
+macros	workspace_id	uuid	not null		
+macros	scope	text	not null		
+macros	team_id	uuid	null		
+macros	owner_id	uuid	null		
+macros	name	text	not null		
+macros	description	text	null		
+macros	actions	jsonb	not null		
+macros	shortcut	text	null		
+macros	is_active	boolean	not null	true	
+macros	is_valid	boolean	not null	true	
+macros	validation_errors	jsonb	null		
+macros	usage_count	integer	not null	0	
+macros	last_used_at	timestamp with time zone	null		
+macros	sort_key	text	not null		
+macros	version	integer	not null	1	
+macros	archived_at	timestamp with time zone	null		
+macros	created_at	timestamp with time zone	not null	now()	
+macros	updated_at	timestamp with time zone	not null	now()	
+template_usage_daily	id	uuid	not null	gen_random_uuid()	
+template_usage_daily	workspace_id	uuid	not null		
+template_usage_daily	entity_type	text	not null		
+template_usage_daily	entity_id	uuid	not null		
+template_usage_daily	day	date	not null		
+template_usage_daily	team_id	uuid	null		
+template_usage_daily	user_id	uuid	not null		
+template_usage_daily	uses	integer	not null	0	
+template_usage_daily	csat_sum	integer	not null	0	
+template_usage_daily	csat_count	integer	not null	0	
+template_usage_daily	team_key	uuid	not null	'00000000-0000-0000-0000-000000000000'::uuid	
+csat_survey_templates	id	uuid	not null		
+csat_survey_templates	workspace_id	uuid	not null		
+csat_survey_templates	name	text	not null		
+csat_survey_templates	team_id	uuid	null		
+csat_survey_templates	is_default	boolean	not null	false	
+csat_survey_templates	scale_max	smallint	not null	5	
+csat_survey_templates	question	jsonb	not null		
+csat_survey_templates	comment_prompt	jsonb	null		
+csat_survey_templates	thanks_message	jsonb	null		
+csat_survey_templates	allow_comment	boolean	not null	true	
+csat_survey_templates	comment_required_below	smallint	null		
+csat_survey_templates	deliver_email	boolean	not null	true	
+csat_survey_templates	deliver_in_ticket	boolean	not null	true	
+csat_survey_templates	expires_after_days	smallint	not null	14	
+csat_survey_templates	email_template_key	text	not null	'csat_request'::text	
+csat_survey_templates	version	integer	not null	1	
+csat_survey_templates	archived_at	timestamp with time zone	null		
+csat_survey_templates	created_at	timestamp with time zone	not null	now()	
+csat_survey_templates	updated_at	timestamp with time zone	not null	now()	
+csat_surveys	id	uuid	not null		
+csat_surveys	workspace_id	uuid	not null		
+csat_surveys	issue_id	uuid	not null		
+csat_surveys	template_id	uuid	not null		
+csat_surveys	template_version	integer	not null	1	
+csat_surveys	team_id	uuid	not null		
+csat_surveys	customer_id	uuid	null		
+csat_surveys	recipient_user_id	uuid	null		
+csat_surveys	recipient_email	citext	null		
+csat_surveys	agent_id	uuid	null		
+csat_surveys	language_code	text	not null		
+csat_surveys	state	text	not null	'scheduled'::text	
+csat_surveys	skip_reason	text	null		
+csat_surveys	scheduled_at	timestamp with time zone	not null		
+csat_surveys	sent_at	timestamp with time zone	null		
+csat_surveys	answered_at	timestamp with time zone	null		
+csat_surveys	expires_at	timestamp with time zone	not null		
+csat_surveys	token_hash	bytea	not null		
+csat_surveys	delivery_email_message_id	uuid	null		
+csat_surveys	in_ticket_shown_at	timestamp with time zone	null		
+csat_surveys	lease_until	timestamp with time zone	null		
+csat_surveys	created_at	timestamp with time zone	not null	now()	
+csat_surveys	updated_at	timestamp with time zone	not null	now()	
+csat_responses	id	uuid	not null		
+csat_responses	workspace_id	uuid	not null		
+csat_responses	survey_id	uuid	not null		
+csat_responses	issue_id	uuid	not null		
+csat_responses	team_id	uuid	not null		
+csat_responses	customer_id	uuid	null		
+csat_responses	agent_id	uuid	null		
+csat_responses	score	smallint	not null		
+csat_responses	comment_text	text	null		
+csat_responses	source	text	not null		
+csat_responses	language_code	text	null		
+csat_responses	answered_by_id	uuid	null		
+csat_responses	ip_hash	bytea	null		
+csat_responses	created_at	timestamp with time zone	not null	now()	
+csat_responses	updated_at	timestamp with time zone	not null	now()	
+presence	id	uuid	not null	gen_random_uuid()	
+presence	workspace_id	uuid	not null		
+presence	issue_id	uuid	not null		
+presence	user_id	uuid	not null		
+presence	state	text	not null	'viewing'::text	
+presence	composing_visibility	text	null		
+presence	client_id	text	not null		
+presence	heartbeat_at	timestamp with time zone	not null	now()	
+presence	expires_at	timestamp with time zone	not null	(now() + '00:00:30'::interval)	
+presence	created_at	timestamp with time zone	not null	now()	
+presence	updated_at	timestamp with time zone	not null	now()	

@@ -8,10 +8,7 @@ import (
 
 // developer-platform.yaml (F28-U01) merges with the real shared components, and /version has one owner (platform.yaml).
 func TestDeveloperPlatformFragment(t *testing.T) {
-	out, err := Render("../../../contract")
-	if err != nil {
-		t.Fatal(err)
-	}
+	out := repoRender(t)
 	var ops struct {
 		Operations []struct {
 			ID       string `json:"operation_id"`
