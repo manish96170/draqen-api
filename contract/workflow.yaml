@@ -70,7 +70,8 @@ paths:
       tags: [workflows]
       operationId: patchWorkflowDraft
       description: Applies typed ops to the open draft (created if absent). Below the draft_publish plan the draft is validated and published in the same transaction and `published` is true.
-      x-permissions: [workflow.edit]   # by body op: {'transition.*': [workflow.transitions.edit], 'acl.*': [workflow.transitions.edit], 'gate.*': [gate.manage], 'status.set_sla_pause': [sla.policy.manage]}
+      x-permissions: [workflow.edit, workflow.transitions.edit, gate.manage, sla.policy.manage]
+      x-permissions-mode: all
       x-entitlement: workflow_custom
       x-cost: { base: 10 }
       x-idempotent: true
@@ -206,7 +207,8 @@ paths:
     put:
       tags: [team-workflow]
       operationId: putTeamIssueTypes
-      x-permissions: [issue_type.enable]
+      x-permissions: [issue_type.enable, team.settings.workflow.edit]
+      x-permissions-mode: all
       x-entitlement: issue_types_custom
       x-cost: { base: 20 }
       x-idempotent: true

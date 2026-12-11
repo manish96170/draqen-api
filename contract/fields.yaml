@@ -25,7 +25,8 @@ paths:
     post:
       tags: [fields]
       operationId: createField
-      x-permissions: [field.definition.manage]   # by input: {is_role_field: [role_field.manage]}
+      x-permissions: [field.definition.manage, role_field.manage]
+      x-permissions-mode: all
       x-entitlement: custom_fields
       x-cost: { base: 5 }
       x-idempotent: true

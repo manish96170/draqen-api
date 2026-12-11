@@ -31,3 +31,5 @@ Source: F06 section 4.5 table (header "Atoms (all)"), `x-permissions-mode` conve
 - Mode `any`: `getFieldChangeJob`, `rollbackFieldChangeJob`, `cancelFieldChangeJob` now list `[field.convert, field.backfill]` (doc: "`field.convert` or `field.backfill`"; the paste kept only `field.convert`). Both atoms exist in the catalogue.
 - OPEN, left as first atom plus comment: `createField` (`role_field.manage` only when `is_role_field` is set). It stays in `catalogue_firstatom_f06_test.go`.
 - OPEN, doc silent: the list/restore pair `GET`/`POST /field-configs/versions...` is documented per operation, so each keeps its single atom.
+
+Owner decision A3 (2026-12-11): CLOSED, replaces the OPEN note on `createField`. It lists `[field.definition.manage, role_field.manage]` with `x-permissions-mode: all` (F06 section 4.1: `role_field.manage` if the field is a role field; no ANY-of statement). The handler still narrows by `is_role_field` (known over-restriction until the authorisation wiring reads the mode). Removed from the first-atom registry; `catalogue_firstatom_f06_test.go` is deleted. `contract/permmode_sweep_c_test.go` pins it.
