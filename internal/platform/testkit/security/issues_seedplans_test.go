@@ -9,7 +9,7 @@ const (
 )
 
 func newIssueCTE(name string) string {
-	return `WITH ` + name + ` AS (INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', gen_random_uuid(), 'backlog', 'z') RETURNING id) `
+	return `WITH ` + name + ` AS (INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', ` + pid("st1") + `, 'backlog', 'z') RETURNING id) `
 }
 
 func newLevelCTE(name string) string {
@@ -31,13 +31,13 @@ var issuesPlans = map[string]string{
 	"security_level_members": newLevelCTE("l") + `INSERT INTO public.security_level_members (id, workspace_id, level_id, subject_type, role_id, added_by_id) SELECT gen_random_uuid(), ` + w0 + `, id, 'role', ` + pid("r_dev") + `, ` + user1 + `::uuid` + ` FROM l`,
 	"security_default_rules": newLevelCTE("l") + `, t AS (INSERT INTO public.teams (id, workspace_id, key, name, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + newKey + `, 'p', 'a') RETURNING id) ` +
 		`INSERT INTO public.security_default_rules (id, workspace_id, scope_type, team_id, level_id, created_by_id) SELECT gen_random_uuid(), ` + w0 + `, 'team', t.id, l.id, ` + user1 + `::uuid` + ` FROM l, t`,
-	"issues":           `INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', gen_random_uuid(), 'backlog', 'z')`,
+	"issues":           `INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', ` + pid("st1") + `, 'backlog', 'z')`,
 	"issue_support":    newIssueCTE("i") + `INSERT INTO public.issue_support (workspace_id, issue_id, team_id) SELECT ` + w0 + `, id, ` + pid("t1") + ` FROM i`,
 	"issue_stats":      newIssueCTE("i") + `INSERT INTO public.issue_stats (workspace_id, issue_id) SELECT ` + w0 + `, id FROM i ON CONFLICT (issue_id) DO NOTHING`,
 	"issue_assignees":  newIssueCTE("i") + `INSERT INTO public.issue_assignees (workspace_id, issue_id, user_id) SELECT ` + w0 + `, id, ` + pid("u3") + ` FROM i`,
 	"issue_labels":     newIssueCTE("i") + `INSERT INTO public.issue_labels (workspace_id, issue_id, label_id) SELECT ` + w0 + `, id, ` + pid("l1") + ` FROM i`,
 	"issue_components": newIssueCTE("i") + `INSERT INTO public.issue_components (workspace_id, issue_id, component_id) SELECT ` + w0 + `, id, ` + pid("c1") + ` FROM i`,
-	"issue_relations": newIssueCTE("a") + `, b AS (INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', gen_random_uuid(), 'backlog', 'z') RETURNING id) ` +
+	"issue_relations": newIssueCTE("a") + `, b AS (INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', ` + pid("st1") + `, 'backlog', 'z') RETURNING id) ` +
 		`INSERT INTO public.issue_relations (id, workspace_id, issue_id, related_issue_id, type, created_by_type) SELECT gen_random_uuid(), ` + w0 + `, a.id, b.id, 'blocks', 'user' FROM a, b`,
 	"issue_subscribers":   newIssueCTE("i") + `INSERT INTO public.issue_subscribers (workspace_id, issue_id, user_id) SELECT ` + w0 + `, id, ` + user1 + `::uuid` + ` FROM i`,
 	"checklist_items":     `INSERT INTO public.checklist_items (id, workspace_id, issue_id, text, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("is1") + `, 'p', 'a')`,
@@ -52,7 +52,7 @@ var issuesPlans = map[string]string{
 	"issue_undo_entries":  `INSERT INTO public.issue_undo_entries (id, workspace_id, change_group_id, issue_id, actor_id, op, before) VALUES (gen_random_uuid(), ` + w0 + `, gen_random_uuid(), ` + pid("is1") + `, ` + user1 + `::uuid` + `, 'status', '{}')`,
 	"issue_drafts":        `INSERT INTO public.issue_drafts (id, workspace_id, user_id, instance_id, payload) VALUES (gen_random_uuid(), ` + w0 + `, ` + user1 + `::uuid` + `, gen_random_uuid(), '{}')`,
 	"issue_templates":     `INSERT INTO public.issue_templates (id, workspace_id, name, payload, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + rnd + `, '{}', 'a')`,
-	"issue_merges": newIssueCTE("a") + `, b AS (INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', gen_random_uuid(), 'backlog', 'z') RETURNING id) ` +
+	"issue_merges": newIssueCTE("a") + `, b AS (INSERT INTO public.issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES (gen_random_uuid(), ` + w0 + `, ` + pid("t1") + `, ` + newNum + `, ` + pid("it1") + `, 'p', ` + pid("st1") + `, 'backlog', 'z') RETURNING id) ` +
 		`INSERT INTO public.issue_merges (id, workspace_id, source_issue_id, target_issue_id, change_group_id, moved, merged_by_id, undo_until) SELECT gen_random_uuid(), ` + w0 + `, a.id, b.id, gen_random_uuid(), '{}', ` + user1 + `::uuid` + `, now() + interval '1 day' FROM a, b`,
 	"external_refs": `INSERT INTO public.external_refs (id, workspace_id, entity_type, entity_id, source, external_id) VALUES (gen_random_uuid(), ` + w0 + `, 'issue', ` + pid("is1") + `, 'linear', ` + rnd + `)`,
 }

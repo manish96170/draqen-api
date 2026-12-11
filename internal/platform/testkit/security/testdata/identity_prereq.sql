@@ -44,9 +44,14 @@ INSERT INTO elevations (id, workspace_id, user_id, role_id, reason, expires_at) 
 INSERT INTO view_as_sessions (id, workspace_id, admin_user_id, target_kind, target_user_id, target_member_type, expires_at, jti) VALUES (md5(':WS:' || 'va1')::uuid, ':WS:', '00000000-0000-0000-0000-0000000000c9'::uuid, 'user', md5(':WS:' || 'u2')::uuid, 'guest', now() + interval '1 hour', 'jti-:WS:') ON CONFLICT DO NOTHING;
 INSERT INTO access_reviews (id, workspace_id, period_start, period_end) VALUES (md5(':WS:' || 'rev1')::uuid, ':WS:', now() - interval '90 days', now()) ON CONFLICT DO NOTHING;
 INSERT INTO issue_types (id, workspace_id, key, name, plural_name) VALUES (md5(':WS:' || 'it1')::uuid, ':WS:', 'bug', '{"en": "Bug"}', '{"en": "Bugs"}') ON CONFLICT DO NOTHING;
+INSERT INTO workflows (id, workspace_id, name_i18n, name_default, seed_key) VALUES (md5(':WS:' || 'wf1')::uuid, ':WS:', '{"en": "Software"}', 'Software', 'software') ON CONFLICT DO NOTHING;
+INSERT INTO statuses (id, workspace_id, workflow_id, name_i18n, name_default, category, is_default, sort_key) VALUES
+  (md5(':WS:' || 'st1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, '{"en": "Backlog"}', 'Backlog', 'backlog', true, 'a'),
+  (md5(':WS:' || 'st2')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, '{"en": "In progress"}', 'In progress', 'started', false, 'b') ON CONFLICT (id) DO NOTHING;
+INSERT INTO team_issue_types (workspace_id, team_id, issue_type_id, workflow_id) VALUES (':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'it1')::uuid, md5(':WS:' || 'wf1')::uuid) ON CONFLICT DO NOTHING;
 INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key) VALUES
   (md5(':WS:' || 'issue1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 90, md5(':WS:' || 'it1')::uuid, 'Shared', md5(':WS:' || 'st1')::uuid, 'backlog', 'z'),
-  (md5(':WS:' || 'is1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 91, md5(':WS:' || 'it1')::uuid, 'Login fails', md5(':WS:' || 'st1')::uuid, 'started', 'a'),
+  (md5(':WS:' || 'is1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 91, md5(':WS:' || 'it1')::uuid, 'Login fails', md5(':WS:' || 'st2')::uuid, 'started', 'a'),
   (md5(':WS:' || 'ix1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 94, md5(':WS:' || 'it1')::uuid, 'Spare 1', md5(':WS:' || 'st1')::uuid, 'backlog', 'y'),
   (md5(':WS:' || 'ix2')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, 95, md5(':WS:' || 'it1')::uuid, 'Spare 2', md5(':WS:' || 'st1')::uuid, 'backlog', 'x') ON CONFLICT DO NOTHING;
 INSERT INTO issue_shares (id, workspace_id, issue_id, user_id, created_by_id) VALUES (md5(':WS:' || 'sh1')::uuid, ':WS:', md5(':WS:' || 'issue1')::uuid, md5(':WS:' || 'u2')::uuid, '00000000-0000-0000-0000-0000000000c9'::uuid) ON CONFLICT DO NOTHING;

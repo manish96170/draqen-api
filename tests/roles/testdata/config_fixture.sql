@@ -1,12 +1,10 @@
--- One workspace of the config fixture on top of the identity fixture (:WS: is the workspace uuid). Ids are md5(workspace || tag)::uuid. Foreign keys into later modules (workflows, statuses,
--- issue types) are plain uuids because those keys do not exist yet.
+-- One workspace of the config fixture on top of the identity fixture (:WS: is the workspace uuid). Ids are md5(workspace || tag)::uuid. The workflow wf1, its statuses and the team_issue_types row of t1 and it1 come from the identity fixture.
 INSERT INTO workspace_languages (workspace_id, language_code, sort_key) VALUES (':WS:', 'en', 'a'), (':WS:', 'es', 'b');
 INSERT INTO workspace_regional (workspace_id, default_language) VALUES (':WS:', 'en');
 INSERT INTO terminology (workspace_id, term_key, language, singular, plural) VALUES (':WS:', 'issue', 'en', 'Ticket', 'Tickets');
 INSERT INTO workflow_transitions (id, workspace_id, workflow_id, from_status_id, to_status_id, sort_key) VALUES (md5(':WS:' || 'tr1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'st1')::uuid, md5(':WS:' || 'st2')::uuid, 'a');
 INSERT INTO workflow_transition_acl (id, workspace_id, transition_id, subject_type, role_id) VALUES (md5(':WS:' || 'acl1')::uuid, ':WS:', md5(':WS:' || 'tr1')::uuid, 'role', md5(':WS:' || 'r_dev')::uuid);
 INSERT INTO workflow_gates (id, workspace_id, workflow_id, transition_id, gate_type, config) VALUES (md5(':WS:' || 'gt1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'tr1')::uuid, 'role_in', '{}');
-INSERT INTO team_issue_types (workspace_id, team_id, issue_type_id, workflow_id) VALUES (':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'it1')::uuid, md5(':WS:' || 'wf1')::uuid);
 INSERT INTO status_visibility (id, workspace_id, team_id, status_id, subject_type) VALUES (md5(':WS:' || 'sv1')::uuid, ':WS:', md5(':WS:' || 't1')::uuid, md5(':WS:' || 'st1')::uuid, 'everyone');
 INSERT INTO status_deletion_plans (id, workspace_id, workflow_id, status_id, replacements, requested_by_id) VALUES (md5(':WS:' || 'sp1')::uuid, ':WS:', md5(':WS:' || 'wf1')::uuid, md5(':WS:' || 'st1')::uuid, '[]', md5(':WS:' || 'u1')::uuid);
 INSERT INTO custom_field_defs (id, workspace_id, key, type, name_i18n, sort_key) VALUES (md5(':WS:' || 'cf1')::uuid, ':WS:', 'severity', 'select', '{"en": "Severity"}', 'a');

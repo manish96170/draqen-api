@@ -31,16 +31,19 @@ func must(t testing.TB, tx pgx.Tx, sql string, args ...any) {
 	}
 }
 
+// categoryStatus is the fixture status of each category (the guard copies the category from the status).
+var categoryStatus = map[string]string{"backlog": "st1", "started": "st2", "completed": "st3", "canceled": "st4", "unstarted": "st5"}
+
 // newIssue inserts an issue of the fixture team ENG (t1) as the context user and returns its id; typeTag is the fixture tag of the issue type.
 func newIssue(t testing.TB, tx pgx.Tx, ws uuid.UUID, number int, typeTag, category string, extraCols, extraVals string) uuid.UUID {
 	t.Helper()
 	id := uuid.New()
 	sql := fmt.Sprintf(`INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key%s) VALUES ($1, $2, $3, $4, $5, 'T', $6, $7, 'm'%s)`, extraCols, extraVals)
-	must(t, tx, sql, id, ws, iq(ws, "t1"), number, iq(ws, typeTag), iq(ws, "st1"), category)
+	must(t, tx, sql, id, ws, iq(ws, "t1"), number, iq(ws, typeTag), iq(ws, categoryStatus[category]), category)
 	return id
 }
 
-// F04-U50: issues_touch, issues_status_guard (stub: the stamps follow the category), the counts triggers and the parent guard, as draqen_app under RLS.
+// F04-U50: issues_touch, issues_status_guard (the stamps follow the category), the counts triggers and the parent guard, as draqen_app under RLS.
 func TestIssuesTouchStatusAndCounts(t *testing.T) {
 	e := setup(t)
 	e.issuesFixtureRows(t)
@@ -120,7 +123,7 @@ func TestIssuesCountsFollowTheRows(t *testing.T) {
 		t.Errorf("delete of a counted issue: backlog %s started %s, want 4 and 1", cnt("backlog"), cnt("started"))
 	}
 	must(t, tx, `INSERT INTO issues (id, workspace_id, team_id, number, issue_type_id, title, status_id, status_category, sort_key)
-	  SELECT gen_random_uuid(), $1, $2, 100 + g, $3, 'B', $4, 'unstarted', 'q' FROM generate_series(1, 5) g`, wsA, iq(wsA, "t1"), iq(wsA, "it1"), iq(wsA, "st1"))
+	  SELECT gen_random_uuid(), $1, $2, 100 + g, $3, 'B', $4, 'unstarted', 'q' FROM generate_series(1, 5) g`, wsA, iq(wsA, "t1"), iq(wsA, "it1"), iq(wsA, "st5"))
 	if cnt("unstarted") != "6" {
 		t.Errorf("bulk insert: unstarted %s, want 6", cnt("unstarted"))
 	}
