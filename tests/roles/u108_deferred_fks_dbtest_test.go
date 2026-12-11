@@ -4,6 +4,7 @@ package roles
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -21,6 +22,20 @@ func TestU108DeferredForeignKeys(t *testing.T) {
 	} {
 		if n := column(t, e, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = $1::regclass AND conname = $2 AND contype = 'f' AND convalidated`, k[0], k[1]); len(n) != 1 || n[0] != k[2] {
 			t.Errorf("%s.%s: got %v, want validated %q", k[0], k[1], n, k[2])
+		}
+	}
+	for _, k := range []struct {
+		table, lead string
+		plain       bool
+	}{
+		{"integrations", "workspace_id,team_id", false},
+		{"user_integration_accounts", "user_id", true},
+		{"rules", "owner_id", true},
+		{"rules", "workspace_id,run_as_role_id", false},
+	} {
+		q := `SELECT i.indexrelid::regclass::text FROM pg_index i WHERE i.indrelid = $1::regclass AND i.indisvalid AND i.indislive AND (NOT $3 OR i.indpred IS NULL) AND (SELECT string_agg(a.attname::text, ',' ORDER BY k.ord) FROM unnest(i.indkey::int2[]) WITH ORDINALITY k(attnum, ord) JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum WHERE k.ord <= $4) = $2`
+		if n := column(t, e, q, k.table, k.lead, k.plain, int32(strings.Count(k.lead, ",")+1)); len(n) == 0 {
+			t.Errorf("%s: no valid index (non-partial: %v) leading with %s", k.table, k.plain, k.lead)
 		}
 	}
 	su, ctx := e.conn(t, "postgres", "draqen"), context.Background()

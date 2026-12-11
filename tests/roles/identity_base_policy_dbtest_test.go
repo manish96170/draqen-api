@@ -83,7 +83,7 @@ func TestIdentityMigrationsAreIdempotentAndExpandOnly(t *testing.T) {
 		t.Errorf("second migrate up applied %d files", n)
 	}
 	got := column(t, e, `SELECT phase || ':' || count(*) FROM platform.schema_migrations WHERE module = 'identity' GROUP BY phase`)
-	if len(got) != 1 || got[0] != "expand:20" {
-		t.Errorf("identity migrations: %v, want 20 expand files", got)
+	if len(got) != 1 || got[0] != "expand:21" {
+		t.Errorf("identity migrations: %v, want 21 expand files", got)
 	}
 }
