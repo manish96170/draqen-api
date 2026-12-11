@@ -76,26 +76,24 @@ func (c *Creator) tables(ctx context.Context) ([]Table, error) {
 	return Load(ctx, tx)
 }
 
+// cover creates every missing span of the table in one transaction, so a table is covered completely or not at all: a row of the DEFAULT partition in any span
+// fails the whole transaction and nothing is created, moved or registered.
 func (c *Creator) cover(ctx context.Context, t Table, now time.Time, res *Result) error {
-	var errs []error
-	for _, sp := range t.Spans(now) {
-		if ctx.Err() != nil {
-			res.Truncated = true
-			return errors.Join(errs...)
-		}
-		made, err := c.one(ctx, t, sp)
-		switch {
-		case errors.Is(err, ErrLockTimeout), errors.Is(err, ErrDefaultHasRows):
-			return errors.Join(append(errs, err)...) // the rest of this table would wait for the same lock, or fail on the same rows
-		case err != nil:
-			errs = append(errs, fmt.Errorf("partitions: %s: %w", sp.Name, err))
-		case made:
-			res.Created = append(res.Created, sp.Name)
-		default:
-			res.Existing++
-		}
+	if ctx.Err() != nil {
+		res.Truncated = true
+		return nil
 	}
-	return errors.Join(errs...)
+	spans := t.Spans(now)
+	made, err := c.one(ctx, t, spans)
+	if err != nil {
+		if errors.Is(err, ErrLockTimeout) || errors.Is(err, ErrDefaultHasRows) {
+			return err
+		}
+		return fmt.Errorf("partitions: %s: %w", t.Parent, err)
+	}
+	res.Created = append(res.Created, made...)
+	res.Existing += len(spans) - len(made)
+	return nil
 }
 
 const (
@@ -105,38 +103,45 @@ const (
 	registerSQL   = `INSERT INTO partition_registry (partition_name, parent_table, class, range_from, range_to) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (partition_name) DO NOTHING`
 )
 
-// once is one attempt in its own transaction under the lock timeout, the table's advisory lock held for its length.
-func (c *Creator) once(ctx context.Context, t Table, sp Span) (made bool, err error) {
+// once is one attempt in its own transaction under the lock timeout, the table's advisory lock held for its length; it creates every span that is missing.
+func (c *Creator) once(ctx context.Context, t Table, spans []Span) (made []string, err error) {
 	ctx, cancel := context.WithTimeout(ctx, c.step())
 	defer cancel()
 	tx, err := c.DB.Begin(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 	if err = exec(ctx, tx, "SET lock_timeout = "+lockMillis(c.lockTimeout())); err != nil {
-		return false, err
+		return nil, err
 	}
 	if err = exec(ctx, tx, lockSQL, t.Parent); err != nil {
-		return false, err
-	}
-	if found, err := exists(ctx, tx, t, sp); found || err != nil {
-		return false, err
+		return nil, err
 	}
 	var hasDefault bool
 	if err = scanRow(ctx, tx, hasDefaultSQL, []any{"public." + t.Parent, "public." + t.Parent + "_default"}, &hasDefault); err != nil {
-		return false, err
+		return nil, err
 	}
-	if !hasDefault {
-		return false, fmt.Errorf("%s has no DEFAULT partition (migrations create it)", t.Parent)
-	}
-	if err = createPartition(ctx, tx, t, sp); err != nil {
-		return false, defaultRowsError(t, sp, err)
+	for _, sp := range spans {
+		found, err := exists(ctx, tx, t, sp)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", sp.Name, err)
+		}
+		if found {
+			continue
+		}
+		if !hasDefault {
+			return nil, fmt.Errorf("%s has no DEFAULT partition (migrations create it)", t.Parent)
+		}
+		if err = createPartition(ctx, tx, t, sp); err != nil {
+			return nil, defaultRowsError(t, sp, err)
+		}
+		made = append(made, sp.Name)
 	}
 	if err = exec(ctx, tx, "RESET lock_timeout"); err != nil {
-		return false, err
+		return nil, err
 	}
-	return true, tx.Commit(ctx)
+	return made, tx.Commit(ctx)
 }
 
 // defaultRowsError turns the check violation Postgres raises when the DEFAULT partition holds rows of the new range (23514, "updated partition constraint for
