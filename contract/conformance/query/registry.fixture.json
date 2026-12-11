@@ -1,0 +1,25 @@
+{
+  "note": "Skeleton of the frozen registry used by parser tests. F07-U02 generates the full issue, project and customer registries from Go and replaces this file; the field entry shape is features/F07-filters-search-views.md 4.6.",
+  "registry_version": "fixture-0",
+  "entities": {
+    "issue": {
+      "fields": [
+        { "key": "assignee", "type": "user", "cardinality": "many", "aliases": ["a", "assigned"], "ops": ["eq", "neq", "in", "nin", "null", "some", "every", "none"], "nested": "user", "local": true, "customer_filterable": false, "requires_atom": null },
+        { "key": "priority", "type": "number", "cardinality": "one", "aliases": ["p"], "ops": ["eq", "neq", "in", "nin", "null", "lt", "lte", "gt", "gte"], "local": true, "customer_filterable": false, "requires_atom": null },
+        { "key": "title", "type": "string", "cardinality": "one", "aliases": [], "ops": ["eq", "neq", "contains", "notContains", "containsIgnoreCase", "notContainsIgnoreCase", "startsWith", "endsWith"], "ci_only": true, "local": true, "customer_filterable": true, "requires_atom": null },
+        { "key": "due_date", "type": "date", "cardinality": "one", "aliases": ["due"], "ops": ["eq", "neq", "null", "lt", "lte", "gt", "gte"], "local": true, "customer_filterable": false, "requires_atom": null }
+      ]
+    },
+    "project": {
+      "fields": [
+        { "key": "name", "type": "string", "cardinality": "one", "aliases": [], "ops": ["eq", "neq", "contains", "containsIgnoreCase"], "local": true, "customer_filterable": false, "requires_atom": null }
+      ]
+    },
+    "customer": {
+      "fields": [
+        { "key": "name", "type": "string", "cardinality": "one", "aliases": [], "ops": ["eq", "neq", "contains", "containsIgnoreCase"], "local": true, "customer_filterable": false, "requires_atom": null },
+        { "key": "arr_cents", "type": "number", "cardinality": "one", "aliases": [], "ops": ["eq", "lt", "lte", "gt", "gte"], "local": false, "customer_filterable": false, "requires_atom": "customer.financial.read" }
+      ]
+    }
+  }
+}

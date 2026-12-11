@@ -23,7 +23,10 @@ func (e *Coded) Is(target error) bool {
 
 // ErrLockTimeout: the table lock was not granted within LockTimeout on any attempt. Nothing was created; the next run tries again.
 // ErrBoundsMismatch: a partition of the expected name exists with other bounds (or is not a partition of the table); the job never fixes it by itself.
+// ErrDefaultHasRows: the DEFAULT partition holds rows that belong in the range to create, so Postgres refuses the partition. Nothing was changed and no row was moved:
+// the write gate already reports the table (system.partition_default_used); a person runs `dq migrate rehome <table>` (docs/runbooks/partitions.md).
 var (
 	ErrLockTimeout    = &Coded{Code: "partition_lock_timeout"}
 	ErrBoundsMismatch = &Coded{Code: "partition_bounds_mismatch"}
+	ErrDefaultHasRows = &Coded{Code: "partition_default_has_rows"}
 )

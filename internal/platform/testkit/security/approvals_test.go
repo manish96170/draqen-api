@@ -26,7 +26,7 @@ func init() {
 		approvals["exempt:"+name] = approval{owner, review, cols, plainRegistry(name)}
 	}
 	reg("public.outbox_relay_state", secOwner, "lag_seconds:int4,last_relayed_at:timestamptz,last_relayed_ref:jsonb,leader_id:text,lease_until:timestamptz,paused:bool,relay_name:text,topics:_text")
-	reg("public.partition_registry", secOwner, "archive_s3_key:text,class:text,created_at:timestamptz,detached_at:timestamptz,dropped_at:timestamptz,held_rows:int8,parent_table:text,partition_name:text,range_from:timestamptz,range_to:timestamptz,row_estimate:int8,size_bytes:int8,state:text")
+	reg("public.partition_registry", secOwner, "archive_s3_key:text,class:text,created_at:timestamptz,detached_at:timestamptz,dropped_at:timestamptz,held_rows:int8,parent_table:text,partition_name:text,period:text,range_from:timestamptz,range_to:timestamptz,row_estimate:int8,size_bytes:int8,state:text")
 	reg("public.partition_gate", f00, "default_rows:int8,flipped_at:timestamptz,parent_table:text,state:text")
 	reg("platform.schema_migrations", secOwner, "applied_at:timestamptz,checksum:text,dirty:bool,duration_ms:int4,module:text,name:text,phase:text,release:text,version:int8")
 	reg("platform.app_releases", secOwner, "deployed_at:timestamptz,git_sha:text,min_compatible_release:text,release:text")
