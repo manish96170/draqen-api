@@ -9,13 +9,7 @@ func TestSlaDocsMultiAtomModes(t *testing.T) {
 		atoms []string
 	}
 	wants := map[string]want{
-		"createSlaPolicy":               {"all", []string{"sla.policy.manage", "sla.escalation.manage"}},
-		"publishSlaPolicyVersion":       {"all", []string{"sla.policy.manage", "sla.escalation.manage", "sla.recalculate"}},
 		"replaceSlaCalendarAssignments": {"any", []string{"sla.calendar.manage", "team.settings.servicedesk.edit"}},
-		"listSlaOverrides":              {"all", []string{"sla.report.read", "sla.override"}},
-		"updateDocument":                {"all", []string{"doc.edit", "doc.create"}},
-		"acquireEditLock":               {"any", []string{"doc.edit", "doc.lock"}},
-		"putDocumentContent":            {"any", []string{"doc.edit", "doc.lock"}},
 		"respondEditRequest":            {"any", []string{"doc.edit", "doc.lock"}},
 		"deleteDocumentComment":         {"any", []string{"doc.comment", "doc.comment.moderate"}},
 		"resolveDocumentComment":        {"any", []string{"doc.comment", "doc.comment.moderate"}},
@@ -55,5 +49,37 @@ func TestSlaDocsMultiAtomModes(t *testing.T) {
 		if !multi[id] {
 			t.Errorf("%s: recorded reading but the operation is not multi-atom", id)
 		}
+	}
+}
+
+// Owner decision B58-PERM1 (Dec 11 2026): body-dependent atoms are not listed.
+func TestSlaDocsSingleAtomOps(t *testing.T) {
+	var ops []opRef
+	ops = append(ops, slaOps(t, 38)...)
+	ops = append(ops, docsOps(t, 46)...)
+	single := map[string]string{
+		"createSlaPolicy":         "sla.policy.manage",
+		"publishSlaPolicyVersion": "sla.policy.manage",
+		"listSlaOverrides":        "sla.report.read",
+		"updateDocument":          "doc.edit",
+		"acquireEditLock":         "doc.edit",
+		"putDocumentContent":      "doc.edit",
+	}
+	for _, o := range ops {
+		want, ok := single[o.id]
+		if !ok {
+			continue
+		}
+		perms, _ := o.op["x-permissions"].([]any)
+		if len(perms) != 1 || perms[0] != want {
+			t.Errorf("%s: x-permissions %v, want [%s]", o.id, perms, want)
+		}
+		if _, has := o.op["x-permissions-mode"]; has {
+			t.Errorf("%s: single-atom operation must not carry x-permissions-mode", o.id)
+		}
+		delete(single, o.id)
+	}
+	for id := range single {
+		t.Errorf("%s: operation not found", id)
 	}
 }

@@ -57,9 +57,8 @@ paths:
       tags: [sla-policies]
       operationId: createSlaPolicy
       summary: Create a policy with its first content version
-      description: 'Needs sla.policy.manage; a non-empty escalation_steps list additionally needs sla.escalation.manage (403 forbidden_section otherwise). Limit sla.policies.max: over the limit answers 402 entitlement_required with extensions.limit.'
-      x-permissions: [sla.policy.manage, sla.escalation.manage]
-      x-permissions-mode: all
+      description: 'Needs sla.policy.manage; a non-empty escalation_steps list additionally needs sla.escalation.manage (403 forbidden_section otherwise). Also requires sla.escalation.manage when escalation_steps is non-empty (checked by the handler). Limit sla.policies.max: over the limit answers 402 entitlement_required with extensions.limit.'
+      x-permissions: [sla.policy.manage]
       x-entitlement: sla  # limit sla.policies.max (a catalogue key)
       x-cost: {base: 10}
       parameters:
@@ -191,9 +190,10 @@ paths:
 
         (server diffs against the current version; a changed section the caller may not edit returns 403 forbidden_section).
 
-        recalculate_open=true needs sla.recalculate and queues job sla.rebase_policy after commit.'
-      x-permissions: [sla.policy.manage, sla.escalation.manage, sla.recalculate]
-      x-permissions-mode: all
+        recalculate_open=true needs sla.recalculate and queues job sla.rebase_policy after commit.
+
+        Also requires sla.escalation.manage when the escalation section changed, and sla.recalculate when recalculate_open=true (checked by the handler).'
+      x-permissions: [sla.policy.manage]
       x-entitlement: sla
       x-cost: {base: 10}
       parameters:
@@ -1154,9 +1154,9 @@ paths:
     get:
       tags: [sla-overrides]
       operationId: listSlaOverrides
-      summary: Override audit report (needs sla.report.read and sla.override scope)
-      x-permissions: [sla.report.read, sla.override]
-      x-permissions-mode: all
+      summary: Override audit report (needs sla.report.read)
+      description: 'Needs sla.report.read; the report is scoped by the team dimension of that grant (F15 section 6). Reading of F15: sla.override is a scope filter, not a second gate; owner to confirm.'
+      x-permissions: [sla.report.read]
       x-entitlement: sla
       x-cost: {base: 0, per_item: 1, item_param: first}
       parameters:
