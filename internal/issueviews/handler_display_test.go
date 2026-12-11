@@ -31,7 +31,7 @@ func newServer(t *testing.T, gate *testkit.Authorizer, st issueviews.DisplayStor
 }
 
 func TestRoutesDeclared(t *testing.T) {
-	want := map[string][]string{"getViewMeDisplay": {"view.read"}, "putViewMeDisplay": {"me.prefs.edit", "view.read"}, "deleteViewMeDisplay": {"me.prefs.edit", "view.read"}}
+	want := map[string][]string{"getViewMeDisplay": {"me.prefs.edit", "view.read"}, "putViewMeDisplay": {"me.prefs.edit", "view.read"}, "deleteViewMeDisplay": {"me.prefs.edit", "view.read"}}
 	for _, r := range gen.Routes {
 		if p, ok := want[r.OperationID]; ok {
 			if r.Pattern != "/v1/views/{id}/me-display" || len(r.Permissions) != len(p) {

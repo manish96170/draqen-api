@@ -14,7 +14,8 @@ paths:
       tags: [issue-views]
       operationId: getViewMeDisplay
       summary: Own display override for a saved view (empty override when none)
-      x-permissions: [view.read]
+      x-permissions: [view.read, me.prefs.edit]
+      x-permissions-mode: all
       x-auth: bearer
       x-module: issue-views
       x-entitlement: null
@@ -33,7 +34,8 @@ paths:
       tags: [issue-views]
       operationId: putViewMeDisplay
       summary: Replace own display override (partial display options v1.1 plus collapsed groups)
-      x-permissions: [view.read, me.prefs.edit]   # mode all (default)
+      x-permissions: [view.read, me.prefs.edit]
+      x-permissions-mode: all
       x-auth: bearer
       x-module: issue-views
       x-entitlement: null
@@ -72,7 +74,8 @@ paths:
       tags: [issue-views]
       operationId: deleteViewMeDisplay
       summary: Reset own override to the view's display
-      x-permissions: [view.read, me.prefs.edit]   # mode all (default)
+      x-permissions: [view.read, me.prefs.edit]
+      x-permissions-mode: all
       x-auth: bearer
       x-module: issue-views
       x-entitlement: null

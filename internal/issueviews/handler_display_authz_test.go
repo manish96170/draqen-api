@@ -13,7 +13,7 @@ func TestPermissionAtoms(t *testing.T) {
 	for _, c := range []struct {
 		atom, method string
 		want         int
-	}{{"view.read", "GET", 404}, {"me.prefs.edit", "GET", 200}, {"me.prefs.edit", "PUT", 403}, {"me.prefs.edit", "DELETE", 403}, {"view.read", "DELETE", 404}} {
+	}{{"view.read", "GET", 404}, {"me.prefs.edit", "GET", 403}, {"me.prefs.edit", "PUT", 403}, {"me.prefs.edit", "DELETE", 403}, {"view.read", "DELETE", 404}} {
 		gate := &testkit.Authorizer{}
 		gate.DenyAtoms(c.atom)
 		s := newServer(t, gate, newMemStore(viewID))

@@ -10,7 +10,7 @@ import (
 )
 
 // GetViewMeDisplay is GET /v1/views/{id}/me-display (getViewMeDisplay): the caller's own override of the view, or an empty one
-// (version 0) when none is stored. Needs view.read on the view's team; an invisible view is 404.
+// (version 0) when none is stored. Needs view.read on the view's team (an invisible view is 404) and me.prefs.edit.
 func GetViewMeDisplay(d Deps) router.Handler {
 	return func(ctx context.Context, r *router.Request) (*router.Response, error) {
 		k, err := keyOf(r)
@@ -24,6 +24,9 @@ func GetViewMeDisplay(d Deps) router.Handler {
 				return err
 			}
 			if err := d.Gate.Require(ctx, r.Actor, atomViewRead, authz.Scope{TeamID: team}, true); err != nil {
+				return err
+			}
+			if err := d.Gate.Require(ctx, r.Actor, atomPrefsEdit, authz.Scope{}, false); err != nil {
 				return err
 			}
 			st, err = d.Store.Read(ctx, tx, k)
