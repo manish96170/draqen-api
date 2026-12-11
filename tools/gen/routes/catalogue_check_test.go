@@ -64,7 +64,7 @@ func TestCatalogueCheckRejectsUnknownNames(t *testing.T) {
 var firstAtomOnly = map[string]bool{
 	"undoChange": true, "updateIssue": true, "deleteIssue": true, "moveIssue": true,
 	"markIssueDuplicate": true, "cloneIssue": true, "createTemplate": true, "updateLabel": true,
-	"reorderIssues": true, "putViewMeDisplay": true, "deleteViewMeDisplay": true,
+	"reorderIssues": true,
 }
 
 func TestFirstAtomOnlyOperationsAreListed(t *testing.T) {
