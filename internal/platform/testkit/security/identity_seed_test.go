@@ -85,7 +85,7 @@ func init() {
 	gp := seedProbes["public.glossary_entries"] // the probe team needs its workspace row (foreign key since F02-48)
 	gp.parent = baseWorkspaces + gp.parent
 	seedProbes["public.glossary_entries"] = gp
-	for _, n := range strings.Fields("config_epochs workspace_discounts seat_snapshots billing_events subscriptions retention_policies audit_verifications glossaries glossary_entries invoices voucher_redemptions") {
+	for _, n := range strings.Fields("config_epochs workspace_discounts seat_snapshots billing_events subscriptions retention_policies audit_verifications glossaries glossary_entries invoices voucher_redemptions rules rule_schedules rule_references rule_chain_visits rule_delays user_integration_accounts") {
 		seedPrereq["public."+n] = baseWorkspaces + seedPrereq["public."+n]
 	}
 	seedPlans["public.voucher_redemptions"] = plan{owner: true, oneRow: true, sql: `INSERT INTO public.voucher_redemptions (id, workspace_id, voucher_id, redeemed_by_id, status) VALUES (gen_random_uuid(), nullif(current_setting('app.workspace_id', true), '')::uuid, 'ffffffff-0000-4000-8000-000000000112', '00000000-0000-0000-0000-0000000000c9', 'active')`,

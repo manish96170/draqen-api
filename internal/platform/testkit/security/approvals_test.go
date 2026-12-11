@@ -19,7 +19,7 @@ var approvals = map[string]approval{}
 
 // appWritableSeed: tables the app role can write, seeded by one reviewed statement because a generated INSERT cannot satisfy their foreign keys (F00-U112).
 var appWritableSeed = map[string]bool{"public.managed_secrets": true, "public.managed_secret_versions": true, "public.glossary_entries": true,
-	"public.user_integration_accounts": true, "public.rule_schedules": true, "public.rule_references": true, "public.rule_delays": true, "public.rule_chain_visits": true}
+	"public.user_integration_accounts": true, "public.rule_schedules": true, "public.rule_references": true, "public.rule_delays": true, "public.rule_chain_visits": true, "public.rules": true}
 
 func init() {
 	reg := func(name, owner, cols string) {
