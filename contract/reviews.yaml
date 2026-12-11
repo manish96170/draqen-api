@@ -328,9 +328,9 @@ paths:
       operationId: submitReview
       tags: [reviews]
       summary: "Submit a review (approve, request changes or comment) with optional pending inline comments"
-      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account). Atom by event: review.comment for event=comment, review.approve for approve and request_changes; the handler enforces the choice."
+      description: "Data source: provider (live call with the caller's own token; needs mode full, code access enabled on the repo, and a linked account). Atom by event: review.comment for event=comment, review.approve for approve and request_changes; the handler enforces the choice. Neither atom is required on every call, so the gate lists both as alternatives (any) and the handler requires the one that matches the event."
       x-permissions: [review.comment, review.approve]
-      x-permissions-mode: all
+      x-permissions-mode: any
       x-entitlement: reviews
       x-cost: {base: 5}
       parameters: [{"$ref": "#/components/parameters/PrId"}, {"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]

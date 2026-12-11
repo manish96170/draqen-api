@@ -178,8 +178,8 @@ paths:
       tags: [docs-documents]
       operationId: updateDocument
       summary: Title, icon and tree moves (never content)
-      x-permissions: [doc.edit, doc.create]
-      x-permissions-mode: all
+      description: 'Needs doc.edit. Also requires doc.create on the target scope when the move crosses scopes, RULE-4 (checked by the handler).'
+      x-permissions: [doc.edit]
       x-entitlement: null
       x-cost: {base: 2}
       x-idempotent: true

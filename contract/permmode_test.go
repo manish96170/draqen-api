@@ -32,10 +32,9 @@ func TestKbReviewsCustomersMultiAtomModes(t *testing.T) {
 		"listKbTranslations":    {"any", []string{"kb.read", "kb.author"}},
 		"prepareKbInsert":       {"any", []string{"kb.read", "kb.read.internal"}},
 		"searchKb":              {"any", []string{"kb.read", "kb.read.internal"}},
-		"submitReview":          {"all", []string{"review.comment", "review.approve"}},
+		"submitReview":          {"any", []string{"review.comment", "review.approve"}},
 		"listIssuePullRequests": {"all", []string{"issue.git_link.read", "review.read"}},
 		"getCustomer":           {"any", []string{"customer.read", "customer.org.read"}},
-		"updateCustomer":        {"all", []string{"customer.edit", "customer.financial.edit"}},
 		"listCustomerTickets":   {"all", []string{"customer.read", "issue.read"}},
 		"linkCustomerProject":   {"all", []string{"customer.edit", "project.read"}},
 		"batchUpsertCustomers":  {"all", []string{"customer.create", "customer.edit"}},
@@ -69,6 +68,15 @@ func TestKbReviewsCustomersMultiAtomModes(t *testing.T) {
 				t.Errorf("%s: atoms %v, want %v", o.id, perms, w.atoms)
 				break
 			}
+		}
+	}
+	for _, o := range ops {
+		if o.id != "updateCustomer" {
+			continue
+		}
+		perms, _ := o.op["x-permissions"].([]any)
+		if _, has := o.op["x-permissions-mode"]; len(perms) != 1 || perms[0] != "customer.edit" || has {
+			t.Errorf("updateCustomer: x-permissions %v, want [customer.edit] without mode (B58-PERM1)", perms)
 		}
 	}
 	for id := range wants {

@@ -119,9 +119,8 @@ paths:
     patch:
       operationId: updateCustomer
       tags: ["customers"]
-      description: "Permission in the doc (section 4.3): customer.edit; contract and revenue fields also need customer.financial.edit. Audit class log; a change of contract fields also emits customer.contract_updated."
-      x-permissions: ["customer.edit", "customer.financial.edit"]
-      x-permissions-mode: all
+      description: "Permission in the doc (section 4.3): customer.edit. Also requires customer.financial.edit when the body sets contract or revenue fields (checked by the handler). Audit class log; a change of contract fields also emits customer.contract_updated."
+      x-permissions: ["customer.edit"]
       x-entitlement: "customers"
       x-audit: "log"
       x-cost: {base: 1}
