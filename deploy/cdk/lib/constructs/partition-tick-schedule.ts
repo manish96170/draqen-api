@@ -1,4 +1,5 @@
-import { Duration } from 'aws-cdk-lib';
+import { Duration, Stack, Tags } from 'aws-cdk-lib';
+import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as scheduler from 'aws-cdk-lib/aws-scheduler';
 import * as targets from 'aws-cdk-lib/aws-scheduler-targets';
@@ -18,6 +19,8 @@ export interface PartitionTickScheduleProps {
   readonly minuteUtc?: number;
   readonly retryAttempts?: number;
   readonly maxEventAge?: Duration;
+  // Standard tags (shared/tags.ts standardTags); applied to every taggable resource of the construct.
+  readonly tags?: Record<string, string>;
 }
 
 // Daily EventBridge Scheduler schedule for the partition creator (docs/runbooks/partitions.md, "The scheduled owner job").
@@ -33,11 +36,26 @@ export class PartitionTickSchedule extends Construct {
     if (!Number.isInteger(hour) || hour < 0 || hour > 23) throw new Error(`hourUtc must be an integer 0-23, got ${hour}`);
     if (!Number.isInteger(minute) || minute < 0 || minute > 59) throw new Error(`minuteUtc must be an integer 0-59, got ${minute}`);
 
+    for (const [k, v] of Object.entries(props.tags ?? {})) Tags.of(this).add(k, v);
+
     this.deadLetterQueue = new sqs.Queue(this, 'DeadLetterQueue', {
       queueName: resourceName(props.config, 'partition-tick-dlq'),
       encryption: sqs.QueueEncryption.SQS_MANAGED,
       enforceSSL: true,
       retentionPeriod: Duration.days(14),
+    });
+
+    // The role lives in the construct (not the library's stack-level singleton) so it is tagged and named with the rest.
+    const role = new iam.Role(this, 'SchedulerRole', {
+      roleName: resourceName(props.config, 'partition-tick-role'),
+      assumedBy: new iam.ServicePrincipal('scheduler.amazonaws.com', {
+        conditions: {
+          StringEquals: {
+            'aws:SourceAccount': Stack.of(this).account,
+            'aws:SourceArn': Stack.of(this).formatArn({ service: 'scheduler', resource: 'schedule-group', resourceName: 'default' }),
+          },
+        },
+      }),
     });
 
     this.schedule = new scheduler.Schedule(this, 'Schedule', {
@@ -47,6 +65,7 @@ export class PartitionTickSchedule extends Construct {
       timeWindow: scheduler.TimeWindow.off(),
       target: new targets.LambdaInvoke(props.migrateFunction, {
         input: scheduler.ScheduleTargetInput.fromObject({ tick: PARTITION_TICK, due: scheduler.ContextAttribute.scheduledTime }),
+        role,
         retryAttempts: props.retryAttempts ?? 3,
         maxEventAge: props.maxEventAge ?? Duration.hours(2),
         deadLetterQueue: this.deadLetterQueue,

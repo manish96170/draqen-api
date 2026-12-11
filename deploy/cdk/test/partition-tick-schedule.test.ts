@@ -1,5 +1,5 @@
 import { App, Duration, Stack } from 'aws-cdk-lib';
-import { Template } from 'aws-cdk-lib/assertions';
+import { Match, Template } from 'aws-cdk-lib/assertions';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { PartitionTickSchedule, PartitionTickScheduleProps } from '../lib/constructs/partition-tick-schedule';
 
@@ -27,6 +27,21 @@ describe('PartitionTickSchedule', () => {
       ScheduleExpression: 'cron(15 3 * * ? *)',
       FlexibleTimeWindow: { Mode: 'OFF' },
       State: 'ENABLED',
+    });
+  });
+
+  it('applies the given tags to the queue and the role', () => {
+    const t = build({ tags: { 'dq:app': 'draqen', 'dq:env': 'dev' } });
+    const want = Match.arrayWith([{ Key: 'dq:app', Value: 'draqen' }, { Key: 'dq:env', Value: 'dev' }]);
+    t.hasResourceProperties('AWS::SQS::Queue', { Tags: want });
+    t.hasResourceProperties('AWS::IAM::Role', { Tags: want, AssumeRolePolicyDocument: Match.anyValue() });
+  });
+
+  it('the role trust is limited to this account and the default schedule group', () => {
+    const t = build();
+    t.hasResourceProperties('AWS::IAM::Role', {
+      RoleName: 'dq-dev-partition-tick-role',
+      AssumeRolePolicyDocument: { Statement: [Match.objectLike({ Condition: { StringEquals: Match.objectLike({ 'aws:SourceAccount': Match.anyValue(), 'aws:SourceArn': Match.anyValue() }) } })] },
     });
   });
 

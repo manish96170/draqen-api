@@ -57,7 +57,7 @@ No account id is stored in this repo. For each environment the account is, in or
 
 ### PartitionTickSchedule (`lib/constructs/partition-tick-schedule.ts`)
 
-The daily EventBridge Scheduler schedule for the partition creator (`docs/runbooks/partitions.md`, "The scheduled owner job"). It creates an `aws-scheduler` Schedule (cron, UTC, flexible window OFF), a dead-letter SQS queue (SQS-managed encryption, 14 days) and, through `LambdaInvoke`, a role that may only call `lambda:InvokeFunction` on the given function and `sqs:SendMessage` on the queue. Names come from `resourceName` (`dq-<env>-partition-tick`, `-partition-tick-dlq`); tags come from the stack.
+The daily EventBridge Scheduler schedule for the partition creator (`docs/runbooks/partitions.md`, "The scheduled owner job"). It creates an `aws-scheduler` Schedule (cron, UTC, flexible window OFF), a dead-letter SQS queue (SQS-managed encryption, 14 days) and, through `LambdaInvoke`, a role that may only call `lambda:InvokeFunction` on the given function and `sqs:SendMessage` on the queue. Names come from `resourceName` (`dq-<env>-partition-tick`, `-partition-tick-dlq`); pass `tags: standardTags(config)` and they are applied to the queue and the role (the construct creates its own role; the Schedule resource itself has no tags property in CloudFormation).
 
 ```ts
 new PartitionTickSchedule(this, 'PartitionTick', {
