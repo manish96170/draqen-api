@@ -21,7 +21,7 @@ var allowedStmts = []struct{ sql, owner, reason string }{
 // contrib extensions of PostgreSQL 16 that define no SECURITY DEFINER function, so they cannot change the security state this lint guards.
 var allowedCreates = []struct{ sql, owner, reason string }{
 	{"CREATE EXTENSION IF NOT EXISTS citext", "F02-48 (identity 20261210040000)", "citext columns of users, workspaces, teams, invitations and domain rules; no definer function"},
-	{"CREATE EXTENSION IF NOT EXISTS btree_gist", "F10-92 (planning 20261210120000, cycles 20261210120000)", "gist exclusion constraint that forbids overlapping cycles of a team; trusted contrib extension, no definer function"},
+	{"CREATE EXTENSION IF NOT EXISTS btree_gist", "F10-92 (planning 20261210120000, cycles 20261210120000), F14-44 (sla 20261210130000)", "gist exclusion constraint that forbids overlapping cycles of a team; trusted contrib extension, no definer function"},
 	{"CREATE EXTENSION IF NOT EXISTS pg_trgm", "F02-48 (identity 20261210040000)", "gin trigram indexes of the people pickers; no definer function"},
 }
 

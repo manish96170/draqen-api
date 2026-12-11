@@ -50,6 +50,11 @@ func builtInventory() []entry {
 		{Name: "planning.claim_due_schedules", Shipped: true, Sig: "planning.claim_due_schedules(integer)", Grantees: g(system)},
 		{Name: "planning.claim_idle_rooms", Shipped: true, Sig: "planning.claim_idle_rooms(integer,integer,text)", Grantees: g(system)},
 		{Name: "planning.claim_due_kb_publications", Shipped: true, Sig: "planning.claim_due_kb_publications(integer)", Grantees: g(system)},
+		{Name: "sla.claim_due_sla", Shipped: true, Sig: "sla.claim_due_sla(integer)", Grantees: g(system)},
+		{Name: "desk.claim_due_csat", Shipped: true, Sig: "desk.claim_due_csat(integer)", Grantees: g(system)},
+		{Name: "desk.resolve_csat_token", Shipped: true, Sig: "desk.resolve_csat_token(bytea)", PRE: true, Grantees: g(system)},
+		{Name: "email.resolve_inbound_address", Shipped: true, Sig: "email.resolve_inbound_address(text)", PRE: true, Grantees: g(system)},
+		{Name: "email.resolve_email_provider_message", Shipped: true, Sig: "email.resolve_email_provider_message(text,text)", PRE: true, Grantees: g(system)},
 	}
 }
 

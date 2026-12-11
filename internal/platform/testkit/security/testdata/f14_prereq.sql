@@ -1,0 +1,8 @@
+-- Service desk rows of one suite workspace (:WS:), idempotent, on top of the identity prerequisite (u3 an internal member, t1 the team ENG, is1 an issue). The plans of the F14-44 tables add one new row each.
+INSERT INTO calendars (id, workspace_id, name, time_zone, is_24x7) VALUES (md5(':WS:' || 'cal1')::uuid, ':WS:', 'Pre calendar', 'UTC', true) ON CONFLICT DO NOTHING;
+INSERT INTO customers (id, workspace_id, name, slug) VALUES (md5(':WS:' || 'cu1')::uuid, ':WS:', 'Pre customer', 'pre-customer') ON CONFLICT DO NOTHING;
+INSERT INTO sla_policies (id, workspace_id, name) VALUES (md5(':WS:' || 'pol1')::uuid, ':WS:', 'Pre policy') ON CONFLICT DO NOTHING;
+INSERT INTO sla_policy_versions (id, workspace_id, policy_id, version, created_by_id) VALUES (md5(':WS:' || 'polv1')::uuid, ':WS:', md5(':WS:' || 'pol1')::uuid, 1, md5(':WS:' || 'u3')::uuid) ON CONFLICT DO NOTHING;
+INSERT INTO issue_sla (id, workspace_id, issue_id, metric, policy_id, policy_version_id, calendar_id, calendar_version, time_mode, target_s, started_at) VALUES (md5(':WS:' || 'isla1')::uuid, ':WS:', md5(':WS:' || 'is1')::uuid, 'resolution', md5(':WS:' || 'pol1')::uuid, md5(':WS:' || 'polv1')::uuid, md5(':WS:' || 'cal1')::uuid, 1, 'business', 3600, now()) ON CONFLICT DO NOTHING;
+INSERT INTO csat_survey_templates (id, workspace_id, name, question) VALUES (md5(':WS:' || 'cst1')::uuid, ':WS:', 'Pre template', '{"en":"?"}') ON CONFLICT DO NOTHING;
+INSERT INTO canned_responses (id, workspace_id, scope, title, default_language, sort_key) VALUES (md5(':WS:' || 'canr1')::uuid, ':WS:', 'workspace', 'Pre', 'en', 'a') ON CONFLICT DO NOTHING;
