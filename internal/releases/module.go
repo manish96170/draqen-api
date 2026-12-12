@@ -37,7 +37,9 @@ func (Module) Name() string { return "releases" }
 
 // Register binds each operation id to its handler.
 func (m Module) Register(app *bootstrap.App) error {
-	svc := &Versions{Store: PgStore{CursorKey: m.CursorKey}, Events: unitEvents{}, Vis: app.Visibility}
+	store := PgStore{}
+	store.CursorKey = m.CursorKey
+	svc := &Versions{Store: store, Events: unitEvents{}, Vis: app.Visibility}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
 	app.Router.Handle("listVersions", ListVersions(d))
 	app.Router.Handle("createVersion", CreateVersion(d))
