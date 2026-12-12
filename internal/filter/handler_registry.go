@@ -28,13 +28,15 @@ func GetFilterRegistry(d Deps) router.Handler {
 		vc := Ctx{MemberType: string(r.Actor.MemberType)}
 		err := d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, _ db.Tx) error {
 			held := map[string]bool{}
-			for _, atom := range []string{atomFinancial, atomSecurity} {
-				dec, err := d.Gate.Can(ctx, r.Actor, atom, authz.Scope{})
-				if err != nil {
-					return err
-				}
-				held[atom] = dec.Allow
+			fin, err := d.Gate.Can(ctx, r.Actor, atomFinancial, authz.Scope{})
+			if err != nil {
+				return err
 			}
+			sec, err := d.Gate.Can(ctx, r.Actor, atomSecurity, authz.Scope{})
+			if err != nil {
+				return err
+			}
+			held[atomFinancial], held[atomSecurity] = fin.Allow, sec.Allow
 			vc.Has = func(a string) bool { return held[a] }
 			return nil
 		})

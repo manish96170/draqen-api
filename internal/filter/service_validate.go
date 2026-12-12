@@ -14,11 +14,11 @@ type scope struct {
 }
 
 type walker struct {
-	ctx                 Ctx
-	probs               []Problem
-	cmp, exists         int
-	joins               map[string]bool
-	deep, over, tooMany bool
+	ctx         Ctx
+	probs       []Problem
+	cmp, exists int
+	joins       map[string]bool
+	deep        bool
 }
 
 func (w *walker) add(path, code, msg string, args ...any) {

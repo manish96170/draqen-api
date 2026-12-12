@@ -1,7 +1,7 @@
 package filter
 
-// customerFields are the customer keys of 04 9.7. The financial keys need customer.financial.read.
-var customerFields = []Field{
+// accountFields are the customer keys of 04 9.7. The financial keys need customer.financial.read.
+var accountFields = []Field{
 	sid("id"),
 	str("name"),
 	str("slug"),

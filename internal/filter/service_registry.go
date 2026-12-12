@@ -59,7 +59,7 @@ func Registry(e Entity) []Field {
 	case EntityProject:
 		return append([]Field{}, projectFields...)
 	case EntityCustomer:
-		return append([]Field{}, customerFields...)
+		return append([]Field{}, accountFields...)
 	}
 	return nil
 }
