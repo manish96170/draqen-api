@@ -8,12 +8,6 @@ import (
 	"testing/fstest"
 )
 
-func guardTree() fstest.MapFS {
-	m := contractTree()
-	m["issues/20260601000000_more.sql"] = &fstest.MapFile{Data: []byte(up("issues", "expand", ""))}
-	return m
-}
-
 func guard(t *testing.T, st *fakeStore, tree fstest.MapFS, release string) (ContractReport, error) {
 	t.Helper()
 	r, err := New(st, tree, Options{Release: release})

@@ -142,7 +142,7 @@ func (h Handler) Handle(ctx context.Context, ev ActionEvent) (ActionResult, erro
 	case ActionStatus:
 		rows, err := h.B.Status(ctx)
 		for _, r := range rows {
-			res.Status = append(res.Status, StatusLine{r.Module, r.Version, r.Name, r.Phase, r.State})
+			res.Status = append(res.Status, StatusLine(r))
 		}
 		return res, err
 	case ActionCheckContract:
