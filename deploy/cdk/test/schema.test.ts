@@ -5,7 +5,7 @@ const ok = { name: 'dev', stage: 'dev', primaryRegion: 'us-west-2' };
 
 describe('config schema', () => {
   it('accepts a minimal config and fills defaults', () => {
-    expect(parseConfig(ok, 't')).toEqual({ ...ok, secondaryRegions: [], stackLayout: 'split', tags: {}, alarmEmails: [], kmsMode: 'aws-managed' });
+    expect(parseConfig(ok, 't')).toEqual({ ...ok, secondaryRegions: [], stackLayout: 'split', tags: {}, alarmEmails: [], kmsMode: 'aws-managed', dbAccess: 'neon', networkMode: 'none', forceVpc: false, vpcCidr: '10.0.0.0/20' });
   });
 
   it.each([
@@ -84,5 +84,36 @@ describe('environment set', () => {
   it('rejects duplicate names and an empty set', () => {
     expect(() => validateEnvironmentSet([env('dev'), env('dev')])).toThrow('duplicate environment dev');
     expect(() => validateEnvironmentSet([])).toThrow('at least one environment');
+  });
+});
+
+describe('network keys', () => {
+  const ok2 = { name: 'dev', stage: 'dev', primaryRegion: 'us-west-2' };
+
+  it('neon (default) means no network; rds and rds-proxy default to the NAT instance', () => {
+    expect(parseConfig(ok2, 't').networkMode).toBe('none');
+    expect(parseConfig({ ...ok2, dbAccess: 'rds' }, 't').networkMode).toBe('vpc-nat-instance');
+    expect(parseConfig({ ...ok2, dbAccess: 'rds-proxy' }, 't').networkMode).toBe('vpc-nat-instance');
+    expect(parseConfig({ ...ok2, dbAccess: 'neon', networkMode: 'vpc-nat-instance', forceVpc: true }, 't').networkMode).toBe('vpc-nat-instance');
+  });
+
+  it.each([
+    ['neon with a NAT without forceVpc', { networkMode: 'vpc-nat-instance' }, 'networkMode'],
+    ['rds with networkMode none', { dbAccess: 'rds', networkMode: 'none' }, 'networkMode'],
+    ['forceVpc without a VPC', { forceVpc: true }, 'forceVpc'],
+    ['bad dbAccess', { dbAccess: 'sqlite' }, 'dbAccess'],
+    ['not a CIDR', { vpcCidr: 'ten' }, 'vpcCidr'],
+    ['octet over 255', { vpcCidr: '10.0.300.0/20' }, 'vpcCidr'],
+    ['public range', { vpcCidr: '8.8.0.0/20' }, 'private'],
+    ['prefix too long', { vpcCidr: '10.0.0.0/24' }, 'prefix'],
+    ['prefix too short', { vpcCidr: '10.0.0.0/8' }, 'prefix'],
+    ['host bits set', { vpcCidr: '10.0.1.0/20' }, 'host bits'],
+    ['172 outside 16-31', { vpcCidr: '172.32.0.0/20' }, 'private'],
+  ])('rejects %s', (_n, extra, needle) => {
+    expect(() => parseConfig({ ...ok2, ...extra }, 't')).toThrow(needle);
+  });
+
+  it('accepts the three private ranges', () => {
+    for (const c of ['10.8.16.0/20', '172.16.0.0/16', '192.168.0.0/20']) expect(parseConfig({ ...ok2, vpcCidr: c }, 't').vpcCidr).toBe(c);
   });
 });
