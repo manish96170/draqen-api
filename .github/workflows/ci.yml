@@ -151,13 +151,24 @@ jobs:
         with: {name: lambda-zips, path: bin/*.zip}
 
   integration-floci:   # stage 7: merge queue + nightly
-    if: github.event_name == 'merge_group' || github.event_name == 'schedule'
+    if: github.event_name == 'merge_group' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     needs: build-arm64
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: make up FLOCI=1
+      - name: floci readiness
+        run: |
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:4566/_floci/health"; then echo "floci answers"; exit 0; fi
+            sleep 2
+          done
+          echo "floci did not answer on :4566"; docker compose -f deploy/compose/docker-compose.yml --profile floci logs --tail 50 floci; exit 1
+      - run: docker compose -f deploy/compose/docker-compose.yml --profile floci ps
       - run: echo "TODO dq up + CDK deploy to dev-local + Lambda tests (F27)"
+      - if: always()
+        run: make down
 
   e2e:   # stage 8 (needs draqen-ui built image; placeholder)
     if: github.event_name == 'merge_group'

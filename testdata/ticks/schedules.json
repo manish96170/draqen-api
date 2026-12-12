@@ -1,0 +1,42 @@
+[
+  {
+    "name": "tick-1m",
+    "expression": "rate(1 minute)",
+    "input": "{\"schedule\":\"tick-1m\",\"ticks\":[\"tick-outbox\",\"tick-jobs\",\"tick-sla\",\"tick-rule-delays\",\"tick-rule-schedules\",\"tick-snooze\",\"tick-expiry-security\",\"tick-expiry-content\",\"tick-webhook-retries\",\"tick-health\",\"tick-integrations-imap\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-5m",
+    "expression": "rate(5 minutes)",
+    "input": "{\"schedule\":\"tick-5m\",\"ticks\":[\"tick-reports\",\"tick-views\",\"tick-sync\",\"tick-integrations-health\",\"tick-synthetic\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-10m",
+    "expression": "rate(10 minutes)",
+    "input": "{\"schedule\":\"tick-10m\",\"ticks\":[\"system.idempotency_purge\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-15m",
+    "expression": "rate(15 minutes)",
+    "input": "{\"schedule\":\"tick-15m\",\"ticks\":[\"tick-digest\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-1h",
+    "expression": "cron(0 * * * ? *)",
+    "input": "{\"schedule\":\"tick-1h\",\"ticks\":[\"tick-cycles\",\"tick-audit-anchor\",\"system.daily\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-daily-0200",
+    "expression": "cron(0 2 * * ? *)",
+    "input": "{\"schedule\":\"tick-daily-0200\",\"ticks\":[\"tick-retention\",\"system.partitions\",\"system.retention\",\"system.change_log_purge\",\"notifications.purge\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-daily-0330",
+    "expression": "cron(30 3 * * ? *)",
+    "input": "{\"schedule\":\"tick-daily-0330\",\"ticks\":[\"usage.rollover\",\"usage.storage_recompute\",\"notifications.reconcile_counters\",\"issues.reconcile_rollups\",\"license.verify\",\"issues.purge_trash\",\"issues.expire_drafts\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  },
+  {
+    "name": "tick-weekly",
+    "expression": "cron(0 4 ? * SUN *)",
+    "input": "{\"schedule\":\"tick-weekly\",\"ticks\":[\"issues.thin_text_versions\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+  }
+]

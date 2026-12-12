@@ -106,12 +106,12 @@ dev: ## dq dev: compose stack, migrate, seed, server, wait for /v1/health (DQ_FL
 floci: ## dq up: Floci, arm64 zips, dev-local deploy; FLOCI_DOWN=1 stops it
 	go run -tags ops ./cmd/dq up $(if $(FLOCI_DOWN),--down)
 
-up: ## start local dependencies (postgres+pgvector, minio, mailpit); FLOCI=1 adds floci
+up: ## start local dependencies (postgres+pgvector, mailpit); FLOCI=1 adds floci, MINIO=1 adds minio (image may not be pullable)
 	@test -f deploy/compose/.env || cp deploy/compose/.env.example deploy/compose/.env 2>/dev/null || : > deploy/compose/.env   # .env.example is not committed; every variable has a compose default
-	$(COMPOSE) $(if $(FLOCI),--profile floci) up -d
+	$(COMPOSE) $(if $(FLOCI),--profile floci) $(if $(MINIO),--profile minio) up -d
 
 down: ## stop local dependencies
-	$(COMPOSE) --profile floci down
+	$(COMPOSE) --profile floci --profile minio down
 
 cdk-install: ## deploy/cdk: npm ci from the committed lockfile (no AWS call)
 	cd deploy/cdk && npm ci --no-audit --no-fund --ignore-scripts

@@ -32,7 +32,8 @@ var (
 	ErrNoTx        = errors.New("scheduler: tick needs the leader transaction")
 )
 
-var tickName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+// Dotted lowercase names (system.daily, usage.rollover) are schedulable: the F27 6.4 schedule table lists them next to the tick-* names.
+var tickName = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,62}$`)
 
 type leadFunc func(ctx context.Context, t Tick, slot time.Time) (bool, error)
 
@@ -96,6 +97,9 @@ func leaders(q db.DB) int {
 	defer cancel()
 	return max(1, int(p.Probe(ctx).PoolMax)/2)
 }
+
+// Has reports whether a tick of this name is registered.
+func (s *Scheduler) Has(name string) bool { _, ok := s.ticks[name]; return ok }
 
 // Handle is the Lambda scheduler entry. An unknown name, a zero due time, a due time more than one cadence ahead of the clock or older than
 // the replay horizon is an error (never a silent skip); a slot that ran, or whose leader is another instance, returns nil.

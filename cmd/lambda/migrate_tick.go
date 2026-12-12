@@ -12,7 +12,7 @@ import (
 // the owner connection (the one thing no runtime role can do). The job is idempotent, so a retry or a duplicate delivery is harmless; any other tick name or a
 // bad due time is an error that touches nothing.
 func handleTick(ctx context.Context, in boot.Inputs, run boot.PartitionsRun, ev customResourceEvent) (customResourceResult, error) {
-	name, _, err := adapters.ParseTick(adapters.TickEvent{Tick: ev.Tick, Due: ev.Due})
+	name, _, err := adapters.ParseTick(adapters.TickEvent{Tick: ev.Tick, Ticks: ev.Ticks, Due: ev.Due})
 	if err != nil {
 		return customResourceResult{}, badEvent("tick event is not valid")
 	}

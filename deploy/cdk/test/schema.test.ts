@@ -5,7 +5,7 @@ const ok = { name: 'dev', stage: 'dev', primaryRegion: 'us-west-2' };
 
 describe('config schema', () => {
   it('accepts a minimal config and fills defaults', () => {
-    expect(parseConfig(ok, 't')).toEqual({ ...ok, secondaryRegions: [], stackLayout: 'split', tags: {} });
+    expect(parseConfig(ok, 't')).toEqual({ ...ok, secondaryRegions: [], stackLayout: 'split', tags: {}, alarmEmails: [], kmsMode: 'aws-managed' });
   });
 
   it.each([
@@ -39,6 +39,33 @@ describe('config schema', () => {
   it('accepts a 12-digit account id and a single layout', () => {
     const c = parseConfig({ ...ok, accountId: FAKE, stackLayout: 'single' }, 't');
     expect([c.accountId, c.stackLayout]).toEqual([FAKE, 'single']);
+  });
+});
+
+describe('security keys', () => {
+  it('kmsMode defaults to cmk in prod and aws-managed elsewhere, and can be set', () => {
+    expect(parseConfig({ ...ok, name: 'prod', stage: 'prod' }, 't').kmsMode).toBe('cmk');
+    expect(parseConfig({ ...ok, stage: 'staging' }, 't').kmsMode).toBe('aws-managed');
+    expect(parseConfig({ ...ok, kmsMode: 'cmk' }, 't').kmsMode).toBe('cmk');
+    expect(parseConfig({ ...ok, name: 'prod', stage: 'prod', kmsMode: 'aws-managed' }, 't').kmsMode).toBe('aws-managed');
+  });
+
+  it.each([
+    ['bad kmsMode', { kmsMode: 'hsm' }, 'kmsMode'],
+    ['bad email', { alarmEmails: ['nobody'] }, 'alarmEmails.0'],
+    ['wildcard email', { alarmEmails: ['*@example.invalid'] }, 'alarmEmails.0'],
+    ['duplicate email', { alarmEmails: ['a@example.invalid', 'A@example.invalid'] }, 'duplicate email'],
+    ['repo without owner', { ciRepository: 'repo' }, 'ciRepository'],
+    ['repo wildcard', { ciRepository: 'acme/*' }, 'ciRepository'],
+    ['owner wildcard', { ciRepository: '*/repo' }, 'ciRepository'],
+    ['provider arn of another issuer', { ciOidcProviderArn: 'arn:aws:iam::000000000000:oidc-provider/example.invalid' }, 'ciOidcProviderArn'],
+  ])('rejects %s', (_n, extra, where) => {
+    expect(() => parseConfig({ ...ok, ...extra }, 'x')).toThrow(where);
+  });
+
+  it('accepts emails, a repository and a provider arn', () => {
+    const c = parseConfig({ ...ok, alarmEmails: ['ops@example.invalid'], ciRepository: 'acme/repo.api', ciOidcProviderArn: 'arn:aws:iam::000000000000:oidc-provider/token.actions.githubusercontent.com' }, 't');
+    expect([c.alarmEmails, c.ciRepository]).toEqual([['ops@example.invalid'], 'acme/repo.api']);
   });
 });
 
