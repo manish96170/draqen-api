@@ -1,4 +1,4 @@
-import { CfnOutput, Duration, RemovalPolicy, Stack, Tags } from 'aws-cdk-lib';
+import { ArnFormat, CfnOutput, Duration, RemovalPolicy, Stack, Tags } from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as kms from 'aws-cdk-lib/aws-kms';
@@ -97,6 +97,12 @@ export class PgInstance extends Construct {
     const { config } = props;
     const rdsPrincipal = new iam.ServicePrincipal('events.rds.amazonaws.com');
     const account = Stack.of(this).account;
+    // AWS docs (RDS "Granting permissions to publish notifications to an Amazon SNS topic"): the topic policy example for events.rds.amazonaws.com
+    // uses aws:SourceAccount and aws:SourceArn = the ARN of the RDS resource (db:<name>), not the subscription ARN. Built from the fixed instance
+    // identifier, not a token, so the stacks keep no cycle. For the KMS key the SNS docs only say "see the service documentation" and RDS names no
+    // SourceArn there, so the key policy is bound by aws:SourceAccount and kms:ViaService (use through SNS only) instead of a condition that could
+    // break delivery.
+    const dbArn = Stack.of(this).formatArn({ service: 'rds', resource: 'db', resourceName: resourceName(config, 'db'), arnFormat: ArnFormat.COLON_RESOURCE_NAME });
     if (props.appKey) {
       props.appKey.addToResourcePolicy(
         new iam.PolicyStatement({
@@ -104,25 +110,25 @@ export class PgInstance extends Construct {
           principals: [rdsPrincipal],
           actions: ['kms:Decrypt', 'kms:GenerateDataKey*'],
           resources: ['*'], // key policies always say "this key"
-          conditions: { StringEquals: { 'aws:SourceAccount': account } },
+          conditions: { StringEquals: { 'aws:SourceAccount': account, 'kms:ViaService': `sns.${Stack.of(this).region}.amazonaws.com` } },
         }),
       );
-      props.alarmTopic.addToResourcePolicy(this.publishStatement(props.alarmTopic.topicArn, rdsPrincipal, account));
+      props.alarmTopic.addToResourcePolicy(this.publishStatement(props.alarmTopic.topicArn, rdsPrincipal, account, dbArn));
       return props.alarmTopic;
     }
     const topic = new sns.Topic(this, 'EventsTopic', { topicName: resourceName(config, 'rds-events'), displayName: `dq ${config.name} rds events`, enforceSSL: true });
-    topic.addToResourcePolicy(this.publishStatement(topic.topicArn, rdsPrincipal, account));
+    topic.addToResourcePolicy(this.publishStatement(topic.topicArn, rdsPrincipal, account, dbArn));
     config.alarmEmails.forEach((email) => topic.addSubscription(new subs.EmailSubscription(email)));
     return topic;
   }
 
-  private publishStatement(topicArn: string, principal: iam.IPrincipal, account: string): iam.PolicyStatement {
+  private publishStatement(topicArn: string, principal: iam.IPrincipal, account: string, sourceArn: string): iam.PolicyStatement {
     return new iam.PolicyStatement({
       sid: 'AllowRdsEventPublish',
       principals: [principal],
       actions: ['sns:Publish'],
       resources: [topicArn],
-      conditions: { StringEquals: { 'aws:SourceAccount': account } },
+      conditions: { StringEquals: { 'aws:SourceAccount': account }, ArnLike: { 'aws:SourceArn': sourceArn } },
     });
   }
 }

@@ -21,6 +21,9 @@ const dataOf = (extra: Record<string, unknown> = {}): Template => synth(extra)[`
 const flat = (v: unknown): string => JSON.stringify(v);
 const one = (t: Template, type: string): any => Object.values(t.findResources(type))[0];
 
+const rdsStatement = (t: Template): any =>
+  Object.values(t.findResources('AWS::SNS::TopicPolicy')).flatMap((p: any) => [].concat(p.Properties.PolicyDocument.Statement)).find((x: any) => x.Sid === 'AllowRdsEventPublish');
+
 describe('RDS instance', () => {
   const t = dataOf();
 
@@ -132,16 +135,29 @@ describe('event subscription', () => {
     const s = synth({ name: 'prod', stage: 'prod' })['dq-prod-security'];
     const topicPolicy = flat(one(s, 'AWS::SNS::TopicPolicy').Properties.PolicyDocument);
     expect(topicPolicy).toContain('events.rds.amazonaws.com');
+    expect(rdsStatement(s).Condition.StringEquals).toEqual({ 'aws:SourceAccount': FAKE });
+    expect(flat(rdsStatement(s).Condition.ArnLike['aws:SourceArn'])).toContain(':rds:us-west-2:000000000000:db:dq-prod-db');
     const keys = Object.values(s.findResources('AWS::KMS::Key')).map((k: any) => flat(k.Properties.KeyPolicy));
     expect(keys.filter((k) => k.includes('AllowRdsEventPublisher'))).toHaveLength(1);
-    expect(keys.find((k) => k.includes('AllowRdsEventPublisher'))).toContain('aws:SourceAccount');
+    const keyStmt = Object.values(s.findResources('AWS::KMS::Key')).flatMap((k: any) => [].concat(k.Properties.KeyPolicy.Statement)).find((x: any) => x.Sid === 'AllowRdsEventPublisher') as any;
+    expect(keyStmt.Condition.StringEquals).toEqual({ 'aws:SourceAccount': FAKE, 'kms:ViaService': 'sns.us-west-2.amazonaws.com' });
   });
 
   it('aws-managed key: an own TLS-only topic, because alias/aws/sns cannot trust RDS', () => {
     const t = dataOf();
     t.hasResourceProperties('AWS::SNS::Topic', { TopicName: 'dq-dev-rds-events' });
     t.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'ops@example.com' });
-    expect(flat(one(t, 'AWS::SNS::TopicPolicy').Properties.PolicyDocument)).toContain('events.rds.amazonaws.com');
+    const st = rdsStatement(t);
+    expect(st.Principal).toEqual({ Service: 'events.rds.amazonaws.com' });
+    expect(st.Condition.StringEquals).toEqual({ 'aws:SourceAccount': FAKE });
+    expect(flat(st.Condition.ArnLike['aws:SourceArn'])).toContain('rds:us-west-2:');
+    expect(flat(st.Condition.ArnLike['aws:SourceArn'])).toContain(':db:dq-dev-db');
+  });
+
+  it('the topic statement names the DB instance ARN (a fixed name, so no stack cycle)', () => {
+    const arn = flat(rdsStatement(synth({ name: 'prod', stage: 'prod' })['dq-prod-security']).Condition.ArnLike['aws:SourceArn']);
+    expect(arn).toContain(':db:dq-prod-db');
+    expect(arn).not.toContain('Fn::ImportValue');
   });
 });
 
