@@ -130,8 +130,8 @@ export class PermissionBoundary extends Construct {
         new iam.PolicyStatement({
           sid: 'AllowMetricsInOwnNamespace',
           actions: ['cloudwatch:PutMetricData'],
-          resources: ['*'], // PutMetricData has no resource-level permissions; the namespace condition bounds it
-          conditions: { StringLike: { 'cloudwatch:namespace': 'Draqen*' } },
+          resources: ['*'], // PutMetricData has no resource-level permissions; the exact namespace Draqen/<stage> (F27 section 12.3) bounds it
+          conditions: { StringEquals: { 'cloudwatch:namespace': `Draqen/${config.stage}` } },
         }),
         ...denies(),
       ],

@@ -93,6 +93,16 @@ describe('permission boundary', () => {
   });
 });
 
+describe('metrics namespace in the boundary', () => {
+  it.each([['dev', 'dev'], ['staging', 'staging'], ['prod', 'prod']])('%s allows exactly Draqen/%s, no wildcard', (name, stage) => {
+    const t = build({ name, stage });
+    const p: any = Object.values(t.findResources('AWS::IAM::ManagedPolicy')).find((r: any) => r.Properties.ManagedPolicyName === `dq-${name}-lambda-boundary`);
+    const st = p.Properties.PolicyDocument.Statement.find((s: any) => s.Sid === 'AllowMetricsInOwnNamespace');
+    expect(st.Condition).toEqual({ StringEquals: { 'cloudwatch:namespace': `Draqen/${stage}` } });
+    expect(JSON.stringify(p.Properties.PolicyDocument)).not.toMatch(/cloudwatch:namespace":"[^"]*\*/);
+  });
+});
+
 describe('alarm topic', () => {
   it('has SSE, TLS-only policy and one email subscription per address', () => {
     const t = build({ kmsMode: 'cmk', alarmEmails: EMAILS });
