@@ -153,3 +153,41 @@ func TestDeleteWithDuplicateKeysInItsPropertiesStillDeletes(t *testing.T) {
 		t.Fatalf("%q", posted)
 	}
 }
+
+func TestDeleteSkipsKeyTrackingBelowItsTopLevelAtAnyDepth(t *testing.T) {
+	ok := []string{
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":{"a":1,"a":2}}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":{"child":{"x":1,"x":2}}}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":{"c":{"d":{"x":1,"x":2}}}}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":{"l":[{"x":1,"x":2}]}}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":[{"x":1,"x":2}]}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":` + strings.Repeat("[", 5000) + strings.Repeat("]", 5000) + `}`,
+	}
+	for _, ev := range ok {
+		posted := serveActions(t, &fakeRun{}, &actionBackend{}, ev)
+		if len(posted) != 1 || strings.HasPrefix(posted[0], "error") {
+			t.Errorf("%.80s: %q", ev, posted)
+		}
+	}
+	bad := []string{
+		`{"RequestType":"Delete","RequestType":"Create","ResourceProperties":{}}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"a","PhysicalResourceId":"b"}`,
+		`{"RequestType":"Delete","requesttype":"Create"}`,
+		`{"RequestType":"Delete","ResourceProperties":` + strings.Repeat("[", 12000) + strings.Repeat("]", 12000) + `}`,
+	}
+	for _, ev := range bad {
+		posted := serveActions(t, &fakeRun{}, &actionBackend{}, ev)
+		if len(posted) != 1 || !strings.HasPrefix(posted[0], "error") {
+			t.Errorf("%s served: %q", ev, posted)
+		}
+	}
+	for _, ev := range []string{
+		`{"RequestType":"Create","ResourceProperties":{"c":{"d":{"x":1,"x":2}}}}`,
+		`{"RequestType":"Update","ResourceProperties":{"l":[{"x":1,"x":2}]}}`,
+		`{"action":"up","extra":{"c":{"x":1,"x":2}}}`,
+	} {
+		if posted := serveActions(t, &fakeRun{}, &actionBackend{}, ev); !strings.HasPrefix(posted[0], "error") {
+			t.Errorf("%s served", ev)
+		}
+	}
+}

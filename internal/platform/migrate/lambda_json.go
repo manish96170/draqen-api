@@ -15,55 +15,82 @@ var errDuplicateKey = errors.New("migrate: duplicate or ambiguous object key")
 // one thing to a reader and another to the decoder. Malformed JSON is also an error.
 func RejectDuplicateKeys(raw []byte) error { return RejectDuplicateKeysToDepth(raw, -1) }
 
-// RejectDuplicateKeysToDepth is RejectDuplicateKeys that only checks objects up to depth levels (1 is the top-level object); a negative depth
-// checks all. Nested structure is still required to be well-formed JSON.
+// RejectDuplicateKeysToDepth is RejectDuplicateKeys that tracks keys only in containers nested at most depth levels deep (1 is the top-level
+// object). Containers below that are skipped without key tracking, at any depth; they must still be well-formed JSON. A negative depth checks all.
+// The scan is iterative: nesting costs heap, never stack.
 func RejectDuplicateKeysToDepth(raw []byte, depth int) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	if err := scanValue(dec, depth); err != nil {
-		return err
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errDuplicateKey
-	}
-	return nil
-}
-
-func scanValue(dec *json.Decoder, depth int) error {
-	tok, err := dec.Token()
-	if err != nil {
-		return err
-	}
-	d, ok := tok.(json.Delim)
-	if !ok {
-		return nil
-	}
-	if d == '[' {
-		for dec.More() {
-			if err := scanValue(dec, depth-1); err != nil {
-				return err
+	var stack []scanFrame
+	started := false
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			if len(stack) != 0 || !started {
+				return io.ErrUnexpectedEOF
 			}
+			return nil
 		}
-		_, err = dec.Token()
-		return err
-	}
-	seen := map[string]bool{}
-	for dec.More() {
-		kt, err := dec.Token()
 		if err != nil {
 			return err
 		}
-		key, _ := kt.(string)
-		lk := strings.ToLower(key)
-		if depth != 0 && seen[lk] {
-			return errDuplicateKey
+		started = true
+		if len(stack) == 0 && !isDelim(tok) {
+			return errDuplicateKey // a scalar or a second value at the top level
 		}
-		seen[lk] = true
-		if err := scanValue(dec, depth-1); err != nil {
-			return err
+		if n := len(stack); n > 0 && stack[n-1].wantKey && !isDelim(tok) {
+			key, ok := tok.(string)
+			if !ok {
+				return errDuplicateKey
+			}
+			if f := &stack[n-1]; f.keys != nil {
+				lk := strings.ToLower(key)
+				if f.keys[lk] {
+					return errDuplicateKey
+				}
+				f.keys[lk] = true
+			}
+			stack[n-1].wantKey = false
+			continue
+		}
+		d, ok := tok.(json.Delim)
+		if !ok {
+			afterValue(stack)
+			continue
+		}
+		switch d {
+		case '{', '[':
+			f := scanFrame{isObj: d == '{', wantKey: d == '{'}
+			if d == '{' && (depth < 0 || len(stack)+1 <= depth) {
+				f.keys = map[string]bool{}
+			}
+			stack = append(stack, f)
+		default:
+			stack = stack[:len(stack)-1]
+			afterValue(stack)
+			if len(stack) == 0 {
+				if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+					return errDuplicateKey
+				}
+				return nil
+			}
 		}
 	}
-	_, err = dec.Token()
-	return err
+}
+
+func isDelim(t json.Token) bool { _, ok := t.(json.Delim); return ok }
+
+// scanFrame is one open container. keys is nil for an array and for an object beyond the depth limit.
+type scanFrame struct {
+	keys    map[string]bool
+	isObj   bool
+	wantKey bool
+}
+
+// afterValue: a value of the enclosing object is complete, so the next token is a key again.
+func afterValue(stack []scanFrame) {
+	if n := len(stack); n > 0 {
+		stack[n-1].wantKey = stack[n-1].isObj
+	}
 }
 
 // topLevelKeysExact reports whether every key of the top-level object of raw is exactly one of names (case-sensitive).

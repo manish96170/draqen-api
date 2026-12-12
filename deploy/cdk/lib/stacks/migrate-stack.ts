@@ -44,6 +44,8 @@ export interface MigrateProps {
   readonly assetRoot?: string;
 }
 
+const isFile = (p: string): boolean => fs.existsSync(p) && fs.statSync(p).isFile();
+
 export const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..');
 
 // The directory of the function code. Fails synth, naming the key and the variable, when none is configured (unless the test-only opt-in is
@@ -57,10 +59,13 @@ export function migrateAssetDir(config: Pick<DraqenConfig, 'name' | 'migrateAsse
     );
   }
   const dir = path.resolve(root, config.migrateAssetDir);
+  const key = `environment ${config.name}: migrateAssetDir "${config.migrateAssetDir}"`;
   const bin = path.join(dir, 'bootstrap');
-  if (!fs.existsSync(bin) || !fs.statSync(bin).isFile()) {
-    throw new Error(`environment ${config.name}: migrateAssetDir "${config.migrateAssetDir}" does not hold a bootstrap file (build the function first, see docs/runbooks/migrate-lambda.md)`);
-  }
+  if (!isFile(bin)) throw new Error(`${key} does not hold a bootstrap file (build the function first, see docs/runbooks/migrate-lambda.md)`);
+  if ((fs.statSync(bin).mode & 0o111) === 0) throw new Error(`${key}: ${bin} is not executable (chmod +x ${bin})`);
+  // The runtime reads these relative to the function root (/var/task): migrate.DefaultDir and migrate.DefaultRolesScript.
+  if (!isFile(path.join(dir, 'db', 'migrations', 'modules.yaml'))) throw new Error(`${key} does not hold db/migrations/modules.yaml (the migration files the runner loads)`);
+  if (!isFile(path.join(dir, 'deploy', 'sql', 'draqen_roles.sql'))) throw new Error(`${key} does not hold deploy/sql/draqen_roles.sql (the script of the roles action)`);
   return dir;
 }
 

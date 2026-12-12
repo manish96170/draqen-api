@@ -186,11 +186,29 @@ describe('role list', () => {
 
 describe('the code asset guard', () => {
   const build = (extra: Record<string, unknown> = {}, opts = {}) => buildStacks(new App(), cfg(extra), opts);
-  const fixture = (withBinary: boolean): string => {
+  const fixture = (withBinary: boolean, mode = 0o755, deps: { migrations?: boolean; sql?: boolean } = { migrations: true, sql: true }): string => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-migrate-asset-'));
-    if (withBinary) fs.writeFileSync(path.join(dir, 'bootstrap'), '#!/bin/sh\n', { mode: 0o755 });
+    if (withBinary) fs.writeFileSync(path.join(dir, 'bootstrap'), '#!/bin/sh\n', { mode });
+    if (withBinary) fs.chmodSync(path.join(dir, 'bootstrap'), mode);
+    if (deps.migrations) fs.mkdirSync(path.join(dir, 'db', 'migrations'), { recursive: true }), fs.writeFileSync(path.join(dir, 'db', 'migrations', 'modules.yaml'), 'modules: []\n');
+    if (deps.sql) fs.mkdirSync(path.join(dir, 'deploy', 'sql'), { recursive: true }), fs.writeFileSync(path.join(dir, 'deploy', 'sql', 'draqen_roles.sql'), '-- roles\n');
     return dir;
   };
+  const withDir = (dir: string) => build({ migrateAssetDir: path.basename(dir) }, { assetRoot: path.dirname(dir) });
+
+  it('fails when bootstrap is not executable', () => {
+    expect(() => withDir(fixture(true, 0o644))).toThrow(/not executable.*chmod \+x/);
+  });
+
+  it('fails without db/migrations/modules.yaml or without deploy/sql/draqen_roles.sql', () => {
+    expect(() => withDir(fixture(true, 0o755, { sql: true }))).toThrow(/db\/migrations\/modules\.yaml/);
+    expect(() => withDir(fixture(true, 0o755, { migrations: true }))).toThrow(/deploy\/sql\/draqen_roles\.sql/);
+  });
+
+  it('the opt-in is not applied to a configured directory: its checks still run', () => {
+    const d = fixture(true, 0o644);
+    expect(() => buildStacks(new App(), cfg({ migrateAssetDir: path.basename(d) }), { assetRoot: path.dirname(d), allowPlaceholderAsset: true })).toThrow(/not executable/);
+  });
 
   it('fails synth for an rds layout without an asset directory, naming the key and the variable', () => {
     expect(() => build()).toThrow(/migrateAssetDir.*DRAQEN_MIGRATE_ASSET_DIR/s);
@@ -203,8 +221,7 @@ describe('the code asset guard', () => {
   });
 
   it('passes with a directory that holds a bootstrap file', () => {
-    const dir = fixture(true);
-    expect(() => build({ migrateAssetDir: path.basename(dir) }, { assetRoot: path.dirname(dir) })).not.toThrow();
+    expect(() => withDir(fixture(true))).not.toThrow();
   });
 
   it('fails when the directory is missing or holds no bootstrap, even with the opt-in', () => {
