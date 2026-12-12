@@ -14,6 +14,7 @@ services:
       interval: 5s
       retries: 20
   minio:
+    profiles: ["minio"]   # opt-in (make up MINIO=1): the minio/* images are not pullable from Docker Hub any more
     image: minio/minio:latest
     command: server /data --console-address ":9001"
     environment:
@@ -26,6 +27,7 @@ services:
       interval: 5s
       retries: 20
   minio-init:
+    profiles: ["minio"]
     image: minio/mc:latest
     depends_on:
       minio: {condition: service_healthy}
