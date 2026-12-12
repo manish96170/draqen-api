@@ -42,7 +42,9 @@ var (
 	ErrTickFailed = errors.New("adapters: tick failed")
 )
 
-var tickNameRE = regexp.MustCompile(`^[a-z][a-z0-9._-]{0,62}$`)
+// tickNameRE is the scheduler's tick-name rule. A dotted name (system.daily, usage.rollover) is a job kind run by a tick, never a tick,
+// so it is a validation error here and is not skipped as unknown.
+var tickNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // ticker is scheduler.Scheduler (Handle and Has); the adapter does not import the scheduler.
 type ticker interface {

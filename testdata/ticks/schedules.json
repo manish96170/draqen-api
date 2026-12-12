@@ -12,7 +12,7 @@
   {
     "name": "tick-10m",
     "expression": "rate(10 minutes)",
-    "input": "{\"schedule\":\"tick-10m\",\"ticks\":[\"system.idempotency_purge\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+    "input": "{\"schedule\":\"tick-10m\",\"ticks\":[\"tick-10m\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
   },
   {
     "name": "tick-15m",
@@ -22,21 +22,21 @@
   {
     "name": "tick-1h",
     "expression": "cron(0 * * * ? *)",
-    "input": "{\"schedule\":\"tick-1h\",\"ticks\":[\"tick-cycles\",\"tick-audit-anchor\",\"system.daily\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+    "input": "{\"schedule\":\"tick-1h\",\"ticks\":[\"tick-cycles\",\"tick-audit-anchor\",\"tick-daily\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
   },
   {
     "name": "tick-daily-0200",
     "expression": "cron(0 2 * * ? *)",
-    "input": "{\"schedule\":\"tick-daily-0200\",\"ticks\":[\"tick-retention\",\"system.partitions\",\"system.retention\",\"system.change_log_purge\",\"notifications.purge\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+    "input": "{\"schedule\":\"tick-daily-0200\",\"ticks\":[\"tick-retention\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
   },
   {
     "name": "tick-daily-0330",
     "expression": "cron(30 3 * * ? *)",
-    "input": "{\"schedule\":\"tick-daily-0330\",\"ticks\":[\"usage.rollover\",\"usage.storage_recompute\",\"notifications.reconcile_counters\",\"issues.reconcile_rollups\",\"license.verify\",\"issues.purge_trash\",\"issues.expire_drafts\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+    "input": "{\"schedule\":\"tick-daily-0330\",\"ticks\":[\"tick-daily-0330\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
   },
   {
     "name": "tick-weekly",
     "expression": "cron(0 4 ? * SUN *)",
-    "input": "{\"schedule\":\"tick-weekly\",\"ticks\":[\"issues.thin_text_versions\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
+    "input": "{\"schedule\":\"tick-weekly\",\"ticks\":[\"tick-weekly\"],\"due\":\"<aws.scheduler.scheduled-time>\"}"
   }
 ]

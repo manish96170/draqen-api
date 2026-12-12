@@ -1,5 +1,7 @@
 // The eight EventBridge Scheduler schedules of F27 6.4 (group dq-<env>). Each lists the ticks the scheduler function runs for that cadence.
-// A tick name appears in exactly one schedule. system.jobs_reaper is left out: it is for container mode only, which has no Scheduler.
+// A tick name appears in exactly one schedule. Only tick names travel in `ticks`: job kinds (system.daily, usage.rollover, ...) are dispatched by the
+// physical tick from job_schedules or by the named batch tick, never listed here. A schedule with no other tick lists its own name
+// (tick-10m, tick-daily-0330, tick-weekly). system.jobs_reaper is left out: it is for container mode only, which has no Scheduler.
 export interface TickSchedule {
   readonly name: string;
   // EventBridge Scheduler expression, UTC.
@@ -27,24 +29,21 @@ export const TICK_SCHEDULES: readonly TickSchedule[] = [
     maxEventAgeS: 300,
     ticks: ['tick-reports', 'tick-views', 'tick-sync', 'tick-integrations-health', 'tick-synthetic'],
   },
-  { name: 'tick-10m', expression: 'rate(10 minutes)', maxEventAgeS: 3600, ticks: ['system.idempotency_purge'] },
+  { name: 'tick-10m', expression: 'rate(10 minutes)', maxEventAgeS: 3600, ticks: ['tick-10m'] },
   { name: 'tick-15m', expression: 'rate(15 minutes)', maxEventAgeS: 3600, ticks: ['tick-digest'] },
-  { name: 'tick-1h', expression: 'cron(0 * * * ? *)', maxEventAgeS: 3600, ticks: ['tick-cycles', 'tick-audit-anchor', 'system.daily'] },
+  { name: 'tick-1h', expression: 'cron(0 * * * ? *)', maxEventAgeS: 3600, ticks: ['tick-cycles', 'tick-audit-anchor', 'tick-daily'] },
   {
     name: 'tick-daily-0200',
     expression: 'cron(0 2 * * ? *)',
     maxEventAgeS: 3600,
-    ticks: ['tick-retention', 'system.partitions', 'system.retention', 'system.change_log_purge', 'notifications.purge'],
+    ticks: ['tick-retention'],
   },
   {
     name: 'tick-daily-0330',
     expression: 'cron(30 3 * * ? *)',
     maxEventAgeS: 3600,
-    // files.reap_orphans is hourly only (job_schedules slot :53), so it must not be here.
-    ticks: [
-      'usage.rollover', 'usage.storage_recompute', 'notifications.reconcile_counters', 'issues.reconcile_rollups', 'license.verify',
-      'issues.purge_trash', 'issues.expire_drafts',
-    ],
+    // The kinds of the 0330 batch do not travel in the payload; files.reap_orphans is hourly only (job_schedules slot :53).
+    ticks: ['tick-daily-0330'],
   },
-  { name: 'tick-weekly', expression: 'cron(0 4 ? * SUN *)', maxEventAgeS: 3600, ticks: ['issues.thin_text_versions'] },
+  { name: 'tick-weekly', expression: 'cron(0 4 ? * SUN *)', maxEventAgeS: 3600, ticks: ['tick-weekly'] },
 ];
