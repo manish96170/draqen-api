@@ -16,17 +16,17 @@ func (w *walker) field(sc scope, fd Field, v any, p string, depth, rel int) {
 			w.cmp++
 			w.comparator(fd, op, obj[op], op2)
 		case quantifiers[op]:
-			w.quantifier(fd, op, obj[op], op2, depth, rel)
+			w.quantifier(sc, fd, op, obj[op], op2, depth, rel)
 		default:
 			nested[op] = obj[op]
 		}
 	}
 	if len(nested) > 0 {
-		w.nestedFilter(fd, nested, p, depth, rel, false)
+		w.nestedFilter(sc, fd, nested, p, depth, rel, false)
 	}
 }
 
-func (w *walker) quantifier(fd Field, q string, v any, p string, depth, rel int) {
+func (w *walker) quantifier(sc scope, fd Field, q string, v any, p string, depth, rel int) {
 	if !has(fd.Ops, q) {
 		w.add(p, CodeBadOperator, "operator %q is not available for %q", q, fd.Key)
 		return
@@ -36,12 +36,12 @@ func (w *walker) quantifier(fd Field, q string, v any, p string, depth, rel int)
 		w.add(p, CodeBadShape, "%s takes a filter object", q)
 		return
 	}
-	w.nestedFilter(fd, m, p, depth, rel, true)
+	w.nestedFilter(sc, fd, m, p, depth, rel, true)
 }
 
 // nestedFilter checks a filter on the related entity. An explicit quantifier, or any nested filter on a to-many relation, is an EXISTS;
-// a nested filter on a to-one relation is a join, and the same relation joined twice is one join (OPEN: the doc does not say).
-func (w *walker) nestedFilter(fd Field, m map[string]any, p string, depth, rel int, quant bool) {
+// a nested filter on a to-one relation is a join identified by its relation path from the root (the compiler needs one alias per path); the same path reused is one join.
+func (w *walker) nestedFilter(sc scope, fd Field, m map[string]any, p string, depth, rel int, quant bool) {
 	sub, ok := NestedFields(fd.Nested)
 	if !ok {
 		w.add(p, CodeBadOperator, "%q has no nested filter", fd.Key)
@@ -50,10 +50,10 @@ func (w *walker) nestedFilter(fd Field, m map[string]any, p string, depth, rel i
 	if fd.Cardinality == "many" || quant {
 		w.exists++
 	} else {
-		w.joins[fd.Key] = true
+		w.joins[sc.path+"/"+fd.Key] = true
 	}
 	if len(m) == 0 {
 		return
 	}
-	w.filter(scope{fields: sub}, m, p, depth+1, rel+1)
+	w.filter(scope{fields: sub, path: sc.path + "/" + fd.Key}, m, p, depth+1, rel+1)
 }

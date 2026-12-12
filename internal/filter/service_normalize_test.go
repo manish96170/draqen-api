@@ -74,3 +74,32 @@ func TestHashGoldenVectors(t *testing.T) {
 		t.Fatalf("equal intents hash differently: %s %s", a, b)
 	}
 }
+
+// Canonical profile (pinned here): UTF-8 as is (no \u escapes except for control characters, U+2028 and U+2029, which encoding/json
+// escapes), no HTML escaping, object keys sorted by byte order, no whitespace, every number is a float64 printed by encoding/json
+// (1, 1.0 and 1e0 are all `1`; 1e21 is `1e+21`; -0 is `-0`), and string text is NOT normalized (NFC differs from NFD on purpose:
+// F07 4.7 keeps the user's text; value comparison does NFC at evaluation time).
+func TestCanonicalProfileVectors(t *testing.T) {
+	cases := []struct{ in, canon string }{
+		{`{"title":{"eq":"caf\u00e9 \u65e5\u672c <b>&"}}`, `{"title":{"eq":"café 日本 <b>&"}}`},
+		{`{"title":{"eq":"cafe\u0301"}}`, "{\"title\":{\"eq\":\"cafe\u0301\"}}"},
+		{`{"priority":{"eq":1.0}}`, `{"priority":{"eq":1}}`},
+		{`{"priority":{"eq":1e0}}`, `{"priority":{"eq":1}}`},
+		{`{"priority":{"in":[1e0,1,1.0,2.50]}}`, `{"priority":{"in":[1,2.5]}}`},
+		{`{"estimate":{"eq":1e21}}`, `{"estimate":{"eq":1e+21}}`},
+		{`{"title":{"eq":"a\u2028b"}}`, `{"title":{"eq":"a\u2028b"}}`},
+	}
+	for _, c := range cases {
+		got := string(Canonical(Normalize(mustJSON(t, c.in))))
+		if got != c.canon {
+			t.Errorf("%s:\n got %s\nwant %s", c.in, got, c.canon)
+		}
+	}
+	nfc, nfd := mustJSON(t, `{"title":{"eq":"caf\u00e9"}}`), mustJSON(t, `{"title":{"eq":"cafe\u0301"}}`)
+	if Hash(Normalize(nfc)) == Hash(Normalize(nfd)) {
+		t.Error("NFC and NFD text must stay distinct in the normal form")
+	}
+	if Hash(Normalize(mustJSON(t, `{"priority":{"eq":1}}`))) != Hash(Normalize(mustJSON(t, `{"priority":{"eq":1e0}}`))) {
+		t.Error("1 and 1e0 must hash equal")
+	}
+}

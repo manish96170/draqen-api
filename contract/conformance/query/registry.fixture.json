@@ -1,6 +1,6 @@
 {
   "note": "Generated from internal/filter by TestRegistryFixtureIsCurrent (set UPDATE_FIXTURE=1 to rewrite). Shape of a field entry: features/F07-filters-search-views.md 4.6. Bump registry_version through the code, never by hand.",
-  "registry_version": "6a2e5b47c4b8adc6.fcfb57b2a51b68cd.3bcc5441e2b48773",
+  "registry_version": "f732b29c2c1d2a4a.cdb5a0c961dbc476.c0bdfae0fb03cf20",
   "limits": {
     "max_depth": 6,
     "max_comparators": 50,
@@ -10,7 +10,6 @@
     "max_exists": 8,
     "max_to_one_joins": 3,
     "max_relation_depth": 4,
-    "max_string_len": 1024,
     "max_search_len": 500
   },
   "operators": {

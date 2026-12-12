@@ -15,6 +15,7 @@ import (
 type Deps struct {
 	DB   db.DB
 	Gate authz.Authorizer
+	Defs CustomFieldDefs // nil means NoCustomFields
 }
 
 // GetFilterRegistry is GET /v1/filters/registry (getFilterRegistry): the registry of one entity pruned for the viewer, with the ETag of
@@ -25,6 +26,7 @@ func GetFilterRegistry(d Deps) router.Handler {
 		if !e.Valid() {
 			return nil, apperr.Validation(apperr.FieldError{Path: "entity_type", Code: CodeBadValue, Message: "Unknown entity type."})
 		}
+		var defs []CustomFieldInfo
 		vc := Ctx{MemberType: string(r.Actor.MemberType)}
 		err := d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, _ db.Tx) error {
 			held := map[string]bool{}
@@ -38,14 +40,17 @@ func GetFilterRegistry(d Deps) router.Handler {
 			}
 			held[atomFinancial], held[atomSecurity] = fin.Allow, sec.Allow
 			vc.Has = func(a string) bool { return held[a] }
-			return nil
+			if d.Defs != nil {
+				defs, err = d.Defs.List(ctx, e)
+			}
+			return err
 		})
 		if err != nil {
 			return nil, err
 		}
-		reg, _ := BuildRegistry(vc, e)
+		reg, _ := BuildRegistry(vc, e, defs)
 		tag := ETag(reg)
-		h := http.Header{"Etag": {tag}}
+		h := http.Header{"Etag": {tag}, "Cache-Control": {"private"}, "Vary": {"Authorization, Cookie, X-Draqen-Workspace"}}
 		if matches(r.Header.Get("If-None-Match"), tag) {
 			return &router.Response{Status: http.StatusNotModified, Headers: h}, nil
 		}

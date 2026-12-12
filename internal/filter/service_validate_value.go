@@ -6,6 +6,7 @@ import (
 	"math"
 	"regexp"
 	"time"
+	"unicode/utf8"
 )
 
 var (
@@ -76,12 +77,8 @@ func (w *walker) text(fd Field, v any, p string) {
 		w.add(p, CodeBadValue, "a string is expected")
 		return
 	}
-	max := MaxStringLen
-	if fd.Type == TFTS {
-		max = MaxSearchLen
-	}
-	if len(s) > max {
-		w.add(p, CodeStringTooLong, "longer than %d bytes", max)
+	if fd.Type == TFTS && utf8.RuneCountInString(s) > MaxSearchLen {
+		w.add(p, CodeStringTooLong, "longer than %d characters", MaxSearchLen)
 	}
 }
 

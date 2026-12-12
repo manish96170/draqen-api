@@ -9,6 +9,7 @@ import (
 // scope is the registry a filter object is checked against: the entity registry (custom fields allowed when the entity has them) or
 // the sub registry of a relation.
 type scope struct {
+	path   string // relation path from the root, without and/or: the identity of a join
 	fields []Field
 	custom bool
 }
@@ -39,7 +40,7 @@ func Validate(ctx Ctx, e Entity, ast AST) (Normalized, []Problem) {
 		return Normalized{}, []Problem{{Path: "filter", Code: CodeTooLarge, Message: fmt.Sprintf("larger than %d bytes", MaxBytes)}}
 	}
 	w := &walker{ctx: ctx, joins: map[string]bool{}}
-	w.filter(scope{Registry(e), SupportsCustom(e)}, ast, "filter", 1, 0)
+	w.filter(scope{fields: Registry(e), custom: SupportsCustom(e)}, ast, "filter", 1, 0)
 	if w.cmp > MaxComparators {
 		w.add("filter", CodeTooManyCmp, "more than %d comparators", MaxComparators)
 	}

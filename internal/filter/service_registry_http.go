@@ -52,13 +52,13 @@ func Version(e Entity) string {
 
 // BuildRegistry returns the registry of e pruned for the viewer: a customer or guest sees only the customer_filterable fields, and a
 // field that needs an atom the viewer lacks is left out. ok is false for an unknown entity.
-func BuildRegistry(ctx Ctx, e Entity) (RegistryResponse, bool) {
+func BuildRegistry(ctx Ctx, e Entity, defs []CustomFieldInfo) (RegistryResponse, bool) {
 	if !e.Valid() {
 		return RegistryResponse{}, false
 	}
 	var fs []Field
 	aliases := map[string]string{}
-	for _, f := range Registry(e) {
+	for _, f := range append(Registry(e), customEntries(ctx, e, defs)...) {
 		if ctx.restricted() && !f.CustomerFilterable || f.RequiresAtom != nil && !ctx.holds(*f.RequiresAtom) {
 			continue
 		}
@@ -81,15 +81,32 @@ func usedOperators(fs []Field) map[string]OpInfo {
 	return out
 }
 
-// ETag is the strong validator of a pruned registry: the version plus a hash of the served field keys, so two viewer classes of one
-// registry version never share a validator.
-func ETag(r RegistryResponse) string {
-	keys := make([]string, len(r.Fields))
-	for i, f := range r.Fields {
-		keys[i] = f.Key
+// customEntries turns viewable definitions into `custom_fields.<key>` registry entries. Archived definitions, unknown types and every
+// definition for a customer or guest are left out.
+func customEntries(ctx Ctx, e Entity, defs []CustomFieldInfo) []Field {
+	if !SupportsCustom(e) || ctx.restricted() {
+		return nil
 	}
-	sort.Strings(keys)
-	b, _ := json.Marshal(keys)
+	var out []Field
+	for _, d := range defs {
+		if d.Archived {
+			continue
+		}
+		f, ok := customField(CustomPrefix+d.Key, d.Type)
+		if !ok {
+			continue
+		}
+		f.Values = append([]string(nil), d.Options...)
+		out = append(out, f)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
+}
+
+// ETag is the strong validator of a pruned registry: the version plus a hash of the served fields (custom ones included), so two
+// viewers with different registries never share a validator.
+func ETag(r RegistryResponse) string {
+	b, _ := json.Marshal(r.Fields)
 	sum := sha256.Sum256(b)
 	return `"` + r.RegistryVersion + "-" + hex.EncodeToString(sum[:4]) + `"`
 }
