@@ -5,34 +5,47 @@ import (
 	"testing"
 )
 
-const planningFragment = "planning-cycles-releases.yaml"
+// planningFragment is the designed fragment; planningVersionsFragment holds the six version operations built by F11-11 (no designed marker).
+const (
+	planningFragment         = "planning-cycles-releases.yaml"
+	planningVersionsFragment = "planning-versions.yaml"
+)
+
+var planningFragments = []string{planningFragment, planningVersionsFragment}
 
 func TestPlanningRedefinesNoSharedComponent(t *testing.T) {
-	doc := load(t, planningFragment)
-	comps, _ := doc["components"].(map[string]any)
-	schemas, _ := comps["schemas"].(map[string]any)
-	for _, name := range []string{"Problem", "PageInfo", "FilterAst", "Version", "VersionPage", "JobRef", "RichText", "PublishRequest", "PublishResult"} {
-		if _, bad := schemas[name]; bad {
-			t.Errorf("schema %s is owned elsewhere: use the reference or the renamed component", name)
+	for _, file := range planningFragments {
+		doc := load(t, file)
+		comps, _ := doc["components"].(map[string]any)
+		schemas, _ := comps["schemas"].(map[string]any)
+		for _, name := range []string{"Problem", "PageInfo", "FilterAst", "Version", "VersionPage", "JobRef", "RichText", "PublishRequest", "PublishResult"} {
+			if _, bad := schemas[name]; bad {
+				t.Errorf("%s: schema %s is owned elsewhere: use the reference or the renamed component", file, name)
+			}
+		}
+		for _, kind := range []string{"securitySchemes", "responses", "parameters"} {
+			if _, bad := comps[kind]; bad {
+				t.Errorf("%s: %s belong to _base.yaml and common.yaml", file, kind)
+			}
 		}
 	}
-	for _, kind := range []string{"securitySchemes", "responses", "parameters"} {
-		if _, bad := comps[kind]; bad {
-			t.Errorf("%s belong to _base.yaml and common.yaml", kind)
-		}
-	}
-	if doc["x-draqen-stability"] != "designed" {
+	if load(t, planningFragment)["x-draqen-stability"] != "designed" {
 		t.Error("x-draqen-stability must be designed until the handlers exist")
+	}
+	if load(t, planningVersionsFragment)["x-draqen-stability"] != nil {
+		t.Error("planning-versions.yaml has handlers: it carries no designed marker")
 	}
 }
 
 func planningOps(t *testing.T) map[string]map[string]any {
 	t.Helper()
 	ops := map[string]map[string]any{}
-	for p, item := range load(t, planningFragment)["paths"].(map[string]any) {
-		for _, m := range httpMethods {
-			if op, ok := item.(map[string]any)[m].(map[string]any); ok {
-				ops[m+" "+p] = op
+	for _, file := range planningFragments {
+		for p, item := range load(t, file)["paths"].(map[string]any) {
+			for _, m := range httpMethods {
+				if op, ok := item.(map[string]any)[m].(map[string]any); ok {
+					ops[m+" "+p] = op
+				}
 			}
 		}
 	}
@@ -69,10 +82,11 @@ func TestPlanningOperationsCarryTheExtensions(t *testing.T) {
 
 // Every string a client can send is bounded (maxLength, enum, const or format) and every array has maxItems.
 func TestPlanningRequestsAreBounded(t *testing.T) {
-	doc := load(t, planningFragment)
-	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
-	for name, s := range schemas {
-		planningWalk(t, name, s)
+	for _, file := range planningFragments {
+		schemas := load(t, file)["components"].(map[string]any)["schemas"].(map[string]any)
+		for name, s := range schemas {
+			planningWalk(t, name, s)
+		}
 	}
 	for where, op := range planningOps(t) {
 		params, _ := op["parameters"].([]any)
