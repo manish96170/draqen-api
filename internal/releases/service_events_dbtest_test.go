@@ -55,6 +55,29 @@ func TestServiceOnTheRealStoreAndEventUnit(t *testing.T) {
 		return err
 	})
 	run(func(ctx context.Context, tx db.Tx) error { return svc.Delete(ctx, tx, v.ID) })
+	types := outboxTypes(t, r)
+	want := []string{"release.created", "release.state_changed", "release.state_changed", "release.released", "release.state_changed", "release.updated", "release.deleted"}
+	if len(types) != len(want) {
+		t.Fatalf("outbox %v, want %v", types, want)
+	}
+	for i := range want {
+		if types[i] != want[i] {
+			t.Fatalf("outbox %v, want %v", types, want)
+		}
+	}
+	// an unknown id writes nothing
+	err := r.h.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
+		_, err := svc.Update(ctx, tx, uuid.New(), releases.UpdateInput{Name: ptr("x")})
+		return err
+	})
+	if !errors.Is(err, releases.ErrNotFound) {
+		t.Fatalf("unknown id: %v", err)
+	}
+}
+
+// outboxTypes reads the event types of the tenant in sync order as the owner (the app role has no grant on the outbox).
+func outboxTypes(t *testing.T, r *rig) []string {
+	t.Helper()
 	var types []string
 	cn := r.tdb.OwnerConn(t)
 	if _, err := cn.Exec(bg, "SELECT set_config('app.workspace_id', $1, false)", r.ws.String()); err != nil {
@@ -72,21 +95,5 @@ func TestServiceOnTheRealStoreAndEventUnit(t *testing.T) {
 		}
 		types = append(types, ty)
 	}
-	want := []string{"release.created", "release.state_changed", "release.state_changed", "release.released", "release.state_changed", "release.updated", "release.deleted"}
-	if len(types) != len(want) {
-		t.Fatalf("outbox %v, want %v", types, want)
-	}
-	for i := range want {
-		if types[i] != want[i] {
-			t.Fatalf("outbox %v, want %v", types, want)
-		}
-	}
-	// an unknown id writes nothing
-	err = r.h.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
-		_, err := svc.Update(ctx, tx, uuid.New(), releases.UpdateInput{Name: ptr("x")})
-		return err
-	})
-	if !errors.Is(err, releases.ErrNotFound) {
-		t.Fatalf("unknown id: %v", err)
-	}
+	return types
 }
