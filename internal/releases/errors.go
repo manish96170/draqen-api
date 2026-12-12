@@ -19,6 +19,8 @@ var (
 	ErrSyncedReadonly = errors.New("releases: synced_readonly")
 	// ErrScopeTarget: the team or project named by the scope does not exist in the workspace.
 	ErrScopeTarget = errors.New("releases: scope target not found")
+	// ErrNoCursorKey: the store has no (or a too short) cursor signing key.
+	ErrNoCursorKey = errors.New("releases: cursor key not configured")
 	// ErrBadCursor: the page cursor is not one this store issued.
 	ErrBadCursor = errors.New("releases: invalid cursor")
 	// ErrBadQuery: the list query is invalid (page size, state, kind).

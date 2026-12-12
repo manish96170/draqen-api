@@ -56,6 +56,8 @@ type Store interface {
 // allocation, lock order step 8); a caller reads it with SyncOf after the transaction committed.
 type Events interface {
 	Emit(ctx context.Context, tx db.Tx, ev events.Event) error
+	// AuditOnly writes the audit row of an action whose event cannot be staged (no ordering scope, see Versions.stage).
+	AuditOnly(ctx context.Context, tx db.Tx, a events.AuditRow) error
 }
 
 // Result is a written version.

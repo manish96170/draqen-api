@@ -67,7 +67,7 @@ func newRig(t *testing.T, tag string) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
-	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), t1: id(tag + "t1"), t2: id(tag + "t2"), tp: id(tag + "tp"), p1: id(tag + "p1"), p2: id(tag + "p2"), member: id(tag + "u"), itype: id(tag + "it"), level: id(tag + "sl"), tag: tag}
+	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), t1: id(tag + "t1"), t2: id(tag + "t2"), tp: id(tag + "tp"), p1: id(tag + "p1"), p2: id(tag + "p2"), member: id(tag + "u"), itype: id(tag + "it"), level: id(tag + "sl"), tag: tag, store: releases.PgStore{CursorKey: ck}}
 	actor := reqctx.Actor{WorkspaceID: r.ws, MemberType: "internal", ActorType: "system"}
 	r.ctx = clock.WithContext(reqctx.WithActor(bg, actor), clock.Fake(time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)))
 	rep := strings.NewReplacer(":WS:", r.ws.String(), ":T1:", r.t1.String(), ":T2:", r.t2.String(), ":TP:", r.tp.String(), ":P1:", r.p1.String(), ":P2:", r.p2.String(), ":IT:", id(tag+"it").String(), ":U:", r.member.String(), ":R:", id(tag+"role").String(), ":SL:", r.level.String(), ":WF:", id(tag+"wf").String(), ":ST1:", id(tag+"st1").String(), ":ST2:", id(tag+"st2").String(), ":ST3:", id(tag+"st3").String())

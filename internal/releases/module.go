@@ -15,6 +15,10 @@ func (unitEvents) Emit(ctx context.Context, tx db.Tx, ev events.Event) error {
 	return events.From(tx).Emit(ctx, ev)
 }
 
+func (unitEvents) AuditOnly(ctx context.Context, tx db.Tx, a events.AuditRow) error {
+	return events.From(tx).AuditOnly(ctx, a)
+}
+
 // SyncOf returns the sync id the transaction of tx allocated, 0 when it staged no event. Call it after the transaction committed.
 func SyncOf(tx db.Tx) int64 {
 	id, _ := events.From(tx).SyncID()
@@ -23,14 +27,17 @@ func SyncOf(tx db.Tx) int64 {
 
 // Module (name releases, as x-module in contract/planning-versions.yaml) registers the version handlers. The release artefact, notes and move
 // operations are still designed (contract/planning-cycles-releases.yaml) and have no handler.
-type Module struct{}
+type Module struct {
+	// CursorKey signs list cursors (at least MinCursorKey bytes). Without it the two list operations answer an internal error (fail closed).
+	CursorKey []byte
+}
 
 // Name is the module name.
 func (Module) Name() string { return "releases" }
 
 // Register binds each operation id to its handler.
-func (Module) Register(app *bootstrap.App) error {
-	svc := &Versions{Store: PgStore{}, Events: unitEvents{}, Vis: app.Visibility}
+func (m Module) Register(app *bootstrap.App) error {
+	svc := &Versions{Store: PgStore{CursorKey: m.CursorKey}, Events: unitEvents{}, Vis: app.Visibility}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
 	app.Router.Handle("listVersions", ListVersions(d))
 	app.Router.Handle("createVersion", CreateVersion(d))

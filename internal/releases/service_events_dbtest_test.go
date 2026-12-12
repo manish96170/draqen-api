@@ -65,6 +65,17 @@ func TestServiceOnTheRealStoreAndEventUnit(t *testing.T) {
 			t.Fatalf("outbox %v, want %v", types, want)
 		}
 	}
+	// workspace and project versions: written and audited, no outbox event (the catalogue orders by team)
+	for _, in := range []releases.CreateInput{{ScopeType: releases.ScopeWorkspace, Name: "w"}, {ScopeType: releases.ScopeProject, ProjectID: &r.p1, Name: "p"}} {
+		in := in
+		run(func(ctx context.Context, tx db.Tx) error { _, err := svc.Create(ctx, tx, in); return err })
+	}
+	if got := outboxTypes(t, r); len(got) != len(want) {
+		t.Fatalf("non-team versions staged events: %v", got)
+	}
+	if n := auditCount(t, r, "release.created"); n != 3 {
+		t.Fatalf("release.created audit rows %d, want 3 (team, workspace, project)", n)
+	}
 	// an unknown id writes nothing
 	err := r.h.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
 		_, err := svc.Update(ctx, tx, uuid.New(), releases.UpdateInput{Name: ptr("x")})
@@ -96,4 +107,17 @@ func outboxTypes(t *testing.T, r *rig) []string {
 		types = append(types, ty)
 	}
 	return types
+}
+
+func auditCount(t *testing.T, r *rig, action string) int {
+	t.Helper()
+	cn := r.tdb.OwnerConn(t)
+	if _, err := cn.Exec(bg, "SELECT set_config('app.workspace_id', $1, false)", r.ws.String()); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := cn.QueryRow(bg, "SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = $2", r.ws, action).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }

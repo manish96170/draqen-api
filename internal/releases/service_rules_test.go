@@ -66,10 +66,16 @@ func TestPrivateTeamVersionIsHidden(t *testing.T) {
 	}
 }
 
-func TestWorkspaceVersionEmitsNoEventYet(t *testing.T) {
+// Workspace and project versions are written and audited like team versions; their events wait for a catalogue ordering scope
+// (TestCatalogueOrdersReleaseEventsByTeam).
+func TestNonTeamVersionsAreWritten(t *testing.T) {
 	e := newEnv()
-	r, err := e.svc.Create(e.ctx, e.tx, releases.CreateInput{ScopeType: releases.ScopeWorkspace, Name: "ws"})
-	if err != nil || r.Version.ID == uuid.Nil || len(e.ev.Evs) != 0 {
-		t.Fatalf("workspace version: %v events %v", err, e.ev.types())
+	for _, in := range []releases.CreateInput{{ScopeType: releases.ScopeWorkspace, Name: "ws"}, {ScopeType: releases.ScopeProject, ProjectID: &projX, Name: "pj"}} {
+		if r, err := e.svc.Create(e.ctx, e.tx, in); err != nil || r.Version.ID == uuid.Nil {
+			t.Fatalf("%s: %v", in.ScopeType, err)
+		}
+		if len(e.ev.Evs) != 0 || e.ev.Audits[len(e.ev.Audits)-1] != "release.created" {
+			t.Fatalf("%s: events %v audits %v", in.ScopeType, e.ev.types(), e.ev.Audits)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package releases
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
@@ -37,7 +38,7 @@ func (f scopeFrag) Write(b *sqlb.Builder) string {
 
 // ListIssues pages the issues of one version, keyset by (issues.sort_key, id), under the viewer predicate of the actor (RULE-30): restricted,
 // private-team and customer-hidden issues never appear, whatever the version row says.
-func (PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in IssuesQuery) (Page[IssueRow], error) {
+func (st PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in IssuesQuery) (Page[IssueRow], error) {
 	n, err := pageSize(in.First)
 	if err != nil {
 		return Page[IssueRow]{}, err
@@ -45,7 +46,15 @@ func (PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.Comp
 	if in.Kind != KindFix && in.Kind != KindAffects {
 		return Page[IssueRow]{}, ErrBadQuery
 	}
-	cur, err := decodeCursor(in.After, listIssues)
+	if len(st.CursorKey) < MinCursorKey {
+		return Page[IssueRow]{}, ErrNoCursorKey
+	}
+	un := "-"
+	if in.Unresolved != nil {
+		un = strconv.FormatBool(*in.Unresolved)
+	}
+	bind := binding(actor.WorkspaceID, listIssues, in.VersionID.String(), string(in.Kind), un, actor.UserID.String())
+	cur, err := decodeCursor(st.CursorKey, in.After, bind)
 	if err != nil {
 		return Page[IssueRow]{}, err
 	}
@@ -80,7 +89,7 @@ func (PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.Comp
 	}
 	if k := len(page.Nodes); k > 0 {
 		last := page.Nodes[k-1]
-		page.EndCursor = encodeCursor(last.SortKey, last.ID, listIssues)
+		page.EndCursor = encodeCursor(st.CursorKey, last.SortKey, last.ID, bind)
 	}
 	return page, nil
 }

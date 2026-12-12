@@ -2,6 +2,7 @@ package releases
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,16 +12,22 @@ import (
 
 const listVersions = "versions"
 
+func uuidStr(u *uuid.UUID) string {
+	if u == nil {
+		return "-"
+	}
+	return u.String()
+}
+
 // List returns one keyset page ordered by (sort_key, id). It reads first+1 rows to know whether another page follows. Archived versions are
 // left out unless asked for (the contract's include_archived); a state filter naming archived does not need the flag.
-func (PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQuery) (Page[Version], error) {
+func (st PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQuery) (Page[Version], error) {
 	n, err := pageSize(in.First)
 	if err != nil {
 		return Page[Version]{}, err
 	}
-	cur, err := decodeCursor(in.After, listVersions)
-	if err != nil {
-		return Page[Version]{}, err
+	if len(st.CursorKey) < MinCursorKey {
+		return Page[Version]{}, ErrNoCursorKey
 	}
 	var states []string
 	archived := in.IncludeArchived
@@ -30,6 +37,12 @@ func (PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQuer
 		}
 		states = append(states, string(s))
 		archived = archived || s == StateArchived
+	}
+	bind := binding(ws, listVersions, uuidStr(in.TeamID), uuidStr(in.ProjectID), strings.Join(states, ","), strconv.FormatBool(archived),
+		strconv.Itoa(len(strings.TrimSpace(in.Q)))+":"+strings.TrimSpace(in.Q), uuidStr(in.Viewer))
+	cur, err := decodeCursor(st.CursorKey, in.After, bind)
+	if err != nil {
+		return Page[Version]{}, err
 	}
 	var key *string
 	var id *uuid.UUID
@@ -57,7 +70,7 @@ func (PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQuer
 	}
 	if k := len(page.Nodes); k > 0 {
 		last := page.Nodes[k-1]
-		page.EndCursor = encodeCursor(last.SortKey, last.ID, listVersions)
+		page.EndCursor = encodeCursor(st.CursorKey, last.SortKey, last.ID, bind)
 	}
 	return page, nil
 }
