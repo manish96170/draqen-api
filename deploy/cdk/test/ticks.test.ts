@@ -38,14 +38,23 @@ describe('tick schedules', () => {
     const all = TICK_SCHEDULES.flatMap((s) => s.ticks);
     expect(new Set(all).size).toBe(all.length);
     for (const name of ['tick-jobs', 'tick-synthetic', 'tick-expiry-security', 'tick-expiry-content']) expect(all.filter((x) => x === name)).toHaveLength(1);
-    expect(all).toHaveLength(34);
+    expect(all).toHaveLength(24);
   });
 
   it('files.reap_orphans is absent from tick-daily-0330 (and from every schedule)', () => {
     const daily = TICK_SCHEDULES.find((s) => s.name === 'tick-daily-0330');
     expect(daily?.ticks).not.toContain('files.reap_orphans');
     expect(TICK_SCHEDULES.flatMap((s) => s.ticks)).not.toContain('files.reap_orphans');
-    expect(daily?.ticks).toHaveLength(7);
+    expect(daily?.ticks).toEqual(['tick-daily-0330']);
+  });
+
+  it('only tick-* names travel in ticks: no job kind (dotted name) is in any schedule or in the golden payloads', () => {
+    for (const n of TICK_SCHEDULES.flatMap((s) => s.ticks)) expect(n).toMatch(/^tick-[a-z0-9-]+$/);
+    const golden = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'testdata', 'ticks', 'schedules.json'), 'utf8');
+    for (const kind of JOB_KINDS_NOT_IN_PAYLOAD) {
+      expect(golden).not.toContain(kind);
+      expect(schedules.map((s) => String(s.Properties.Target.Input)).join()).not.toContain(kind);
+    }
   });
 
   it('the payload has the TickEvent fields schedule, ticks and due and lists the ticks of its schedule', () => {
@@ -91,6 +100,14 @@ describe('tick schedules', () => {
 });
 
 // testdata/ticks/schedules.json is read by the Go test internal/platform/adapters (eventbridge_golden_test.go). Run jest with UPDATE_GOLDEN=1 to rewrite it.
+// Job kinds that the docs name next to the schedules. They are run by a tick (from job_schedules or by the batch tick), so they never travel in `ticks`.
+// jobs-and-schedulers 4.13 and 5 and F27 6.4 list them; the tick that runs each one is derived from those documents, not stated by the owner.
+const JOB_KINDS_NOT_IN_PAYLOAD = [
+  'system.daily', 'system.idempotency_purge', 'system.partitions', 'system.retention', 'system.change_log_purge', 'notifications.purge',
+  'usage.rollover', 'usage.storage_recompute', 'notifications.reconcile_counters', 'issues.reconcile_rollups', 'license.verify',
+  'issues.purge_trash', 'issues.expire_drafts', 'issues.thin_text_versions', 'files.reap_orphans',
+];
+
 describe('schedule golden file', () => {
   it('equals the synthesized schedules', () => {
     const file = path.join(__dirname, '..', '..', '..', 'testdata', 'ticks', 'schedules.json');
@@ -118,8 +135,8 @@ describe('ticks equal the documents', () => {
       '10m': 1,
       '15m': 1,
       '1h': 3,
-      'daily-0200': 5,
-      'daily-0330': 7,
+      'daily-0200': 1,
+      'daily-0330': 1,
       weekly: 1,
     } as Record<string, number>;
   })();
@@ -136,14 +153,13 @@ describe('ticks equal the documents', () => {
     expect([...go.matchAll(/Tick(?:Outbox|Jobs)\s*=\s*"([a-z-]+)"/g)]).toHaveLength(2);
   });
 
-  it('every per-record tick of events.md section 6 is scheduled (tick-expiry is split in two, tick-integrations in two, tick-daily is system.daily)', () => {
+  it('every per-record tick of events.md section 6 is scheduled (tick-expiry is split in two, tick-integrations in two)', () => {
     const md = fs.readFileSync(path.join(repo, 'catalogs-snapshot/events.md'), 'utf8');
     const sec = md.slice(md.indexOf('## 6. Scheduled and timer events'), md.indexOf('## 7.'));
     const mdTicks = [...sec.matchAll(/^\| `(tick-[a-z-]+)` \|/gm)].map((m) => m[1]);
     const alias: Record<string, string[]> = {
       'tick-expiry': ['tick-expiry-security', 'tick-expiry-content'],
       'tick-integrations': ['tick-integrations-imap', 'tick-integrations-health'],
-      'tick-daily': ['system.daily'],
     };
     const scheduled = new Set(TICK_SCHEDULES.flatMap((s) => s.ticks));
     expect(mdTicks.length).toBeGreaterThan(15);
