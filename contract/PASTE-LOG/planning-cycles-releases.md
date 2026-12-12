@@ -49,3 +49,13 @@ Not done (OPEN):
 - No handler contract tests (`internal/cycles`, `internal/releases`) and no `testdata/f11/*.json` fixtures (separate parts of F11-19); no mock server fixtures in `draqen-ui`; no `contract/examples/planning-cycles-releases`.
 - No Go or TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`). `redocly lint` was not run (not in the repo tooling).
 - The F07-U01 and F09-01 branches (not on `main` yet) were merged into a throwaway scratch branch with this fragment: `contract merge --check`, `dq gen --check` and the contract and tool tests passed with no path, operationId or component clash. Re-run after they land.
+
+## Version operations split into planning-versions.yaml (F11-11, 2026-12-12)
+
+| Change | Why |
+|---|---|
+| `listVersions`, `createVersion`, `getPlanningVersion`, `updateVersion`, `deleteVersion`, `listVersionIssues` and the schemas `PlanningVersionState`, `PlanningVersionScopeType`, `PlanningVersion`, `PlanningVersionResult`, `PlanningVersionPage`, `PlanningVersionCreate`, `PlanningVersionPatch`, `PlanningVersionIssuesPage` moved to `planning-versions.yaml` (no `x-draqen-stability: designed` marker). `planning-cycles-releases.yaml` keeps the other 27 operations, still designed, and `moveUnresolvedIssues` (F11-13) | The marker is per file and the router refuses to mount a route without a handler (same split as `issue-views-display.yaml`, api #180). The six operations now have handlers in `internal/releases`. The merge module name of the moved operations is `planning-versions`; `x-module: releases` is set so the generated routes keep module `releases` |
+| `planning-cycles-releases.yaml` refers to the moved `PlanningVersionScopeType` (`getPipelineUsage`) and `planning-versions.yaml` to `PlanningJobRef` through file references | Components stay one global namespace |
+| `x-idempotent: true` became `claim-only` on `createVersion` and `updateVersion`; an `example` was added to the `{id}` path parameters and to the create and patch bodies | `claim-only`: the key prevents a second write, replaying the body needs the `IdemStoreBody` wiring in boot (platform, not this unit), as for `putViewMeDisplay`. The examples feed the conformance run (`internal/releases/handler_conformance_test.go`) |
+
+Reading of `updateVersion` (owner decision A3 lists both atoms, mode `all`): the handler asks `version.manage` for name, description, dates and order and `release.manage` for `state` and `move_unresolved_to`, both when the body has both kinds. OPEN (owner): `filter` on `listVersionIssues` (filter AST) and `move_unresolved_to` on `updateVersion` answer 400 until the filter parser (F07) and F11-13 land; `hidden_count` is not returned.
