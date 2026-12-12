@@ -7,7 +7,7 @@ import { DraqenConfig } from '../config/schema';
 import { resourceName } from '../shared/naming';
 
 export interface NatInstanceProps {
-  readonly config: Pick<DraqenConfig, 'name'>;
+  readonly config: Pick<DraqenConfig, 'name' | 'primaryRegion'> & { readonly natAmi?: string };
   readonly vpc: ec2.IVpc;
   readonly securityGroup: ec2.ISecurityGroup;
   readonly publicSubnets: ec2.SubnetSelection;
@@ -42,7 +42,10 @@ export class NatInstance extends Construct {
 
     const lt = new ec2.LaunchTemplate(this, 'Template', {
       launchTemplateName: resourceName(config, 'nat'),
-      machineImage: ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 }),
+      // Pinned (natAmi) or the SSM parameter, which CloudFormation resolves on every deploy: an unpinned stack can replace the NAT with a newer AMI.
+      machineImage: config.natAmi
+        ? ec2.MachineImage.genericLinux({ [config.primaryRegion]: config.natAmi })
+        : ec2.MachineImage.latestAmazonLinux2023({ cpuType: ec2.AmazonLinuxCpuType.ARM_64 }),
       instanceType: ec2.InstanceType.of(ec2.InstanceClass.T4G, ec2.InstanceSize.NANO),
       requireImdsv2: true,
       securityGroup: props.securityGroup,
@@ -102,7 +105,8 @@ export class NatInstance extends Construct {
     const tables = props.routeTables.map((rt) => rt.routeTableId).join(' ');
     ud.addCommands(
       'set -euo pipefail',
-      'dnf install -y iptables-services',
+      // AL2023 uses the nftables backend: iptables-nft provides the iptables command, iptables-services the save and boot restore.
+      'dnf install -y iptables-nft iptables-services',
       "echo 'net.ipv4.ip_forward = 1' > /etc/sysctl.d/90-nat.conf",
       'sysctl --system',
       // Masquerade on the primary interface; saved so a reboot of the same instance keeps it.

@@ -3,7 +3,7 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import { Construct } from 'constructs';
 import { DraqenConfig } from '../config/schema';
 import { NatInstance } from '../constructs/nat-instance';
-import { SecurityGroups } from '../constructs/security-groups';
+import { PrivateEgressAcl, SecurityGroups } from '../constructs/security-groups';
 import { VpcEndpoints } from '../constructs/vpc-endpoints';
 import { resourceName } from '../shared/naming';
 import { standardTags } from '../shared/tags';
@@ -24,6 +24,7 @@ export class Network extends Construct {
   public readonly securityGroups: SecurityGroups;
   public readonly endpoints: VpcEndpoints;
   public readonly nat: NatInstance;
+  public readonly appAcl: PrivateEgressAcl;
 
   constructor(scope: Construct, id: string, props: NetworkProps) {
     super(scope, id);
@@ -46,6 +47,7 @@ export class Network extends Construct {
 
     this.endpoints = new VpcEndpoints(this, 'Endpoints', { vpc: this.vpc, subnetGroupNames: [TIER_APP, TIER_DATA] });
     this.securityGroups = new SecurityGroups(this, 'SecurityGroups', { config, vpc: this.vpc, appSubnets: { subnetGroupName: TIER_APP }, tags });
+    this.appAcl = new PrivateEgressAcl(this, 'AppAcl', { config, vpc: this.vpc, appSubnets: { subnetGroupName: TIER_APP }, dataSubnets: { subnetGroupName: TIER_DATA }, tags });
     this.nat = new NatInstance(this, 'Nat', {
       config,
       vpc: this.vpc,

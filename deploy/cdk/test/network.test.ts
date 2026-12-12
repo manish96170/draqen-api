@@ -234,3 +234,82 @@ describe('skipped without a VPC (dbAccess neon)', () => {
     expect(all.filter((x) => x === 'AWS::AutoScaling::AutoScalingGroup')).toHaveLength(1);
   });
 });
+
+describe('private-egress network ACL (F27 10.4)', () => {
+  const t = build();
+  const entries = () => res(t, 'AWS::EC2::NetworkAclEntry').map(([, e]) => e.Properties);
+  const row = (egress: boolean, n: number) => entries().find((e) => e.Egress === egress && e.RuleNumber === n);
+
+  it('is associated with the two private-egress subnets only', () => {
+    t.resourceCountIs('AWS::EC2::NetworkAcl', 1);
+    const assoc = res(t, 'AWS::EC2::SubnetNetworkAclAssociation');
+    expect(assoc).toHaveLength(2);
+    const tiers = assoc.map(([, a]) => tierOf(res(t, 'AWS::EC2::Subnet').find(([id]) => id === ref(a.Properties.SubnetId))![1]));
+    expect(tiers).toEqual(['private-egress', 'private-egress']);
+    t.hasResourceProperties('AWS::EC2::NetworkAcl', { Tags: Match.arrayWith([{ Key: 'Name', Value: 'dq-dev-app-acl' }]) });
+  });
+
+  it('has exactly these entries, with rule number, cidr, action, protocol and ports', () => {
+    const dataCidrs = res(t, 'AWS::EC2::Subnet').filter(([, s]) => tierOf(s) === 'isolated').map(([, s]) => s.Properties.CidrBlock).sort();
+    expect(dataCidrs).toHaveLength(2);
+    const shape = entries().map((e) => [e.Egress ? 'out' : 'in', e.RuleNumber, e.CidrBlock, e.RuleAction, e.Protocol, e.PortRange?.From ?? null, e.PortRange?.To ?? null]);
+    const exp: any[] = [];
+    [0, 1].forEach((i) => {
+      exp.push(['out', 100 + i, dataCidrs[i], 'allow', 6, 5432, 5432]);
+      exp.push(['out', 110 + i, dataCidrs[i], 'deny', -1, null, null]);
+    });
+    exp.push(['out', 120, '169.254.0.0/16', 'deny', -1, null, null]);
+    [443, 465, 587, 993].forEach((p, i) => {
+      exp.push(['out', 130 + i, '10.0.0.0/20', 'allow', 6, p, p]);
+      exp.push(['out', 200 + i, '0.0.0.0/0', 'allow', 6, p, p]);
+    });
+    ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'].forEach((c, i) => {
+      exp.push(['out', 140 + i, c, 'deny', -1, null, null]);
+      exp.push(['in', 110 + i, c, 'deny', -1, null, null]);
+    });
+    exp.push(['in', 100, '10.0.0.0/20', 'allow', 6, 1024, 65535]);
+    exp.push(['in', 200, '0.0.0.0/0', 'allow', 6, 1024, 65535]);
+    const key = (a: any[]) => JSON.stringify(a);
+    expect(shape.map(key).sort()).toEqual(exp.map(key).sort());
+  });
+
+  it('PostgreSQL is allowed to the isolated subnets only on 5432, and everything else to them is denied first', () => {
+    for (const i of [0, 1]) {
+      expect(row(true, 100 + i)).toMatchObject({ RuleAction: 'allow', PortRange: { From: 5432, To: 5432 } });
+      expect(row(true, 110 + i)).toMatchObject({ RuleAction: 'deny', Protocol: -1 });
+    }
+  });
+
+  it('every RFC 1918 range and link-local is denied outbound, and RFC 1918 inbound', () => {
+    for (const c of ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']) {
+      expect(entries().filter((e) => e.CidrBlock === c && e.RuleAction === 'deny').map((e) => e.Egress).sort()).toEqual([false, true]);
+    }
+    expect(entries().some((e) => e.CidrBlock === '169.254.0.0/16' && e.Egress && e.RuleAction === 'deny')).toBe(true);
+  });
+
+  it('no allow rule reaches RFC 1918 outside the VPC or link-local, and every deny precedes the internet allows', () => {
+    const inVpc = (c: string) => c === '10.0.0.0/20' || /^10\.0\.\d+\.0\/2\d$/.test(c);
+    for (const e of entries().filter((x) => x.RuleAction === 'allow')) {
+      expect(e.CidrBlock).not.toMatch(/^(169\.254|172\.|192\.168)/);
+      if (e.CidrBlock.startsWith('10.')) expect(inVpc(e.CidrBlock)).toBe(true);
+    }
+    const out = entries().filter((e) => e.Egress);
+    const firstInternet = Math.min(...out.filter((e) => e.CidrBlock === '0.0.0.0/0').map((e) => e.RuleNumber));
+    for (const e of out.filter((x) => x.RuleAction === 'deny')) expect(e.RuleNumber).toBeLessThan(firstInternet);
+  });
+});
+
+describe('NAT AMI pin and bootstrap', () => {
+  it('default resolves the AL2023 arm64 SSM parameter; natAmi pins the image and removes the lookup', () => {
+    const def = build().toJSON();
+    expect(Object.keys(def.Parameters ?? {}).join()).toContain('SsmParameterValue');
+    const pinned = build({ natAmi: 'ami-0123456789abcdef0' });
+    expect(Object.keys(pinned.toJSON().Parameters ?? {}).filter((k) => k.includes('SsmParameterValue'))).toEqual([]);
+    expect(Object.values(pinned.findResources('AWS::EC2::LaunchTemplate'))[0].Properties.LaunchTemplateData.ImageId).toBe('ami-0123456789abcdef0');
+  });
+
+  it('user data installs the nft-backed iptables and the persistence service on AL2023', () => {
+    const ud = flat(Object.values(build().findResources('AWS::EC2::LaunchTemplate'))[0].Properties.LaunchTemplateData.UserData);
+    expect(ud).toContain('dnf install -y iptables-nft iptables-services');
+  });
+});

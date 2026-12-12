@@ -65,6 +65,8 @@ export const configSchema = z
     // RULE-14: a NAT instance with neon (fixed egress IP) must be asked for explicitly.
     forceVpc: z.boolean().default(false),
     vpcCidr: z.string().default(DEFAULT_VPC_CIDR),
+    // Pins the NAT instance AMI (an arm64 image of Amazon Linux 2023 in primaryRegion). Unset: the latest AL2023 arm64 SSM parameter, resolved at deploy time.
+    natAmi: z.string().regex(/^ami-[0-9a-f]{8}(?:[0-9a-f]{9})?$/, 'must be an AMI id such as ami-0123456789abcdef0').optional(),
   })
   .superRefine((c, ctx) => {
     const bad = vpcCidrProblem(c.vpcCidr);

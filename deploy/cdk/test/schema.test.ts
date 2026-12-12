@@ -113,6 +113,12 @@ describe('network keys', () => {
     expect(() => parseConfig({ ...ok2, ...extra }, 't')).toThrow(needle);
   });
 
+  it('natAmi is optional and must be an AMI id', () => {
+    expect(parseConfig(ok2, 't').natAmi).toBeUndefined();
+    expect(parseConfig({ ...ok2, natAmi: 'ami-0123456789abcdef0' }, 't').natAmi).toBe('ami-0123456789abcdef0');
+    for (const bad of ['ami-xyz', 'i-0123456789abcdef0', 'ami-0123456789abcdef0; rm']) expect(() => parseConfig({ ...ok2, natAmi: bad }, 't')).toThrow('natAmi');
+  });
+
   it('accepts the three private ranges', () => {
     for (const c of ['10.8.16.0/20', '172.16.0.0/16', '192.168.0.0/20']) expect(parseConfig({ ...ok2, vpcCidr: c }, 't').vpcCidr).toBe(c);
   });
