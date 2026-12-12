@@ -19,7 +19,7 @@ var planningTenant = strings.Fields(`projects project_teams project_members proj
  release_pipelines share_links saved_views saved_view_versions saved_view_shares saved_view_subscriptions saved_view_subscription_seen saved_view_pins saved_view_user_state favorites favorite_folders
  recent_items recent_searches dashboards dashboard_widgets dashboard_shares dashboard_schedules dashboard_schedule_runs dashboard_role_templates daily_issue_stats daily_issue_stats_team
  daily_issue_stats_by_label daily_issue_stats_by_customer sla_stats_daily daily_time_stats analytics_watermarks analytics_cache daily_issue_level_counts documents document_versions document_comments
- document_templates document_links doc_updates doc_snapshots doc_rooms collab_connections kb_sites kb_translation_groups kb_categories kb_articles kb_article_versions kb_audience_scopes kb_feedback
+ document_templates document_links doc_updates doc_snapshots doc_rooms collab_connections collab_chunks kb_sites kb_translation_groups kb_categories kb_articles kb_article_versions kb_audience_scopes kb_feedback
  kb_search_log kb_deflections kb_article_stats_daily kb_daily_stats`)
 
 func init() {
@@ -35,4 +35,6 @@ func init() {
 		seedPlans[k] = plan{sql: strings.TrimSpace(planningPlans[n]), owner: true, why: "foreign keys, checks and triggers need coherent parents: the rows come from the planning prerequisite of the owner step (F10-92)"}
 		approvals["seedPlan:"+k] = approval{secOwner, review, "", func(_ context.Context, _ env, tabs []table) error { _, err := find(tabs, k); return err }}
 	}
+	exempt["public.collab_tickets_used"] = "replay guard of the 30 second collab ticket (data-model 04 13.10, F12-U01): the key is a random 128-bit JWT id, no tenant column, no privilege for any runtime role until the collab function role is decided"
+	approvals["exempt:public.collab_tickets_used"] = approval{secOwner, review, "expires_at:timestamptz,jti:text", plainRegistry("public.collab_tickets_used")}
 }
