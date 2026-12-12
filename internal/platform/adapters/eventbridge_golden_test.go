@@ -39,6 +39,9 @@ func loadFeatureOwned(t *testing.T) map[string]bool {
 			t.Fatalf("%s listed twice", r.Name)
 		}
 		m[r.Name] = true
+		if !strings.HasPrefix(r.Name, "tick-") || strings.Contains(r.Name, ".") {
+			t.Fatalf("%s: only tick-* names may be listed, job kinds are not ticks", r.Name)
+		}
 		switch {
 		case strings.HasPrefix(r.Source, "events.md"):
 			// verified automatically: the name occurs literally in the vendored catalogue
@@ -83,6 +86,9 @@ func TestCDKScheduleGolden(t *testing.T) {
 			t.Fatalf("%s: %v", g.Name, err)
 		}
 		for _, n := range names {
+			if !strings.HasPrefix(n, "tick-") || strings.Contains(n, ".") {
+				t.Fatalf("%s: %q is not a tick-* name (job kinds do not travel in ticks)", g.Name, n)
+			}
 			if seen[n] {
 				t.Fatalf("tick %s in two schedules", n)
 			}
