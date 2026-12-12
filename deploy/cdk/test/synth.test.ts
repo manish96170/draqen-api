@@ -24,11 +24,11 @@ function synth(cs: DraqenConfig[]) {
 const names = (cs: DraqenConfig[]) => synth(cs).asm.stacks.map((s) => s.stackName).sort();
 
 describe('synth', () => {
-  it('produces empty stacks named dq-<env>-* with no resources', () => {
+  it('produces stacks named dq-<env>-*, empty except the security stack', () => {
     const { asm } = synth(configs({ env: 'dev' }));
     expect(asm.stacks.map((s) => s.stackName).sort()).toEqual(['dq-dev-compute', 'dq-dev-data', 'dq-dev-security']);
     for (const s of asm.stacks) {
-      expect(Object.keys(s.template.Resources ?? {})).toEqual([]);
+      if (!s.stackName.endsWith('-security')) expect(Object.keys(s.template.Resources ?? {})).toEqual([]);
       expect(s.tags).toMatchObject({ 'dq:app': 'draqen', 'dq:env': 'dev', 'dq:stage': 'dev', 'dq:layout': 'split', owner: 'draqen' });
     }
   });
