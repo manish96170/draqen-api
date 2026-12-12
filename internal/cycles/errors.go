@@ -13,6 +13,8 @@ var (
 	ErrNumberTaken = errors.New("cycles: number taken")
 	// ErrBadCursor: the page cursor is not one this repo issued.
 	ErrBadCursor = errors.New("cycles: invalid cursor")
+	// ErrNoCursorKey: the store has no (or a too short) cursor signing key.
+	ErrNoCursorKey = errors.New("cycles: cursor key not configured")
 	// ErrBadQuery: the list query is invalid (page size, state, order).
 	ErrBadQuery = errors.New("cycles: invalid list query")
 )

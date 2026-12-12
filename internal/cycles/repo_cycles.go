@@ -12,8 +12,12 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// PgStore implements Store over the cycles table.
-type PgStore struct{}
+// MinCursorKey is the shortest accepted cursor signing key in bytes.
+const MinCursorKey = 32
+
+// PgStore implements Store over the cycles table. CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process,
+// from the deployment's secret store); List fails closed with ErrNoCursorKey without it.
+type PgStore struct{ CursorKey []byte }
 
 var _ Store = PgStore{}
 
