@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const STAGES = ['dev', 'staging', 'prod'] as const;
 export const STACK_LAYOUTS = ['split', 'single'] as const;
+export const BACKUP_PROFILES = ['standard', 'ha'] as const;
 export const KMS_MODES = ['cmk', 'aws-managed'] as const;
 
 export const DB_ACCESS = ['neon', 'rds', 'rds-proxy'] as const;
@@ -12,6 +13,7 @@ export type Stage = (typeof STAGES)[number];
 export type StackLayout = (typeof STACK_LAYOUTS)[number];
 export type DbAccess = (typeof DB_ACCESS)[number];
 export type NetworkMode = (typeof NETWORK_MODES)[number];
+export type BackupProfile = (typeof BACKUP_PROFILES)[number];
 export type KmsMode = (typeof KMS_MODES)[number];
 
 export const NAME_RE = /^[a-z](?:[a-z0-9-]{0,18}[a-z0-9])?$/;
@@ -65,6 +67,13 @@ export const configSchema = z
     // RULE-14: a NAT instance with neon (fixed egress IP) must be asked for explicitly.
     forceVpc: z.boolean().default(false),
     vpcCidr: z.string().default(DEFAULT_VPC_CIDR),
+    // RDS settings (F27 section 4.2), used only with dbAccess rds and rds-proxy. Unset: t4g.small, 50 GB, standard, 40 (defaults live in lib/constructs/db-access.ts).
+    dbInstanceClass: z.string().regex(/^(?:db\.)?[a-z][a-z0-9]*\.[a-z0-9]+$/, 'must be an instance class such as t4g.small').optional(),
+    dbStorageGb: z.number().int().min(20).max(4000).optional(),
+    // standard: single-AZ, backups 7 d. ha: Multi-AZ, backups 14 d (F27 11.1).
+    backupProfile: z.enum(BACKUP_PROFILES).optional(),
+    // Reserved concurrency of the api function: an input of the connection budget check (F27 10.3).
+    apiReservedConcurrency: z.number().int().min(1).max(1000).optional(),
     // Pins the NAT instance AMI (an arm64 image of Amazon Linux 2023 in primaryRegion). Unset: the latest AL2023 arm64 SSM parameter, resolved at deploy time.
     natAmi: z.string().regex(/^ami-[0-9a-f]{8}(?:[0-9a-f]{9})?$/, 'must be an AMI id such as ami-0123456789abcdef0').optional(),
   })
