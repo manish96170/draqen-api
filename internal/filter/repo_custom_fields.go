@@ -14,7 +14,9 @@ import (
 const atomFieldViewAll = "field.*.view"
 
 // sqlCustomDefs lists the live, filterable definitions of one entity in the tenant transaction (RLS scopes the workspace; the predicate
-// is explicit as well). A definition a workspace-level field_configs layer hides (is_visible = false) is left out. Options are the
+// is explicit as well). A definition with a live explicit deny row of its concrete atom `field.<key>.view` (any role, any scope) is left out:
+// F07 4.6 and permissions 1.6 make a deny on any candidate win, and the Authorizer facade takes only constant atoms (authzlint atom-const),
+// so the concrete atom cannot be asked per key. Ignoring which roles the viewer holds can only hide more, never less. A definition a workspace-level field_configs layer hides (is_visible = false) is left out. Options are the
 // live option keys in sort order. Order is (sort_key, key), both unique-ish and "C" collated, so it is deterministic.
 const sqlCustomDefs = `-- name: FilterCustomDefs :many
 SELECT d.key, d.type, d.archived_at IS NOT NULL,
@@ -25,11 +27,13 @@ WHERE d.workspace_id = $1 AND d.entity_type = $2 AND d.archived_at IS NULL AND d
   AND d.type IN ('text', 'url', 'number', 'date', 'checkbox', 'select', 'multiselect', 'user', 'multiuser', 'issue_ref')
   AND NOT EXISTS (SELECT 1 FROM field_configs c WHERE c.workspace_id = d.workspace_id AND c.custom_field_id = d.id
                    AND c.team_id IS NULL AND c.issue_type_id IS NULL AND c.is_visible = false)
+  AND NOT EXISTS (SELECT 1 FROM role_permissions p WHERE p.workspace_id = d.workspace_id AND p.effect = 'deny'
+                   AND p.orphaned_at IS NULL AND p.permission = 'field.' || d.key || '.view')
 ORDER BY d.sort_key, d.key`
 
 // PgCustomFields is the production CustomFieldDefs. It evaluates the strictest subset of the F06 view rule that exists today: only
 // internal members who hold field.*.view see definitions; customers and guests see none (Validate refuses custom fields for them
-// anyway). Key-specific denials of `field.<key>.view` are NOT evaluated (see the PR notes); anything that cannot be evaluated fails
+// anyway). A definition with an explicit concrete deny row is omitted for every viewer (see sqlCustomDefs); anything that cannot be evaluated fails
 // closed to an empty list.
 type PgCustomFields struct{ Gate authz.Authorizer }
 

@@ -75,14 +75,14 @@ func keysOf(l []filter.CustomFieldInfo) string {
 func TestPgCustomFieldsInternal(t *testing.T) {
 	r := newRig(t)
 	got := r.list(t, r.ws, "internal", filter.EntityIssue)
-	if keysOf(got) != "a_score,b_area" {
-		t.Fatalf("keys %s (archived, hidden and file fields must be dropped, order by sort_key)", keysOf(got))
+	if keysOf(got) != "a_score,b_area,e_edit" {
+		t.Fatalf("keys %s (archived, hidden, file and concretely denied fields must be dropped, order by sort_key)", keysOf(got))
 	}
 	if strings.Join(got[1].Options, ",") != "one,two" {
 		t.Errorf("options %v", got[1].Options)
 	}
 	for i := 0; i < 3; i++ {
-		if keysOf(r.list(t, r.ws, "internal", filter.EntityIssue)) != "a_score,b_area" {
+		if keysOf(r.list(t, r.ws, "internal", filter.EntityIssue)) != "a_score,b_area,e_edit" {
 			t.Fatal("order not deterministic")
 		}
 	}
@@ -96,10 +96,10 @@ func TestPgCustomFieldsInternal(t *testing.T) {
 
 func TestPgCustomFieldsRLSIsolation(t *testing.T) {
 	r := newRig(t)
-	if keysOf(r.list(t, r.ws2, "internal", filter.EntityIssue)) != "z_other,b_area" {
+	if keysOf(r.list(t, r.ws2, "internal", filter.EntityIssue)) != "z_other,b_area,e_edit" {
 		t.Fatalf("workspace 2: %s", keysOf(r.list(t, r.ws2, "internal", filter.EntityIssue)))
 	}
-	if keysOf(r.list(t, r.ws, "internal", filter.EntityIssue)) != "a_score,b_area" {
+	if keysOf(r.list(t, r.ws, "internal", filter.EntityIssue)) != "a_score,b_area,e_edit" {
 		t.Fatal("workspace 1 changed")
 	}
 }
@@ -142,8 +142,20 @@ func TestRegistryEndToEndListsSeededField(t *testing.T) {
 		for _, f := range reg.Fields {
 			got[f.Key] = true
 		}
-		if got["custom_fields.a_score"] != want || got["custom_fields.b_area"] != want || got["custom_fields.x_old"] || got["custom_fields.h_hidden"] {
+		if got["custom_fields.a_score"] != want || got["custom_fields.b_area"] != want || got["custom_fields.x_old"] || got["custom_fields.s_secret"] || got["custom_fields.h_hidden"] {
 			t.Errorf("%s: custom entries wrong: %v", mt, got)
 		}
+	}
+}
+
+func TestPgCustomFieldsConcreteDenyWinsOverWildcardAllow(t *testing.T) {
+	r := newRig(t)
+	for _, c := range r.list(t, r.ws, "internal", filter.EntityIssue) {
+		if c.Key == "s_secret" {
+			t.Fatal("field.s_secret.view is denied but the definition is listed")
+		}
+	}
+	if !strings.Contains(keysOf(r.list(t, r.ws, "internal", filter.EntityIssue)), "a_score") {
+		t.Fatal("other fields must stay")
 	}
 }
