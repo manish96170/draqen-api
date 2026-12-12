@@ -70,6 +70,10 @@ new PartitionTickSchedule(this, 'PartitionTick', {
 
 The payload is `{"tick":"tick-partitions-create","due":"<aws.scheduler.scheduled-time>"}`; the scheduler fills `due` with the slot time (RFC 3339, UTC), which is what `adapters.ParseTick` requires. Only tests use the construct today (stub function). The stack wiring waits for the F27 Lambda unit that defines the migrate function.
 
+### Messaging stack (`lib/stacks/messaging-stack.ts`, F27-I08)
+
+Stack `dq-<env>-messaging` (inside `dq-<env>-all` with the single layout): 22 queues and DLQs (`QueuePair`, SSE-SQS so no KMS key is needed, TLS only, 4 days, DLQ 14 days, redrive 5 or 3, visibility timeout max(spec, function timeout)), `events-audit-siem.fifo` when `siemSink` is set, schedule group `dq-<env>` with the eight tick schedules (`TickSchedules`), and the scheduler DLQ `dq-<env>-scheduler-dlq`. The tables are `lib/config/queues.ts` and `lib/config/ticks.ts`; `test/queues.test.ts` compares them with `catalogs-snapshot/events.md` and the Go sources, so they cannot drift (there is no `dq gen queues` command yet). The schedules invoke alias `live` of function `dq-<env>-scheduler` by name; the compute unit creates it. The payload is `{"schedule":"<schedule>","ticks":[...],"due":"<scheduled time>"}`.
+
 ### Security stack (F27-I03)
 
 `SecurityStack` (`dq-<env>-security`, or `dq-<env>-all` with the single layout) holds `KmsKeys` (keys `data`, `audit`, `app`, aliases `alias/dq-<env>-<purpose>`, rotation on, multi-Region primary when `secondaryRegions` is set, none when `kmsMode` is `aws-managed`), `PermissionBoundary` (`dq-<env>-lambda-boundary` and `dq-<env>-ci-boundary`, both deny the F27 section 10.2 list), `AlarmTopic` (`dq-<env>-alarms`, SSE, TLS only, one email subscription per `alarmEmails` entry) and `CiDeployRole` (`dq-<env>-ci-deploy`, GitHub Actions OIDC, `aud` `sts.amazonaws.com`, exact `sub` values; created only when `ciRepository` is set).

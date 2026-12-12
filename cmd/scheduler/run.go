@@ -8,7 +8,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/adapters"
 )
 
-// run serves EventBridge Scheduler events when it runs inside Lambda (each event names a tick and its due slot), and otherwise runs the
+// run serves EventBridge Scheduler events when it runs inside Lambda (each event lists the ticks of a schedule and their due slot), and otherwise runs the
 // container ticker until ctx ends (SIGTERM). Both end with the closing flush.
 func run(ctx context.Context, plan *boot.Plan, getenv func(string) string, hc *http.Client) int {
 	out := plan.Options.Out
@@ -21,7 +21,7 @@ func run(ctx context.Context, plan *boot.Plan, getenv func(string) string, hc *h
 	code := 0
 	if rt.API != "" {
 		rt.Flush = boot.InvocationFlush(app, out)
-		err = boot.RunLambda(ctx, rt, boot.TypedErr(adapters.TickHandler(s)))
+		err = boot.RunLambda(ctx, rt, boot.Typed(adapters.TickHandler(s)))
 	} else {
 		err = s.Run(ctx)
 	}

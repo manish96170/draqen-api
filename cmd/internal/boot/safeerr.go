@@ -64,7 +64,7 @@ func correlationID() string {
 // that wraps it, because the wrapper may quote a tick name or an id taken from the event.
 func known() []error {
 	return []error{scheduler.ErrUnknownTick, scheduler.ErrBadTick, scheduler.ErrBadDue, scheduler.ErrNotBound, scheduler.ErrNoTicks,
-		scheduler.ErrLeaderBusy, scheduler.ErrBusy, scheduler.ErrTickTimeout, scheduler.ErrNoTx, adapters.ErrBadTickEvent, adapters.ErrSQSConfig}
+		scheduler.ErrLeaderBusy, scheduler.ErrBusy, scheduler.ErrTickTimeout, scheduler.ErrNoTx, adapters.ErrBadTickEvent, adapters.ErrTickFailed, adapters.ErrSQSConfig}
 }
 
 func knownDetail(err error) string {
