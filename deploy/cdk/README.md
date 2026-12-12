@@ -69,3 +69,9 @@ new PartitionTickSchedule(this, 'PartitionTick', {
 ```
 
 The payload is `{"tick":"tick-partitions-create","due":"<aws.scheduler.scheduled-time>"}`; the scheduler fills `due` with the slot time (RFC 3339, UTC), which is what `adapters.ParseTick` requires. Only tests use the construct today (stub function). The stack wiring waits for the F27 Lambda unit that defines the migrate function.
+
+### Security stack (F27-I03)
+
+`SecurityStack` (`dq-<env>-security`, or `dq-<env>-all` with the single layout) holds `KmsKeys` (keys `data`, `audit`, `app`, aliases `alias/dq-<env>-<purpose>`, rotation on, multi-Region primary when `secondaryRegions` is set, none when `kmsMode` is `aws-managed`), `PermissionBoundary` (`dq-<env>-lambda-boundary` and `dq-<env>-ci-boundary`, both deny the F27 section 10.2 list), `AlarmTopic` (`dq-<env>-alarms`, SSE, TLS only, one email subscription per `alarmEmails` entry) and `CiDeployRole` (`dq-<env>-ci-deploy`, GitHub Actions OIDC, `aud` `sts.amazonaws.com`, exact `sub` values; created only when `ciRepository` is set).
+
+New config keys: `kmsMode` (`cmk` | `aws-managed`; default `cmk` for stage prod, else `aws-managed`), `alarmEmails` (default `[]`), `ciRepository` (`owner/name`, no wildcard) and `ciOidcProviderArn` (reuse the account's one GitHub OIDC provider instead of creating it; set it on all but one environment sharing an account).
