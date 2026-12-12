@@ -35,12 +35,18 @@ func semverLess(a, b [3]int) bool {
 // CheckGate decides whether contract file f may run (F00 RULE-21): every expand file it depends on must be applied and
 // introduced by a release strictly older than minCompat, the min_compatible_release of the target release.
 func CheckGate(f File, applied []Record, minCompat string) error {
+	_, err := gateCheck(f, applied, minCompat)
+	return err
+}
+
+// gateCheck is CheckGate with the fixed code of the first reason (empty when the file may run).
+func gateCheck(f File, applied []Record, minCompat string) (string, error) {
 	if f.Phase != Contract || len(f.Depends) == 0 {
-		return fmt.Errorf("%w: %s@%d is not a contract file with dependencies", ErrGate, f.Module, f.Version)
+		return CodeContractBlocked, fmt.Errorf("%w: %s@%d is not a contract file with dependencies", ErrGate, f.Module, f.Version)
 	}
 	min, err := ParseSemver(minCompat)
 	if err != nil {
-		return fmt.Errorf("%w: min_compatible_release: %v", ErrGate, err)
+		return GateReleaseInvalid, fmt.Errorf("%w: min_compatible_release: %v", ErrGate, err)
 	}
 	by := map[Dep]Record{}
 	for _, r := range applied {
@@ -49,12 +55,12 @@ func CheckGate(f File, applied []Record, minCompat string) error {
 	for _, d := range f.Depends {
 		r, ok := by[d]
 		if !ok || r.Phase != Expand {
-			return fmt.Errorf("%w: %s@%d needs applied expand file %s@%d", ErrGate, f.Module, f.Version, d.Module, d.Version)
+			return GateExpandNotApplied, fmt.Errorf("%w: %s@%d needs applied expand file %s@%d", ErrGate, f.Module, f.Version, d.Module, d.Version)
 		}
 		rel, err := ParseSemver(r.Release)
 		if err != nil || !semverLess(rel, min) {
-			return fmt.Errorf("%w: %s@%d: expand %s@%d came with release %s, min_compatible_release is %s", ErrGate, f.Module, f.Version, d.Module, d.Version, r.Release, minCompat)
+			return GateExpandTooRecent, fmt.Errorf("%w: %s@%d: expand %s@%d came with release %s, min_compatible_release is %s", ErrGate, f.Module, f.Version, d.Module, d.Version, r.Release, minCompat)
 		}
 	}
-	return nil
+	return "", nil
 }

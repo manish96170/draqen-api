@@ -1,9 +1,10 @@
 import { App, Stack } from 'aws-cdk-lib';
 import { DraqenConfig } from './config/schema';
 import { dbAccessPlan } from './constructs/db-access';
-import { NETWORK_PART, resourceName, stackNames } from './shared/naming';
+import { MIGRATE_PART, NETWORK_PART, resourceName, stackNames } from './shared/naming';
 import { standardTags } from './shared/tags';
 import { Data, DataStack } from './stacks/data-stack';
+import { Migrate, MigrateStack } from './stacks/migrate-stack';
 import { Messaging, MessagingStack } from './stacks/messaging-stack';
 import { Network, NetworkStack } from './stacks/network-stack';
 import { PlaceholderStack } from './stacks/placeholder-stack';
@@ -16,6 +17,7 @@ export function buildStacks(app: App, c: DraqenConfig): Stack[] {
   const tags = standardTags(c);
   let network: NetworkStack | undefined;
   let security: SecurityStack | undefined;
+  let data: DataStack | undefined;
   return stackNames(c).map((name) => {
     const props = { stackName: name, env, tags };
     if (name === resourceName(c, 'messaging')) return new MessagingStack(app, name, { ...props, config: c });
@@ -27,13 +29,19 @@ export function buildStacks(app: App, c: DraqenConfig): Stack[] {
       if (isAll) new Messaging(stack, 'Messaging', { config: c });
       // No VPC at all with networkMode none (dbAccess neon).
       const net = isAll && c.networkMode !== 'none' ? new Network(stack, 'Network', { config: c }) : undefined;
-      if (isAll && net && dbAccessPlan(c).createInstance) new Data(stack, 'Data', { config: c, network: net, keys: stack.keys, alarmTopic: stack.alarmTopic });
+      if (isAll && net && dbAccessPlan(c).createInstance) {
+        const d = new Data(stack, 'Data', { config: c, network: net, keys: stack.keys, alarmTopic: stack.alarmTopic });
+        new Migrate(stack, 'Migrate', { config: c, network: net, security: stack, db: d.db });
+      }
       if (!isAll) security = stack;
       return stack;
     }
     // dbAccess neon creates no database resources: the data stack stays empty.
     if (name === resourceName(c, 'data') && dbAccessPlan(c).createInstance && network && security) {
-      return new DataStack(app, name, { ...props, config: c, network: network.network, keys: security.keys, alarmTopic: security.alarmTopic });
+      return (data = new DataStack(app, name, { ...props, config: c, network: network.network, keys: security.keys, alarmTopic: security.alarmTopic }));
+    }
+    if (name === resourceName(c, MIGRATE_PART) && network && security && data) {
+      return new MigrateStack(app, name, { ...props, config: c, network: network.network, security, db: data.data.db });
     }
     return new PlaceholderStack(app, name, props);
   });

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Placeholder: the migrate function must be built (make build-arm64) before a deploy. It fails at init so a stack made without the artifact is never mistaken for a working one.
+echo "migrate placeholder: build the lambda artifact (make build-arm64) and redeploy" >&2
+exit 1
