@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import { ArnFormat, Duration, RemovalPolicy, Stack, StackProps, Tags } from 'aws-cdk-lib';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
@@ -22,7 +23,7 @@ export const MIGRATE_MEMORY_MB = 1024;
 export const MIGRATE_TIMEOUT_S = 900;
 // The login roles whose credentials the roles action sets (internal/platform/migrate/roles.go LoginRoles). A test compares this with the Go list.
 export const LOGIN_ROLES = ['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_rollup'] as const;
-// The placeholder code asset (see README): a stub that fails at init. Deploys must point DRAQEN_MIGRATE_ASSET_DIR at the real artifact.
+// The placeholder code asset: a stub that fails at init. Only the test-only opt-in uses it.
 export const PLACEHOLDER_ASSET_DIR = path.join(__dirname, '..', '..', 'assets', 'migrate-placeholder');
 
 // SSM SecureString names read by the function. They are created by the I09 and I70 units and the operator, never by this stack.
@@ -37,8 +38,30 @@ export interface MigrateProps {
   readonly security: Pick<SecurityStack, 'keys' | 'boundary' | 'alarmTopic'>;
   // The database: the function is created after it, so a first deploy never runs against nothing.
   readonly db: PgInstance;
-  // Directory with the built function (the `bootstrap` binary, db/migrations and deploy/sql). Unset: the placeholder asset.
-  readonly assetDir?: string;
+  // Test-only opt-in (CDK context allowPlaceholderAsset=true): without a configured directory use the placeholder stub, which can never run.
+  readonly allowPlaceholderAsset?: boolean;
+  // Root the relative config.migrateAssetDir is resolved against. Default: the repository root.
+  readonly assetRoot?: string;
+}
+
+export const REPO_ROOT = path.join(__dirname, '..', '..', '..', '..');
+
+// The directory of the function code. Fails synth, naming the key and the variable, when none is configured (unless the test-only opt-in is
+// given) or when the configured one does not hold an executable-named `bootstrap`. A deploy without a built artifact must not be possible.
+export function migrateAssetDir(config: Pick<DraqenConfig, 'name' | 'migrateAssetDir'>, allowPlaceholder = false, root = REPO_ROOT): string {
+  if (!config.migrateAssetDir) {
+    if (allowPlaceholder) return PLACEHOLDER_ASSET_DIR;
+    throw new Error(
+      `environment ${config.name}: the migrate function needs its built code: set migrateAssetDir (config key) or DRAQEN_MIGRATE_ASSET_DIR (environment variable) ` +
+        'to the directory holding the arm64 bootstrap binary, db/migrations and deploy/sql. No packaging step exists yet; a deploy without it fails by design.',
+    );
+  }
+  const dir = path.resolve(root, config.migrateAssetDir);
+  const bin = path.join(dir, 'bootstrap');
+  if (!fs.existsSync(bin) || !fs.statSync(bin).isFile()) {
+    throw new Error(`environment ${config.name}: migrateAssetDir "${config.migrateAssetDir}" does not hold a bootstrap file (build the function first, see docs/runbooks/migrate-lambda.md)`);
+  }
+  return dir;
 }
 
 // The migrate function, its role and log group, the daily partition tick schedule and the alarm on the schedule's dead-letter queue. dbAccess neon
@@ -88,7 +111,7 @@ export class Migrate extends Construct {
       runtime: lambda.Runtime.PROVIDED_AL2023,
       architecture: lambda.Architecture.ARM_64,
       handler: 'bootstrap',
-      code: lambda.Code.fromAsset(props.assetDir ?? PLACEHOLDER_ASSET_DIR),
+      code: lambda.Code.fromAsset(migrateAssetDir(config, props.allowPlaceholderAsset, props.assetRoot)),
       memorySize: MIGRATE_MEMORY_MB,
       timeout: Duration.seconds(MIGRATE_TIMEOUT_S),
       // Migrations must never run concurrently: one execution at a time, and the advisory lock is the second guard.
@@ -132,8 +155,8 @@ export class MigrateStack extends Stack {
   public readonly migrate: Migrate;
 
   constructor(scope: Construct, id: string, props: StackProps & MigrateStackProps) {
-    const { config, network, security, db, assetDir, ...stackProps } = props;
+    const { config, network, security, db, allowPlaceholderAsset, assetRoot, ...stackProps } = props;
     super(scope, id, stackProps);
-    this.migrate = new Migrate(this, 'Migrate', { config, network, security, db, assetDir });
+    this.migrate = new Migrate(this, 'Migrate', { config, network, security, db, allowPlaceholderAsset, assetRoot });
   }
 }

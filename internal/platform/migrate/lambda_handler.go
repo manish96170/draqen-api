@@ -60,6 +60,9 @@ func actionErr(code, msg string, cause error) *ActionError {
 func ParseActionEvent(raw []byte) (ActionEvent, error) {
 	bad := func(msg string) (ActionEvent, error) { return ActionEvent{}, actionErr("bad_event", msg, nil) }
 	var ev ActionEvent
+	if RejectDuplicateKeys(raw) != nil || !topLevelKeysExact(raw, "action", "target", "allow_contract", "release") {
+		return bad("the event is not a valid migrate action event")
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&ev); err != nil {

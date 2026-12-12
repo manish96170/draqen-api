@@ -119,3 +119,42 @@ func TestHandleReturnsTheBackendError(t *testing.T) {
 		t.Fatal("an unknown action reached the dispatcher")
 	}
 }
+
+func TestParseActionEventRefusesDuplicateAndCaseVariantKeys(t *testing.T) {
+	hostile := []string{
+		`{"action":"status","action":"up"}`,
+		`{"action":"up","action":"status"}`,
+		`{"action":"up","target":0,"target":5}`,
+		`{"action":"up","allow_contract":false,"allow_contract":true}`,
+		`{"action":"up","release":"1.0.0","release":"2.0.0"}`,
+		`{"action":"status","Action":"up"}`,
+		`{"Action":"up"}`,
+		`{"ACTION":"up"}`,
+		`{"action":"up","Release":"1.0.0"}`,
+		`{"action":"up","Allow_Contract":true}`,
+		`{"action":"up","target":0,"TARGET":0}`,
+		`{"action":"up","extra":{"a":1,"a":2}}`,
+	}
+	for _, raw := range hostile {
+		_, err := ParseActionEvent([]byte(raw))
+		var ae *ActionError
+		if !errors.As(err, &ae) || ae.Code != "bad_event" {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+}
+
+func TestRejectDuplicateKeysAtEveryLevel(t *testing.T) {
+	bad := []string{`{"a":1,"a":2}`, `{"a":{"b":1,"b":2}}`, `{"a":[{"b":1,"B":2}]}`, `{"a":1,"A":1}`, `{"a":1} {"a":2}`, `{"a":`, ``}
+	for _, raw := range bad {
+		if RejectDuplicateKeys([]byte(raw)) == nil {
+			t.Errorf("%s was accepted", raw)
+		}
+	}
+	good := []string{`{}`, `{"a":1,"b":{"a":1},"c":[{"a":1},{"a":2}]}`, `{"RequestType":"Create","ResourceProperties":{"ServiceToken":"t","Contract":"true"}}`}
+	for _, raw := range good {
+		if err := RejectDuplicateKeys([]byte(raw)); err != nil {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+}

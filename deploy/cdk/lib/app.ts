@@ -12,7 +12,13 @@ import { SecurityStack } from './stacks/security-stack';
 
 // With no accountId the stacks are environment-agnostic: synth works offline and deploy is refused until one is set.
 // stackNames lists network and security before data, so the data stack finds both.
-export function buildStacks(app: App, c: DraqenConfig): Stack[] {
+export interface BuildOptions {
+  // Test-only (CDK context allowPlaceholderAsset=true): lets the migrate stack synthesize without a built function.
+  readonly allowPlaceholderAsset?: boolean;
+  readonly assetRoot?: string;
+}
+
+export function buildStacks(app: App, c: DraqenConfig, opts: BuildOptions = {}): Stack[] {
   const env = { account: c.accountId, region: c.primaryRegion };
   const tags = standardTags(c);
   let network: NetworkStack | undefined;
@@ -31,7 +37,7 @@ export function buildStacks(app: App, c: DraqenConfig): Stack[] {
       const net = isAll && c.networkMode !== 'none' ? new Network(stack, 'Network', { config: c }) : undefined;
       if (isAll && net && dbAccessPlan(c).createInstance) {
         const d = new Data(stack, 'Data', { config: c, network: net, keys: stack.keys, alarmTopic: stack.alarmTopic });
-        new Migrate(stack, 'Migrate', { config: c, network: net, security: stack, db: d.db });
+        new Migrate(stack, 'Migrate', { config: c, network: net, security: stack, db: d.db, ...opts });
       }
       if (!isAll) security = stack;
       return stack;
@@ -41,7 +47,7 @@ export function buildStacks(app: App, c: DraqenConfig): Stack[] {
       return (data = new DataStack(app, name, { ...props, config: c, network: network.network, keys: security.keys, alarmTopic: security.alarmTopic }));
     }
     if (name === resourceName(c, MIGRATE_PART) && network && security && data) {
-      return new MigrateStack(app, name, { ...props, config: c, network: network.network, security, db: data.data.db });
+      return new MigrateStack(app, name, { ...props, config: c, network: network.network, security, db: data.data.db, ...opts });
     }
     return new PlaceholderStack(app, name, props);
   });

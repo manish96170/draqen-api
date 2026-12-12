@@ -1,20 +1,22 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { buildStacks } from '../lib/app';
 import { parseConfig } from '../lib/config/schema';
 import { stackNames } from '../lib/shared/naming';
-import { LOGIN_ROLES } from '../lib/stacks/migrate-stack';
+import { LOGIN_ROLES, migrateAssetDir } from '../lib/stacks/migrate-stack';
 
 const FAKE = '000000000000';
+const OPT = { allowPlaceholderAsset: true };
 const base = { name: 'dev', stage: 'dev', primaryRegion: 'us-west-2', accountId: FAKE, dbAccess: 'rds', natAmi: 'ami-0123456789abcdef0', alarmEmails: ['ops@example.com'], tags: { owner: 'draqen' } };
 const cfg = (extra: Record<string, unknown> = {}) => parseConfig({ ...base, ...extra }, 't');
 
 function synth(extra: Record<string, unknown> = {}): Record<string, Template> {
   const app = new App({ context: { 'aws:cdk:version-reporting': false } });
   const out: Record<string, Template> = {};
-  for (const s of buildStacks(app, cfg(extra))) out[s.stackName] = Template.fromStack(s);
+  for (const s of buildStacks(app, cfg(extra), OPT)) out[s.stackName] = Template.fromStack(s);
   return out;
 }
 const flat = (v: unknown): string => JSON.stringify(v);
@@ -179,5 +181,56 @@ describe('role list', () => {
     expect(m).not.toBeNull();
     const go = [...(m as RegExpExecArray)[1].matchAll(/"([a-z_]+)"/g)].map((x) => x[1]);
     expect([...LOGIN_ROLES]).toEqual(go);
+  });
+});
+
+describe('the code asset guard', () => {
+  const build = (extra: Record<string, unknown> = {}, opts = {}) => buildStacks(new App(), cfg(extra), opts);
+  const fixture = (withBinary: boolean): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dq-migrate-asset-'));
+    if (withBinary) fs.writeFileSync(path.join(dir, 'bootstrap'), '#!/bin/sh\n', { mode: 0o755 });
+    return dir;
+  };
+
+  it('fails synth for an rds layout without an asset directory, naming the key and the variable', () => {
+    expect(() => build()).toThrow(/migrateAssetDir.*DRAQEN_MIGRATE_ASSET_DIR/s);
+    expect(() => build({ dbAccess: 'rds-proxy' })).toThrow(/migrateAssetDir/);
+    expect(() => build({ stackLayout: 'single' })).toThrow(/migrateAssetDir/);
+  });
+
+  it('passes with the explicit test-only opt-in', () => {
+    expect(() => build({}, { allowPlaceholderAsset: true })).not.toThrow();
+  });
+
+  it('passes with a directory that holds a bootstrap file', () => {
+    const dir = fixture(true);
+    expect(() => build({ migrateAssetDir: path.basename(dir) }, { assetRoot: path.dirname(dir) })).not.toThrow();
+  });
+
+  it('fails when the directory is missing or holds no bootstrap, even with the opt-in', () => {
+    const empty = fixture(false);
+    expect(() => build({ migrateAssetDir: path.basename(empty) }, { assetRoot: path.dirname(empty) })).toThrow(/does not hold a bootstrap/);
+    expect(() => build({ migrateAssetDir: 'no/such/dir' }, { allowPlaceholderAsset: true })).toThrow(/does not hold a bootstrap/);
+  });
+
+  it('neon needs none', () => {
+    expect(() => build({ dbAccess: 'neon' })).not.toThrow();
+  });
+
+  it('migrateAssetDir helper: placeholder only on opt-in', () => {
+    expect(() => migrateAssetDir({ name: 'dev' })).toThrow();
+    expect(migrateAssetDir({ name: 'dev' }, true)).toContain('migrate-placeholder');
+  });
+
+  it('the key is validated: relative, no .., not empty', () => {
+    for (const bad of ['', '/abs/path', '../x', 'a/../b', 'a b']) expect(() => cfg({ migrateAssetDir: bad })).toThrow();
+    expect(cfg({ migrateAssetDir: 'bin/migrate' }).migrateAssetDir).toBe('bin/migrate');
+  });
+
+  it('DRAQEN_MIGRATE_ASSET_DIR fills the key when the entry has none', () => {
+    const { parseEnvironments } = jest.requireActual('../lib/config/environments');
+    const f = { default: 'dev', environments: { dev: { stage: 'dev', dbAccess: 'rds', natAmi: 'ami-0123456789abcdef0' }, b: { stage: 'dev', dbAccess: 'rds', natAmi: 'ami-0123456789abcdef0', migrateAssetDir: 'x/y' } } };
+    const m = parseEnvironments(f, { primaryRegion: 'us-west-2' }, { DRAQEN_MIGRATE_ASSET_DIR: 'bin/migrate' }, 't');
+    expect(m.configs.map((c: any) => c.migrateAssetDir)).toEqual(['bin/migrate', 'x/y']);
   });
 });

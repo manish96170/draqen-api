@@ -19,6 +19,18 @@ import (
 // and tick path unchanged.
 func migrateInvoke(cr, action boot.Invoke) boot.Invoke {
 	return func(ctx context.Context, payload []byte) ([]byte, error) {
+		// Equal or case-variant keys would let the decoder and a reader disagree about the event (RequestType Delete versus Create).
+		// A Delete never reads its properties, so only its top level is checked: a stack delete must not be blocked by a property it ignores.
+		depth := -1
+		var rt struct {
+			RequestType string `json:"RequestType"`
+		}
+		if json.Unmarshal(payload, &rt) == nil && rt.RequestType == "Delete" {
+			depth = 1
+		}
+		if err := migrate.RejectDuplicateKeysToDepth(payload, depth); err != nil {
+			return nil, &boot.SafeError{Class: "bad-event", Msg: "the event is not valid JSON for this function", Cause: err}
+		}
 		var probe map[string]json.RawMessage
 		if json.Unmarshal(payload, &probe) == nil {
 			if _, ok := probe["action"]; ok {

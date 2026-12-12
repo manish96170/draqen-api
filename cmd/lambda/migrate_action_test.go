@@ -128,3 +128,28 @@ func TestProductionBackendFailsClosedOnBadReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMigrateProfileRefusesDuplicateKeysOnEveryPath(t *testing.T) {
+	b := &actionBackend{}
+	f := &fakeRun{}
+	posted := serveActions(t, f, b,
+		`{"action":"status","action":"up"}`,
+		`{"RequestType":"Delete","RequestType":"Create","ResourceProperties":{}}`,
+		`{"RequestType":"Create","ResourceProperties":{"Contract":"false","Contract":"true"}}`,
+		`{"tick":"tick-outbox","tick":"tick-partitions-create","due":"2026-12-10T02:00:00Z"}`)
+	if len(posted) != 4 || len(b.calls) != 0 || len(f.got) != 0 {
+		t.Fatalf("%q calls=%v runs=%d", posted, b.calls, len(f.got))
+	}
+	for _, p := range posted {
+		if !strings.HasPrefix(p, "error") {
+			t.Errorf("served: %q", p)
+		}
+	}
+}
+
+func TestDeleteWithDuplicateKeysInItsPropertiesStillDeletes(t *testing.T) {
+	posted := serveActions(t, &fakeRun{}, &actionBackend{}, `{"RequestType":"Delete","PhysicalResourceId":"pid","ResourceProperties":{"a":1,"a":2}}`)
+	if len(posted) != 1 || strings.HasPrefix(posted[0], "error") {
+		t.Fatalf("%q", posted)
+	}
+}

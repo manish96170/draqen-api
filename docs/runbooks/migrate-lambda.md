@@ -26,3 +26,9 @@ Every failure answers with a code and fixed text: `bad_event`, `config`, `migrat
 `check-contract` reads the migration ledger, the files and the row of `platform.app_releases` for the target release. A pending contract file is allowed only when every expand file it depends on is applied (a pending expand blocks it) and was introduced by a release strictly older than `min_compatible_release` of the target release. This is the gate `up` with `allow_contract` enforces, so the report and the run cannot disagree. Per file codes: `release_unknown` (no row for the release), `min_compatible_release_invalid`, `expand_not_applied`, `expand_release_not_older`.
 
 Not done here: F27 9.3 describes listing the live Lambda alias versions and the container fleet's `/v1/version`. No part of the repository defines how the guard would read them, so `min_compatible_release` (written by the deploy once the previous release no longer runs) stands for it. Owner decision needed.
+
+## Code asset (no packaging step yet)
+The function code comes from `migrateAssetDir` (config key) or `DRAQEN_MIGRATE_ASSET_DIR`: a repository-relative directory, no `..`, holding the arm64 `bootstrap` binary plus `db/migrations` and `deploy/sql`. No packaging step builds that directory yet. A synth for `dbAccess` rds or rds-proxy without it fails by design (the message names the key and the variable); so does a directory without `bootstrap`. Only the test-only context `allowPlaceholderAsset=true` allows a stub that fails at init.
+
+## Event parsing
+All three event shapes are scanned for duplicate keys (also differing only in case) before they are decoded, because the JSON decoder keeps the last of two equal keys and matches names case-insensitively. A duplicate is `bad_event` on the action path and a failed invocation on the custom-resource and tick paths. A CloudFormation `Delete` is checked at its top level only, since it never reads its properties and a stack delete must not be blocked.
