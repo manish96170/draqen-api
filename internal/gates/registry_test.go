@@ -24,7 +24,7 @@ func TestRule27PublishValidation(t *testing.T) {
 		"ok comment":         {"comment_required", commentCfg, none, ""},
 		"ok pr":              {"pr_merged", prCfg, has, ""},
 		"unknown type":       {"approval", `{}`, has, gates.CodeUnknownType},
-		"trimmed type":       {"required_fields", `{"fields":[]}`, has, gates.CodeUnknownType},
+		"trimmed type":       {"role_in", `{}`, has, gates.CodeUnknownType},
 		"bad config":         {"comment_required", `{"visibility":"all"}`, has, gates.CodeConfigInvalid},
 		"extra key":          {"comment_required", `{"x":1}`, has, gates.CodeConfigInvalid},
 		"not an object":      {"comment_required", `[1]`, has, gates.CodeConfigInvalid},
@@ -53,7 +53,7 @@ func (stubType) Evaluate(context.Context, db.Querier, *gates.Change, gates.Gate)
 }
 
 func TestRegistryRejectsDuplicateAndListsLaunchTypes(t *testing.T) {
-	if got := strings.Join(gates.Launch(gates.Deps{}).Keys(), ","); got != "comment_required,pr_merged" {
+	if got := strings.Join(gates.Launch(gates.Deps{}).Keys(), ","); got != "comment_required,pr_merged,required_fields" {
 		t.Fatal(got)
 	}
 	if _, err := gates.NewRegistry(stubType{"a"}, stubType{"a"}); !errors.Is(err, gates.ErrDuplicateType) {

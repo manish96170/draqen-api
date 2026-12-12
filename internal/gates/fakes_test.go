@@ -3,6 +3,8 @@ package gates_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,21 +35,47 @@ func (p fakePolicy) CanOverride(context.Context, db.Querier, reqctx.Actor, uuid.
 	return p.override, nil
 }
 
-func (p fakePolicy) CanBypass(context.Context, db.Querier, reqctx.Actor, uuid.UUID) (bool, error) {
-	return p.bypass, nil
+func (p fakePolicy) CanBypass(context.Context, db.Querier, reqctx.Actor, uuid.UUID) (uuid.UUID, bool, error) {
+	return id("grant"), p.bypass, nil
 }
 
 type fakeLinks struct {
 	merged []gates.GitLinkRef
 	open   int
+	links  []gates.GitLinkRef // open links by kind and provider; when set it replaces open
 }
 
 func (f fakeLinks) MergedPRs(context.Context, uuid.UUID, uuid.UUID, []string) ([]gates.GitLinkRef, error) {
 	return f.merged, nil
 }
 
-func (f fakeLinks) OpenPRCount(context.Context, uuid.UUID, uuid.UUID) (int, error) {
-	return f.open, nil
+func (f fakeLinks) OpenPRCount(_ context.Context, _, _ uuid.UUID, kinds, providers []string) (int, error) {
+	if f.links == nil {
+		return f.open, nil
+	}
+	n := 0
+	for _, l := range f.links {
+		if l.State == "open" && (len(kinds) == 0 || slices.Contains(kinds, l.Kind)) && (len(providers) == 0 || slices.Contains(providers, l.Provider)) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// fakeValues treats a field as empty when it is absent from set or set to "".
+type fakeValues struct{ set map[string]string }
+
+func (f fakeValues) Empty(_ context.Context, _ any, field string) (bool, error) {
+	if field == "unknown" {
+		return false, errors.New("unknown field")
+	}
+	return f.set[field] == "", nil
+}
+
+type fakeReqs struct{ miss []gates.Missing }
+
+func (f fakeReqs) Missing(context.Context, db.Querier, *gates.Change) ([]gates.Missing, error) {
+	return f.miss, nil
 }
 
 type fakeComments struct {

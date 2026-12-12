@@ -36,9 +36,10 @@ func NewRegistry(ts ...Type) (*Registry, error) {
 	return r, nil
 }
 
-// Launch is the registry of the launch types comment_required and pr_merged (F06 section 1).
+// Launch is the registry of comment_required, pr_merged (F06 section 1) and required_fields (RULE-17). role_in is the transition ACL (F06 8.3
+// round 3 trim; F06-03), so it stays a gate_types orphan.
 func Launch(d Deps) *Registry {
-	r, err := NewRegistry(commentRequired{d.Comments}, prMerged{d.GitLinks})
+	r, err := NewRegistry(commentRequired{d.Comments}, prMerged{d.GitLinks}, requiredFields{d.Values})
 	if err != nil {
 		panic(err)
 	}

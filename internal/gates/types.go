@@ -10,14 +10,15 @@ import (
 
 // Reasons of Missing.Reason (F06 4.3). requirement reasons (required, invalid, not_exempt, role_not_allowed) belong to fieldcfg and role checks.
 const (
-	ReasonNoMergedPR       = "no_merged_pr"
-	ReasonCommentMissing   = "comment_missing"
-	ReasonCommentTooShort  = "comment_too_short"
-	ReasonCommentNotNew    = "comment_not_new"
-	ReasonUnknownGateType  = "unknown_gate_type"
-	FieldRequirementType   = "field_requirement"
-	ApplicableTransition   = "transition"
-	ApplicableCreate       = "create"
+	ReasonNoMergedPR      = "no_merged_pr"
+	ReasonCommentMissing  = "comment_missing"
+	ReasonCommentTooShort = "comment_too_short"
+	ReasonCommentNotNew   = "comment_not_new"
+	ReasonUnknownGateType = "unknown_gate_type"
+	ApplicableTransition  = "transition"
+	ApplicableCreate      = "create"
+	// RequirementGateType is the type of the zero-UUID pseudo gate that carries field-config requirement failures (F06 8.2, D-F06-10).
+	RequirementGateType    = "field_requirement"
 	ReasonInvalid          = "invalid"
 	maxOverrideReasonRunes = 500
 )
@@ -70,6 +71,8 @@ type Change struct {
 	Override                                            *Override
 	BypassGates                                         bool // honoured only with import.bypass_gates and an active grant (RULE-24)
 	Run                                                 *RunRef
+	Chunk                                               int       // importer chunk number, part of the gate.bypass_recorded key
+	JobID                                               uuid.UUID // job of a system or importer bypass; Stage needs it (gate.bypassed is ordered per job)
 }
 
 // EffectiveUser is the user gates are judged for: the run_as user of non-interactive actors, else the actor.
@@ -118,4 +121,14 @@ type Outcome struct {
 	NonInteractive bool
 	// BypassDenied is set when BypassGates was sent without the atom or grant: the evaluator ran in check mode (RULE-24).
 	BypassDenied bool
+	// BypassGrant is the import bypass grant that covered a bypass (zero for a system actor).
+	BypassGrant uuid.UUID
+	// RequirementFailed is true when the field_requirement pseudo gate is among Failures (RULE-21).
+	RequirementFailed bool
+	types             map[uuid.UUID]string
+	staged            bool
 }
+
+// Pending reports whether Stage has audit rows to write: an override or a bypass. A caller that commits with Pending true and no Stage call loses
+// the audit trail, so the write path must call Stage in the issue transaction (it is a no-op when nothing is pending).
+func (o *Outcome) Pending() bool { return !o.staged && (len(o.Overridden) > 0 || len(o.Bypassed) > 0) }

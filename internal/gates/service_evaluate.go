@@ -19,7 +19,11 @@ type Service struct {
 	loader  Loader
 	matcher Matcher
 	policy  Policy
+	reqs    FieldRequirements
 }
+
+// WithRequirements adds the F06b field-config requirement check whose failures are unioned into the outcome (RULE-21). Without it only gates run.
+func (e *Service) WithRequirements(r FieldRequirements) *Service { e.reqs = r; return e }
 
 var _ Evaluator = (*Service)(nil)
 
@@ -32,7 +36,7 @@ func NewEvaluator(reg *Registry, l Loader, m Matcher, p Policy) (*Service, error
 
 func (e *Service) interactive(ch *Change) bool { return !slices.Contains(nonInteractiveVia, ch.Via) }
 
-// Evaluate runs every selected gate, none short-circuits (RULE-15). Order of settling: system actor (audited bypass, RULE-18), importer bypass
+// Evaluate runs every selected gate, none short-circuits (RULE-15). Order of settling: system actor (bypass, RULE-18; recorded by Outcome.Stage), importer bypass
 // (RULE-24), evaluation, override (RULE-23), then the non-interactive verdict (Q10). A loader, matcher or type error is returned as error and the
 // caller rolls back: nothing passes on an error.
 func (e *Service) Evaluate(ctx context.Context, q db.Querier, ch *Change) (*Outcome, error) {
@@ -44,26 +48,29 @@ func (e *Service) Evaluate(ctx context.Context, q db.Querier, ch *Change) (*Outc
 	if err != nil {
 		return nil, err
 	}
-	out := &Outcome{}
-	if len(sel) == 0 {
-		return out, nil
+	out := &Outcome{types: map[uuid.UUID]string{}}
+	for _, g := range sel {
+		out.types[g.ID] = g.Type
 	}
 	if ch.Actor.ActorType == reqctx.ActorType("system") {
 		out.Bypassed = gateIDs(sel)
 		return out, nil
 	}
 	if ch.BypassGates {
-		ok, err := e.bypass(ctx, q, ch)
+		grant, ok, err := e.bypass(ctx, q, ch)
 		if err != nil {
 			return nil, err
 		}
 		if ok {
-			out.Bypassed = gateIDs(sel)
+			out.Bypassed, out.BypassGrant = gateIDs(sel), grant
 			return out, nil
 		}
 		out.BypassDenied = true
 	}
 	if out.Failures, err = e.run(ctx, q, ch, sel); err != nil {
+		return nil, err
+	}
+	if err = e.unionRequirements(ctx, q, ch, out); err != nil {
 		return nil, err
 	}
 	if err := e.applyOverride(ctx, q, ch, out); err != nil {
@@ -74,9 +81,9 @@ func (e *Service) Evaluate(ctx context.Context, q db.Querier, ch *Change) (*Outc
 }
 
 // bypass is true only for the importer path with the atom and an active grant (RULE-24); any other origin never bypasses.
-func (e *Service) bypass(ctx context.Context, q db.Querier, ch *Change) (bool, error) {
+func (e *Service) bypass(ctx context.Context, q db.Querier, ch *Change) (uuid.UUID, bool, error) {
 	if ch.Via != "import" {
-		return false, nil
+		return uuid.Nil, false, nil
 	}
 	return e.policy.CanBypass(ctx, q, ch.Actor, ch.TeamID)
 }

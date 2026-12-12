@@ -30,7 +30,8 @@ type Matcher interface {
 type Policy interface {
 	CanOverride(ctx context.Context, q db.Querier, actor reqctx.Actor, team uuid.UUID) (bool, error)
 	// CanBypass is true only with the import.bypass_gates atom AND an active import bypass grant covering the team (RULE-24).
-	CanBypass(ctx context.Context, q db.Querier, actor reqctx.Actor, team uuid.UUID) (bool, error)
+	// It returns the grant id for the gate.bypass_recorded row.
+	CanBypass(ctx context.Context, q db.Querier, actor reqctx.Actor, team uuid.UUID) (grant uuid.UUID, ok bool, err error)
 }
 
 // GitLinkRef is one git link of an issue (F20 GitLinkReader).
@@ -39,7 +40,8 @@ type GitLinkRef struct{ Kind, Provider, State string }
 // GitLinks is the F20 git.GitLinkReader subset used by pr_merged: merged links of the given providers (all when empty) and the open PR count.
 type GitLinks interface {
 	MergedPRs(ctx context.Context, ws, issue uuid.UUID, providers []string) ([]GitLinkRef, error)
-	OpenPRCount(ctx context.Context, ws, issue uuid.UUID) (int, error)
+	// OpenPRCount counts open links of the given kinds and providers only (all when empty): an unrelated open link never fails the gate (RULE-19).
+	OpenPRCount(ctx context.Context, ws, issue uuid.UUID, kinds, providers []string) (int, error)
 }
 
 // RecentComment is a pre-existing comment by the user (comment_required with must_be_new_in_this_change=false).
@@ -57,11 +59,23 @@ type RunLog interface {
 
 // BypassGrants reports an active import bypass grant covering the team (F21 section 17, RULE-24).
 type BypassGrants interface {
-	Active(ctx context.Context, q db.Querier, team uuid.UUID) (bool, error)
+	Active(ctx context.Context, q db.Querier, team uuid.UUID) (grant uuid.UUID, ok bool, err error)
 }
 
 // Deps are the ports the launch gate types use.
 type Deps struct {
 	GitLinks GitLinks
 	Comments Comments
+	Values   FieldValues
+}
+
+// FieldValues reads one field of the After state for the required_fields gate. Empty is RULE-17: null, empty string or empty array; false is a
+// value. A field the resolver does not know is an error, so the gate fails closed.
+type FieldValues interface {
+	Empty(ctx context.Context, after any, field string) (bool, error)
+}
+
+// FieldRequirements is the field-config requirement check of F06b (fieldcfg.Missing: on_create, on_transition, always) for the change.
+type FieldRequirements interface {
+	Missing(ctx context.Context, q db.Querier, ch *Change) ([]Missing, error)
 }

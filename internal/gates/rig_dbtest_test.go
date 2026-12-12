@@ -80,5 +80,13 @@ func catalogue(typ string) (events.CatEvent, bool) {
 	if typ == "gate.failed" {
 		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "N", Ordering: "I"}, true
 	}
+	switch typ {
+	case "gate.overridden":
+		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "N", Ordering: "I", Audit: true}, true
+	case "gate.bypassed":
+		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "N", Ordering: "J", Audit: true}, true
+	case "gate.bypass_recorded":
+		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "T", Ordering: "W", Audit: true}, true
+	}
 	return events.CatEvent{}, false
 }

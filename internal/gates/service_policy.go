@@ -26,10 +26,10 @@ func (p AuthzPolicy) CanOverride(ctx context.Context, _ db.Querier, a reqctx.Act
 	return d.Allow, err
 }
 
-func (p AuthzPolicy) CanBypass(ctx context.Context, q db.Querier, a reqctx.Actor, team uuid.UUID) (bool, error) {
+func (p AuthzPolicy) CanBypass(ctx context.Context, q db.Querier, a reqctx.Actor, team uuid.UUID) (uuid.UUID, bool, error) {
 	d, err := p.Authz.Can(ctx, a, atomBypass, authz.Scope{TeamID: team})
 	if err != nil || !d.Allow || p.Grants == nil {
-		return false, err
+		return uuid.Nil, false, err
 	}
 	return p.Grants.Active(ctx, q, team)
 }

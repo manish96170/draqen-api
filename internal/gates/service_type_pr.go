@@ -89,7 +89,7 @@ func (t prMerged) Evaluate(ctx context.Context, _ db.Querier, ch *Change, g Gate
 		return Result{Missing: []Missing{{Field: "pr", Reason: ReasonNoMergedPR, Detail: detail}}}, nil
 	}
 	if cfg.AllMerged {
-		open, err := t.links.OpenPRCount(ctx, ch.Workspace, ch.IssueID)
+		open, err := t.links.OpenPRCount(ctx, ch.Workspace, ch.IssueID, cfg.LinkKinds, cfg.Providers)
 		if err != nil {
 			return Result{}, err
 		}

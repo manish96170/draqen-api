@@ -12,7 +12,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-// The seeded gate_types (F00-U108) has four keys; the launch registry has two, so required_fields and role_in are reported as orphans only.
+// The seeded gate_types (F00-U108) has four keys; the registry has three, so role_in (the transition ACL, F06-03) is the only orphan.
 func TestSelfCheckPassesAgainstSeed(t *testing.T) {
 	r := newRig(t, "s")
 	r.read(t, r.ws, func(ctx context.Context, q db.Querier) error {
@@ -20,7 +20,7 @@ func TestSelfCheckPassesAgainstSeed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rep.Orphans) != 2 || rep.Orphans[0] != "required_fields" || rep.Orphans[1] != "role_in" {
+		if len(rep.Orphans) != 1 || rep.Orphans[0] != "role_in" {
 			t.Errorf("orphans %v", rep.Orphans)
 		}
 		return nil

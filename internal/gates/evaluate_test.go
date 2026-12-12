@@ -52,7 +52,7 @@ func TestRule15NoGatesPasses(t *testing.T) {
 func TestRule22UnknownTypeFailsClosed(t *testing.T) {
 	for name, tc := range map[string]struct{ override bool }{"no atom": {false}, "atom": {true}} {
 		t.Run(name, func(t *testing.T) {
-			l := fakeLoader{exact: edge(gate("x", "required_fields", `{"fields":[]}`, 0))}
+			l := fakeLoader{exact: edge(gate("x", "role_in", `{}`, 0))}
 			out, err := evaluator(l, fakePolicy{override: tc.override}, gates.Deps{}).Evaluate(bg, nil, change())
 			if err != nil || len(out.Failures) != 1 {
 				t.Fatalf("%+v %v", out, err)
