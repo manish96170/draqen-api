@@ -11,6 +11,6 @@ func (Module) Name() string { return "filters" }
 
 // Register binds each operation id to its handler.
 func (Module) Register(app *bootstrap.App) error {
-	app.Router.Handle("getFilterRegistry", GetFilterRegistry(Deps{DB: app.DB, Gate: app.Authz, Defs: NoCustomFields{}}))
+	app.Router.Handle("getFilterRegistry", GetFilterRegistry(Deps{DB: app.DB, Gate: app.Authz, Defs: PgCustomFields{Gate: app.Authz}}))
 	return nil
 }
