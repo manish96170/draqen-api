@@ -48,10 +48,11 @@ describe('tick schedules', () => {
     expect(daily?.ticks).toHaveLength(7);
   });
 
-  it('the payload has the TickEvent fields tick and due and lists the ticks of its schedule', () => {
+  it('the payload has the TickEvent fields schedule, ticks and due and lists the ticks of its schedule', () => {
     for (const s of schedules) {
       const input = JSON.parse(String(s.Properties.Target.Input).replace('<aws.scheduler.scheduled-time>', '2026-01-01T00:00:00Z'));
-      expect(input.tick).toBe(s.Properties.Name);
+      expect(input.tick).toBeUndefined();
+      expect(input.schedule).toBe(s.Properties.Name);
       expect(input.due).toBe('2026-01-01T00:00:00Z');
       expect(input.ticks).toEqual(TICK_SCHEDULES.find((x) => x.name === s.Properties.Name)?.ticks);
     }
@@ -86,6 +87,23 @@ describe('tick schedules', () => {
     const want = Match.arrayWith(Object.entries(standardTags(cfg)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([Key, Value]) => ({ Key, Value })));
     t.allResourcesProperties('AWS::SQS::Queue', { Tags: want });
     t.hasResourceProperties('AWS::IAM::Role', { Tags: want });
+  });
+});
+
+// testdata/ticks/schedules.json is read by the Go test internal/platform/adapters (eventbridge_golden_test.go). Run jest with UPDATE_GOLDEN=1 to rewrite it.
+describe('schedule golden file', () => {
+  it('equals the synthesized schedules', () => {
+    const file = path.join(__dirname, '..', '..', '..', 'testdata', 'ticks', 'schedules.json');
+    const got = JSON.stringify(
+      schedules.map((s) => ({ name: s.Properties.Name, expression: s.Properties.ScheduleExpression, input: s.Properties.Target.Input })),
+      null,
+      2,
+    ) + '\n';
+    if (process.env.UPDATE_GOLDEN === '1') {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, got);
+    }
+    expect(fs.readFileSync(file, 'utf8')).toBe(got);
   });
 });
 

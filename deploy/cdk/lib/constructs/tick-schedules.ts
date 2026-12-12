@@ -19,7 +19,7 @@ export const SCHEDULER_FUNCTION_PURPOSE = 'scheduler';
 export const SCHEDULER_ALIAS = 'live';
 
 // The eight tick schedules of F27 6.4 in group dq-<env>, all invoking alias live of the scheduler function with
-// {"tick": <schedule name>, "ticks": [...], "due": <slot time>}. The function is addressed by its conventional name, so this stack does not depend on the
+// {"schedule": <schedule name>, "ticks": [...], "due": <slot time>} (adapters.TickEvent). The function is addressed by its conventional name, so this stack does not depend on the
 // compute stack. One role (created here so it is tagged) may only invoke that alias and send to the scheduler DLQ dq-<env>-scheduler-dlq.
 export class TickSchedules extends Construct {
   public readonly schedules: scheduler.Schedule[] = [];
@@ -69,7 +69,7 @@ export class TickSchedules extends Construct {
             bind: () => ({
               arn: aliasArn,
               role: this.role,
-              input: scheduler.ScheduleTargetInput.fromObject({ tick: s.name, ticks: s.ticks, due: scheduler.ContextAttribute.scheduledTime }),
+              input: scheduler.ScheduleTargetInput.fromObject({ schedule: s.name, ticks: s.ticks, due: scheduler.ContextAttribute.scheduledTime }),
               retryPolicy: { maximumRetryAttempts: SCHEDULER_RETRY_ATTEMPTS, maximumEventAgeInSeconds: s.maxEventAgeS },
               deadLetterConfig: { arn: this.deadLetterQueue.queueArn },
             }),
