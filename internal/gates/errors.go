@@ -14,9 +14,7 @@ var (
 	ErrDuplicateType = errors.New("gates: gate type registered twice")
 	// ErrRegistryDrift: the registry and the gate_types table disagree (boot self-check).
 	// ErrNoJob: a bypass has no job id, so gate.bypassed cannot be ordered per job.
-	ErrNoJob = errors.New("gates: bypass needs Change.JobID")
-	// ErrUnstaged: Outcome.Err found an override or bypass that Stage did not record.
-	ErrUnstaged      = errors.New("gates: override or bypass not staged, call Outcome.Stage in the issue transaction")
+	ErrNoJob         = errors.New("gates: bypass needs Change.JobID")
 	ErrRegistryDrift = errors.New("gates: registry differs from gate_types")
 )
 
@@ -37,9 +35,6 @@ func (e *NonInteractiveError) Is(t error) bool { return t == ErrNonInteractive }
 func (o *Outcome) Err(via string) error {
 	if o == nil {
 		return nil
-	}
-	if o.Pending() {
-		return ErrUnstaged
 	}
 	if !o.NonInteractive {
 		return nil

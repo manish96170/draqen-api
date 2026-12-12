@@ -11,13 +11,11 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
-// Stage writes the audit trail of the outcome in the issue transaction tx: gate.overridden (RULE-23) for an override, gate.bypassed for a system
-// or importer bypass (RULE-18, RULE-24) and, for an importer bypass, one gate.bypass_recorded per gate. All carry security audit rows. The
-// write path MUST call Stage before it commits whenever Pending is true; Outcome.Err returns ErrUnstaged for a pending outcome, so a caller that
-// returns Err cannot lose the trail unnoticed. Stage is idempotent per outcome and a no-op when nothing is pending. It does not emit gate.failed
-// (detached, after rollback: EmitFailedDetached).
-func (o *Outcome) Stage(ctx context.Context, tx db.Tx, ch *Change) error {
-	if o == nil || !o.Pending() {
+// stageOutcome writes the audit trail of the outcome in the issue transaction tx: gate.overridden (RULE-23), gate.bypassed for a system or
+// importer bypass (RULE-18, RULE-24) and, for an importer bypass under a grant, one gate.bypass_recorded per gate; all with security audit rows.
+// Only Service.Evaluate calls it. It does not emit gate.failed (detached, after rollback: EmitFailedDetached).
+func stageOutcome(ctx context.Context, tx db.Tx, ch *Change, o *Outcome) error {
+	if o == nil || (len(o.Overridden) == 0 && len(o.Bypassed) == 0) {
 		return nil
 	}
 	if len(o.Overridden) > 0 {
@@ -30,7 +28,6 @@ func (o *Outcome) Stage(ctx context.Context, tx db.Tx, ch *Change) error {
 			return err
 		}
 	}
-	o.staged = true
 	return nil
 }
 

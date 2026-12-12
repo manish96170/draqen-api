@@ -126,9 +126,11 @@ type Outcome struct {
 	// RequirementFailed is true when the field_requirement pseudo gate is among Failures (RULE-21).
 	RequirementFailed bool
 	types             map[uuid.UUID]string
-	staged            bool
 }
 
-// Pending reports whether Stage has audit rows to write: an override or a bypass. A caller that commits with Pending true and no Stage call loses
-// the audit trail, so the write path must call Stage in the issue transaction (it is a no-op when nothing is pending).
-func (o *Outcome) Pending() bool { return !o.staged && (len(o.Overridden) > 0 || len(o.Bypassed) > 0) }
+// Preview is the answer of Service.Preview: nothing was applied and nothing staged.
+type Preview struct {
+	WouldPass   bool
+	Failures    []GateFailure
+	CanOverride bool
+}

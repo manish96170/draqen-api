@@ -50,15 +50,15 @@ func TestRule17AppliesOnCreateAndFailsClosedWithoutReader(t *testing.T) {
 	ch := change()
 	ch.Create, ch.From = true, nil
 	s := evaluator(fakeLoader{wild: edge(gate("r", "required_fields", rfCfg, 0))}, fakePolicy{}, gates.Deps{Values: fakeValues{}})
-	if out, err := s.Evaluate(bg, nil, ch); err != nil || len(out.Failures) != 1 {
+	if out, err := s.Plan(bg, nil, ch); err != nil || len(out.Failures) != 1 {
 		t.Fatalf("create: %+v %v", out, err)
 	}
 	s = evaluator(fakeLoader{exact: edge(gate("r", "required_fields", rfCfg, 0))}, fakePolicy{}, gates.Deps{})
-	if _, err := s.Evaluate(bg, nil, change()); err == nil {
+	if _, err := s.Plan(bg, nil, change()); err == nil {
 		t.Fatal("no value reader must error, never pass")
 	}
 	s = evaluator(fakeLoader{exact: edge(gate("r", "required_fields", `{"fields":[{"field":"unknown"}]}`, 0))}, fakePolicy{}, gates.Deps{Values: fakeValues{}})
-	if _, err := s.Evaluate(bg, nil, change()); err == nil {
+	if _, err := s.Plan(bg, nil, change()); err == nil {
 		t.Fatal("unknown field must error")
 	}
 }
@@ -83,7 +83,7 @@ func TestRule21RequirementUnion(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := evaluator(fakeLoader{exact: edge(tc.gates...)}, fakePolicy{}, gates.Deps{Values: fakeValues{}}).WithRequirements(fakeReqs{tc.miss})
-			out, err := s.Evaluate(bg, nil, change())
+			out, err := s.Plan(bg, nil, change())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +114,7 @@ func TestRule21RequirementOverridable(t *testing.T) {
 	s := evaluator(fakeLoader{}, fakePolicy{override: true}, gates.Deps{}).WithRequirements(fakeReqs{[]gates.Missing{{Field: "a", Reason: "required"}}})
 	ch := change()
 	ch.Override = &gates.Override{Reason: "ok"}
-	out, err := s.Evaluate(bg, nil, ch)
+	out, err := s.Plan(bg, nil, ch)
 	if err != nil || len(out.Failures) != 0 || len(out.Overridden) != 1 || out.Overridden[0] != uuid.Nil {
 		t.Fatalf("%+v %v", out, err)
 	}

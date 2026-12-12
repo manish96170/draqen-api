@@ -29,7 +29,7 @@ func ids(fs []gates.GateFailure) []uuid.UUID {
 func TestRule15AllGatesEvaluatedNoShortCircuit(t *testing.T) {
 	l := fakeLoader{exact: edge(gate("pr", "pr_merged", prCfg, 2), gate("c", "comment_required", commentCfg, 1))}
 	s := evaluator(l, fakePolicy{}, gates.Deps{GitLinks: fakeLinks{}})
-	out, err := s.Evaluate(bg, nil, change())
+	out, err := s.Plan(bg, nil, change())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestRule15AllGatesEvaluatedNoShortCircuit(t *testing.T) {
 }
 
 func TestRule15NoGatesPasses(t *testing.T) {
-	out, err := evaluator(fakeLoader{}, fakePolicy{}, gates.Deps{}).Evaluate(bg, nil, change())
+	out, err := evaluator(fakeLoader{}, fakePolicy{}, gates.Deps{}).Plan(bg, nil, change())
 	if err != nil || len(out.Failures) != 0 || out.NonInteractive {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -53,7 +53,7 @@ func TestRule22UnknownTypeFailsClosed(t *testing.T) {
 	for name, tc := range map[string]struct{ override bool }{"no atom": {false}, "atom": {true}} {
 		t.Run(name, func(t *testing.T) {
 			l := fakeLoader{exact: edge(gate("x", "role_in", `{}`, 0))}
-			out, err := evaluator(l, fakePolicy{override: tc.override}, gates.Deps{}).Evaluate(bg, nil, change())
+			out, err := evaluator(l, fakePolicy{override: tc.override}, gates.Deps{}).Plan(bg, nil, change())
 			if err != nil || len(out.Failures) != 1 {
 				t.Fatalf("%+v %v", out, err)
 			}
@@ -70,12 +70,12 @@ func TestRule26AtomicRetryHasNoPendingState(t *testing.T) {
 	s := evaluator(fakeLoader{exact: edge(gate("c", "comment_required", commentCfg, 0))}, fakePolicy{}, gates.Deps{})
 	ch := change()
 	for i := 0; i < 2; i++ {
-		if out, _ := s.Evaluate(bg, nil, ch); len(out.Failures) != 1 {
+		if out, _ := s.Plan(bg, nil, ch); len(out.Failures) != 1 {
 			t.Fatalf("attempt %d: %+v", i, out)
 		}
 	}
 	ch.NewComment = &gates.CommentInput{Visibility: "external", PlainText: "we need the logs"}
-	if out, err := s.Evaluate(bg, nil, ch); err != nil || len(out.Failures) != 0 {
+	if out, err := s.Plan(bg, nil, ch); err != nil || len(out.Failures) != 0 {
 		t.Fatalf("retry: %+v %v", out, err)
 	}
 }
@@ -85,7 +85,7 @@ func TestRule18SystemActorBypassesWithRecord(t *testing.T) {
 	s := evaluator(fakeLoader{exact: edge(gate("c", "comment_required", commentCfg, 0))}, fakePolicy{}, gates.Deps{})
 	ch := change()
 	ch.Actor.ActorType = "system"
-	out, err := s.Evaluate(bg, nil, ch)
+	out, err := s.Plan(bg, nil, ch)
 	if err != nil || len(out.Failures) != 0 || len(out.Bypassed) != 1 || out.Bypassed[0] != id("c") {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -96,7 +96,7 @@ func TestRule18RunAsUserIsJudged(t *testing.T) {
 	s := evaluator(fakeLoader{exact: edge(gate("c", "comment_required", `{"min_length":0,"must_be_new_in_this_change":false}`, 0))}, fakePolicy{}, gates.Deps{Comments: fc})
 	ch := change()
 	ch.Via, ch.Actor.ActorType, ch.Actor.ActorID, ch.RunAs = "rule", "rule", id("rule"), id("owner")
-	if _, err := s.Evaluate(bg, nil, ch); err != nil {
+	if _, err := s.Plan(bg, nil, ch); err != nil {
 		t.Fatal(err)
 	}
 	if fc.asked != id("owner") {
@@ -112,7 +112,7 @@ func TestQ10NonInteractiveFailsWithoutOverride(t *testing.T) {
 			ch := change()
 			ch.Via = via
 			ch.Override = &gates.Override{Reason: "please"}
-			out, err := s.Evaluate(bg, nil, ch)
+			out, err := s.Plan(bg, nil, ch)
 			if err != nil || !out.NonInteractive || len(out.Failures) != 1 || len(out.Overridden) != 0 || out.CanOverride {
 				t.Fatalf("%+v %v", out, err)
 			}

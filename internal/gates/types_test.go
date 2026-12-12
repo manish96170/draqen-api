@@ -10,7 +10,7 @@ import (
 
 func evalOne(t *testing.T, d gates.Deps, ch *gates.Change, typ, cfg string) gates.GateFailure {
 	t.Helper()
-	out, err := evaluator(fakeLoader{exact: edge(gate("g", typ, cfg, 0))}, fakePolicy{}, d).Evaluate(bg, nil, ch)
+	out, err := evaluator(fakeLoader{exact: edge(gate("g", typ, cfg, 0))}, fakePolicy{}, d).Plan(bg, nil, ch)
 	if err != nil {
 		t.Fatal(err)
 	}

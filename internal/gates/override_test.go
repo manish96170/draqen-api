@@ -32,7 +32,7 @@ func TestRule23Override(t *testing.T) {
 			if tc.reason != nil {
 				ch.Override = &gates.Override{Reason: *tc.reason}
 			}
-			out, err := s.Evaluate(bg, nil, ch)
+			out, err := s.Plan(bg, nil, ch)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -69,7 +69,7 @@ func TestRule24ImporterBypass(t *testing.T) {
 			s := evaluator(fakeLoader{exact: edge(gate("c", "comment_required", commentCfg, 0))}, fakePolicy{bypass: tc.allowed}, gates.Deps{})
 			ch := change()
 			ch.Via, ch.BypassGates = tc.via, name != "no bypass requested"
-			out, err := s.Evaluate(bg, nil, ch)
+			out, err := s.Plan(bg, nil, ch)
 			if err != nil {
 				t.Fatal(err)
 			}

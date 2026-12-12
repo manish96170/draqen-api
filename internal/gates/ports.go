@@ -11,9 +11,9 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// Evaluator is what the issue write path (F04) and workflow.Engine.CheckChange call inside the write transaction. It never writes (F06 2.2).
+// Evaluator is what the issue write path (F04) and workflow.Engine.CheckChange call inside the write transaction. It writes only the audit events of an applied override or bypass, through the same tx (see Service.Evaluate).
 type Evaluator interface {
-	Evaluate(ctx context.Context, q db.Querier, ch *Change) (*Outcome, error)
+	Evaluate(ctx context.Context, tx db.Tx, ch *Change) (*Outcome, error)
 }
 
 // Loader reads the edge (from,to) and the wildcard edge (NULL,to) with their gates, enabled gates only (RULE-16). PgLoader is the implementation.

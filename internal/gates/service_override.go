@@ -22,7 +22,7 @@ func validOverrideReason(o *Override) bool {
 
 // applyOverride settles a failed outcome (RULE-22, RULE-23). CanOverride feeds prompt.can_override. A non-interactive actor never overrides
 // (Q10 reading: a rule, git or macro change fails); the ACL denial and workflow membership are decided before gates and never reach here.
-func (e *Service) applyOverride(ctx context.Context, q db.Querier, ch *Change, out *Outcome) error {
+func (e *Service) applyOverride(ctx context.Context, q db.Querier, ch *Change, out *Outcome, apply bool) error {
 	if len(out.Failures) == 0 {
 		return nil
 	}
@@ -34,7 +34,7 @@ func (e *Service) applyOverride(ctx context.Context, q db.Querier, ch *Change, o
 		return err
 	}
 	out.CanOverride = can
-	if ch.Override == nil {
+	if ch.Override == nil || !apply {
 		return nil
 	}
 	switch {

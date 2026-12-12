@@ -43,7 +43,7 @@ func TestPgLoaderEvaluatesEndToEnd(t *testing.T) {
 	r.read(t, r.ws, func(ctx context.Context, q db.Querier) error {
 		ch := change()
 		ch.Workspace, ch.WorkflowID, ch.From, ch.To = r.ws, id("ewf"), &from, id("es2")
-		out, err := s.Evaluate(ctx, q, ch)
+		out, err := s.Plan(ctx, q, ch)
 		if err != nil {
 			return err
 		}
