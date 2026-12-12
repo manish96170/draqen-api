@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"sync"
 	"time"
+
+	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/obs"
 )
 
 // TickEvent is the EventBridge Scheduler input of a tick (F00 8.11, F27 6.4). Two shapes:
@@ -58,6 +62,8 @@ type TickStatus struct {
 	Tick   string `json:"tick"`
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
+	// DurationMS is the wall time of the tick (0 when it did not run).
+	DurationMS int64 `json:"duration_ms,omitempty"`
 }
 
 // TickResult is the response body of the invocation.
@@ -74,13 +80,27 @@ func budgetFor(ctx context.Context, name string) (time.Duration, bool) {
 		b = DefaultTickBudget
 	}
 	if dl, has := ctx.Deadline(); has {
-		left := time.Until(dl)
+		left := dl.Sub(clock.From(ctx).Now())
 		if left < minBudget {
 			return 0, false
 		}
 		b = min(b, left-time.Second)
 	}
 	return b, true
+}
+
+// logResults writes one structured line per tick. When the invocation fails, the Lambda runtime returns only an error payload and drops the
+// result body, so these log lines (safe fields only: component = schedule, kind = tick, status, duration_ms, code = error class) are where per-tick outcomes live.
+func logResults(ctx context.Context, res TickResult) {
+	l := obs.Logger(ctx)
+	for _, r := range res.Results {
+		lvl := slog.LevelInfo
+		if r.Status == TickFailed {
+			lvl = slog.LevelError
+		}
+		l.LogAttrs(ctx, lvl, "tick result", slog.String("component", res.Schedule), slog.String("kind", r.Tick), slog.String("status", r.Status),
+			slog.Int64("duration_ms", r.DurationMS), slog.String("code", r.Error))
+	}
 }
 
 // TickHandler is the Lambda entry of the scheduler function. A legacy {tick,due} event runs that one tick and returns its error unchanged.
@@ -120,12 +140,15 @@ func TickHandler(t ticker) func(context.Context, TickEvent) (TickResult, error) 
 				defer wg.Done()
 				tctx, cancel := context.WithTimeout(ctx, b)
 				defer cancel()
+				start := clock.From(ctx).Now()
 				if err := t.Handle(tctx, n, due); err != nil {
 					res.Results[i].Status, res.Results[i].Error, errs[i] = TickFailed, "failed", err
 				}
+				res.Results[i].DurationMS = clock.From(ctx).Now().Sub(start).Milliseconds()
 			}()
 		}
 		wg.Wait()
+		logResults(ctx, res)
 		var all []error
 		for i, err := range errs {
 			if err != nil {

@@ -1,9 +1,13 @@
 package adapters
 
 import (
+	"bytes"
+	"strings"
+
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/manish96170/draqen-api/internal/platform/obs"
 	"sync"
 	"testing"
 	"time"
@@ -129,5 +133,25 @@ func TestBudgetIsCutToTheInvocationAndNothingStartsWithoutOne(t *testing.T) {
 	res, err := TickHandler(g)(ctx2, event(t, `{"ticks":["a"],"due":"`+due+`"}`))
 	if !errors.Is(err, ErrTickFailed) || len(g.ran) != 0 || res.Results[0].Status != TickFailed {
 		t.Fatalf("%v %v %+v", err, g.ran, res)
+	}
+}
+
+func TestResultsAreLoggedWithSafeFieldsOnFailure(t *testing.T) {
+	var out bytes.Buffer
+	obs.Configure(obs.Config{Out: &out})
+	f := newFake("a", "b")
+	f.known["b"] = errors.New("secret detail")
+	_, err := TickHandler(f)(context.Background(), event(t, `{"schedule":"tick-1m","ticks":["a","b","c"],"due":"`+due+`"}`))
+	if err == nil {
+		t.Fatal("no error")
+	}
+	log := out.String()
+	for _, w := range []string{`"kind":"a"`, `"kind":"b"`, `"status":"failed"`, `"status":"skipped"`, `"component":"tick-1m"`, `duration_ms`, `"code"`} {
+		if !strings.Contains(log, w) {
+			t.Errorf("log lacks %s: %s", w, log)
+		}
+	}
+	if strings.Contains(log, "secret detail") {
+		t.Fatal("the error text was logged")
 	}
 }

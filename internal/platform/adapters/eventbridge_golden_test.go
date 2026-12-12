@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -14,16 +15,43 @@ type goldenSchedule struct {
 	Input      string `json:"input"`
 }
 
-// featureOwned lists tick names of F27 6.4 whose handler is built by a feature unit and is not registered yet. A name that is neither registered
-// by the platform nor listed here fails the test, so a typo in deploy/cdk/lib/config/ticks.ts cannot ship. Remove a name when its feature registers it.
-var featureOwned = map[string]bool{
-	"tick-sla": true, "tick-rule-delays": true, "tick-rule-schedules": true, "tick-snooze": true, "tick-expiry-security": true,
-	"tick-expiry-content": true, "tick-webhook-retries": true, "tick-health": true, "tick-integrations-imap": true, "tick-reports": true,
-	"tick-views": true, "tick-sync": true, "tick-integrations-health": true, "tick-synthetic": true, "system.idempotency_purge": true,
-	"tick-digest": true, "tick-cycles": true, "tick-audit-anchor": true, "system.daily": true, "tick-retention": true, "system.partitions": true,
-	"system.retention": true, "system.change_log_purge": true, "notifications.purge": true, "usage.rollover": true, "usage.storage_recompute": true,
-	"notifications.reconcile_counters": true, "issues.reconcile_rollups": true, "license.verify": true, "issues.purge_trash": true,
-	"issues.expire_drafts": true, "issues.thin_text_versions": true,
+// featureOwned (testdata/ticks/feature_owned.json) lists tick names of F27 6.4 whose handler is built by a feature unit and is not registered yet,
+// each with the document that defines it. A name that is neither registered by the platform nor listed there fails the test, so a typo in
+// deploy/cdk/lib/config/ticks.ts cannot ship. Remove a name when its feature registers it.
+
+func loadFeatureOwned(t *testing.T) map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "testdata", "ticks", "feature_owned.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []struct{ Name, Source string }
+	if err := json.Unmarshal(raw, &rows); err != nil {
+		t.Fatal(err)
+	}
+	md, err := os.ReadFile(filepath.Join("..", "..", "..", "catalogs-snapshot", "events.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := map[string]bool{}
+	for _, r := range rows {
+		if m[r.Name] {
+			t.Fatalf("%s listed twice", r.Name)
+		}
+		m[r.Name] = true
+		switch {
+		case strings.HasPrefix(r.Source, "events.md"):
+			// verified automatically: the name occurs literally in the vendored catalogue
+			if !strings.Contains(string(md), "`"+r.Name+"`") {
+				t.Fatalf("%s claims events.md but is not in it", r.Name)
+			}
+		case strings.HasPrefix(r.Source, "F27 6.4"):
+			// only documented: the F27 doc is not vendored here, a docs-sync step by lane A checks the anchor
+		default:
+			t.Fatalf("%s has no recognised source %q", r.Name, r.Source)
+		}
+	}
+	return m
 }
 
 // platformTicks are registered by this repository today (internal/platform/scheduler ticks_platform.go, F00).
@@ -40,6 +68,7 @@ func TestCDKScheduleGolden(t *testing.T) {
 	if err := json.Unmarshal(raw, &gs); err != nil || len(gs) != 8 {
 		t.Fatalf("%v, %d schedules", err, len(gs))
 	}
+	featureOwned := loadFeatureOwned(t)
 	seen := map[string]bool{}
 	f := newFake()
 	var events []TickEvent
