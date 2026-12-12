@@ -56,10 +56,6 @@
     "source": "F27 6.4 schedule table (docs repository)"
   },
   {
-    "name": "system.idempotency_purge",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
     "name": "tick-digest",
     "source": "events.md section 6 (tick table)"
   },
@@ -72,59 +68,23 @@
     "source": "events.md section 6 (tick table)"
   },
   {
-    "name": "system.daily",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
     "name": "tick-retention",
     "source": "events.md section 6 (tick table)"
   },
   {
-    "name": "system.partitions",
+    "name": "tick-daily",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-10m",
     "source": "F27 6.4 schedule table (docs repository)"
   },
   {
-    "name": "system.retention",
+    "name": "tick-daily-0330",
     "source": "F27 6.4 schedule table (docs repository)"
   },
   {
-    "name": "system.change_log_purge",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "notifications.purge",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "usage.rollover",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "usage.storage_recompute",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "notifications.reconcile_counters",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "issues.reconcile_rollups",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "license.verify",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "issues.purge_trash",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "issues.expire_drafts",
-    "source": "F27 6.4 schedule table (docs repository)"
-  },
-  {
-    "name": "issues.thin_text_versions",
+    "name": "tick-weekly",
     "source": "F27 6.4 schedule table (docs repository)"
   }
 ]

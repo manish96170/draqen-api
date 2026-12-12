@@ -32,8 +32,7 @@ var (
 	ErrNoTx        = errors.New("scheduler: tick needs the leader transaction")
 )
 
-// Dotted lowercase names (system.daily, usage.rollover) are schedulable: the F27 6.4 schedule table lists them next to the tick-* names.
-var tickName = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,62}$`)
+var tickName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 type leadFunc func(ctx context.Context, t Tick, slot time.Time) (bool, error)
 
