@@ -4,8 +4,14 @@ export const STAGES = ['dev', 'staging', 'prod'] as const;
 export const STACK_LAYOUTS = ['split', 'single'] as const;
 export const KMS_MODES = ['cmk', 'aws-managed'] as const;
 
+export const DB_ACCESS = ['neon', 'rds', 'rds-proxy'] as const;
+// F27 section 4.2 lists more modes (vpc-privatelink, vpc-nat-gateway, vpc-endpoints); they come with the units that build them.
+export const NETWORK_MODES = ['none', 'vpc-nat-instance'] as const;
+
 export type Stage = (typeof STAGES)[number];
 export type StackLayout = (typeof STACK_LAYOUTS)[number];
+export type DbAccess = (typeof DB_ACCESS)[number];
+export type NetworkMode = (typeof NETWORK_MODES)[number];
 export type KmsMode = (typeof KMS_MODES)[number];
 
 export const NAME_RE = /^[a-z](?:[a-z0-9-]{0,18}[a-z0-9])?$/;
@@ -13,6 +19,24 @@ const region = z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'must look like us-we
 const accountId = z.string().regex(/^\d{12}$/, 'must be exactly 12 digits');
 // GitHub owner/name: no wildcard can pass, because the value goes into the OIDC sub condition of the CI deploy role.
 const REPO_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const DEFAULT_VPC_CIDR = '10.0.0.0/20';
+
+// RFC 1918 IPv4 block, network address aligned to its prefix, /16 to /20 (the three tiers in two AZs need a /20 at least).
+export function vpcCidrProblem(v: string): string | undefined {
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(v);
+  if (!m) return 'must be an IPv4 CIDR such as 10.0.0.0/20';
+  const o = m.slice(1, 5).map(Number);
+  const prefix = Number(m[5]);
+  if (o.some((n) => n > 255)) return 'octets must be 0-255';
+  if (prefix < 16 || prefix > 20) return 'prefix must be between /16 and /20';
+  const n = (((o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3]) >>> 0);
+  if ((n & (0xffffffff >>> prefix)) !== 0) return 'host bits must be zero (use the network address)';
+  const private10 = o[0] === 10;
+  const private172 = o[0] === 172 && o[1] >= 16 && o[1] <= 31;
+  const private192 = o[0] === 192 && o[1] === 168;
+  return private10 || private172 || private192 ? undefined : 'must be a private (RFC 1918) range';
+}
+
 const ALARM_EMAIL_RE = /^[^\s@*]+@[^\s@*]+\.[^\s@*]+$/;
 // aws: is reserved by CloudFormation in any case, dq: by this project (teardown tooling trusts dq:*).
 const TAG_KEY_RE = /^(?!(?:aws|dq):)[a-z0-9_.:/=+@-]{1,128}$/i;
@@ -34,8 +58,29 @@ export const configSchema = z
     ciRepository: z.string().regex(REPO_RE, 'must be owner/name, without wildcards').optional(),
     // An OIDC provider for token.actions.githubusercontent.com exists once per account: set this on all but one environment of a shared account.
     ciOidcProviderArn: z.string().regex(/^arn:aws:iam::\d{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/, 'must be the ARN of the GitHub Actions OIDC provider').optional(),
+    // F27 section 4.2: neon (default) creates no VPC; rds and rds-proxy need one.
+    dbAccess: z.enum(DB_ACCESS).default('neon'),
+    // Unset: none with neon, vpc-nat-instance with rds and rds-proxy.
+    networkMode: z.enum(NETWORK_MODES).optional(),
+    // RULE-14: a NAT instance with neon (fixed egress IP) must be asked for explicitly.
+    forceVpc: z.boolean().default(false),
+    vpcCidr: z.string().default(DEFAULT_VPC_CIDR),
+    // Pins the NAT instance AMI (an arm64 image of Amazon Linux 2023 in primaryRegion). Unset: the latest AL2023 arm64 SSM parameter, resolved at deploy time.
+    natAmi: z.string().regex(/^ami-[0-9a-f]{8}(?:[0-9a-f]{9})?$/, 'must be an AMI id such as ami-0123456789abcdef0').optional(),
   })
   .superRefine((c, ctx) => {
+    const bad = vpcCidrProblem(c.vpcCidr);
+    if (bad) ctx.addIssue({ code: 'custom', path: ['vpcCidr'], message: bad });
+    const mode = c.networkMode ?? (c.dbAccess === 'neon' ? 'none' : 'vpc-nat-instance');
+    if (c.dbAccess === 'neon' && mode !== 'none' && !c.forceVpc) {
+      ctx.addIssue({ code: 'custom', path: ['networkMode'], message: 'dbAccess neon creates no VPC: a NAT instance needs forceVpc true (RULE-14)' });
+    }
+    if (c.dbAccess !== 'neon' && mode === 'none') {
+      ctx.addIssue({ code: 'custom', path: ['networkMode'], message: 'dbAccess rds and rds-proxy need a VPC: networkMode none is not allowed (RULE-14)' });
+    }
+    if (c.forceVpc && !(c.dbAccess === 'neon' && mode !== 'none')) {
+      ctx.addIssue({ code: 'custom', path: ['forceVpc'], message: 'forceVpc applies only to dbAccess neon with a VPC networkMode' });
+    }
     for (const k of Object.keys(c.tags)) {
       if (!TAG_KEY_RE.test(k)) ctx.addIssue({ code: 'custom', path: ['tags', k], message: 'tag key is invalid, or uses the reserved prefix aws: or dq: (any case)' });
     }
@@ -47,7 +92,11 @@ export const configSchema = z
       if (dup) ctx.addIssue({ code: 'custom', path: ['secondaryRegions', i], message: `duplicate region ${r}` });
     });
   })
-  .transform((c) => ({ ...c, kmsMode: c.kmsMode ?? (c.stage === 'prod' ? ('cmk' as const) : ('aws-managed' as const)) }));
+  .transform((c) => ({
+    ...c,
+    kmsMode: c.kmsMode ?? (c.stage === 'prod' ? ('cmk' as const) : ('aws-managed' as const)),
+    networkMode: c.networkMode ?? (c.dbAccess === 'neon' ? ('none' as const) : ('vpc-nat-instance' as const)),
+  }));
 
 export type DraqenConfig = z.output<typeof configSchema>;
 
