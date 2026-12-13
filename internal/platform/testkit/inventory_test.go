@@ -17,6 +17,7 @@ var notFaked = map[string]string{
 	"events.Unit":        "concrete type",
 	"visibility.Layer":   "string type",
 	"conformance.T":      "the *testing.T subset the conformance suites use; *testing.T satisfies it",
+	"migrate.Backend":    "the database seam of the migrate Lambda actions; the migrate and cmd/lambda tests carry their own recording fakes, and the production backend is exercised on PostgreSQL",
 	"ratelimit.Reserver": "additive capability next to Store that a caller asserts for; only *PgStore implements it",
 }
 

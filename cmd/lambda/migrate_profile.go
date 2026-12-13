@@ -7,6 +7,7 @@ import (
 	"github.com/manish96170/draqen-api/cmd/internal/boot"
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/migrate"
 )
 
 // physicalID is the stable id a Create gives the migrate custom resource. Update and Delete answer with the id they were sent, which the CDK
@@ -22,6 +23,12 @@ func isMigrateProfile(getenv func(string) string) bool {
 // the resource asks); Delete does nothing (a stack delete never runs a down). A failed migration fails the invocation, so CloudFormation
 // rolls the deploy back before traffic shifts, and the schema is as the last successful file left it.
 func runMigrateProfile(ctx context.Context, in boot.Inputs, hc *http.Client, run boot.MigrateRun) int {
+	return serveMigrateProfile(ctx, in, hc, run, nil)
+}
+
+// serveMigrateProfile is runMigrateProfile with the action backend injectable: nil builds the production one from the environment on the first
+// action event, so a deploy that only sends custom-resource events never reads the bootstrap settings.
+func serveMigrateProfile(ctx context.Context, in boot.Inputs, hc *http.Client, run boot.MigrateRun, backend migrate.Backend) int {
 	lookup := in.Lookup
 	api, _ := lookup("AWS_LAMBDA_RUNTIME_API")
 	rt := boot.Runtime{API: api, Client: hc, Out: in.Out}
@@ -33,9 +40,9 @@ func runMigrateProfile(ctx context.Context, in boot.Inputs, hc *http.Client, run
 		rt.InitError(ctx, "lambda: invalid migrate configuration", err)
 		return 2
 	}
-	h := boot.Typed(func(ctx context.Context, ev customResourceEvent) (customResourceResult, error) {
+	h := migrateInvoke(boot.Typed(func(ctx context.Context, ev customResourceEvent) (customResourceResult, error) {
 		return handleEvent(ctx, in, run, ev)
-	})
+	}), actionInvoke(in, backend))
 	if err := boot.RunLambda(ctx, rt, h); err != nil {
 		boot.Report(in.Out, "lambda: runtime loop failed", err)
 		return 1

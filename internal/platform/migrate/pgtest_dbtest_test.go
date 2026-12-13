@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerargs"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/dockerreq"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ func startPG(t *testing.T) (dsn string) {
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
-	name, pw := "dq-u06-"+hex.EncodeToString(b), hex.EncodeToString(b)
+	name, pw := containerPrefix()+hex.EncodeToString(b), hex.EncodeToString(b)
 	if out, err := exec.Command("docker", dockerargs.PGRun(name, pw)...).CombinedOutput(); err != nil {
 		dockerreq.Unavailable(t, "cannot start postgres container: %s", out)
 	}
@@ -48,6 +49,14 @@ func startPG(t *testing.T) (dsn string) {
 			dockerreq.Unavailable(t, "postgres not ready: %v", err)
 		}
 	}
+}
+
+// containerPrefix is DRAQEN_TEST_CONTAINER_PREFIX when set (a shared machine gives each session its own), else dq-u06-.
+func containerPrefix() string {
+	if p := os.Getenv("DRAQEN_TEST_CONTAINER_PREFIX"); p != "" {
+		return p
+	}
+	return "dq-u06-"
 }
 
 func openStore(t *testing.T, dsn string) (*PgStore, *pgx.Conn) {
