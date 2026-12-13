@@ -75,6 +75,9 @@ export const configSchema = z
     // Reserved concurrency of the api function: an input of the connection budget check (F27 10.3).
     apiReservedConcurrency: z.number().int().min(1).max(1000).optional(),
     // Pins the NAT instance AMI (an arm64 image of Amazon Linux 2023 in primaryRegion). Unset: the latest AL2023 arm64 SSM parameter, resolved at deploy time.
+    // Directory (relative to the repository root, no ..) with the built migrate function: the arm64 `bootstrap` binary, db/migrations and deploy/sql.
+    // Env var DRAQEN_MIGRATE_ASSET_DIR fills it when unset. Needed whenever the migrate stack exists (dbAccess rds and rds-proxy).
+    migrateAssetDir: z.string().min(1).max(200).regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._\/-]+$/, 'must be a relative path without .. (for example bin/migrate)').optional(),
     natAmi: z.string().regex(/^ami-[0-9a-f]{8}(?:[0-9a-f]{9})?$/, 'must be an AMI id such as ami-0123456789abcdef0').optional(),
   })
   .superRefine((c, ctx) => {

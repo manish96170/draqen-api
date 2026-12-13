@@ -7,6 +7,7 @@ import { maxConnections } from '../lib/constructs/pg-params';
 import { parseConfig } from '../lib/config/schema';
 
 const FAKE = '000000000000';
+const OPT = { allowPlaceholderAsset: true };
 const AMI = 'ami-0123456789abcdef0';
 const base = { name: 'dev', stage: 'dev', primaryRegion: 'us-west-2', accountId: FAKE, dbAccess: 'rds', natAmi: AMI, alarmEmails: ['ops@example.com'], tags: { owner: 'draqen' } };
 const cfg = (extra: Record<string, unknown> = {}) => parseConfig({ ...base, ...extra }, 't');
@@ -14,7 +15,7 @@ const cfg = (extra: Record<string, unknown> = {}) => parseConfig({ ...base, ...e
 function synth(extra: Record<string, unknown> = {}): Record<string, Template> {
   const app = new App({ context: { 'aws:cdk:version-reporting': false } });
   const out: Record<string, Template> = {};
-  for (const s of buildStacks(app, cfg(extra))) out[s.stackName] = Template.fromStack(s);
+  for (const s of buildStacks(app, cfg(extra), OPT)) out[s.stackName] = Template.fromStack(s);
   return out;
 }
 const dataOf = (extra: Record<string, unknown> = {}): Template => synth(extra)[`dq-${extra.name ?? 'dev'}-data`];
