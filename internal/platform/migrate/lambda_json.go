@@ -24,7 +24,7 @@ func RejectDuplicateKeys(raw []byte) error { return RejectDuplicateKeysToDepth(r
 func RejectDuplicateKeysToDepth(raw []byte, depth int) error {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	var stack []scanFrame
-	started := false
+	started := false // a payload with no token at all is not JSON
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -38,7 +38,7 @@ func RejectDuplicateKeysToDepth(raw []byte, depth int) error {
 		}
 		started = true
 		if len(stack) == 0 && !isDelim(tok) {
-			return errDuplicateKey // a scalar or a second value at the top level
+			return errDuplicateKey
 		}
 		if n := len(stack); n > 0 && stack[n-1].wantKey && !isDelim(tok) {
 			key, ok := tok.(string)
@@ -74,10 +74,8 @@ func RejectDuplicateKeysToDepth(raw []byte, depth int) error {
 			stack = stack[:len(stack)-1]
 			afterValue(stack)
 			if len(stack) == 0 {
-				if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-					return errDuplicateKey
-				}
-				return nil
+				_, err := dec.Token()
+				return map[bool]error{true: nil, false: errDuplicateKey}[errors.Is(err, io.EOF)]
 			}
 		}
 	}
