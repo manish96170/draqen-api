@@ -37,7 +37,7 @@ func TestDeleteSkipsKeyTrackingBelowItsTopLevelAtAnyDepth(t *testing.T) {
 		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":{"c":{"d":{"x":1,"x":2}}}}`,
 		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":{"l":[{"x":1,"x":2}]}}`,
 		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":[{"x":1,"x":2}]}`,
-		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":` + strings.Repeat("[", 5000) + strings.Repeat("]", 5000) + `}`,
+		`{"RequestType":"Delete","PhysicalResourceId":"p","ResourceProperties":` + strings.Repeat("[", 900) + strings.Repeat("]", 900) + `}`,
 	}
 	for _, ev := range ok {
 		posted := serveActions(t, &fakeRun{}, &actionBackend{}, ev)

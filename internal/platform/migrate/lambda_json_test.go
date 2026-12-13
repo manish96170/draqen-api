@@ -57,12 +57,12 @@ func TestRejectDuplicateKeysToDepthSkipsDeeperLevelsAtAnyDepth(t *testing.T) {
 		}
 	}
 	deep := strings.Repeat("[", 12000) + strings.Repeat("]", 12000)
-	// The decoder caps nesting at 10,000 levels: a deeper payload is refused, without recursion or a crash.
+	// The decoder caps nesting at 1,000 levels: a deeper payload is refused, without recursion or a crash.
 	if RejectDuplicateKeysToDepth([]byte(`{"a":`+deep+`}`), 1) == nil {
 		t.Error("a 12,000 level payload was accepted")
 	}
-	ok := strings.Repeat("[", 5000) + strings.Repeat("]", 5000)
+	ok := strings.Repeat("[", 900) + strings.Repeat("]", 900)
 	if err := RejectDuplicateKeysToDepth([]byte(`{"a":`+ok+`}`), 1); err != nil {
-		t.Errorf("5,000 levels: %v", err)
+		t.Errorf("900 levels: %v", err)
 	}
 }

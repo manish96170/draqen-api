@@ -8,6 +8,9 @@ import (
 	"strings"
 )
 
+// maxEventNesting bounds container nesting independently of the decoder's own cap, which differs between Go versions.
+const maxEventNesting = 1000
+
 var errDuplicateKey = errors.New("migrate: duplicate or ambiguous object key")
 
 // RejectDuplicateKeys scans raw JSON token by token and fails when any object, at any depth, holds two keys that are equal or equal ignoring
@@ -59,6 +62,9 @@ func RejectDuplicateKeysToDepth(raw []byte, depth int) error {
 		}
 		switch d {
 		case '{', '[':
+			if len(stack) >= maxEventNesting {
+				return errDuplicateKey
+			}
 			f := scanFrame{isObj: d == '{', wantKey: d == '{'}
 			if d == '{' && (depth < 0 || len(stack)+1 <= depth) {
 				f.keys = map[string]bool{}
