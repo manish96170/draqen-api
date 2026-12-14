@@ -114,10 +114,10 @@ func sugarText(fd Field, neg string, m map[string]any) (string, bool) {
 
 func sugarValues(fd Field, path, op string, v any) ([]string, bool) {
 	var raw []any
-	switch {
-	case op == "eq" || op == "neq" || op == "eqIgnoreCase":
+	switch op {
+	case "eq", "neq", "eqIgnoreCase":
 		raw = []any{v}
-	case op == "in" || op == "nin":
+	case "in", "nin":
 		raw = asList(v)
 	}
 	if len(raw) == 0 || (op == "eqIgnoreCase") != (path == "name") {
