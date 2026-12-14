@@ -12,20 +12,26 @@ import (
 )
 
 const (
-	sqlBinding  = `SELECT workflow_id, enabled FROM team_issue_types WHERE workspace_id = $1 AND team_id = $2 AND issue_type_id = $3`
-	sqlStatuses = `SELECT id, category, coalesce(system_key, ''), is_default, sort_key, name_default, customer_label
+	sqlBinding = `-- name: WfBinding :one
+SELECT workflow_id, enabled FROM team_issue_types WHERE workspace_id = $1 AND team_id = $2 AND issue_type_id = $3`
+	sqlStatuses = `-- name: WfStatuses :many
+SELECT id, category, coalesce(system_key, ''), is_default, sort_key, name_default, customer_label
 FROM statuses WHERE workspace_id = $1 AND workflow_id = $2 AND deleted_at IS NULL ORDER BY sort_key, id`
 	// ix_workflow_transitions_entry; disabled edges are never loaded (RULE-9).
-	sqlEdges = `SELECT t.id, t.from_status_id, t.to_status_id, t.access_mode = 'restricted', a.subject_type, a.role_id, a.group_id, a.member_type, a.effect
+	sqlEdges = `-- name: WfEdges :many
+SELECT t.id, t.from_status_id, t.to_status_id, t.access_mode = 'restricted', a.subject_type, a.role_id, a.group_id, a.member_type, a.effect
 FROM workflow_transitions t
 LEFT JOIN workflow_transition_acl a ON a.workspace_id = t.workspace_id AND a.transition_id = t.id
 WHERE t.workspace_id = $1 AND t.workflow_id = $2 AND t.is_enabled
 ORDER BY t.id, a.id`
-	sqlLockStatus = `SELECT workflow_id FROM statuses WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR KEY SHARE`
-	sqlVisibility = `SELECT v.status_id, v.subject_type, v.role_id, v.group_id, v.member_type
+	sqlLockStatus = `-- name: WfLockStatus :one
+SELECT workflow_id FROM statuses WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR KEY SHARE`
+	sqlVisibility = `-- name: WfVisibility :many
+SELECT v.status_id, v.subject_type, v.role_id, v.group_id, v.member_type
 FROM status_visibility v JOIN statuses s ON s.workspace_id = v.workspace_id AND s.id = v.status_id AND s.deleted_at IS NULL
 WHERE v.workspace_id = $1 AND v.team_id = $2`
-	sqlEpoch = `SELECT workflow_epoch FROM config_epochs WHERE workspace_id = $1`
+	sqlEpoch = `-- name: WfEpoch :one
+SELECT workflow_epoch FROM config_epochs WHERE workspace_id = $1`
 )
 
 // PgRepo is the Repo and the Epochs over the workflow, config and identity tables. RLS isolates the workspace; the explicit predicate is the

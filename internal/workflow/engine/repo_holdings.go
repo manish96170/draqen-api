@@ -12,14 +12,17 @@ import (
 )
 
 const (
-	sqlMember = `SELECT member_type, role_id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`
+	sqlMember = `-- name: WfMember :one
+SELECT member_type, role_id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`
 	// Live assignments (not revoked, not expired) at workspace scope or at the team's own scope, direct or through a group of the user.
-	sqlRoles = `SELECT role_id FROM role_assignments
+	sqlRoles = `-- name: WfRoles :many
+SELECT role_id FROM role_assignments
 WHERE workspace_id = $1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())
   AND (scope_type = 'workspace' OR (scope_type = 'team' AND scope_id = $3))
   AND ((subject_type = 'user' AND user_id = $2)
     OR (subject_type = 'group' AND group_id IN (SELECT group_id FROM group_members WHERE workspace_id = $1 AND user_id = $2)))`
-	sqlGroups = `SELECT group_id FROM group_members WHERE workspace_id = $1 AND user_id = $2`
+	sqlGroups = `-- name: WfGroups :many
+SELECT group_id FROM group_members WHERE workspace_id = $1 AND user_id = $2`
 )
 
 // PgHoldings is the HoldingsReader over the identity tables (workspace_members, role_assignments, group_members). It is the pgx source of
