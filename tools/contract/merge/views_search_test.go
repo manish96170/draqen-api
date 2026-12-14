@@ -29,7 +29,7 @@ func TestViewsSearchFragment(t *testing.T) {
 			t.Fatalf("operationId %s twice (%s, %s)", o.ID, prev, o.Module)
 		}
 		seen[o.ID] = o.Module
-		if o.Module == "views-search" {
+		if o.Module == "views-search" || o.Module == "views-search-registry" {
 			count++
 		}
 	}
@@ -38,8 +38,12 @@ func TestViewsSearchFragment(t *testing.T) {
 		"deleteView", "restoreView", "runView", "listViewVersions", "restoreViewVersion", "listViewShares", "setViewShares", "listViewShareLinks",
 		"createViewShareLink", "revokeViewShareLink", "getViewSubscription", "subscribeView", "unsubscribeView", "duplicateView", "setViewOwner",
 		"moveView", "exportViewCsv", "pinView", "unpinView", "listMyViewSubscriptions"} {
-		if seen[id] != "views-search" {
-			t.Errorf("%s: module %q", id, seen[id])
+		want := "views-search"
+		if id == "getFilterRegistry" {
+			want = "views-search-registry" // F07-U02: the built operation lives in its own fragment (no designed marker)
+		}
+		if seen[id] != want {
+			t.Errorf("%s: module %q, want %q", id, seen[id], want)
 		}
 	}
 	if count != 36 {

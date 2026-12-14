@@ -1,0 +1,70 @@
+# Owner feature: F07 (F07-U02). getFilterRegistry split out of views-search.yaml: that fragment is marked x-draqen-stability: designed as a whole
+# (no handler yet) and the routes generator reads the marker per file (same pattern as issue-views-display.yaml). The operation has a handler
+# (internal/filter), so it lives in a fragment without the marker. Merge module name is the file name; x-module keeps the generated routes in module filters.
+openapi: 3.1.0
+info: {title: 'Draqen filter registry', version: 1.0.0, description: 'Per-entity filter field registry (F07 section 4.6)'}
+servers:
+- {url: /v1}
+tags:
+- {name: filters}
+paths:
+  /filters/registry:
+    get:
+      tags: [filters]
+      operationId: getFilterRegistry
+      summary: Field registry for the builder, query editor and local engine
+      description: No atom beyond authentication; fields are pruned for the viewer (member type, atoms, custom field view permission). ETag is registry_version.
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 1}
+      x-auth: bearer
+      x-module: filters
+      parameters:
+      - name: entity_type
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/EntityType'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FilterRegistry'}
+          headers:
+            ETag:
+              schema: {type: string, maxLength: 128}
+        '304': {description: Not modified}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  schemas:
+    EntityType:
+      type: string
+      enum: [issue, project, customer]
+    FilterRegistry:
+      type: object
+      required: [entity_type, registry_version, fields, operators, limits]
+      properties:
+        entity_type: {$ref: '#/components/schemas/EntityType'}
+        registry_version: {type: string, maxLength: 64}
+        fields:
+          type: array
+          maxItems: 500
+          items: {type: object, additionalProperties: true, maxProperties: 32}
+        operators: {type: object, additionalProperties: true, maxProperties: 64}
+        limits:
+          type: object
+          properties:
+            max_depth: {type: integer, minimum: 0}
+            max_comparators: {type: integer, minimum: 0}
+            max_bytes: {type: integer, minimum: 0}
+        aliases:
+          type: object
+          maxProperties: 200
+          additionalProperties: {type: string, maxLength: 64}
+        priority_names:
+          type: object
+          maxProperties: 16
+          additionalProperties: {type: integer, minimum: 0, maximum: 4}

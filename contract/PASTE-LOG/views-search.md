@@ -67,3 +67,10 @@ Not done (OPEN):
 - The 36 operations: the doc's list is complete, no operation was omitted. No path or operationId clashes with another fragment (`/views/{id}/me-display` of `issue-views.yaml` is a different path; the F08 `/search`-like routes do not exist).
 - Section 4a describes `GET /v1/search` filter semantics (`filter` query is url-encoded JSON); the shared query parameter `Filter` of `common.yaml` is not used because `search` caps it at 131072 characters here.
 - `redocly lint` was not run (not in the repo tooling); Spectral on the merged file reported 0 errors.
+
+## F07-U02 (2026-12-13): getFilterRegistry split into its own fragment
+
+| Change | Why |
+|---|---|
+| `getFilterRegistry` and the schemas `EntityType` and `FilterRegistry` moved to `views-search-registry.yaml` (no `x-draqen-stability: designed` marker); `views-search.yaml` keeps the other 35 operations, still designed and now referencing `views-search-registry.yaml#/components/schemas/EntityType` | The marker is per file and the router refuses to mount a route without a handler. Same pattern as `issue-views-display.yaml`. `x-module: filters` keeps the generated route in module `filters`; the merge module name is `views-search-registry`. |
+| `400` added to the operation | An unknown `entity_type` is `validation_failed`. |
