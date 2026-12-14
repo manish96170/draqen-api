@@ -11,15 +11,6 @@ import (
 	"github.com/manish96170/draqen-api/internal/workflow/engine"
 )
 
-func noInherit(t testing.TB) *engine.PgHoldings {
-	t.Helper()
-	h, err := engine.NewPgHoldings(engine.NoInheritance)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return h
-}
-
 func TestNewPgHoldingsRejectsNil(t *testing.T) {
 	if h, err := engine.NewPgHoldings(nil); h != nil || !errors.Is(err, engine.ErrNoInheritResolver) {
 		t.Fatalf("%v %v", h, err)

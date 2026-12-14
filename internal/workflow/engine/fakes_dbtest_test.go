@@ -5,11 +5,13 @@ package engine_test
 import (
 	"context"
 	"encoding/json"
+	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
+	"github.com/manish96170/draqen-api/internal/workflow/engine"
 	"github.com/manish96170/draqen-api/internal/workflow/engine/acltest"
 )
 
@@ -33,3 +35,12 @@ func reqctxFor(r *dbRig, user string) context.Context {
 
 func dTypeID() uuid.UUID  { return acltest.ID("type") }
 func dIssueID() uuid.UUID { return acltest.ID("issue") }
+
+func noInherit(t testing.TB) *engine.PgHoldings {
+	t.Helper()
+	h, err := engine.NewPgHoldings(engine.NoInheritance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
