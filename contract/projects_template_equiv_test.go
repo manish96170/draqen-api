@@ -21,19 +21,8 @@ func compileTemplate(t *testing.T, name string, doc any) *jsonschema.Schema {
 	return sch
 }
 
-// The OpenAPI ProjectTemplateDefinition and contract/schemas/project-template.v1.json accept and reject the same boundary values.
-func TestProjectTemplateOpenAPIMatchesStandaloneSchema(t *testing.T) {
-	f, err := os.Open("schemas/project-template.v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	jdoc, err := jsonschema.UnmarshalJSON(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	standalone := compileTemplate(t, "standalone.json", jdoc)
-
+func compileOpenAPITemplate(t *testing.T) *jsonschema.Schema {
+	t.Helper()
 	fragment := load(t, projectsFragment)
 	schemas := fragment["components"].(map[string]any)["schemas"].(map[string]any)
 	status := schemas["ProjectTemplateDefinition"].(map[string]any)["properties"].(map[string]any)["project"].(map[string]any)["properties"].(map[string]any)["status"].(map[string]any)
@@ -47,10 +36,27 @@ func TestProjectTemplateOpenAPIMatchesStandaloneSchema(t *testing.T) {
 	if err := c.AddResource("https://contract.test/openapi.json", fragment); err != nil {
 		t.Fatal(err)
 	}
-	openapi, err := c.Compile("https://contract.test/openapi.json#/components/schemas/ProjectTemplateDefinition")
+	sch, err := c.Compile("https://contract.test/openapi.json#/components/schemas/ProjectTemplateDefinition")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return sch
+}
+
+// The OpenAPI ProjectTemplateDefinition and contract/schemas/project-template.v1.json accept and reject the same boundary values.
+func TestProjectTemplateOpenAPIMatchesStandaloneSchema(t *testing.T) {
+	f, err := os.Open("schemas/project-template.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	jdoc, err := jsonschema.UnmarshalJSON(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	standalone := compileTemplate(t, "standalone.json", jdoc)
+
+	openapi := compileOpenAPITemplate(t)
 
 	long := func(n int) string { return strings.Repeat("a", n) }
 	cases := []string{
