@@ -115,7 +115,7 @@ func global(st sqlscan.Stmt, info Info, f migrate.File, long bool, defined map[s
 		if why = badTimeout(t, f, long); why != "" {
 			add(st, "timeout", why)
 		}
-	case info.Kind == "alter_table" && (seq(t, "disable", "row", "level", "security") || seq(t, "no", "force", "row", "level", "security")):
+	case info.Kind == "alter_table" && (seq(t, "disable", "row", "level", "security") || seq(t, "no", "force", "row", "level", "security")) && !kbDedupeFile(f, t):
 		add(st, "rls-disable", "RLS must stay enabled and forced")
 	case info.Kind == "alter_other" && info.Obj == "policy":
 		add(st, "policy-alter", "ALTER POLICY is refused; drop and create the policy so the tenant predicate is checked")

@@ -50,6 +50,12 @@ func f16ResolverFile(f migrate.File) bool {
 	return f.Module == "email" && f.Version == 20261210131100 && f.Name == "provider_message_resolver" && f.Phase == migrate.Expand
 }
 
+// kbClaimFile is the sixth: it redefines planning.claim_due_kb_publications (owned by draqen_definer since 20261210120300) so that the scan includes published articles with a scheduled newer
+// draft (F13 R-10, unit F13-KB-01). Bound like the others: module, version, name and the expand phase.
+func kbClaimFile(f migrate.File) bool {
+	return f.Module == "kb" && f.Version == 20261214120300 && f.Name == "kb_claim_scheduled_drafts" && f.Phase == migrate.Expand
+}
+
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.
 type definerWindow struct {
 	fn, sig, full string
@@ -82,6 +88,7 @@ const setContextFn = "app.set_context(uuid, uuid, text, text, uuid, boolean)"
 var (
 	setContextWindow       = newWindow("app.set_context", setContextSignature, setContextFn, "draqen_app, draqen_worker")
 	providerResolverWindow = newWindow("email.resolve_email_provider_message", "text,text", "email.resolve_email_provider_message(text, text)", "draqen_system")
+	kbClaimWindow          = newWindow("planning.claim_due_kb_publications", "integer", "planning.claim_due_kb_publications(int)", "draqen_system")
 	claimInboxWindow       = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
 )
 
@@ -100,6 +107,8 @@ func windowOf(f migrate.File) *definerWindow {
 		return claimInboxWindow
 	case f16ResolverFile(f):
 		return providerResolverWindow
+	case kbClaimFile(f):
+		return kbClaimWindow
 	case u119File(f):
 		return flagsReadWindow
 	case guardLendFile(f):
@@ -163,4 +172,12 @@ func (w *roleWindow) inside(t []sqlscan.Token, info Info, f migrate.File) string
 		return ""
 	}
 	return "only the definition of the file's one function (app.set_context in U66, ops.claim_consumer_inbox in U85) and its two exact grant statements may run as draqen_definer"
+}
+
+// kbDedupeFile is the one exception to rls-disable: the F13-KB-01 file that disambiguates duplicate live category paths before the unique path index. The migration role owns kb_categories and
+// FORCE ROW LEVEL SECURITY hides every row without a workspace setting, so the file lifts FORCE (and only FORCE, on kb_categories) for one UPDATE and sets it again in the same transaction.
+// Bound to module, version, name and the expand phase, and to the exact statement.
+func kbDedupeFile(f migrate.File, t []sqlscan.Token) bool {
+	return f.Module == "kb" && f.Version == 20261214120000 && f.Name == "kb_category_path_dedupe" && f.Phase == migrate.Expand &&
+		texts(t) == "alter table kb_categories no force row level security"
 }

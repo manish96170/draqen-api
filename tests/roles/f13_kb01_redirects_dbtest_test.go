@@ -20,6 +20,12 @@ func f13Seed(t *testing.T, e *env) {
 		   (md5($1 || 'ka2')::uuid, $1, md5($1 || 'kg2')::uuid, 'en', 'hidden', 'e', md5($1 || 'kc')::uuid, 'internal', 'draft', 'Hidden', 'x');
 		  INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience) VALUES (md5($1 || 'kv')::uuid, $1, md5($1 || 'ka')::uuid, 1, 'published', 'Invoices', '{}', 'x', 'public');
 		  UPDATE kb_articles SET audience = 'public', status = 'published', published_version_id = md5($1 || 'kv')::uuid, published_at = now() WHERE id = md5($1 || 'ka')::uuid;
+		  INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) VALUES (md5($1 || 'kg3')::uuid, $1, 'en', 'article');
+		  INSERT INTO kb_articles (id, workspace_id, translation_group_id, language, slug, etag, category_id, audience, status, title, body_text, published_at) VALUES
+		   (md5($1 || 'ka3')::uuid, $1, md5($1 || 'kg3')::uuid, 'en', 'leak', 'e', md5($1 || 'kc2')::uuid, 'public', 'draft', 'Leak', 'x', NULL);
+		  INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience) VALUES (md5($1 || 'kv3')::uuid, $1, md5($1 || 'ka3')::uuid, 1, 'published', 'Leak', '{}', 'x', 'public');
+		  UPDATE kb_articles SET status = 'published', published_version_id = md5($1 || 'kv3')::uuid, published_at = now() WHERE id = md5($1 || 'ka3')::uuid;
+		  INSERT INTO kb_slug_redirects (workspace_id, language, old_path, target_type, target_id) VALUES ($1, 'en', 'old/leak', 'article', md5($1 || 'ka3')::uuid);
 		  INSERT INTO kb_slug_redirects (workspace_id, language, old_path, target_type, target_id) VALUES
 		   ($1, 'en', 'old/invoices', 'article', md5($1 || 'ka')::uuid), ($1, 'en', 'old/hidden', 'article', md5($1 || 'ka2')::uuid),
 		   ($1, 'en', 'old-billing', 'category', md5($1 || 'kc')::uuid), ($1, 'en', 'old-secret', 'category', md5($1 || 'kc2')::uuid),
@@ -69,7 +75,7 @@ func TestF13KB01Redirects(t *testing.T) {
 	if got := pubQ(wsA, `SELECT target_path FROM kb_public_redirect($1, 'en', 'old/invoices')`, wsA); len(got) != 1 || got[0] != "billing/invoices" {
 		t.Errorf("kb_public_redirect resolved %v", got)
 	}
-	for _, p := range []string{"old/hidden", "old-secret", "old/dangling", "nope"} {
+	for _, p := range []string{"old/hidden", "old-secret", "old/leak", "old/dangling", "nope"} {
 		if got := pubQ(wsA, `SELECT target_path FROM kb_public_redirect($1, 'en', $2)`, wsA, p); len(got) != 0 {
 			t.Errorf("kb_public_redirect(%s) resolved %v for a non-public target", p, got)
 		}
@@ -101,7 +107,7 @@ func TestF13KB01Tables(t *testing.T) {
 	_ = tx.QueryRow(ctx, `SELECT count(*) FROM kb_slug_redirects WHERE workspace_id = $1`, wsB).Scan(&other)
 	_, err := tx.Exec(ctx, `INSERT INTO kb_slug_redirects (workspace_id, language, old_path, target_type, target_id) VALUES ($1, 'en', 'x', 'article', gen_random_uuid())`, wsB)
 	done()
-	if own != 6 || other != 0 {
+	if own != 7 || other != 0 {
 		t.Errorf("tenant A sees %d own and %d foreign redirects", own, other)
 	}
 	if sqlState(err) != "42501" {
