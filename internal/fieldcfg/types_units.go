@@ -7,9 +7,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// Units are the attribute groups set together (RULE-43, F06 8.6). The first attribute is the anchor: a row sets the unit when the anchor is
+// units are the attribute groups set together (RULE-43, F06 8.6). The first attribute is the anchor: a row sets the unit when the anchor is
 // not NULL, and the source map records the anchor. The group unit is the exception: either attribute sets it and the other keeps the previous value.
-var Units = [][]string{
+var units = [][]string{
 	{"is_visible"},
 	{"required_mode", "required_status_ids", "required_status_categories"},
 	{"customer_visible"},
@@ -19,8 +19,8 @@ var Units = [][]string{
 	{"group_key", "sort_key"},
 }
 
-// MergedMaps are the attributes merged per key instead of replaced.
-var MergedMaps = []string{"label_i18n", "help_i18n", "placement"}
+// mergedMaps are the attributes merged per key instead of replaced.
+var mergedMaps = []string{"label_i18n", "help_i18n", "placement"}
 
 func (r Resolved) clone() Resolved {
 	r.RequiredStatusIDs = slices.Clone(r.RequiredStatusIDs)
@@ -70,3 +70,15 @@ func nonNilSlice[T any](s []T) []T {
 	}
 	return s
 }
+
+// Units returns a copy of the attribute units.
+func Units() [][]string {
+	out := make([][]string, len(units))
+	for i, u := range units {
+		out[i] = slices.Clone(u)
+	}
+	return out
+}
+
+// MergedMaps returns a copy of the per-key merged attributes.
+func MergedMaps() []string { return slices.Clone(mergedMaps) }

@@ -2,6 +2,7 @@ package fieldcfg
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 )
@@ -22,8 +23,8 @@ func bi(key, typ, group string, v bool, r string, cv bool, ce string, req, cust,
 	return Builtin{Key: key, Type: typ, Group: group, Visible: v, Required: r, CustVisible: cv, CustEditable: ce, Req: req, Cust: cust, Hide: hide}
 }
 
-// Registry lists the built-in fields in the order of 4.1; the order is the default sort rank.
-var Registry = []Builtin{
+// registry lists the built-in fields in the order of 4.1; the order is the default sort rank. Read it through Registry().
+var registry = []Builtin{
 	bi("title", "text", "", true, "always", true, "until_triaged", false, true, false),
 	bi("description", "richtext", "", true, "never", true, "until_triaged", true, true, true),
 	bi("acceptance_criteria", "richtext", "", true, "never", false, "never", true, false, true),
@@ -58,13 +59,16 @@ var Registry = []Builtin{
 }
 
 func init() {
-	for i := range Registry {
-		switch Registry[i].Key {
+	for i := range registry {
+		switch registry[i].Key {
 		case "title", "status", "issue_type":
-			Registry[i].Fixed = true
+			registry[i].Fixed = true
 		}
 	}
 }
+
+// Registry returns a copy of the built-in field registry; the order is the sort rank.
+func Registry() []Builtin { return slices.Clone(registry) }
 
 // BuiltinRef is the field reference of a built-in key ("builtin:<key>").
 func BuiltinRef(key string) string { return "builtin:" + key }
@@ -74,7 +78,7 @@ func CustomRef(key string) string { return "custom:" + key }
 
 // BuiltinDefault is the code default of a registry entry; its sort rank is the registry position.
 func BuiltinDefault(i int) FieldDefault {
-	b := Registry[i]
+	b := registry[i]
 	r := baseResolved(BuiltinRef(b.Key), KindBuiltin, b.Key, b.Type, b.Visible)
 	r.RequiredMode, r.CustomerVisible, r.CustomerEditable = b.Required, b.CustVisible, b.CustEditable
 	if b.Group != "" {

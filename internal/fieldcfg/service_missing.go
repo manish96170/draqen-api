@@ -31,7 +31,7 @@ func (s *Service) Missing(ctx context.Context, q db.Querier, in RequirementInput
 		if err != nil {
 			return nil, err
 		}
-		if empty && !(in.Before != nil && !in.Create && r.RequiredMode == RequiredAlways && s.emptyBefore(in.Before, r.Field)) {
+		if empty && !s.legacyEmpty(in, r) {
 			out = append(out, gates.Missing{Field: r.Field, Reason: ReasonRequired})
 		}
 	}
@@ -57,7 +57,20 @@ func matchesTarget(r *Resolved, in RequirementInput) bool {
 	return slices.Contains(r.RequiredStatusIDs, in.StatusID) || (in.StatusCategory != "" && slices.Contains(r.RequiredStatusCategories, in.StatusCategory))
 }
 
-func (s *Service) emptyBefore(before any, field string) bool {
-	empty, err := s.emptyIn(before, field)
+// legacyEmpty is true for an update of an always field that was already empty before and that the write does not explicitly set: a legacy value
+// the PATCH did not clear (new writes only). It needs Before; without it the check is strict.
+func (s *Service) legacyEmpty(in RequirementInput, r *Resolved) bool {
+	if in.Before == nil || in.Create || r.RequiredMode != RequiredAlways {
+		return false
+	}
+	_, inBefore, err := s.Reader.Value(in.Before, r.Field)
+	if err != nil {
+		return false
+	}
+	_, inAfter, err := s.Reader.Value(in.After, r.Field)
+	if err != nil || (inAfter && !inBefore) {
+		return false
+	}
+	empty, err := s.emptyIn(in.Before, r.Field)
 	return err == nil && empty
 }

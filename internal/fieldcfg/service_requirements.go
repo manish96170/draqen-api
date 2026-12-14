@@ -36,6 +36,6 @@ func (r Requirements) Missing(ctx context.Context, q db.Querier, ch *gates.Chang
 	}
 	return r.Service.Missing(ctx, q, RequirementInput{
 		Workspace: ch.Workspace, TeamID: ch.TeamID, IssueTypeID: typ, Create: ch.Create,
-		StatusChanged: ch.Create || ch.From == nil || *ch.From != ch.To, StatusID: ch.To, StatusCategory: cat, After: ch.After,
+		StatusChanged: ch.Create || ch.From == nil || *ch.From != ch.To, StatusID: ch.To, StatusCategory: cat, Before: ch.Before, After: ch.After,
 	})
 }

@@ -12,10 +12,12 @@ import (
 type vectorFile struct {
 	Base    fieldcfg.FieldDefault `json:"base"`
 	Vectors []struct {
-		Name   string                     `json:"name"`
-		Rows   []fieldcfg.Row             `json:"rows"`
-		Expect map[string]json.RawMessage `json:"expect"`
-		Source map[string]string          `json:"source"`
+		Name    string                     `json:"name"`
+		Rows    []fieldcfg.Row             `json:"rows"`
+		Expect  map[string]json.RawMessage `json:"expect"`
+		Source  map[string]string          `json:"source"`
+		Absent  []string                   `json:"absent_source"`
+		Builtin string                     `json:"builtin"`
 	} `json:"vectors"`
 }
 
@@ -36,12 +38,15 @@ func loadVectors(t testing.TB) vectorFile {
 // source map holds exactly the expected entries.
 func TestGoldenVectors(t *testing.T) {
 	f := loadVectors(t)
-	if len(f.Vectors) < 15 {
+	if len(f.Vectors) < 20 {
 		t.Fatalf("only %d vectors", len(f.Vectors))
 	}
 	for _, v := range f.Vectors {
 		t.Run(v.Name, func(t *testing.T) {
-			got, src := fieldcfg.Fold(f.Base, v.Rows)
+			got, src := fieldcfg.Fold(baseFor(f, v.Builtin), v.Rows)
+			if v.Builtin != "" {
+				got = fieldcfg.Clamp(got, builtinOf(t, v.Builtin))
+			}
 			raw, _ := json.Marshal(got)
 			var gm map[string]json.RawMessage
 			_ = json.Unmarshal(raw, &gm)
@@ -50,12 +55,12 @@ func TestGoldenVectors(t *testing.T) {
 					t.Errorf("%s = %s, want %s", k, gm[k], want)
 				}
 			}
-			if len(v.Source) == 0 && len(src) != 0 {
-				t.Errorf("source = %v, want empty", src)
+			if !reflect.DeepEqual(map[string]string(src), v.Source) && (len(src) != 0 || len(v.Source) != 0) {
+				t.Errorf("source = %v, want exactly %v", src, v.Source)
 			}
-			for k, want := range v.Source {
-				if src[k] != want {
-					t.Errorf("source[%s] = %q, want %q", k, src[k], want)
+			for _, k := range v.Absent {
+				if _, ok := src[k]; ok {
+					t.Errorf("source[%s] must be absent", k)
 				}
 			}
 		})
@@ -72,4 +77,24 @@ func jsonEqual(t *testing.T, a, b json.RawMessage) bool {
 		return false
 	}
 	return reflect.DeepEqual(x, y)
+}
+
+func baseFor(f vectorFile, builtin string) fieldcfg.FieldDefault {
+	for i, b := range fieldcfg.Registry() {
+		if b.Key == builtin {
+			return fieldcfg.BuiltinDefault(i)
+		}
+	}
+	return f.Base
+}
+
+func builtinOf(t *testing.T, key string) fieldcfg.Builtin {
+	t.Helper()
+	for _, b := range fieldcfg.Registry() {
+		if b.Key == key {
+			return b
+		}
+	}
+	t.Fatalf("no builtin %s", key)
+	return fieldcfg.Builtin{}
 }

@@ -52,8 +52,8 @@ func (v Values) known(ctx context.Context, field string) (bool, error) {
 		return false, ErrUnknownField
 	}
 	if key, ok := strings.CutPrefix(field, "builtin:"); ok {
-		for i := range Registry {
-			if Registry[i].Key == key {
+		for i := range registry {
+			if registry[i].Key == key {
 				return true, nil
 			}
 		}

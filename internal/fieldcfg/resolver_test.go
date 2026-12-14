@@ -25,7 +25,7 @@ func eff(t *testing.T, s *fieldcfg.Service) *fieldcfg.Effective {
 
 func TestEffectiveRegistryAndCustom(t *testing.T) {
 	e := eff(t, svc(nil, fieldcfg.CustomDef{Key: "env", Type: "select"}, fieldcfg.CustomDef{Key: "old", Type: "text", Archived: true}))
-	if len(e.Items) != len(fieldcfg.Registry)+2 {
+	if len(e.Items) != len(fieldcfg.Registry())+2 {
 		t.Fatalf("%d items", len(e.Items))
 	}
 	title, _ := e.Item("builtin:title")
@@ -114,7 +114,7 @@ func TestFixedFieldsAndFlags(t *testing.T) {
 
 func TestRegistryComplete(t *testing.T) {
 	seen := map[string]bool{}
-	for i, b := range fieldcfg.Registry {
+	for i, b := range fieldcfg.Registry() {
 		if seen[b.Key] || b.Type == "" || b.Required == "" {
 			t.Errorf("entry %d %s", i, b.Key)
 		}
@@ -124,7 +124,7 @@ func TestRegistryComplete(t *testing.T) {
 		}
 	}
 	for _, k := range []string{"title", "status", "issue_type"} {
-		for _, b := range fieldcfg.Registry {
+		for _, b := range fieldcfg.Registry() {
 			if b.Key == k && (!b.Fixed || b.Hide) {
 				t.Errorf("%s must be fixed", k)
 			}

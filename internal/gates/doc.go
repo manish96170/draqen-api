@@ -7,6 +7,9 @@
 // back on any error or when Outcome.Failures is not empty (Outcome.Err maps a non-interactive failure to an error). Service.Preview is the only
 // dry run: no tx, nothing staged, override and bypass are never applied. After a rollback call Reporter.AfterRollback / EmitFailedDetached.
 //
+// Caller contract, Change.Before: on an update the issue write path (F04) sets Change.Before to the field values before the PATCH, in the shape of
+// Change.After (nil on create). Without it the F06b requirement check cannot tell a cleared always field from a legacy empty one and reports every empty one.
+//
 // Owner feature: F06 (docs/features/F06-*.md). Contract: contract/workflow.yaml.
 // Public interface: ports.go (other modules call only this; never another module's repo).
 // File naming: handler_<op>.go (<= 80 lines), service_<op>.go, repo_<op>.go, <op>_test.go.

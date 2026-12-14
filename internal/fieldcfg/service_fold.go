@@ -6,7 +6,7 @@ import (
 )
 
 // Fold applies the rows of one field over its code default, ascending by level (workspace, team, type, team+type; later wins). A NULL attribute
-// inherits; the unit anchors in Units decide which rows set a unit (RULE-43). Rows are stably sorted by level here, so the order of the input
+// inherits; the unit anchors in Units() decide which rows set a unit (RULE-43). Rows are stably sorted by level here, so the order of the input
 // does not matter, and neither base nor rows are modified. The result and the source map are what the TypeScript twin must reproduce exactly.
 func Fold(base FieldDefault, rows []Row) (Resolved, SourceMap) {
 	r := base.clone()
