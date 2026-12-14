@@ -2765,15 +2765,15 @@ components:
           type: boolean
     ProjectTemplateDefinition:
       type: object
+      additionalProperties: false
       required:
       - v
-      additionalProperties: false
-      maxProperties: 64
       properties:
         v:
           const: 1
         project:
           type: object
+          additionalProperties: false
           properties:
             status:
               $ref: '#/components/schemas/ProjectStatus'
@@ -2788,12 +2788,13 @@ components:
               type:
               - object
               - 'null'
-              maxProperties: 64
+              maxProperties: 16
             label_names:
               type: array
               maxItems: 50
               items:
                 type: string
+                minLength: 1
                 maxLength: 60
             visibility:
               type: string
@@ -2802,92 +2803,107 @@ components:
               - customer_visible
             custom_fields:
               type: object
-              additionalProperties: true
               maxProperties: 64
+          maxProperties: 64
         milestones:
           type: array
           maxItems: 50
           items:
             type: object
+            additionalProperties: false
             required:
             - name
             properties:
               name:
                 type: string
-                maxLength: 255
+                minLength: 1
+                maxLength: 120
               offset_days:
                 type: integer
                 minimum: 0
                 maximum: 3650
+            maxProperties: 64
         issues:
           type: array
           maxItems: 100
           items:
             type: object
+            additionalProperties: false
             required:
             - title
             properties:
               title:
                 type: string
+                minLength: 1
                 maxLength: 255
               issue_type_key:
                 type: string
-                maxLength: 255
+                maxLength: 64
               milestone:
                 type:
                 - string
                 - 'null'
-                maxLength: 255
+                maxLength: 120
               labels:
                 type: array
+                maxItems: 50
                 items:
                   type: string
-                  maxLength: 255
-                maxItems: 50
+                  maxLength: 60
               estimate:
                 type:
                 - number
                 - 'null'
+                minimum: 0
               description_json:
                 type:
                 - object
                 - 'null'
-                maxProperties: 64
+                maxProperties: 16
+            maxProperties: 64
         role_defaults:
           type: array
+          maxItems: 50
           items:
             type: object
+            additionalProperties: false
             required:
             - field_key
             - user_ids
             properties:
               field_key:
                 type: string
-                maxLength: 255
+                minLength: 1
+                maxLength: 64
               user_ids:
                 type: array
+                maxItems: 20
                 items:
                   type: string
                   format: uuid
-                maxItems: 50
-          maxItems: 50
+            maxProperties: 64
         documents:
           type: array
           maxItems: 20
           items:
             type: object
+            additionalProperties: false
             required:
             - template_key
             - title
             properties:
               template_key:
                 type: string
-                maxLength: 255
+                minLength: 1
+                maxLength: 64
               title:
                 type: string
-                maxLength: 255
+                minLength: 1
+                maxLength: 200
+            maxProperties: 64
         update_reminder:
           type: object
+          additionalProperties: false
           required:
           - enabled
           - cadence_days
@@ -2900,6 +2916,8 @@ components:
               minimum: 1
               maximum: 90
               default: 14
+          maxProperties: 64
+      maxProperties: 64
     Graph:
       type: object
       required:
