@@ -60,3 +60,21 @@ func TestRequirementsAdapterLegacyEmpty(t *testing.T) {
 		t.Errorf("transition: %v", got)
 	}
 }
+
+// Raw payload spellings in Changed match the field through the canonical helper.
+func TestAdapterChangedAliases(t *testing.T) {
+	r := fieldcfg.Requirements{Service: reqSvc()}
+	from := uuid.New()
+	base := []string{"builtin:title", `"t"`, "builtin:status", `"s"`, "builtin:issue_type", `"i"`}
+	for _, key := range []string{"custom.alw", "custom:alw", "custom_fields.alw"} {
+		ch := &gates.Change{Workspace: ws, TeamID: team, IssueTypeID: typ, From: &from, To: from, Before: state(base...), After: state(base...), Changed: []string{key}}
+		got, err := r.Missing(bg, nil, ch)
+		if err != nil || !sameSet(fieldsOf(got), []string{"custom:alw"}) {
+			t.Errorf("%s: %v %v", key, got, err)
+		}
+	}
+	ch := &gates.Change{Workspace: ws, TeamID: team, IssueTypeID: typ, From: &from, To: from, Before: state(base...), After: state(base...), Changed: []string{"expected_version"}}
+	if got, _ := r.Missing(bg, nil, ch); len(got) != 0 {
+		t.Errorf("non-field key must not count: %v", got)
+	}
+}

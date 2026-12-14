@@ -60,7 +60,7 @@ func matchesTarget(r *Resolved, in RequirementInput) bool {
 // legacyEmpty is true for an update of an always field that is empty after the write, was empty before and is not in the explicit Changed set:
 // a legacy value the PATCH did not touch (new writes only). Before or Changed nil means unknown state and the check stays strict.
 func (s *Service) legacyEmpty(in RequirementInput, r *Resolved) bool {
-	if in.Before == nil || in.Changed == nil || in.Create || r.RequiredMode != RequiredAlways || slices.Contains(in.Changed, r.Field) {
+	if in.Before == nil || in.Changed == nil || in.Create || r.RequiredMode != RequiredAlways || slices.Contains(NormalizeKeys(in.Changed), r.Field) {
 		return false
 	}
 	empty, err := s.emptyIn(in.Before, r.Field)
