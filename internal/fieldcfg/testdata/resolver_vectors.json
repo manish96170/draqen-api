@@ -1,0 +1,660 @@
+{
+ "version": 1,
+ "note": "Shared by the Go fold (internal/fieldcfg) and the TypeScript twin (fold.ts). Each vector folds rows over base. rows may be in any order: the fold sorts them stably by level (team set = +1, issue_type set = +2). expect lists attribute values that must equal the resolved field; source lists source-map entries that must match; source must equal the source map exactly (no extra keys); absent_source lists keys that must not exist (redundant but explicit). A vector with \"builtin\": \"<key>\" starts from that built-in registry default instead of base and applies the RULE-44 clamp after the fold (fold.ts must port the clamp). team, issue_type, status, role and group ids are uuid strings.",
+ "base": {
+  "field": "custom:env",
+  "kind": "custom",
+  "key": "env",
+  "type": "select",
+  "is_visible": false,
+  "required_mode": "never",
+  "required_status_ids": [],
+  "required_status_categories": [],
+  "customer_visible": false,
+  "customer_editable": "never",
+  "edit_mode": "anyone",
+  "editable_by": null,
+  "label_i18n": {},
+  "help_i18n": {},
+  "default_kind": "none",
+  "default_value": null,
+  "group_key": "custom",
+  "sort_key": null,
+  "placement": {
+   "create_form": false,
+   "issue_sidebar": false,
+   "list_default_column": false,
+   "board_card": false
+  },
+  "archived": false
+ },
+ "vectors": [
+  {
+   "name": "no rows keeps the code default",
+   "rows": [],
+   "expect": {
+    "is_visible": false,
+    "required_mode": "never",
+    "default_kind": "none",
+    "group_key": "custom"
+   },
+   "source": {},
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "workspace row sets visibility",
+   "rows": [
+    {
+     "field": "custom:env",
+     "is_visible": true
+    }
+   ],
+   "expect": {
+    "is_visible": true
+   },
+   "source": {
+    "is_visible": "workspace"
+   },
+   "absent_source": [
+    "required_mode",
+    "customer_visible"
+   ]
+  },
+  {
+   "name": "team wins over workspace",
+   "rows": [
+    {
+     "field": "custom:env",
+     "is_visible": true
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "is_visible": false
+    }
+   ],
+   "expect": {
+    "is_visible": false
+   },
+   "source": {
+    "is_visible": "team"
+   },
+   "absent_source": [
+    "required_mode",
+    "customer_visible"
+   ]
+  },
+  {
+   "name": "input order does not matter",
+   "rows": [
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "is_visible": false
+    },
+    {
+     "field": "custom:env",
+     "is_visible": true
+    },
+    {
+     "field": "custom:env",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "is_visible": true
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "is_visible": true
+    }
+   ],
+   "expect": {
+    "is_visible": false
+   },
+   "source": {
+    "is_visible": "team+type"
+   },
+   "absent_source": [
+    "required_mode",
+    "customer_visible"
+   ]
+  },
+  {
+   "name": "type layer is above team layer",
+   "rows": [
+    {
+     "field": "custom:env",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "required_mode": "always"
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "required_mode": "on_create"
+    }
+   ],
+   "expect": {
+    "required_mode": "always"
+   },
+   "source": {
+    "required_mode": "type"
+   },
+   "absent_source": [
+    "is_visible",
+    "customer_visible"
+   ]
+  },
+  {
+   "name": "required unit moves together: statuses of a lower layer are dropped",
+   "rows": [
+    {
+     "field": "custom:env",
+     "required_mode": "on_transition",
+     "required_status_ids": [
+      "00000000-0000-4000-8000-0000000000c1"
+     ],
+     "required_status_categories": [
+      "completed"
+     ]
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "required_mode": "on_create"
+    }
+   ],
+   "expect": {
+    "required_mode": "on_create",
+    "required_status_ids": [],
+    "required_status_categories": []
+   },
+   "source": {
+    "required_mode": "team"
+   },
+   "absent_source": [
+    "is_visible",
+    "customer_visible"
+   ]
+  },
+  {
+   "name": "on_transition keeps its own targets",
+   "rows": [
+    {
+     "field": "custom:env",
+     "required_mode": "on_transition",
+     "required_status_ids": [
+      "00000000-0000-4000-8000-0000000000c1"
+     ],
+     "required_status_categories": [
+      "completed"
+     ]
+    }
+   ],
+   "expect": {
+    "required_mode": "on_transition",
+    "required_status_ids": [
+     "00000000-0000-4000-8000-0000000000c1"
+    ],
+    "required_status_categories": [
+     "completed"
+    ]
+   },
+   "source": {
+    "required_mode": "workspace"
+   },
+   "absent_source": [
+    "is_visible",
+    "customer_visible"
+   ]
+  },
+  {
+   "name": "null attribute inherits",
+   "rows": [
+    {
+     "field": "custom:env",
+     "is_visible": true,
+     "customer_visible": true
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "customer_editable": "always"
+    }
+   ],
+   "expect": {
+    "is_visible": true,
+    "customer_visible": true,
+    "customer_editable": "always"
+   },
+   "source": {
+    "is_visible": "workspace",
+    "customer_visible": "workspace",
+    "customer_editable": "team"
+   },
+   "absent_source": [
+    "required_mode",
+    "edit_mode"
+   ]
+  },
+  {
+   "name": "edit unit replaces editable_by",
+   "rows": [
+    {
+     "field": "custom:env",
+     "edit_mode": "restricted",
+     "editable_by": {
+      "role_ids": [
+       "00000000-0000-4000-8000-0000000000d1"
+      ],
+      "group_ids": [
+       "00000000-0000-4000-8000-0000000000e1"
+      ]
+     }
+    },
+    {
+     "field": "custom:env",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "edit_mode": "anyone"
+    }
+   ],
+   "expect": {
+    "edit_mode": "anyone",
+    "editable_by": null
+   },
+   "source": {
+    "edit_mode": "type"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "restricted editable_by",
+   "rows": [
+    {
+     "field": "custom:env",
+     "edit_mode": "restricted",
+     "editable_by": {
+      "role_ids": [
+       "00000000-0000-4000-8000-0000000000d1"
+      ],
+      "group_ids": []
+     }
+    }
+   ],
+   "expect": {
+    "edit_mode": "restricted",
+    "editable_by": {
+     "role_ids": [
+      "00000000-0000-4000-8000-0000000000d1"
+     ],
+     "group_ids": []
+    }
+   },
+   "source": {
+    "edit_mode": "workspace"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "static default",
+   "rows": [
+    {
+     "field": "custom:env",
+     "default_kind": "static",
+     "default_value": "opt-prod"
+    }
+   ],
+   "expect": {
+    "default_kind": "static",
+    "default_value": "opt-prod"
+   },
+   "source": {
+    "default_kind": "workspace"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "default_kind none clears an inherited default",
+   "rows": [
+    {
+     "field": "custom:env",
+     "default_kind": "static",
+     "default_value": "opt-prod"
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "default_kind": "none"
+    }
+   ],
+   "expect": {
+    "default_kind": "none",
+    "default_value": null
+   },
+   "source": {
+    "default_kind": "team"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "current_user default drops the static value",
+   "rows": [
+    {
+     "field": "custom:env",
+     "default_kind": "static",
+     "default_value": "opt-prod"
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "default_kind": "current_user"
+    }
+   ],
+   "expect": {
+    "default_kind": "current_user",
+    "default_value": null
+   },
+   "source": {
+    "default_kind": "team"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "group and sort are one unit: sort only keeps the group",
+   "rows": [
+    {
+     "field": "custom:env",
+     "group_key": "people",
+     "sort_key": "a1"
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "sort_key": "b2"
+    }
+   ],
+   "expect": {
+    "group_key": "people",
+    "sort_key": "b2"
+   },
+   "source": {
+    "group_key": "team"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "group only keeps the sort key",
+   "rows": [
+    {
+     "field": "custom:env",
+     "group_key": "people",
+     "sort_key": "a1"
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "group_key": "planning"
+    }
+   ],
+   "expect": {
+    "group_key": "planning",
+    "sort_key": "a1"
+   },
+   "source": {
+    "group_key": "team"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "labels merge per language",
+   "rows": [
+    {
+     "field": "custom:env",
+     "label_i18n": {
+      "en": "Environment",
+      "es": "Entorno"
+     },
+     "help_i18n": {
+      "en": "Where"
+     }
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "label_i18n": {
+      "es": "Ambiente"
+     },
+     "help_i18n": {
+      "de": "Wo"
+     }
+    }
+   ],
+   "expect": {
+    "label_i18n": {
+     "en": "Environment",
+     "es": "Ambiente"
+    },
+    "help_i18n": {
+     "en": "Where",
+     "de": "Wo"
+    }
+   },
+   "source": {
+    "label_i18n.en": "workspace",
+    "label_i18n.es": "team",
+    "help_i18n.de": "team",
+    "help_i18n.en": "workspace"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "placement merges per key",
+   "rows": [
+    {
+     "field": "custom:env",
+     "placement": {
+      "create_form": true,
+      "board_card": true
+     }
+    },
+    {
+     "field": "custom:env",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "placement": {
+      "board_card": false,
+      "issue_sidebar": true
+     }
+    }
+   ],
+   "expect": {
+    "placement": {
+     "create_form": true,
+     "issue_sidebar": true,
+     "list_default_column": false,
+     "board_card": false
+    }
+   },
+   "source": {
+    "placement.create_form": "workspace",
+    "placement.board_card": "type",
+    "placement.issue_sidebar": "type"
+   },
+   "absent_source": [
+    "is_visible",
+    "required_mode"
+   ]
+  },
+  {
+   "name": "all four layers",
+   "rows": [
+    {
+     "field": "custom:env",
+     "is_visible": true,
+     "required_mode": "never"
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "required_mode": "on_create"
+    },
+    {
+     "field": "custom:env",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "customer_visible": true
+    },
+    {
+     "field": "custom:env",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "issue_type": "00000000-0000-4000-8000-0000000000b1",
+     "required_mode": "always"
+    }
+   ],
+   "expect": {
+    "is_visible": true,
+    "required_mode": "always",
+    "customer_visible": true
+   },
+   "source": {
+    "is_visible": "workspace",
+    "required_mode": "team+type",
+    "customer_visible": "type"
+   },
+   "absent_source": [
+    "customer_editable",
+    "edit_mode"
+   ]
+  },
+  {
+   "name": "clamp: title cannot be hidden or lowered",
+   "builtin": "title",
+   "rows": [
+    {
+     "field": "builtin:title",
+     "is_visible": false,
+     "required_mode": "never"
+    }
+   ],
+   "expect": {
+    "is_visible": true,
+    "required_mode": "always"
+   },
+   "source": {
+    "is_visible": "workspace",
+    "required_mode": "workspace"
+   },
+   "absent_source": [
+    "edit_mode"
+   ]
+  },
+  {
+   "name": "clamp: status cannot be required on_create only",
+   "builtin": "status",
+   "rows": [
+    {
+     "field": "builtin:status",
+     "team": "00000000-0000-4000-8000-0000000000a1",
+     "required_mode": "on_create"
+    }
+   ],
+   "expect": {
+    "required_mode": "always",
+    "required_status_ids": []
+   },
+   "source": {
+    "required_mode": "team"
+   },
+   "absent_source": [
+    "is_visible"
+   ]
+  },
+  {
+   "name": "clamp: req:no field cannot be required",
+   "builtin": "reporter",
+   "rows": [
+    {
+     "field": "builtin:reporter",
+     "required_mode": "always"
+    }
+   ],
+   "expect": {
+    "required_mode": "never"
+   },
+   "source": {
+    "required_mode": "workspace"
+   },
+   "absent_source": [
+    "is_visible"
+   ]
+  },
+  {
+   "name": "clamp: cust:no field ignores customer attributes",
+   "builtin": "labels",
+   "rows": [
+    {
+     "field": "builtin:labels",
+     "customer_visible": true,
+     "customer_editable": "always"
+    }
+   ],
+   "expect": {
+    "customer_visible": false,
+    "customer_editable": "never"
+   },
+   "source": {
+    "customer_visible": "workspace",
+    "customer_editable": "workspace"
+   },
+   "absent_source": [
+    "is_visible"
+   ]
+  },
+  {
+   "name": "clamp: hideable field follows the row",
+   "builtin": "priority",
+   "rows": [
+    {
+     "field": "builtin:priority",
+     "is_visible": false,
+     "required_mode": "always"
+    }
+   ],
+   "expect": {
+    "is_visible": false,
+    "required_mode": "always"
+   },
+   "source": {
+    "is_visible": "workspace",
+    "required_mode": "workspace"
+   },
+   "absent_source": [
+    "edit_mode"
+   ]
+  }
+ ]
+}

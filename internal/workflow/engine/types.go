@@ -53,15 +53,17 @@ type ChangeInput struct {
 	FromStatusID        *uuid.UUID // nil on create
 	ToStatusID          uuid.UUID
 	Before, After       any
-	NewComment          *gates.CommentInput
-	Actor               reqctx.Actor
-	RunAs               uuid.UUID // user a rule, git or macro actor runs as (RULE-18)
-	Via                 string
-	Override            *gates.Override
-	BypassGates         bool
-	Run                 *gates.RunRef
-	Chunk               int
-	JobID               uuid.UUID
+	// Changed lists the field keys the payload explicitly includes (nil unknown); set it together with Before on update, see gates.Change.
+	Changed     []string
+	NewComment  *gates.CommentInput
+	Actor       reqctx.Actor
+	RunAs       uuid.UUID // user a rule, git or macro actor runs as (RULE-18)
+	Via         string
+	Override    *gates.Override
+	BypassGates bool
+	Run         *gates.RunRef
+	Chunk       int
+	JobID       uuid.UUID
 }
 
 // ChangeDecision is the verdict. Allowed=false with DenyReason set is a workflow or ACL denial; Allowed=false with Failures is a gate or

@@ -67,12 +67,16 @@ type Change struct {
 	RunAs                                               uuid.UUID // user a rule, git or macro actor runs as (RULE-18); zero means Actor.UserID
 	Via                                                 string
 	After                                               any
-	NewComment                                          *CommentInput
-	Override                                            *Override
-	BypassGates                                         bool // honoured only with import.bypass_gates and an active grant (RULE-24)
-	Run                                                 *RunRef
-	Chunk                                               int       // importer chunk number, part of the gate.bypass_recorded key
-	JobID                                               uuid.UUID // job of a system or importer bypass; Stage needs it (gate.bypassed is ordered per job)
+	// Before is the field state before the change (same shape as After), nil on create. F04 must set it on update: field requirements of mode always then apply to a field this change clears, not to a legacy empty one. Nil on an update means unknown and the check is strict.
+	Before any
+	// Changed is the set of field keys ("builtin:x", "custom:y") the PATCH or transition payload explicitly includes, even as null, empty or a clear. F04 must supply Changed together with Before on update; nil means unknown. If either is nil on an update the always-requirement check is strict (fail closed), and a non-nil placeholder Before without Changed is not trusted.
+	Changed     []string
+	NewComment  *CommentInput
+	Override    *Override
+	BypassGates bool // honoured only with import.bypass_gates and an active grant (RULE-24)
+	Run         *RunRef
+	Chunk       int       // importer chunk number, part of the gate.bypass_recorded key
+	JobID       uuid.UUID // job of a system or importer bypass; Stage needs it (gate.bypassed is ordered per job)
 }
 
 // EffectiveUser is the user gates are judged for: the run_as user of non-interactive actors, else the actor.
