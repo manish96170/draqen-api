@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// P1: Normalize(Parse(Print(a))) == Normalize(a), and every valid generated document is printable.
-// Documents of the U02 generator include shapes without a text form; Print must refuse them rather than print a different filter.
+// P1: Normalize(Parse(Print(a))) == Normalize(a), and every valid generated document is printable (shapes in knownUnprintable are
+// not generated). Documents of the U02 generator include shapes without a text form; Print must refuse them rather than print a different filter.
 func TestQLPrintNeverChangesMeaning(t *testing.T) {
 	printed := 0
 	for seed := int64(1); seed <= 2000; seed++ {
