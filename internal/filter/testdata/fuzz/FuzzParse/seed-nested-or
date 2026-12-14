@@ -1,0 +1,3 @@
+go test fuzz v1
+string("labels.some:(name:a OR name:b) -x")
+byte(1)
