@@ -30,14 +30,26 @@ SELECT group_id FROM group_members WHERE workspace_id = $1 AND user_id = $2`
 // the AclReader contract: the identity module has no reader port yet (OPEN in the PR).
 //
 // Team-scoped assignments cover the team itself and, when the team's setting team.inherit.access is true, its ancestors' scope (team_closure;
-// 01 4.2 step 7, the same rule as authz.scopeMatch: the resource team's own setting decides). A nil Inherit means no inheritance (fail closed
-// for allows; production wiring must pass SettingsInherit so an inherited deny is not lost).
-type PgHoldings struct{ Inherit InheritFunc }
+// 01 4.2 step 7, the same rule as authz.scopeMatch: the resource team's own setting decides). The inheritance resolver is mandatory: build it with
+// NewPgHoldings (production passes SettingsInherit). The zero value is unusable and every read on it fails closed with ErrNoInheritResolver, so an
+// inherited deny can never be dropped silently.
+type PgHoldings struct{ inherit InheritFunc }
 
-var _ HoldingsReader = PgHoldings{}
+// NewPgHoldings rejects a nil resolver.
+func NewPgHoldings(inherit InheritFunc) (*PgHoldings, error) {
+	if inherit == nil {
+		return nil, ErrNoInheritResolver
+	}
+	return &PgHoldings{inherit: inherit}, nil
+}
+
+var _ HoldingsReader = (*PgHoldings)(nil)
 
 // Holdings returns the zero value for a user that is not an active member: such a user holds nothing, so no allow subject matches.
-func (p PgHoldings) Holdings(ctx context.Context, q db.Querier, ws, user, team uuid.UUID) (Holdings, error) {
+func (p *PgHoldings) Holdings(ctx context.Context, q db.Querier, ws, user, team uuid.UUID) (Holdings, error) {
+	if p == nil || p.inherit == nil {
+		return Holdings{}, ErrNoInheritResolver
+	}
 	h := Holdings{Roles: map[uuid.UUID]bool{}, Groups: map[uuid.UUID]bool{}}
 	var base uuid.UUID
 	err := q.QueryRow(ctx, sqlMember, ws, user).Scan(&h.MemberType, &base)
@@ -48,11 +60,9 @@ func (p PgHoldings) Holdings(ctx context.Context, q db.Querier, ws, user, team u
 		return Holdings{}, fmt.Errorf("workflow: read member: %w", err)
 	}
 	h.Roles[base] = true
-	inherit := false
-	if p.Inherit != nil {
-		if inherit, err = p.Inherit(ctx, q, ws, team); err != nil {
-			return Holdings{}, fmt.Errorf("workflow: read team.inherit.access: %w", err)
-		}
+	inherit, err := p.inherit(ctx, q, ws, team)
+	if err != nil {
+		return Holdings{}, fmt.Errorf("workflow: read team.inherit.access: %w", err)
 	}
 	if err = collect(ctx, q, sqlRoles, h.Roles, ws, user, team, inherit); err != nil {
 		return Holdings{}, err

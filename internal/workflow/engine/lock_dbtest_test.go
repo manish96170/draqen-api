@@ -20,7 +20,7 @@ import (
 func TestCheckChangeLocksTargetStatus(t *testing.T) {
 	r := newDBRig(t)
 	ev, _ := gates.NewEvaluator(gates.Launch(gates.Deps{}), gates.PgLoader{}, nopMatcher{}, nopPolicy{})
-	svc, _ := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("free"), Holdings: engine.PgHoldings{}, Gates: ev})
+	svc, _ := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("free"), Holdings: noInherit(t), Gates: ev})
 	release, held := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	var once sync.Once
@@ -71,7 +71,7 @@ func TestSoftDeletedTargetIsNotInWorkflow(t *testing.T) {
 	r := newDBRig(t)
 	r.exec(t, `UPDATE statuses SET deleted_at = now() WHERE id = ':S1:'`)
 	ev, _ := gates.NewEvaluator(gates.Launch(gates.Deps{}), gates.PgLoader{}, nopMatcher{}, nopPolicy{})
-	svc, _ := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("free"), Holdings: engine.PgHoldings{}, Gates: ev})
+	svc, _ := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("free"), Holdings: noInherit(t), Gates: ev})
 	err := r.h.WithTx(reqctxFor(r, "user-dev"), db.TxOptions{Workspace: dws}, func(ctx context.Context, tx db.Tx) error {
 		d, err := svc.CheckChange(ctx, tx, engine.ChangeInput{TeamID: dteam, IssueTypeID: dTypeID(), FromStatusID: &dS[0], ToStatusID: dS[1], Actor: r.actor("user-dev"), Via: "ui"})
 		if err != nil || d.DenyReason != engine.DenyStatusNotInWorkflow {

@@ -26,7 +26,11 @@ INSERT INTO workflow_transition_acl (id, workspace_id, transition_id, subject_ty
 		b.Fatal(err)
 	}
 	inherit := func(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error) { return true, nil }
-	svc, err := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("strict"), Holdings: engine.PgHoldings{Inherit: inherit}, Gates: ev})
+	hold, err := engine.NewPgHoldings(inherit)
+	if err != nil {
+		b.Fatal(err)
+	}
+	svc, err := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("strict"), Holdings: hold, Gates: ev})
 	if err != nil {
 		b.Fatal(err)
 	}

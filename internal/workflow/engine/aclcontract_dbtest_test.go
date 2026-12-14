@@ -64,9 +64,11 @@ func pgInstance(r *dbRig, svc *engine.Service, user string) acltest.Instance {
 
 // inherit is switched per case (the stub of the team.inherit.access setting).
 func pgService(t *testing.T, inherit *bool) *engine.Service {
-	svc, err := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("free"),
-		Holdings: engine.PgHoldings{Inherit: func(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error) { return *inherit, nil }},
-		Gates:    &fakeGates{out: &gates.Outcome{}}})
+	hold, err := engine.NewPgHoldings(func(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error) { return *inherit, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("free"), Holdings: hold, Gates: &fakeGates{out: &gates.Outcome{}}})
 	if err != nil {
 		t.Fatal(err)
 	}

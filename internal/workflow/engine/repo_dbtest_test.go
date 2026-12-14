@@ -78,20 +78,21 @@ func TestPgHoldingsAndTenantIsolation(t *testing.T) {
 	r := newDBRig(t)
 	r.exec(t, `INSERT INTO role_assignments (id, workspace_id, subject_type, group_id, subject_member_type, role_id, scope_type, scope_id) VALUES
   (gen_random_uuid(), ':WS:', 'group', ':GOPS:', 'internal', ':RDEV:', 'team', ':T1:');`)
+	hold := noInherit(t)
 	r.read(t, func(ctx context.Context, q db.Querier) {
-		h, err := engine.PgHoldings{}.Holdings(ctx, q, dws, acltest.ID(acltest.UserQA), dteam)
+		h, err := hold.Holdings(ctx, q, dws, acltest.ID(acltest.UserQA), dteam)
 		if err != nil || h.MemberType != "internal" || !h.Roles[acltest.ID(acltest.RoleQA)] || !h.Roles[acltest.ID(acltest.RoleDev)] || !h.Groups[acltest.ID(acltest.GroupOps)] {
 			t.Errorf("qa: %+v %v (base role, role through the group at team scope, group)", h, err)
 		}
-		other, _ := engine.PgHoldings{}.Holdings(ctx, q, dws, acltest.ID(acltest.UserQA), acltest.ID("team2"))
+		other, _ := hold.Holdings(ctx, q, dws, acltest.ID(acltest.UserQA), acltest.ID("team2"))
 		if other.Roles[acltest.ID(acltest.RoleDev)] {
 			t.Error("a role assigned at the scope of team one must not count in team two")
 		}
-		gone, _ := engine.PgHoldings{}.Holdings(ctx, q, dws, acltest.ID(acltest.UserGone), dteam)
+		gone, _ := hold.Holdings(ctx, q, dws, acltest.ID(acltest.UserGone), dteam)
 		if gone.MemberType != "" || len(gone.Roles) != 0 {
 			t.Errorf("a suspended member holds nothing: %+v", gone)
 		}
-		foreign, _ := engine.PgHoldings{}.Holdings(ctx, q, uuid.New(), acltest.ID(acltest.UserQA), dteam)
+		foreign, _ := hold.Holdings(ctx, q, uuid.New(), acltest.ID(acltest.UserQA), dteam)
 		if foreign.MemberType != "" {
 			t.Errorf("another workspace id reads nothing under RLS: %+v", foreign)
 		}
@@ -109,7 +110,7 @@ INSERT INTO workflow_transition_acl (id, workspace_id, transition_id, subject_ty
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("strict"), Holdings: engine.PgHoldings{}, Gates: ev})
+	svc, err := engine.New(engine.Deps{Repo: engine.PgRepo{}, Epochs: engine.PgRepo{}, Mode: fakeMode("strict"), Holdings: noInherit(t), Gates: ev})
 	if err != nil {
 		t.Fatal(err)
 	}

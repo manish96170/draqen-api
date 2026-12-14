@@ -11,6 +11,8 @@ var (
 	ErrWorkflowNotFound = errors.New("workflow: workflow not found")
 	// ErrNoWorkspace: neither the transaction nor the actor names a workspace.
 	ErrNoWorkspace = errors.New("workflow: no workspace in the context")
+	// ErrNoInheritResolver: PgHoldings was built without a team.inherit.access resolver (use NewPgHoldings).
+	ErrNoInheritResolver = errors.New("workflow: holdings need a team.inherit.access resolver")
 	// ErrBadDeps: New was given a nil required port.
 	ErrBadDeps = errors.New("workflow: engine needs a repo, epochs, mode source, holdings reader and gate evaluator")
 )
