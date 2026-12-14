@@ -15,26 +15,36 @@ func TestRequirementsAdapterLegacyEmpty(t *testing.T) {
 	r := fieldcfg.Requirements{Service: reqSvc()}
 	base := []string{"builtin:title", `"t"`, "builtin:status", `"s"`, "builtin:issue_type", `"i"`}
 	from := uuid.New()
-	mk := func(before, after map[string]json.RawMessage, create bool) *gates.Change {
-		ch := &gates.Change{Workspace: ws, TeamID: team, IssueTypeID: typ, From: &from, To: from, Create: create, After: after}
+	mk := func(before, after map[string]json.RawMessage, changed []string, create bool) *gates.Change {
+		ch := &gates.Change{Workspace: ws, TeamID: team, IssueTypeID: typ, From: &from, To: from, Create: create, After: after, Changed: changed}
 		if before != nil {
 			ch.Before = before
 		}
 		return ch
 	}
-	legacy := state(base...)
-	set := state(append(append([]string{}, base...), "custom:alw", `"x"`)...)
-	cleared := state(append(append([]string{}, base...), "custom:alw", `""`)...)
+	with := func(v string) map[string]json.RawMessage {
+		if v == "" {
+			return state(base...)
+		}
+		return state(append(append([]string{}, base...), "custom:alw", v)...)
+	}
+	none, alw := []string{}, []string{"custom:alw"}
+	f := []string{"custom:alw"}
 	cases := map[string]struct {
 		ch   *gates.Change
 		want []string
 	}{
-		"unrelated update of a legacy empty field passes": {mk(legacy, legacy, false), nil},
-		"patch clearing the field fails":                  {mk(set, cleared, false), []string{"custom:alw"}},
-		"patch clearing to null fails":                    {mk(set, legacy, false), []string{"custom:alw"}},
-		"patch explicitly setting empty on legacy fails":  {mk(legacy, cleared, false), []string{"custom:alw"}},
-		"unknown Before stays strict":                     {mk(nil, legacy, false), []string{"custom:alw"}},
-		"create still enforces":                           {mk(nil, legacy, true), []string{"custom:onc", "custom:alw"}},
+		"legacy absent, unrelated update passes":  {mk(with(""), with(""), none, false), nil},
+		"legacy null, unrelated update passes":    {mk(with("null"), with("null"), none, false), nil},
+		"legacy empty string, unrelated passes":   {mk(with(`""`), with(`""`), none, false), nil},
+		"explicit empty on absent fails":          {mk(with(""), with(`""`), alw, false), f},
+		"explicit null on null fails":             {mk(with("null"), with("null"), alw, false), f},
+		"explicit empty on empty string fails":    {mk(with(`""`), with(`""`), alw, false), f},
+		"clearing a non-empty value fails":        {mk(with(`"x"`), with(`""`), alw, false), f},
+		"clear without Changed but was set fails": {mk(with(`"x"`), with(""), none, false), f},
+		"placeholder Before without Changed":      {mk(with(""), with(""), nil, false), f},
+		"nil Before is strict":                    {mk(nil, with(""), none, false), f},
+		"create still enforces":                   {mk(nil, with(""), nil, true), []string{"custom:onc", "custom:alw"}},
 	}
 	for name, c := range cases {
 		got, err := r.Missing(bg, nil, c.ch)
@@ -44,7 +54,7 @@ func TestRequirementsAdapterLegacyEmpty(t *testing.T) {
 	}
 	// on_transition is unchanged by Before: entering a matching status still requires the value.
 	to := done
-	tr := mk(legacy, legacy, false)
+	tr := mk(with(""), with(""), none, false)
 	tr.To = to
 	if got, _ := r.Missing(bg, nil, tr); !sameSet(fieldsOf(got), []string{"custom:trn", "custom:sid"}) {
 		t.Errorf("transition: %v", got)

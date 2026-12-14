@@ -101,7 +101,7 @@ func TestMissingBuiltinTitleAlways(t *testing.T) {
 
 func TestMissingBeforeLetsUntouchedEmptyPass(t *testing.T) {
 	base := state("builtin:title", `"t"`, "builtin:status", `"s"`, "builtin:issue_type", `"i"`)
-	in := fieldcfg.RequirementInput{Workspace: ws, TeamID: team, Before: base, After: base}
+	in := fieldcfg.RequirementInput{Workspace: ws, TeamID: team, Before: base, Changed: []string{}, After: base}
 	if got, _ := reqSvc().Missing(bg, nil, in); len(got) != 0 {
 		t.Fatalf("legacy empty value blocked an unrelated edit: %v", got)
 	}

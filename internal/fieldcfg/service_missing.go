@@ -57,18 +57,10 @@ func matchesTarget(r *Resolved, in RequirementInput) bool {
 	return slices.Contains(r.RequiredStatusIDs, in.StatusID) || (in.StatusCategory != "" && slices.Contains(r.RequiredStatusCategories, in.StatusCategory))
 }
 
-// legacyEmpty is true for an update of an always field that was already empty before and that the write does not explicitly set: a legacy value
-// the PATCH did not clear (new writes only). It needs Before; without it the check is strict.
+// legacyEmpty is true for an update of an always field that is empty after the write, was empty before and is not in the explicit Changed set:
+// a legacy value the PATCH did not touch (new writes only). Before or Changed nil means unknown state and the check stays strict.
 func (s *Service) legacyEmpty(in RequirementInput, r *Resolved) bool {
-	if in.Before == nil || in.Create || r.RequiredMode != RequiredAlways {
-		return false
-	}
-	_, inBefore, err := s.Reader.Value(in.Before, r.Field)
-	if err != nil {
-		return false
-	}
-	_, inAfter, err := s.Reader.Value(in.After, r.Field)
-	if err != nil || (inAfter && !inBefore) {
+	if in.Before == nil || in.Changed == nil || in.Create || r.RequiredMode != RequiredAlways || slices.Contains(in.Changed, r.Field) {
 		return false
 	}
 	empty, err := s.emptyIn(in.Before, r.Field)

@@ -87,6 +87,7 @@ type RequirementInput struct {
 	StatusID          uuid.UUID
 	StatusCategory    string
 	Before, After     any
+	Changed           []string // explicit payload field keys; with Before, nil on an update means strict
 }
 
 // DefaultsInput is one create for Defaults.
