@@ -74,19 +74,30 @@ func cleanElem(s string) string {
 	}, s)
 }
 
-func dropStack(as []slog.Attr) []slog.Attr {
-	out := as[:0:0]
-	for _, a := range as {
-		if _, ok := a.Value.Any().(stackValue); !ok || a.Value.Kind() != slog.KindAny {
-			out = append(out, a)
-		}
-	}
-	return out
+func isStack(v slog.Value) bool {
+	_, ok := v.Any().(stackValue)
+	return ok && v.Kind() == slog.KindAny
 }
 
-func dropStackAttr(a slog.Attr) slog.Attr {
-	if _, ok := a.Value.Any().(stackValue); ok && a.Value.Kind() == slog.KindAny {
-		return slog.Attr{}
+// splitStack separates the trusted typed stack values (at any group depth) from the other attributes. Groups keep their key on both
+// sides; a group left empty on a side is dropped from that side.
+func splitStack(as []slog.Attr) (rest, stk []slog.Attr) {
+	for _, a := range as {
+		v := a.Value.Resolve()
+		switch {
+		case isStack(v):
+			stk = append(stk, a)
+		case v.Kind() == slog.KindGroup:
+			r, s := splitStack(v.Group())
+			if len(s) > 0 {
+				stk = append(stk, slog.Attr{Key: a.Key, Value: slog.GroupValue(s...)})
+			}
+			if len(r) > 0 || len(s) == 0 {
+				rest = append(rest, slog.Attr{Key: a.Key, Value: slog.GroupValue(r...)})
+			}
+		default:
+			rest = append(rest, a)
+		}
 	}
-	return a
+	return rest, stk
 }
