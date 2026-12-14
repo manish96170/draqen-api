@@ -1,24 +1,2032 @@
 {
-  "note": "Skeleton of the frozen registry used by parser tests. F07-U02 generates the full issue, project and customer registries from Go and replaces this file; the field entry shape is features/F07-filters-search-views.md 4.6.",
-  "registry_version": "fixture-0",
+  "note": "Generated from internal/filter by TestRegistryFixtureIsCurrent (set UPDATE_FIXTURE=1 to rewrite). Shape of a field entry: features/F07-filters-search-views.md 4.6. Bump registry_version through the code, never by hand.",
+  "registry_version": "f732b29c2c1d2a4a.cdb5a0c961dbc476.c0bdfae0fb03cf20",
+  "limits": {
+    "max_depth": 6,
+    "max_comparators": 50,
+    "max_bytes": 65536,
+    "max_in_values": 200,
+    "max_in_values_custom": 20,
+    "max_exists": 8,
+    "max_to_one_joins": 3,
+    "max_relation_depth": 4,
+    "max_search_len": 500
+  },
+  "operators": {
+    "contains": {
+      "types": [
+        "string",
+        "fts"
+      ],
+      "value": "scalar"
+    },
+    "containsIgnoreCase": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "endsWith": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "eq": {
+      "types": [
+        "all"
+      ],
+      "value": "scalar"
+    },
+    "eqIgnoreCase": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "every": {
+      "types": [
+        "relation"
+      ],
+      "value": "filter"
+    },
+    "gt": {
+      "types": [
+        "number",
+        "date",
+        "datetime"
+      ],
+      "value": "scalar"
+    },
+    "gte": {
+      "types": [
+        "number",
+        "date",
+        "datetime"
+      ],
+      "value": "scalar"
+    },
+    "in": {
+      "types": [
+        "all"
+      ],
+      "value": "list"
+    },
+    "lt": {
+      "types": [
+        "number",
+        "date",
+        "datetime"
+      ],
+      "value": "scalar"
+    },
+    "lte": {
+      "types": [
+        "number",
+        "date",
+        "datetime"
+      ],
+      "value": "scalar"
+    },
+    "neq": {
+      "types": [
+        "all"
+      ],
+      "value": "scalar"
+    },
+    "neqIgnoreCase": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "nin": {
+      "types": [
+        "all"
+      ],
+      "value": "list"
+    },
+    "none": {
+      "types": [
+        "relation"
+      ],
+      "value": "filter"
+    },
+    "notContains": {
+      "types": [
+        "string",
+        "fts"
+      ],
+      "value": "scalar"
+    },
+    "notContainsIgnoreCase": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "notEndsWith": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "notStartsWith": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    },
+    "null": {
+      "types": [
+        "all"
+      ],
+      "value": "bool"
+    },
+    "some": {
+      "types": [
+        "relation"
+      ],
+      "value": "filter"
+    },
+    "startsWith": {
+      "types": [
+        "string"
+      ],
+      "value": "scalar"
+    }
+  },
   "entities": {
+    "customer": {
+      "fields": [
+        {
+          "key": "id",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.id"
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.name"
+        },
+        {
+          "key": "slug",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.slug"
+        },
+        {
+          "key": "status",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "prospect",
+            "active",
+            "churned",
+            "archived"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.status"
+        },
+        {
+          "key": "tier",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "tier",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.tier"
+        },
+        {
+          "key": "owner",
+          "type": "user",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.owner"
+        },
+        {
+          "key": "health_band",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "good",
+            "watch",
+            "at_risk"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.health_band"
+        },
+        {
+          "key": "health_score",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.health_score"
+        },
+        {
+          "key": "open_issue_count",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 2147483647,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.open_issue_count"
+        },
+        {
+          "key": "breached_open_count",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 2147483647,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.breached_open_count"
+        },
+        {
+          "key": "domains",
+          "type": "string",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "domain",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.domains"
+        },
+        {
+          "key": "created_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [
+            "created"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.created_at"
+        },
+        {
+          "key": "updated_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [
+            "updated"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.updated_at"
+        },
+        {
+          "key": "arr_cents",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": "customer.financial.read",
+          "local": false,
+          "label_i18n": "filter.field.arr_cents"
+        },
+        {
+          "key": "contract_end",
+          "type": "date",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": "customer.financial.read",
+          "local": false,
+          "label_i18n": "filter.field.contract_end"
+        }
+      ]
+    },
     "issue": {
       "fields": [
-        { "key": "assignee", "type": "user", "cardinality": "many", "aliases": ["a", "assigned"], "ops": ["eq", "neq", "in", "nin", "null", "some", "every", "none"], "nested": "user", "local": true, "customer_filterable": false, "requires_atom": null },
-        { "key": "priority", "type": "number", "cardinality": "one", "aliases": ["p"], "ops": ["eq", "neq", "in", "nin", "null", "lt", "lte", "gt", "gte"], "local": true, "customer_filterable": false, "requires_atom": null },
-        { "key": "title", "type": "string", "cardinality": "one", "aliases": [], "ops": ["eq", "neq", "contains", "notContains", "containsIgnoreCase", "notContainsIgnoreCase", "startsWith", "endsWith"], "ci_only": true, "local": true, "customer_filterable": true, "requires_atom": null },
-        { "key": "due_date", "type": "date", "cardinality": "one", "aliases": ["due"], "ops": ["eq", "neq", "null", "lt", "lte", "gt", "gte"], "local": true, "customer_filterable": false, "requires_atom": null }
+        {
+          "key": "id",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.id"
+        },
+        {
+          "key": "identifier",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.identifier"
+        },
+        {
+          "key": "number",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 2147483647,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.number"
+        },
+        {
+          "key": "title",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "ci_only": true,
+          "label_i18n": "filter.field.title"
+        },
+        {
+          "key": "description",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.description"
+        },
+        {
+          "key": "priority",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [
+            "p"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 4,
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.priority"
+        },
+        {
+          "key": "estimate",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 1000000,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.estimate"
+        },
+        {
+          "key": "due_date",
+          "type": "date",
+          "cardinality": "one",
+          "aliases": [
+            "due"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.due_date"
+        },
+        {
+          "key": "start_date",
+          "type": "date",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.start_date"
+        },
+        {
+          "key": "created_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [
+            "created"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.created_at"
+        },
+        {
+          "key": "updated_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [
+            "updated"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.updated_at"
+        },
+        {
+          "key": "started_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.started_at"
+        },
+        {
+          "key": "completed_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.completed_at"
+        },
+        {
+          "key": "canceled_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.canceled_at"
+        },
+        {
+          "key": "archived_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.archived_at"
+        },
+        {
+          "key": "origin",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "native",
+            "imported",
+            "synced"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.origin"
+        },
+        {
+          "key": "origin_source",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.origin_source"
+        },
+        {
+          "key": "triage_state",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "pending",
+            "snoozed",
+            "accepted",
+            "declined",
+            "duplicate"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.triage_state"
+        },
+        {
+          "key": "visibility",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "internal",
+            "customer_shared"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.visibility"
+        },
+        {
+          "key": "channel",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "email",
+            "form",
+            "slack",
+            "api",
+            "web",
+            "import"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.channel"
+        },
+        {
+          "key": "has_sla",
+          "type": "bool",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "null"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.has_sla"
+        },
+        {
+          "key": "sla_state",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "none",
+            "ok",
+            "at_risk",
+            "breached",
+            "paused",
+            "met"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.sla_state"
+        },
+        {
+          "key": "sla_due",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.sla_due"
+        },
+        {
+          "key": "last_customer_reply_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.last_customer_reply_at"
+        },
+        {
+          "key": "has_blockers",
+          "type": "bool",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "null"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.has_blockers"
+        },
+        {
+          "key": "demand.request_count",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 2147483647,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.demand.request_count"
+        },
+        {
+          "key": "demand.customer_count",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 2147483647,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.demand.customer_count"
+        },
+        {
+          "key": "demand.revenue",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": "customer.financial.read",
+          "local": false,
+          "label_i18n": "filter.field.demand.revenue"
+        },
+        {
+          "key": "search",
+          "type": "fts",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "contains",
+            "notContains"
+          ],
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": false,
+          "label_i18n": "filter.field.search"
+        },
+        {
+          "key": "state",
+          "type": "status",
+          "cardinality": "one",
+          "aliases": [
+            "status"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "state",
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.state"
+        },
+        {
+          "key": "team",
+          "type": "team",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "team",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.team"
+        },
+        {
+          "key": "assignee",
+          "type": "user",
+          "cardinality": "many",
+          "aliases": [
+            "a",
+            "assigned"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.assignee"
+        },
+        {
+          "key": "assignees",
+          "type": "user",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.assignees"
+        },
+        {
+          "key": "creator",
+          "type": "user",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.creator"
+        },
+        {
+          "key": "reporter",
+          "type": "user",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.reporter"
+        },
+        {
+          "key": "requester",
+          "type": "user",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.requester"
+        },
+        {
+          "key": "parent",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "issue",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.parent"
+        },
+        {
+          "key": "children",
+          "type": "id",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "issue",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.children"
+        },
+        {
+          "key": "project",
+          "type": "project",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "project",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.project"
+        },
+        {
+          "key": "milestone",
+          "type": "milestone",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "milestone",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.milestone"
+        },
+        {
+          "key": "cycle",
+          "type": "cycle",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "cycle",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.cycle"
+        },
+        {
+          "key": "labels",
+          "type": "label",
+          "cardinality": "many",
+          "aliases": [
+            "label"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "label",
+          "customer_filterable": true,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.labels"
+        },
+        {
+          "key": "components",
+          "type": "component",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "component",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.components"
+        },
+        {
+          "key": "issue_type",
+          "type": "issue_type",
+          "cardinality": "one",
+          "aliases": [
+            "type"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "issue_type",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.issue_type"
+        },
+        {
+          "key": "customer",
+          "type": "customer",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "customer",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.customer"
+        },
+        {
+          "key": "customer.tier",
+          "type": "customer",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "tier",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.customer.tier"
+        },
+        {
+          "key": "versions",
+          "type": "version",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "version",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.versions"
+        },
+        {
+          "key": "import_job",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.import_job"
+        },
+        {
+          "key": "resolution",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "resolution",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.resolution"
+        },
+        {
+          "key": "security_level",
+          "type": "security_level",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "security_level",
+          "customer_filterable": false,
+          "requires_atom": "security.level.read",
+          "local": false,
+          "label_i18n": "filter.field.security_level"
+        },
+        {
+          "key": "shared_with",
+          "type": "id",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": false,
+          "label_i18n": "filter.field.shared_with"
+        },
+        {
+          "key": "mentioned",
+          "type": "user",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": false,
+          "label_i18n": "filter.field.mentioned"
+        },
+        {
+          "key": "subscribers",
+          "type": "user",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.subscribers"
+        }
       ]
     },
     "project": {
       "fields": [
-        { "key": "name", "type": "string", "cardinality": "one", "aliases": [], "ops": ["eq", "neq", "contains", "containsIgnoreCase"], "local": true, "customer_filterable": false, "requires_atom": null }
-      ]
-    },
-    "customer": {
-      "fields": [
-        { "key": "name", "type": "string", "cardinality": "one", "aliases": [], "ops": ["eq", "neq", "contains", "containsIgnoreCase"], "local": true, "customer_filterable": false, "requires_atom": null },
-        { "key": "arr_cents", "type": "number", "cardinality": "one", "aliases": [], "ops": ["eq", "lt", "lte", "gt", "gte"], "local": false, "customer_filterable": false, "requires_atom": "customer.financial.read" }
+        {
+          "key": "id",
+          "type": "id",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.id"
+        },
+        {
+          "key": "name",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.name"
+        },
+        {
+          "key": "slug",
+          "type": "string",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "eqIgnoreCase",
+            "neqIgnoreCase",
+            "startsWith",
+            "notStartsWith",
+            "endsWith",
+            "notEndsWith",
+            "contains",
+            "notContains",
+            "containsIgnoreCase",
+            "notContainsIgnoreCase"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.slug"
+        },
+        {
+          "key": "status",
+          "type": "status",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "project_status",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.status"
+        },
+        {
+          "key": "health",
+          "type": "enum",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "values": [
+            "on_track",
+            "at_risk",
+            "off_track"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.health"
+        },
+        {
+          "key": "priority",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [
+            "p"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 4,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.priority"
+        },
+        {
+          "key": "lead",
+          "type": "user",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.lead"
+        },
+        {
+          "key": "members",
+          "type": "user",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "user",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.members"
+        },
+        {
+          "key": "teams",
+          "type": "team",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "team",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.teams"
+        },
+        {
+          "key": "labels",
+          "type": "label",
+          "cardinality": "many",
+          "aliases": [
+            "label"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "label",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.labels"
+        },
+        {
+          "key": "start_date",
+          "type": "date",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.start_date"
+        },
+        {
+          "key": "target_date",
+          "type": "date",
+          "cardinality": "one",
+          "aliases": [
+            "target"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.target_date"
+        },
+        {
+          "key": "started_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.started_at"
+        },
+        {
+          "key": "completed_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.completed_at"
+        },
+        {
+          "key": "created_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [
+            "created"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.created_at"
+        },
+        {
+          "key": "updated_at",
+          "type": "datetime",
+          "cardinality": "one",
+          "aliases": [
+            "updated"
+          ],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.updated_at"
+        },
+        {
+          "key": "progress_pct",
+          "type": "number",
+          "cardinality": "one",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ],
+          "min": 0,
+          "max": 100,
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "integer": true,
+          "label_i18n": "filter.field.progress_pct"
+        },
+        {
+          "key": "milestones",
+          "type": "milestone",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "milestone",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.milestones"
+        },
+        {
+          "key": "dependencies",
+          "type": "id",
+          "cardinality": "many",
+          "aliases": [],
+          "ops": [
+            "eq",
+            "neq",
+            "in",
+            "nin",
+            "null",
+            "some",
+            "every",
+            "none"
+          ],
+          "nested": "project",
+          "customer_filterable": false,
+          "requires_atom": null,
+          "local": true,
+          "label_i18n": "filter.field.dependencies"
+        }
       ]
     }
   }
