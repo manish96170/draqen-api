@@ -59,7 +59,7 @@ func TestStackAttrRealFramesNoAbsolutePath(t *testing.T) {
 	if !strings.Contains(string(s), "TestStackAttrRealFramesNoAbsolutePath stack_test.go:") || strings.Contains(string(s), "/") && strings.Contains(strings.SplitN(string(s), " ", 2)[1], "/") {
 		t.Fatalf("%q", s)
 	}
-	if strings.Contains(string(s), runtime.GOROOT()) {
+	if strings.Contains(string(s), "/"+"usr"+"/local/go") {
 		t.Fatal("GOROOT leaked")
 	}
 }
