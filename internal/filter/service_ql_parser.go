@@ -117,6 +117,18 @@ func (p *parser) opAfter(i int) bool {
 
 func (p *parser) endOfTerms() bool { k := p.peek().kind; return k == tEOF || k == tRParen }
 
+// spaceBefore reports a missing separator before t (F07 8.4.1: explicit or/and need ws on both sides, implicit AND needs ws1). A
+// directly preceding "(" is the one allowed adjacency. The same code as any other token error is used (no new vocabulary): args.reason
+// tells the editor it is spacing.
+func (p *parser) spaceBefore(t token) {
+	if p.i == 0 {
+		return
+	}
+	if prev := p.toks[p.i-1]; prev.kind != tLParen && prev.end == t.start {
+		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.start+1, "whitespace is required between terms and around OR and AND", "token", t.s, "reason", "whitespace").withHint("put a space before "+t.s))
+	}
+}
+
 func (p *parser) parseOr(sc qscope) *qnode {
 	var alts []*qnode
 	p.skipOrs("OR needs a term on both sides")
@@ -125,6 +137,7 @@ func (p *parser) parseOr(sc qscope) *qnode {
 		if !p.isOr(p.i) {
 			break
 		}
+		p.spaceBefore(p.peek())
 		t := p.next()
 		if p.endOfTerms() {
 			p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, "OR needs a term on both sides", "token", t.s))
@@ -137,6 +150,7 @@ func (p *parser) parseOr(sc qscope) *qnode {
 
 func (p *parser) skipOrs(msg string) {
 	for p.isOr(p.i) {
+		p.spaceBefore(p.peek())
 		t := p.next()
 		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, msg, "token", t.s))
 	}
@@ -146,6 +160,7 @@ func (p *parser) parseAnd(sc qscope) *qnode {
 	var parts []*qnode
 	for !p.endOfTerms() && !p.isOr(p.i) {
 		if p.isAnd(p.i) {
+			p.spaceBefore(p.peek())
 			t := p.next()
 			if p.endOfTerms() || p.isOr(p.i) || len(parts) == 0 {
 				p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, "AND needs a term on both sides", "token", t.s))
@@ -153,6 +168,7 @@ func (p *parser) parseAnd(sc qscope) *qnode {
 			continue
 		}
 		before := p.i
+		p.spaceBefore(p.peek())
 		parts = append(parts, p.unary(sc))
 		if p.i == before {
 			p.next()

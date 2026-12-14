@@ -87,7 +87,7 @@ func TestQLErrorsExact(t *testing.T) {
 		{`- x`, `ql.unexpected_token 0-1`, `{"search":{"contains":"x"}}`},
 		{`:`, `ql.unexpected_token 0-1`, `{}`},
 		{`-`, `ql.unexpected_token 0-1`, `{}`},
-		{`ql.unknown(`, `ql.unbalanced_paren 10-11`, `{"search":{"contains":"ql.unknown"}}`},
+		{`ql.unknown(`, `ql.unexpected_token 10-11 | ql.unbalanced_paren 10-11`, `{"search":{"contains":"ql.unknown"}}`},
 		{`secure.level:x`, `ql.unknown_field 0-12`, `{}`},
 		{`no:nope`, `ql.unknown_field 3-7 [type]`, `{}`},
 		{`has:priority,x`, `ql.unexpected_token 12-14`, `{}`},

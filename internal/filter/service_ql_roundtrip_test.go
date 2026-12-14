@@ -2,7 +2,6 @@ package filter
 
 import (
 	"math/rand"
-	"strings"
 	"testing"
 )
 
@@ -27,8 +26,8 @@ func TestQLPrintNeverChangesMeaning(t *testing.T) {
 }
 
 func TestQLRoundTripProperty(t *testing.T) {
-	unprintable, valid := 0, 0
-	const n = 3000
+	valid := 0
+	const n = 6000
 	for seed := int64(1); seed <= n; seed++ {
 		g := qgen{rand.New(rand.NewSource(seed))}
 		a := g.filter(0)
@@ -38,13 +37,7 @@ func TestQLRoundTripProperty(t *testing.T) {
 		valid++
 		text, err := Print(EntityIssue, a, PrintOpts{})
 		if err != nil {
-			// Normalize (F07-U02) keeps an `and` element that repeats a comparator of the same key, and does not reach the flat form the
-			// text parses to; Print refuses such documents (OPEN in the PR). Anything else unprintable is a bug.
-			if !strings.Contains(string(Canonical(Normalize(a))), `"and":[`) {
-				t.Fatalf("seed %d: not printable without an and: %s", seed, Canonical(Normalize(a)))
-			}
-			unprintable++
-			continue
+			t.Fatalf("seed %d: valid document is not printable: %s", seed, Canonical(Normalize(a)))
 		}
 		back := Parse(EntityIssue, text, ParseOpts{})
 		if len(back.Diagnostics) > 0 || string(Canonical(back.AST)) != string(Canonical(Normalize(a))) {
@@ -55,9 +48,8 @@ func TestQLRoundTripProperty(t *testing.T) {
 			t.Fatalf("seed %d: P2 broken: %q then %q (%v)", seed, text, again, err)
 		}
 	}
-	t.Logf("%d valid, %d unprintable of %d", valid, unprintable, n)
-	if valid < n/2 || unprintable > valid/5 {
-		t.Fatalf("%d of %d valid documents are not printable", unprintable, valid)
+	if valid < n/2 {
+		t.Fatalf("only %d of %d generated documents are valid", valid, n)
 	}
 }
 

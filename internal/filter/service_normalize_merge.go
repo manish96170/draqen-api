@@ -37,15 +37,15 @@ func mergeAtoms(atoms []map[string]any) map[string]any {
 
 func sameValue(a, b any) bool { return string(canonicalAny(a)) == string(canonicalAny(b)) }
 
-// mergeComparators merges b into a when both are objects of comparator operators only with disjoint operators.
+// mergeComparators merges b into a when both are objects of comparator operators only; an operator present in both must carry the same value (x AND x is x).
 func mergeComparators(a, b any) bool {
 	am, aok := a.(map[string]any)
 	bm, bok := b.(map[string]any)
 	if !aok || !bok || !onlyComparators(am) || !onlyComparators(bm) {
 		return false
 	}
-	for k := range bm {
-		if _, clash := am[k]; clash {
+	for k, v := range bm {
+		if cur, clash := am[k]; clash && !sameValue(cur, v) {
 			return false
 		}
 	}
