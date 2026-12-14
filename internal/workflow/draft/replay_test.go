@@ -116,3 +116,16 @@ func TestLargeIntegerConfigsStayDistinct(t *testing.T) {
 		t.Fatal("2^53 and 2^53+1 are different configs")
 	}
 }
+
+func TestLexicalNumberFormsGiveDistinctGates(t *testing.T) {
+	mk := func(n string) draft.Op {
+		return draft.Op{Op: "gate.upsert", Args: []byte(`{"transition_id":"` + id(20).String() + `","gate_type":"comment_required","config":{"min_length":` + n + `}}`)}
+	}
+	d := withEdge(t)
+	for _, n := range []string{"100", "1e2", "100"} {
+		d = gateOps(d, mk(n))
+	}
+	if len(d.Transitions[0].Gates) != 2 {
+		t.Fatalf("100 and 1e2 are two keys, the repeated 100 converges: %d", len(d.Transitions[0].Gates))
+	}
+}

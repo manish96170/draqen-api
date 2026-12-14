@@ -19,7 +19,6 @@ const (
 	CodeEdgeDuplicate      = "workflow.transition_duplicate"
 	CodeSystemKeyTaken     = "workflow.system_key_taken"
 	CodeNameInUse          = "workflow.status_name_in_use"
-	CodeNumberRange        = "draft.number_out_of_range"
 	CodeOrderExhausted     = "workflow.sort_key_exhausted"
 )
 
