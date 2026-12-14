@@ -3,6 +3,7 @@ package draft
 import (
 	"encoding/json"
 	"regexp"
+	"strings"
 
 	"github.com/google/uuid"
 )
@@ -49,15 +50,22 @@ func (d *Doc) statusAdd(raw []byte, env Env) error {
 	if !colorRE.MatchString(a.Color) {
 		return opErr(CodeArgsInvalid, "/args/color", "color must be #RRGGBB")
 	}
+	st := Status{NameI18n: a.NameI18n, DescriptionI18n: a.DescriptionI18n, Category: a.Category, Color: a.Color, CustomerLabel: a.CustomerLabel}
+	// Retry convergence: statuses are unique by lower(name_default) in a workflow (03 3.2), so a replayed add finds its status by that natural key
+	// and is a no-op when the content matches, whether or not the client sent an id.
+	if i := d.statusByName(NameDefault(a.NameI18n)); i >= 0 {
+		have := d.Statuses[i]
+		if (a.ID == nil || *a.ID == have.ID) && same(have, withID(st, have.ID), true) {
+			return nil
+		}
+		return opErr(CodeNameInUse, "/args/name_i18n", "a status named %q already exists", NameDefault(a.NameI18n))
+	}
 	id := env.id()
 	if a.ID != nil {
 		id = *a.ID
 	}
-	st := Status{ID: id, NameI18n: a.NameI18n, DescriptionI18n: a.DescriptionI18n, Category: a.Category, Color: a.Color, CustomerLabel: a.CustomerLabel}
+	st.ID = id
 	if i := d.status(id); i >= 0 {
-		if same(d.Statuses[i], st, a.AfterStatusID == nil) {
-			return nil
-		}
 		return opErr(CodeIDInUse, "/args/id", "id %s is already used", id)
 	}
 	for _, del := range d.Deletions {
@@ -83,4 +91,15 @@ func same(have, want Status, _ bool) bool {
 	a, _ := json.Marshal(have)
 	b, _ := json.Marshal(want)
 	return string(a) == string(b)
+}
+
+func withID(s Status, id uuid.UUID) Status { s.ID = id; return s }
+
+func (d *Doc) statusByName(name string) int {
+	for i, s := range d.Statuses {
+		if strings.EqualFold(NameDefault(s.NameI18n), name) {
+			return i
+		}
+	}
+	return -1
 }

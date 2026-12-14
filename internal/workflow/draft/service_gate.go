@@ -17,17 +17,43 @@ func (d *Doc) findGate(id uuid.UUID) (ti, gi int) {
 	return -1, -1
 }
 
-func (d *Doc) gateUpsert(raw []byte, env Env) error {
-	var a struct {
-		ID           *uuid.UUID        `json:"id"`
-		TransitionID uuid.UUID         `json:"transition_id"`
-		GateType     string            `json:"gate_type"`
-		Config       json.RawMessage   `json:"config"`
-		WhenFilter   json.RawMessage   `json:"when_filter"`
-		MessageI18n  map[string]string `json:"message_i18n"`
-		Position     *int              `json:"position"`
-		IsEnabled    *bool             `json:"is_enabled"`
+type gateArgs struct {
+	ID           *uuid.UUID        `json:"id"`
+	TransitionID uuid.UUID         `json:"transition_id"`
+	GateType     string            `json:"gate_type"`
+	Config       json.RawMessage   `json:"config"`
+	WhenFilter   json.RawMessage   `json:"when_filter"`
+	MessageI18n  map[string]string `json:"message_i18n"`
+	Position     *int              `json:"position"`
+	IsEnabled    *bool             `json:"is_enabled"`
+}
+
+// matchGate finds the gate a replayed no-id upsert means: same type on the transition and, when a position is sent, the same position, else the
+// same config. Gates have no other natural key (03 3.5), so identical type+config on one transition is one gate.
+func matchGate(t *Transition, a gateArgs) int {
+	for i, g := range t.Gates {
+		if g.GateType != a.GateType {
+			continue
+		}
+		if a.Position != nil && g.Position == *a.Position || a.Position == nil && sameJSON(g.Config, a.Config) {
+			return i
+		}
 	}
+	return -1
+}
+
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
+		return false
+	}
+	p, _ := json.Marshal(x)
+	q, _ := json.Marshal(y)
+	return string(p) == string(q)
+}
+
+func (d *Doc) gateUpsert(raw []byte, env Env) error {
+	var a gateArgs
 	if err := decodeArgs(raw, &a); err != nil {
 		return err
 	}
@@ -48,7 +74,7 @@ func (d *Doc) gateUpsert(raw []byte, env Env) error {
 		return opErr(CodeArgsInvalid, "/args/when_filter", "when_filter is a JSON object or null")
 	}
 	t := &d.Transitions[ti]
-	g, gi, err := d.gateTarget(a.ID, t, env)
+	g, gi, err := d.gateTarget(a.ID, t, env, a)
 	if err != nil {
 		return err
 	}
@@ -77,12 +103,17 @@ func (d *Doc) gateUpsert(raw []byte, env Env) error {
 }
 
 // gateTarget returns the gate to modify (a copy) and its index in t, -1 for a new gate.
-func (d *Doc) gateTarget(id *uuid.UUID, t *Transition, env Env) (Gate, int, error) {
+func (d *Doc) gateTarget(id *uuid.UUID, t *Transition, env Env, a gateArgs) (Gate, int, error) {
 	if id != nil {
 		if ti, gi := d.findGate(*id); ti >= 0 {
 			if d.Transitions[ti].ID != t.ID {
 				return Gate{}, 0, opErr(CodeIDInUse, "/args/id", "id %s is already used by a gate of another transition", *id)
 			}
+			return t.Gates[gi], gi, nil
+		}
+	}
+	if id == nil {
+		if gi := matchGate(t, a); gi >= 0 {
 			return t.Gates[gi], gi, nil
 		}
 	}

@@ -16,7 +16,7 @@ func TestFreeModeNeedsNoEdges(t *testing.T) {
 	if r := validate.Run(validate.Input{Draft: d, Facts: f}); !r.OK {
 		t.Fatalf("%v", codes(r.Errors))
 	}
-	f.Teams = nil
+	f.Teams = []validate.TeamUse{}
 	if r := validate.Run(validate.Input{Draft: d, Facts: f}); !r.OK {
 		t.Fatal("an unused workflow has no strict teams")
 	}

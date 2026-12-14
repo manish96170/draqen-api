@@ -9,17 +9,20 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/config"
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 	"github.com/manish96170/draqen-api/internal/workflow/draft"
 )
 
 type fakeDrafts struct {
-	d     config.Draft
-	saved int
+	d             config.Draft
+	saved, opened int
 }
 
 func (f *fakeDrafts) Open(context.Context, db.Tx, config.Subject, uuid.UUID) (config.Draft, error) {
+	f.opened++
 	return f.d, nil
 }
 
@@ -49,7 +52,7 @@ func txCtx() context.Context {
 func TestPatchService(t *testing.T) {
 	raw, _ := draft.Encode(base(t))
 	fd := &fakeDrafts{d: config.Draft{ID: id(9), Version: 4, Document: raw}}
-	svc, err := draft.New(fd, fakeLive{}, nil)
+	svc, err := draft.New(allowAll{}, fd, fakeLive{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +84,11 @@ func TestPatchService(t *testing.T) {
 	if _, err = svc.Patch(context.Background(), nil, draft.PatchInput{Ops: []draft.Op{op("status.bogus", m{})}}); err == nil {
 		t.Fatal("no tx context")
 	}
-	if _, err = draft.New(nil, nil, nil); !errors.Is(err, draft.ErrBadDeps) {
+	if _, err = draft.New(nil, nil, nil, nil); !errors.Is(err, draft.ErrBadDeps) {
 		t.Fatal("deps")
 	}
 }
+
+type allowAll struct{ authz.Authorizer }
+
+func (allowAll) Require(context.Context, reqctx.Actor, string, authz.Scope, bool) error { return nil }

@@ -83,7 +83,7 @@ func newRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := draft.New(eng, draft.PgLive{}, nil)
+	svc, err := draft.New(allowAll{}, eng, draft.PgLive{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -54,6 +54,10 @@ func Unreachable(s *engine.Snapshot) []uuid.UUID {
 // checkReach runs per team that uses the workflow in strict mode; free teams need no edges. The result is identical for every strict team, so
 // the findings are reported once with the team ids as a parameter.
 func checkReach(c *collector, d draft.Doc, f Facts) {
+	if f.Teams == nil {
+		c.err(CodeFactsMissing, "/teams", map[string]any{"fact": "teams"})
+		return
+	}
 	var strict []string
 	for _, t := range f.Teams {
 		if t.Mode == ModeStrict {

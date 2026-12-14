@@ -27,6 +27,9 @@ const (
 	CodeEndpointUnknown   = "workflow.transition_endpoint_unknown"
 	CodeACLSubjectMissing = "workflow.acl_subject_missing"
 	CodeGateTransition    = "workflow.gate_transition_unknown"
+	// A fact the check needs was not supplied: absence is an error, never zero (fail closed). Params: fact.
+	CodeFactsMissing        = "workflow.validation_facts_missing"
+	CodeRemovedFactsMissing = "workflow.removed_status_facts_missing"
 )
 
 // Gate codes come from gates.Registry.ValidateConfig (RULE-27).
@@ -72,13 +75,14 @@ type GateChecker interface {
 
 // Facts is everything Run reads outside the documents.
 type Facts struct {
+	// Teams: nil means "not supplied" (an error); an empty non-nil slice means no team uses the workflow.
 	Teams          []TeamUse
 	Gates          GateChecker
 	HasEntitlement func(key string) bool
 	RoleExists     func(id uuid.UUID) bool
 	GroupExists    func(id uuid.UUID) bool
-	// IssueCount is the number of issues in each live status (removed statuses only are read); References is the count of config_references
-	// rows (rules, views) that point at the status.
+	// IssueCount and References hold, for every removed status without a plan, the issue count and the config_references count. A missing key
+	// is "not supplied" (error); an explicit 0 passes. RoleExists and GroupExists are required when a restricted ACL names a role or group.
 	IssueCount map[uuid.UUID]int
 	References map[uuid.UUID]int
 }

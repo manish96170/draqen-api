@@ -12,6 +12,9 @@ func checkACL(c *collector, d draft.Doc, f Facts) {
 		allows := 0
 		for j, s := range t.ACL {
 			p := "/transitions/" + itoa(i) + "/acl/" + itoa(j)
+			if unknownFact(c, s, f, p) {
+				continue
+			}
 			if missing(s, f) {
 				c.warn(CodeACLSubjectMissing, p, map[string]any{"subject_type": s.SubjectType})
 				continue
@@ -34,4 +37,17 @@ func missing(s draft.Subject, f Facts) bool {
 		return s.GroupID != nil && f.GroupExists != nil && !f.GroupExists(*s.GroupID)
 	}
 	return false
+}
+
+// unknownFact reports an ACL subject whose existence cannot be judged because the existence function was not supplied (fail closed).
+func unknownFact(c *collector, s draft.Subject, f Facts, path string) bool {
+	switch {
+	case s.SubjectType == "role" && f.RoleExists == nil:
+		c.err(CodeFactsMissing, path, map[string]any{"fact": "role_exists"})
+	case s.SubjectType == "group" && f.GroupExists == nil:
+		c.err(CodeFactsMissing, path, map[string]any{"fact": "group_exists"})
+	default:
+		return false
+	}
+	return true
 }

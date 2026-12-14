@@ -131,13 +131,13 @@ func aclGateCases() []vcase {
 			l := good()
 			l.Statuses = append(l.Statuses, st(5, "started", false))
 			i.Live = &l
-			i.Facts.IssueCount = map[uuid.UUID]int{id(5): 3}
+			i.Facts.IssueCount, i.Facts.References = map[uuid.UUID]int{id(5): 3}, map[uuid.UUID]int{id(5): 0}
 		}},
 		{"deleted status referenced", validate.CodeDeletedReferenced, false, func(i *validate.Input) {
 			l := good()
 			l.Statuses = append(l.Statuses, st(5, "started", false))
 			i.Live = &l
-			i.Facts.References = map[uuid.UUID]int{id(5): 1}
+			i.Facts.IssueCount, i.Facts.References = map[uuid.UUID]int{id(5): 0}, map[uuid.UUID]int{id(5): 1}
 		}},
 	}
 }

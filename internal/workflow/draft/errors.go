@@ -18,6 +18,7 @@ const (
 	CodeEdgeInvalid        = "workflow.transition_invalid"
 	CodeEdgeDuplicate      = "workflow.transition_duplicate"
 	CodeSystemKeyTaken     = "workflow.system_key_taken"
+	CodeNameInUse          = "workflow.status_name_in_use"
 	CodeOrderExhausted     = "workflow.sort_key_exhausted"
 )
 
@@ -34,4 +35,4 @@ func opErr(code, path, format string, a ...any) error {
 var ErrBadDoc = errors.New("draft: not a workflow draft document")
 
 // ErrBadDeps: New was given a nil required port.
-var ErrBadDeps = errors.New("draft: service needs a config engine and a live reader")
+var ErrBadDeps = errors.New("draft: service needs an authorizer, a config engine and a live reader")

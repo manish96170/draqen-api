@@ -24,11 +24,17 @@ func checkRemoved(c *collector, in Input) {
 			continue
 		}
 		p := "/statuses/removed/" + itoa(i)
-		if n := in.Facts.IssueCount[s.ID]; n > 0 {
+		n, okI := in.Facts.IssueCount[s.ID]
+		m, okR := in.Facts.References[s.ID]
+		if !okI || !okR {
+			c.err(CodeRemovedFactsMissing, p, map[string]any{"status_id": s.ID.String()})
+			continue
+		}
+		if n > 0 {
 			c.err(CodeUnmappedIssues, p, map[string]any{"status_id": s.ID.String(), "issues": n})
 		}
-		if n := in.Facts.References[s.ID]; n > 0 {
-			c.err(CodeDeletedReferenced, p, map[string]any{"status_id": s.ID.String(), "references": n})
+		if m > 0 {
+			c.err(CodeDeletedReferenced, p, map[string]any{"status_id": s.ID.String(), "references": m})
 		}
 	}
 }
