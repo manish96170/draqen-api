@@ -18,12 +18,17 @@ var safeKeys = map[string]bool{"op": true, "operation": true, "status": true, "q
 	"event": true, "kind": true, "type": true, "code": true, "method": true, "reason": true, "outcome": true, "result": true,
 	"attempt": true, "tier": true, "ring": true, "database": true, "component": true, "provider": true, "action": true,
 	"resource": true, "entity": true, "route": true, "feature": true, "flag": true, "state": true, "err": true, "error": true,
-	"panic": true, "http.route": true, "http.method": true, "db.system": true}
+	"panic": true, "http.route": true, "http.method": true, "db.system": true,
+	// F27 I10 (12.2 fields): enum-like strings chosen by code, never customer text.
+	"service": true, "handler": true, "tick": true, "tick_outcome": true}
 
 var safeSuffixes = []string{"_id", "_ids", "_ms", "_seconds", "_count", "_bytes", "_code", "_type", "_kind", "_status"}
 
 func valueAllowed(key string) bool {
 	k := strings.ToLower(key)
+	if isKeyIDField(k) {
+		return true
+	}
 	if keyHas(k, secretKeys) || isOmitKey(k) {
 		return false
 	}
@@ -37,6 +42,10 @@ func valueAllowed(key string) bool {
 	}
 	return false
 }
+
+// isKeyIDField is the F27 12.2 field api_key_id: the id of a key, never the key. It contains "apikey" so the secret-key rule would redact it;
+// its string value still goes through RedactString (a dq_ key or any secret-looking text is redacted).
+func isKeyIDField(k string) bool { return normKey(k) == "apikeyid" }
 
 func sanitizeKey(k string) string {
 	if reSafeKey.MatchString(k) && RedactString(k) == k {
@@ -78,10 +87,13 @@ func sanitizeAttrs(as []slog.Attr, root bool) []slog.Attr {
 }
 
 func sanitizeValue(key string, v slog.Value) slog.Value {
+	if sv, ok := v.Any().(stackValue); ok && v.Kind() == slog.KindAny && key == FieldStack {
+		return slog.StringValue(string(sv))
+	}
 	if err, ok := v.Any().(error); ok && v.Kind() == slog.KindAny {
 		return slog.StringValue(errSummary(err))
 	}
-	if keyHas(key, secretKeys) {
+	if keyHas(key, secretKeys) && !isKeyIDField(key) {
 		return slog.StringValue(redacted)
 	}
 	if strings.Contains(normKey(key), "email") {
