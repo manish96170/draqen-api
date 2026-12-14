@@ -62,6 +62,11 @@ func (h *levelHandler) Handle(ctx context.Context, r slog.Record) error {
 	nr.AddAttrs(h.pre...)
 	var at []slog.Attr
 	r.Attrs(func(a slog.Attr) bool {
+		if r.Level < slog.LevelError {
+			if a = dropStackAttr(a); a.Equal(slog.Attr{}) {
+				return true
+			}
+		}
 		at = append(at, sanitizeAttr(a, len(h.groups) == 0)...)
 		return true
 	})
@@ -74,7 +79,7 @@ func (h *levelHandler) Handle(ctx context.Context, r slog.Record) error {
 
 func (h *levelHandler) WithAttrs(a []slog.Attr) slog.Handler {
 	n := *h
-	n.pre = append(append([]slog.Attr(nil), h.pre...), nestGroups(h.groups, sanitizeAttrs(a, len(h.groups) == 0))...)
+	n.pre = append(append([]slog.Attr(nil), h.pre...), nestGroups(h.groups, sanitizeAttrs(dropStack(a), len(h.groups) == 0))...)
 	return &n
 }
 

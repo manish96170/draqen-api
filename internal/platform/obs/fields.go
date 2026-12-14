@@ -8,8 +8,8 @@ import (
 // The log field names of F27 12.2. Always-fields (ts, level, msg, service, stage, release, request_id, trace_id, cold_start,
 // aws_request_id) are written by the logger; the rest are request, worker and scheduler fields that callers pass as attributes.
 // Policy notes: "error" is the spec name; the U22 policy reduces an error value to its Go type (and code), never its message, so the line has
-// the type, not the text. "stack" is allowed by 12.2 at ERROR only when sanitised; no sanitiser exists, so the allow-list policy omits a string
-// stack ("[omitted]"): the key is present, the content never is. Every string-valued one is allow-listed in log_policy.go (safeKeys or a safe suffix); numbers and booleans always pass.
+// the type, not the text. "stack" is ERROR only and sanitised: the caller passes StackAttr (stack.go), the only value the policy keeps under that key; a plain string
+// under "stack" is still omitted and the handler drops the attribute below ERROR. Every string-valued one is allow-listed in log_policy.go (safeKeys or a safe suffix); numbers and booleans always pass.
 const (
 	FieldTS           = "ts"
 	FieldLevel        = "level"

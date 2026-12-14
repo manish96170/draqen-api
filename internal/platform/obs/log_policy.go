@@ -87,6 +87,9 @@ func sanitizeAttrs(as []slog.Attr, root bool) []slog.Attr {
 }
 
 func sanitizeValue(key string, v slog.Value) slog.Value {
+	if sv, ok := v.Any().(stackValue); ok && v.Kind() == slog.KindAny && key == FieldStack {
+		return slog.StringValue(string(sv))
+	}
 	if err, ok := v.Any().(error); ok && v.Kind() == slog.KindAny {
 		return slog.StringValue(errSummary(err))
 	}

@@ -21,7 +21,7 @@ func goldenLines(l *slog.Logger) {
 	l.Debug("job", append(WorkerAttrs("events", "issue.created", "retry", 2), FieldEventID, "ev-1", FieldJobID, "job-1", FieldKind, "relay",
 		FieldBatchSize, 10, FieldLagMS, 250, FieldHandler, "notify")...)
 	l.Warn("tick", FieldTick, "relay", FieldTickOutcome, "ok", FieldRowsClaimed, 4)
-	l.Error("failed", FieldErrorType, "timeout", FieldError, errors.New("boom"), FieldStack, "main.go:1 secret-looking frame")
+	l.Error("failed", FieldErrorType, "timeout", FieldError, errors.New("boom"), stackAttr())
 }
 
 func TestLogGolden(t *testing.T) {
