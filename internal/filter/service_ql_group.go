@@ -87,3 +87,15 @@ func (p *parser) skipGroup(open token) {
 		p.diags = append(p.diags, qdiag(QLUnbalancedParen, open.start, open.end, "( is not closed").withHint("add a closing )"))
 	}
 }
+
+// spaceBefore reports a missing separator before t (F07 8.4.1: explicit or/and need ws on both sides, implicit AND needs ws1). A
+// directly preceding "(" is the one allowed adjacency. The same code as any other token error is used (no new vocabulary): args.reason
+// tells the editor it is spacing.
+func (p *parser) spaceBefore(t token) {
+	if p.i == 0 {
+		return
+	}
+	if prev := p.toks[p.i-1]; prev.kind != tLParen && prev.end == t.start {
+		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.start+1, "whitespace is required between terms and around OR and AND", "token", t.s, "reason", "whitespace").withHint("put a space before "+t.s))
+	}
+}
