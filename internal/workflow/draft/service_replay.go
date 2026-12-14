@@ -16,8 +16,5 @@ func replayNamespace() uuid.UUID { return uuid.MustParse("6f0c4f04-0b6e-5c1e-9a3
 // different batch layout (other index or payload) creates a second object, so a client that needs cross-batch idempotency must send an id.
 func replayID(scope uuid.UUID, index int, op string, payload any) uuid.UUID {
 	raw, _ := json.Marshal(payload)
-	var canon any
-	_ = json.Unmarshal(raw, &canon)
-	c, _ := json.Marshal(canon)
-	return uuid.NewSHA1(replayNamespace(), []byte(fmt.Sprintf("%s|%d|%s|%s", scope, index, op, c)))
+	return uuid.NewSHA1(replayNamespace(), []byte(fmt.Sprintf("%s|%d|%s|%s", scope, index, op, canonicalJSON(raw))))
 }

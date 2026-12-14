@@ -105,3 +105,14 @@ func TestDifferentBatchLayoutCreatesSecondGate(t *testing.T) {
 		t.Fatal("a client id converges across layouts")
 	}
 }
+
+func TestLargeIntegerConfigsStayDistinct(t *testing.T) {
+	mk := func(n string) draft.Op {
+		return draft.Op{Op: "gate.upsert", Args: []byte(`{"transition_id":"` + id(20).String() + `","gate_type":"comment_required","config":{"min_length":` + n + `}}`)}
+	}
+	d := gateOps(withEdge(t), mk("9007199254740992"))
+	d = gateOps(d, mk("9007199254740993"))
+	if len(d.Transitions[0].Gates) != 2 {
+		t.Fatal("2^53 and 2^53+1 are different configs")
+	}
+}
