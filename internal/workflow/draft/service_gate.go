@@ -28,30 +28,6 @@ type gateArgs struct {
 	IsEnabled    *bool             `json:"is_enabled"`
 }
 
-// matchGate finds the gate a replayed no-id upsert means: same type on the transition and, when a position is sent, the same position, else the
-// same config. Gates have no other natural key (03 3.5), so identical type+config on one transition is one gate.
-func matchGate(t *Transition, a gateArgs) int {
-	for i, g := range t.Gates {
-		if g.GateType != a.GateType {
-			continue
-		}
-		if a.Position != nil && g.Position == *a.Position || a.Position == nil && sameJSON(g.Config, a.Config) {
-			return i
-		}
-	}
-	return -1
-}
-
-func sameJSON(a, b json.RawMessage) bool {
-	var x, y any
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
-		return false
-	}
-	p, _ := json.Marshal(x)
-	q, _ := json.Marshal(y)
-	return string(p) == string(q)
-}
-
 func (d *Doc) gateUpsert(raw []byte, env Env) error {
 	var a gateArgs
 	if err := decodeArgs(raw, &a); err != nil {
@@ -112,14 +88,16 @@ func (d *Doc) gateTarget(id *uuid.UUID, t *Transition, env Env, a gateArgs) (Gat
 			return t.Gates[gi], gi, nil
 		}
 	}
-	if id == nil {
-		if gi := matchGate(t, a); gi >= 0 {
-			return t.Gates[gi], gi, nil
-		}
-	}
 	nid, pos := env.id(), 0
 	if id != nil {
 		nid = *id
+	} else if env.ReplayScope != uuid.Nil {
+		// No client id: the id is derived from the replay key, so a replay of the same batch finds the gate it created (update with the same
+		// payload, a no-op) and distinct ops never share an id. No gate identity is inferred from its fields (03 3.5 has none).
+		nid = replayID(env.ReplayScope, env.OpIndex, "gate.upsert", a)
+		if ti, gi := d.findGate(nid); ti >= 0 && d.Transitions[ti].ID == t.ID {
+			return t.Gates[gi], gi, nil
+		}
 	}
 	for _, o := range t.Gates {
 		if o.Position >= pos {

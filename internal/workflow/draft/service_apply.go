@@ -15,6 +15,10 @@ type Env struct {
 	PlanOK func(plan, status uuid.UUID) bool
 	// GateSchema is the config_schema_version of a gate type; default 1.
 	GateSchema func(gateType string) int
+	// ReplayScope (the draft id) and OpIndex (set by ApplyAll) are the durable replay key of ops that create an object without a client id:
+	// the new id is UUIDv5(replayNamespace, scope|index|op|canonical payload). Zero ReplayScope falls back to NewID (pure use, no replay).
+	ReplayScope uuid.UUID
+	OpIndex     int
 }
 
 func (e Env) id() uuid.UUID {
@@ -76,7 +80,9 @@ func Apply(doc Doc, op Op, env Env) (Doc, error) {
 func ApplyAll(doc Doc, ops []Op, env Env) (Doc, error) {
 	cur := doc
 	for i, op := range ops {
-		next, err := Apply(cur, op, env)
+		e := env
+		e.OpIndex = i
+		next, err := Apply(cur, op, e)
 		if err != nil {
 			return doc, &IndexedError{Index: i, Err: err}
 		}

@@ -75,6 +75,7 @@ func (s *Service) Patch(ctx context.Context, tx db.Tx, in PatchInput) (Result, e
 	if err != nil {
 		return Result{}, err
 	}
+	env.ReplayScope = dr.ID
 	next, err := ApplyAll(doc, in.Ops, env)
 	if err != nil {
 		return Result{}, fieldError(err)
