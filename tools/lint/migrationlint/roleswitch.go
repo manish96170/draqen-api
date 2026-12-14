@@ -52,6 +52,8 @@ func f16ResolverFile(f migrate.File) bool {
 
 // kbClaimFile is the sixth: it redefines planning.claim_due_kb_publications (owned by draqen_definer since 20261210120300) so that the scan includes published articles with a scheduled newer
 // draft (F13 R-10, unit F13-KB-01). Bound like the others: module, version, name and the expand phase.
+const kbClaimComment = "COMMENT ON FUNCTION planning.claim_due_kb_publications(int) IS 'Due scheduled publications, any status (F13 R-10). The publish worker must clear scheduled_publish_at when it publishes: the scan no longer filters on status, so an uncleared article is claimed again.'"
+
 func kbClaimFile(f migrate.File) bool {
 	return f.Module == "kb" && f.Version == 20261214120300 && f.Name == "kb_claim_scheduled_drafts" && f.Phase == migrate.Expand
 }
@@ -72,6 +74,14 @@ func newWindow(fn, sig, full, grantees string) *definerWindow {
 	return w
 }
 
+// withStmt adds one more exact statement the window may run as the definer.
+func withStmt(w *definerWindow, s string) *definerWindow {
+	if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
+		w.grants[texts(r.Stmts[0].Toks)] = true
+	}
+	return w
+}
+
 func newGrantWindow(stmts ...string) *definerWindow {
 	w := &definerWindow{grants: map[string]bool{}}
 	for _, s := range stmts {
@@ -88,7 +98,7 @@ const setContextFn = "app.set_context(uuid, uuid, text, text, uuid, boolean)"
 var (
 	setContextWindow       = newWindow("app.set_context", setContextSignature, setContextFn, "draqen_app, draqen_worker")
 	providerResolverWindow = newWindow("email.resolve_email_provider_message", "text,text", "email.resolve_email_provider_message(text, text)", "draqen_system")
-	kbClaimWindow          = newWindow("planning.claim_due_kb_publications", "integer", "planning.claim_due_kb_publications(int)", "draqen_system")
+	kbClaimWindow          = withStmt(newWindow("planning.claim_due_kb_publications", "integer", "planning.claim_due_kb_publications(int)", "draqen_system"), kbClaimComment)
 	claimInboxWindow       = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
 )
 
@@ -168,16 +178,8 @@ func (w *roleWindow) inside(t []sqlscan.Token, info Info, f migrate.File) string
 	if !w.open || info.Kind == "role" {
 		return ""
 	}
-	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke") && dw.grants[texts(t)]) {
+	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke" || info.Kind == "comment") && dw.grants[texts(t)]) {
 		return ""
 	}
 	return "only the definition of the file's one function (app.set_context in U66, ops.claim_consumer_inbox in U85) and its two exact grant statements may run as draqen_definer"
-}
-
-// kbDedupeFile is the one exception to rls-disable: the F13-KB-01 file that disambiguates duplicate live category paths before the unique path index. The migration role owns kb_categories and
-// FORCE ROW LEVEL SECURITY hides every row without a workspace setting, so the file lifts FORCE (and only FORCE, on kb_categories) for one UPDATE and sets it again in the same transaction.
-// Bound to module, version, name and the expand phase, and to the exact statement.
-func kbDedupeFile(f migrate.File, t []sqlscan.Token) bool {
-	return f.Module == "kb" && f.Version == 20261214120000 && f.Name == "kb_category_path_dedupe" && f.Phase == migrate.Expand &&
-		texts(t) == "alter table kb_categories no force row level security"
 }

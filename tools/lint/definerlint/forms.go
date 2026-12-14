@@ -14,7 +14,6 @@ import (
 // allowedStmts are reviewed exceptions: exact statements that run code, with owner and reason.
 var allowedStmts = []struct{ sql, owner, reason string }{
 	{"SELECT ops.check_roles()", "F00-U35 (migration 500)", "role-graph self check; its body is a recognised function of this tree"},
-	{"UPDATE kb_categories c SET path = c.path || '~' || substr(c.id::text, 1, 8) WHERE c.deleted_at IS NULL AND EXISTS (SELECT 1 FROM kb_categories o WHERE o.workspace_id = c.workspace_id AND o.language = c.language AND o.path = c.path AND o.deleted_at IS NULL AND (o.created_at, o.id) < (c.created_at, c.id))", "F13-KB-01 (kb 20261214120000)", "one-off disambiguation of duplicate live category paths before the unique path index; plain UPDATE, builtins only, no definer function"},
 	{"SELECT ops.check_roles(true)", "F00-U35 (migrations 500 and 520)", "the same check at the end of the roles and limiter-grants migrations"},
 }
 
@@ -81,7 +80,7 @@ func checkForm(rel string, st sqlscan.Stmt) error {
 		ok = isRoleReset(st.Src)
 	case "set":
 		ok = isDefinerWindow(st.Src) || word(t, 1) == "search_path" || oneOf(word(t, 1), "session", "local") && word(t, 2) == "search_path"
-	case "select", "update":
+	case "select":
 		for _, a := range allowedStmts {
 			ok = ok || norm(st.Src) == a.sql
 		}
