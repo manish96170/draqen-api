@@ -63,11 +63,8 @@ func TestF13KB01Redirects(t *testing.T) {
 	if got := pubQ(wsA, `SELECT old_path || '>' || target_path FROM kb_public_redirects ORDER BY 1`); len(got) != 2 || got[0] != "old-billing>billing" || got[1] != "old/invoices>billing/invoices" {
 		t.Errorf("kb_public_redirects shows %v, want only the public published targets", got)
 	}
-	if got := pubQ(wsB, `SELECT count(*)::text FROM kb_public_redirects WHERE workspace_id = $1`, wsA); got[0] != "0" {
-		t.Errorf("tenant B context reaches %s redirects of tenant A", got[0])
-	}
-	if got := pubQ(uuid.Nil, `SELECT count(*)::text FROM kb_public_redirects`); got[0] != "0" {
-		t.Errorf("no context reaches %s redirects", got[0])
+	if got := pubQ(wsB, `SELECT count(*)::text FROM kb_public_redirects WHERE workspace_id = $1`, wsA); got[0] != "0" || pubQ(uuid.Nil, `SELECT 'x' FROM kb_public_redirects`) != nil {
+		t.Errorf("a foreign or empty workspace context reaches redirects of tenant A: %s", got[0])
 	}
 	if got := pubQ(wsA, `SELECT target_path FROM kb_public_redirect($1, 'en', 'old/invoices')`, wsA); len(got) != 1 || got[0] != "billing/invoices" {
 		t.Errorf("kb_public_redirect resolved %v", got)
