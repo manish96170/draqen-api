@@ -34,10 +34,23 @@ func TestProjectTemplateOpenAPIMatchesStandaloneSchema(t *testing.T) {
 	}
 	standalone := compileTemplate(t, "standalone.json", jdoc)
 
-	schemas := load(t, projectsFragment)["components"].(map[string]any)["schemas"].(map[string]any)
-	def := schemas["ProjectTemplateDefinition"].(map[string]any)
-	def["properties"].(map[string]any)["project"].(map[string]any)["properties"].(map[string]any)["status"] = schemas["ProjectStatus"]
-	openapi := compileTemplate(t, "openapi.json", def)
+	fragment := load(t, projectsFragment)
+	schemas := fragment["components"].(map[string]any)["schemas"].(map[string]any)
+	status := schemas["ProjectTemplateDefinition"].(map[string]any)["properties"].(map[string]any)["project"].(map[string]any)["properties"].(map[string]any)["status"].(map[string]any)
+	if status["$ref"] != "#/components/schemas/ProjectStatus" {
+		t.Fatalf("template status = %v, want a $ref to ProjectStatus", status)
+	}
+	if _, ok := schemas["ProjectStatus"]; !ok {
+		t.Fatal("ProjectStatus is not defined")
+	}
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource("https://contract.test/openapi.json", fragment); err != nil {
+		t.Fatal(err)
+	}
+	openapi, err := c.Compile("https://contract.test/openapi.json#/components/schemas/ProjectTemplateDefinition")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	long := func(n int) string { return strings.Repeat("a", n) }
 	cases := []string{
