@@ -36,7 +36,9 @@ INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_id, 
   (gen_random_uuid(), ':WS:', ':UDEV:', 'internal', ':RDEV:', 'active', now()), (gen_random_uuid(), ':WS:', ':UQA:', 'internal', ':RQA:', 'active', now()),
   (gen_random_uuid(), ':WS:', ':UNOBODY:', 'internal', ':RVIEW:', 'active', now()), (gen_random_uuid(), ':WS:', ':UCUST:', 'customer', ':RCUST:', 'active', now()),
   (gen_random_uuid(), ':WS:', ':UGONE:', 'internal', ':RVIEW:', 'suspended', now());
-INSERT INTO teams (id, workspace_id, key, name, sort_key) VALUES (':T1:', ':WS:', 'ONE', 'One', 'a'), (':T2:', ':WS:', 'TWO', 'Two', 'b');
+INSERT INTO teams (id, workspace_id, key, name, sort_key) VALUES (':TP:', ':WS:', 'PAR', 'Parent', '0'), (':T1:', ':WS:', 'ONE', 'One', 'a'), (':T2:', ':WS:', 'TWO', 'Two', 'b');
+UPDATE teams SET parent_team_id = ':TP:' WHERE id = ':T1:';
+INSERT INTO team_closure (workspace_id, ancestor_id, descendant_id, depth) VALUES (':WS:', ':TP:', ':TP:', 0), (':WS:', ':T1:', ':T1:', 0), (':WS:', ':T2:', ':T2:', 0), (':WS:', ':TP:', ':T1:', 1);
 INSERT INTO groups (id, workspace_id, name) VALUES (':GOPS:', ':WS:', 'Ops');
 INSERT INTO group_members (workspace_id, group_id, user_id, member_type) VALUES (':WS:', ':GOPS:', ':UQA:', 'internal');
 INSERT INTO issue_types (id, workspace_id, key, name, plural_name) VALUES (':IT:', ':WS:', 'bug', '{"en":"Bug"}', '{"en":"Bugs"}');
@@ -65,7 +67,7 @@ func newDBRig(t testing.TB) *dbRig {
 	t.Cleanup(h.Close)
 	r := &dbRig{h: h, tdb: tdb, repl: strings.NewReplacer(":WS:", lit("ws"), ":UDEV:", lit(acltest.UserDev), ":UQA:", lit(acltest.UserQA), ":UNOBODY:", lit(acltest.UserNobody),
 		":UCUST:", lit(acltest.UserCustomer), ":UGONE:", lit(acltest.UserGone), ":RDEV:", lit(acltest.RoleDev), ":RQA:", lit(acltest.RoleQA), ":RVIEW:", lit("role-view"),
-		":RCUST:", lit("role-cust"), ":T1:", lit("team1"), ":T2:", lit("team2"), ":GOPS:", lit(acltest.GroupOps), ":IT:", lit("type"), ":WF:", lit("wf"),
+		":RCUST:", lit("role-cust"), ":T1:", lit("team1"), ":TP:", lit("team-parent"), ":T2:", lit("team2"), ":GOPS:", lit(acltest.GroupOps), ":IT:", lit("type"), ":WF:", lit("wf"),
 		":S0:", lit("s0"), ":S1:", lit("s1"), ":S2:", lit("s2"))}
 	r.exec(t, seedTmpl)
 	return r

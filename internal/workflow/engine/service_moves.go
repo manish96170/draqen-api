@@ -29,7 +29,7 @@ func (s *Service) AllowedMoves(ctx context.Context, q db.Querier, in MovesInput)
 		return nil, err
 	}
 	mode := ModeFree
-	if in.FromStatusID != nil && !isSystem(in.Actor) {
+	if in.FromStatusID != nil {
 		if mode, err = s.d.Mode.TransitionMode(ctx, q, ws, in.TeamID); err != nil {
 			return nil, err
 		}
@@ -41,7 +41,7 @@ func (s *Service) AllowedMoves(ctx context.Context, q db.Querier, in MovesInput)
 			continue
 		}
 		m := Move{ToStatusID: st.ID, Category: st.Category, Allowed: true}
-		if in.FromStatusID != nil && !isSystem(in.Actor) {
+		if in.FromStatusID != nil {
 			if err = s.judgeMove(ctx, q, ws, snap, in, mode, &h, &m); err != nil {
 				return nil, err
 			}

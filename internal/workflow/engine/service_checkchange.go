@@ -69,9 +69,6 @@ func (s *Service) edgeVerdict(ctx context.Context, q db.Querier, v view, snap *S
 	}
 	exact, wild := snap.Exact(*in.FromStatusID, in.ToStatusID), snap.Wildcard(in.ToStatusID)
 	edge := pick(exact, wild)
-	if isSystem(in.Actor) {
-		return edge, "", nil
-	}
 	mode, err := s.d.Mode.TransitionMode(ctx, q, v.ws, in.TeamID)
 	if err != nil {
 		return nil, "", err

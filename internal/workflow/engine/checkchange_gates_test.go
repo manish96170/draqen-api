@@ -53,7 +53,7 @@ func TestCreateSkipsEdges(t *testing.T) {
 	}
 }
 
-// RULE-18 (engine part): a rule actor is judged as its run_as user for the edge ACL; a system actor skips the map and the ACL.
+// RULE-18 (engine part): a rule actor is judged as its run_as user for the edge ACL; a system actor is judged like any actor (no bypass of map or ACL).
 func TestRunAsAndSystemActor(t *testing.T) {
 	r := newRig(t, "strict", edge("e1", ptr(stA), stB, true, allow("role", roleQA)))
 	in := move(stA, stB, userDev)
@@ -66,10 +66,36 @@ func TestRunAsAndSystemActor(t *testing.T) {
 	if d, _ := r.svc.CheckChange(context.Background(), r.q, in); d.DenyReason != engine.DenyTransitionACL {
 		t.Fatalf("run_as dev should be denied: %+v", d)
 	}
-	sys := move(stB, stC, userDev)
-	sys.Actor = reqctx.Actor{WorkspaceID: ws, ActorType: "system", MemberType: "internal"}
-	if d, _ := r.svc.CheckChange(context.Background(), r.q, sys); !d.Allowed || d.DenyReason != "" {
-		t.Fatalf("system actor: %+v", d)
+}
+
+func systemMove(from, to uuid.UUID) engine.ChangeInput {
+	in := move(from, to, uuid.Nil)
+	in.Actor = reqctx.Actor{WorkspaceID: ws, ActorType: "system", MemberType: "internal"}
+	in.Via = "system"
+	return in
+}
+
+// A system actor has no holdings: blocked on a missing strict edge and on a restricted edge, allowed on an open one (RULE-8, 9, 13).
+func TestSystemActorIsNotPrivileged(t *testing.T) {
+	r := newRig(t, "strict", edge("e1", ptr(stA), stB, true, allow("role", roleQA)), edge("e2", ptr(stA), stC, false))
+	cases := []struct {
+		name string
+		in   engine.ChangeInput
+		want string
+	}{
+		{"missing strict edge", systemMove(stB, stA), engine.DenyTransitionNotAllowed},
+		{"restricted ACL edge", systemMove(stA, stB), engine.DenyTransitionACL},
+		{"open edge", systemMove(stA, stC), ""},
+	}
+	for _, c := range cases {
+		d, err := r.svc.CheckChange(context.Background(), r.q, c.in)
+		if err != nil || d.DenyReason != c.want || d.Allowed != (c.want == "") {
+			t.Errorf("%s: %+v %v", c.name, d, err)
+		}
+	}
+	ok, err := r.svc.TransitionAllowed(context.Background(), r.q, systemMove(stA, stB).Actor, team, wf, ptr(stA), stB)
+	if err != nil || ok {
+		t.Errorf("AclReader for a system actor on a restricted edge: %v %v", ok, err)
 	}
 }
 

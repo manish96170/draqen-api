@@ -23,9 +23,6 @@ func (s *Service) hiddenRows(ctx context.Context, q db.Querier, v view, team uui
 
 func (s *Service) hidden(ctx context.Context, q db.Querier, v view, actor reqctx.Actor, team uuid.UUID) (map[uuid.UUID]struct{}, error) {
 	out := map[uuid.UUID]struct{}{}
-	if isSystem(actor) {
-		return out, nil
-	}
 	rows, err := s.hiddenRows(ctx, q, v, team)
 	if err != nil || len(rows) == 0 {
 		return out, err

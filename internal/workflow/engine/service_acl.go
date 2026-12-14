@@ -44,10 +44,6 @@ func effective(e *Edge, h Holdings) bool {
 
 func needsHoldings(e *Edge) bool { return e != nil && (e.Restricted || len(e.Subjects) > 0) }
 
-// isSystem: system actors are not bound by the edge ACL or the strict map (status deletion, rebind and other platform jobs move issues through
-// the normal write path; OPEN item of the PR).
-func isSystem(a reqctx.Actor) bool { return a.ActorType == reqctx.ActorType("system") }
-
 // effectiveUser is the user the ACL is judged for: the run_as user of a rule, git or macro change (RULE-18), else the actor.
 func effectiveUser(a reqctx.Actor, runAs uuid.UUID) uuid.UUID {
 	if runAs != uuid.Nil {
@@ -69,9 +65,6 @@ func (s *Service) TransitionAllowed(ctx context.Context, q db.Querier, actor req
 	ws, err := wsOf(ctx, actor)
 	if err != nil {
 		return false, err
-	}
-	if isSystem(actor) {
-		return true, nil
 	}
 	v, err := s.view(ctx, q, ws)
 	if err != nil {

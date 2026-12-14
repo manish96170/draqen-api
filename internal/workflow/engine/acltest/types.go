@@ -43,14 +43,34 @@ type Case struct {
 	User     string
 	From, To int // From -1 is a create
 	Decoys   []string
-	Want     bool
+	// Inherited are roles of User assigned at the scope of the parent team of the case team; NoInherit sets team.inherit.access=false on the case team.
+	Inherited []string
+	NoInherit bool
+	Want      bool
+}
+
+// HiddenCase: status_visibility rows (hidden for the subject) and the statuses expected to be hidden for User.
+type HiddenCase struct {
+	Name      string
+	Rows      []HiddenRow
+	User      string
+	Inherited []string
+	NoInherit bool
+	Want      []int
+}
+
+type HiddenRow struct {
+	Status  int
+	Subject Subject
 }
 
 // Instance is what a factory returns for one case: the reader and the querier, actor and ids to call it with. Within, when set, runs the call
 // inside the implementation's own tenant transaction (it hands over the context and querier to use); otherwise Q is used as is.
 type Instance struct {
-	Reader   engine.AclReader
-	Q        db.Querier
+	Reader engine.AclReader
+	Q      db.Querier
+	// Hidden is the engine's HiddenStatusIDs for the actor and team (RunHidden only).
+	Hidden   func(ctx context.Context, q db.Querier) (map[uuid.UUID]struct{}, error)
 	Within   func(fn func(ctx context.Context, q db.Querier) error) error
 	Actor    reqctx.Actor
 	Team     uuid.UUID
