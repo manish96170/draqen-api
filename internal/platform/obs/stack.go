@@ -101,3 +101,20 @@ func splitStack(as []slog.Attr) (rest, stk []slog.Attr) {
 	}
 	return rest, stk
 }
+
+// keepLastStack reduces the stack attributes (possibly nested in groups) to the last one in attribute order, keeping its group path, so a
+// record carries at most one stack. Precedence: record attribute over the latest With over older With (WithAttrs replaces, never appends).
+func keepLastStack(stk []slog.Attr) []slog.Attr {
+	if len(stk) == 0 {
+		return nil
+	}
+	last := stk[len(stk)-1]
+	if v := last.Value.Resolve(); v.Kind() == slog.KindGroup {
+		inner := keepLastStack(v.Group())
+		if len(inner) == 0 {
+			return keepLastStack(stk[:len(stk)-1])
+		}
+		return []slog.Attr{{Key: last.Key, Value: slog.GroupValue(inner...)}}
+	}
+	return []slog.Attr{last}
+}
