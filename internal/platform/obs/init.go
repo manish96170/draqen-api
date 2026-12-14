@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"sync/atomic"
 
 	"go.opentelemetry.io/otel/trace"
 
@@ -65,7 +64,6 @@ type Obs struct {
 	cfg     Config
 	core    *Core
 	service string
-	cold    atomic.Bool
 	tp      trace.TracerProvider
 	otel    bool
 }
