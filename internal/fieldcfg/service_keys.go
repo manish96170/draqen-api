@@ -24,6 +24,7 @@ func CanonicalKey(kind, key string) string {
 	return BuiltinRef(key)
 }
 
+// NormalizeKey does not know custom field ids (F04 keys the custom object by id): Service.Missing resolves those through KeyResolver first.
 // NormalizeKey maps one raw payload key to its canonical field reference. Accepted spellings: a canonical reference, a nested custom path
 // ("custom.<key>", "custom:<key>", "custom_fields.<key>"), a body alias (assignee_ids, add_label_ids, status_id, ...) and a registry key. ok is
 // false for a key that names no field (expected_version, gate_override, ...), which is not a field change.

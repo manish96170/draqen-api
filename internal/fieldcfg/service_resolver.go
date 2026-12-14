@@ -41,7 +41,7 @@ func (s *Service) Effective(ctx context.Context, q db.Querier, ws, team uuid.UUI
 			}
 		}
 	}
-	e := &Effective{TeamID: team, IssueTypeID: issueType, Sources: map[string]SourceMap{}}
+	e := &Effective{Defs: defs, TeamID: team, IssueTypeID: issueType, Sources: map[string]SourceMap{}}
 	for i := range registry {
 		b := registry[i]
 		e.add(BuiltinDefault(i), byField, &b)

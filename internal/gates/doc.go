@@ -9,7 +9,7 @@
 //
 // Caller contract, Change.Before: on an update the issue write path (F04) sets Change.Before to the field values before the PATCH, in the shape of
 // Change.After (nil on create), and Change.Changed to the field keys the payload explicitly includes (even null or empty). Both must be supplied together;
-// (keys are canonical references: pass the raw payload keys through fieldcfg.NormalizeKeys; fieldcfg normalises again, so aliases and custom.<key> also match);
+// (keys: built-in aliases and slugs are normalised by fieldcfg; custom fields may be given by field id as in the F04 custom object, or by slug, because fieldcfg resolves ids through its loaded definitions; an unresolvable custom id makes the update strict);
 // if either is nil on an update the check is strict (fail closed), and a placeholder Before without Changed is not trusted. Without them the F06b requirement check cannot tell a cleared always field from a legacy empty one and reports every empty one.
 //
 // Owner feature: F06 (docs/features/F06-*.md). Contract: contract/workflow.yaml.

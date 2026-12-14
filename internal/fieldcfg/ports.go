@@ -12,6 +12,7 @@ import (
 
 // CustomDef is a custom_field_defs row as far as the resolver needs it.
 type CustomDef struct {
+	ID       uuid.UUID // custom_field_defs.id: persisted values and the F04 PATCH custom object are keyed by it
 	Key      string
 	Type     string
 	Archived bool
@@ -31,6 +32,7 @@ type Effective struct {
 	TeamID      uuid.UUID
 	IssueTypeID *uuid.UUID
 	Items       []Resolved
+	Defs        []CustomDef // the definitions the fold used (id to key)
 	Sources     map[string]SourceMap
 	ETag        string
 }

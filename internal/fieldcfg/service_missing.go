@@ -21,6 +21,9 @@ func (s *Service) Missing(ctx context.Context, q db.Querier, in RequirementInput
 	if err != nil {
 		return nil, err
 	}
+	kr := e.KeyResolver()
+	in.Changed = resolveChanged(ctx, kr, in.Changed)
+	s = s.withIDFallback(e.Defs)
 	var out []gates.Missing
 	for i := range e.Items {
 		r := &e.Items[i]
