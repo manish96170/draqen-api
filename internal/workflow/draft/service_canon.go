@@ -3,25 +3,27 @@ package draft
 import (
 	"bytes"
 	"encoding/json"
+	"math/big"
 	"sort"
-	"strconv"
 	"strings"
 )
 
 // canonicalJSON is a lossless canonical form for the replay key: object members sorted, arrays in order, numbers exact (no float conversion).
-func canonicalJSON(raw []byte) string {
+func canonicalJSON(raw []byte) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
 	if dec.Decode(&v) != nil {
-		return string(raw)
+		return string(raw), nil
 	}
 	var b strings.Builder
-	writeCanon(&b, v)
-	return b.String()
+	if err := writeCanon(&b, v); err != nil {
+		return "", err
+	}
+	return b.String(), nil
 }
 
-func writeCanon(b *strings.Builder, v any) {
+func writeCanon(b *strings.Builder, v any) error {
 	switch x := v.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(x))
@@ -37,7 +39,9 @@ func writeCanon(b *strings.Builder, v any) {
 			q, _ := json.Marshal(k)
 			b.Write(q)
 			b.WriteByte(':')
-			writeCanon(b, x[k])
+			if err := writeCanon(b, x[k]); err != nil {
+				return err
+			}
 		}
 		b.WriteByte('}')
 	case []any:
@@ -46,43 +50,56 @@ func writeCanon(b *strings.Builder, v any) {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			writeCanon(b, e)
+			if err := writeCanon(b, e); err != nil {
+				return err
+			}
 		}
 		b.WriteByte(']')
 	case json.Number:
-		b.WriteString(normNumber(string(x)))
+		n, err := normNumber(string(x))
+		if err != nil {
+			return err
+		}
+		b.WriteString(n)
 	default:
 		q, _ := json.Marshal(x)
 		b.Write(q)
 	}
+	return nil
 }
 
-// normNumber returns sign + significant digits + "e" + exponent (value = digits * 10^exp, trailing zeros removed); every zero is "0".
-// Equal values share one form whatever their lexical shape (1, 1.0, 1e0, +1 is not JSON), and different values never do.
-func normNumber(s string) string {
+// maxNumberLen bounds a numeric token; longer ones are rejected so canonicalization stays cheap.
+const maxNumberLen = 4096
+
+// normNumber returns [-]digits "e" exponent: value = digits * 10^exponent, digits without leading or trailing zeros, exponent a decimal big
+// integer (no fixed-width arithmetic, so no overflow). Every zero is "0". Equal values share one form whatever their lexical shape and
+// different values never do; the sign is always kept.
+func normNumber(s string) (string, error) {
+	if len(s) > maxNumberLen {
+		return "", opErr(CodeNumberRange, "/args", "a number longer than %d characters", maxNumberLen)
+	}
 	neg := strings.HasPrefix(s, "-")
-	s = strings.TrimPrefix(strings.TrimPrefix(s, "-"), "+")
-	mant, exp := s, int64(0)
+	s = strings.TrimPrefix(s, "-")
+	mant, exp := s, new(big.Int)
 	if i := strings.IndexAny(s, "eE"); i >= 0 {
-		e, err := strconv.ParseInt(strings.TrimPrefix(s[i+1:], "+"), 10, 64)
-		if err != nil {
-			return "raw:" + s
+		if _, ok := exp.SetString(strings.TrimPrefix(s[i+1:], "+"), 10); !ok {
+			return "", opErr(CodeNumberRange, "/args", "malformed number exponent")
 		}
-		mant, exp = s[:i], e
+		mant = s[:i]
 	}
 	if i := strings.IndexByte(mant, '.'); i >= 0 {
-		exp -= int64(len(mant) - i - 1)
+		exp.Sub(exp, big.NewInt(int64(len(mant)-i-1)))
 		mant = mant[:i] + mant[i+1:]
 	}
 	mant = strings.TrimLeft(mant, "0")
 	if mant == "" {
-		return "0"
+		return "0", nil
 	}
 	t := strings.TrimRight(mant, "0")
-	exp += int64(len(mant) - len(t))
-	out := t + "e" + strconv.FormatInt(exp, 10)
+	exp.Add(exp, big.NewInt(int64(len(mant)-len(t))))
+	out := t + "e" + exp.String()
 	if neg {
 		out = "-" + out
 	}
-	return out
+	return out, nil
 }

@@ -94,7 +94,10 @@ func (d *Doc) gateTarget(id *uuid.UUID, t *Transition, env Env, a gateArgs) (Gat
 	} else if env.ReplayScope != uuid.Nil {
 		// No client id: the id is derived from the replay key, so a replay of the same batch finds the gate it created (update with the same
 		// payload, a no-op) and distinct ops never share an id. No gate identity is inferred from its fields (03 3.5 has none).
-		nid = replayID(env.ReplayScope, env.OpIndex, "gate.upsert", a)
+		var err error
+		if nid, err = replayID(env.ReplayScope, env.OpIndex, "gate.upsert", a); err != nil {
+			return Gate{}, 0, err
+		}
 		if ti, gi := d.findGate(nid); ti >= 0 && d.Transitions[ti].ID == t.ID {
 			return t.Gates[gi], gi, nil
 		}
