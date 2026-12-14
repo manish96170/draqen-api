@@ -88,14 +88,19 @@ func (p *parser) skipGroup(open token) {
 	}
 }
 
-// spaceBefore reports a missing separator before t (F07 8.4.1: explicit or/and need ws on both sides, implicit AND needs ws1). A
-// directly preceding "(" is the one allowed adjacency. The same code as any other token error is used (no new vocabulary): args.reason
-// tells the editor it is spacing.
+// spaceBefore reports a missing separator before an implicit-AND term (F07 8.4.1: and_expr = unary { ( ws and_kw ws | ws1 ) unary }).
+// ws is `{ " " | "\t" | "\n" }` and may be empty, so explicit or/and (symbols or keywords, which the lexer already delimits) need no
+// space; only the implicit AND needs ws1. A preceding "(" or explicit operator is not an implicit join. OPEN: `(` directly after a
+// word (`a(b)`) is read as an implicit AND without ws1.
 func (p *parser) spaceBefore(t token) {
 	if p.i == 0 {
 		return
 	}
-	if prev := p.toks[p.i-1]; prev.kind != tLParen && prev.end == t.start {
-		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.start+1, "whitespace is required between terms and around OR and AND", "token", t.s, "reason", "whitespace").withHint("put a space before "+t.s))
+	prev := p.toks[p.i-1]
+	if prev.kind == tLParen || prev.kind == tOrSym || prev.kind == tAndSym || prev.kind == tNeg || p.isOr(p.i-1) || p.isAnd(p.i-1) {
+		return
+	}
+	if prev.end == t.start {
+		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.start+1, "whitespace is required between terms", "token", t.s, "reason", "whitespace").withHint("put a space before "+t.s))
 	}
 }

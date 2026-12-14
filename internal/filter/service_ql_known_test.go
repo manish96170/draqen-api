@@ -23,6 +23,10 @@ var knownUnprintable = map[string]string{
 	"comparator plus quantifier": `{"assignee":{"eq":"x","some":{"name":{"eq":"a"}}}}`,
 	"direct eq on relation":      `{"state":{"eq":"x"}}`,
 	"direct in on relation":      `{"state":{"in":["a","b"]}}`,
+	"comparator plus empty some": `{"assignee":{"eq":"x","some":{}}}`,
+	"direct neq on relation":     `{"state":{"neq":"x"}}`,
+	"direct nin on relation":     `{"state":{"nin":["x","y"]}}`,
+	"direct nin one on relation": `{"state":{"nin":["x"]}}`,
 	"direct in on to-many":       `{"assignee":{"in":["a","b"]}}`,
 }
 

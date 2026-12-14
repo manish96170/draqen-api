@@ -103,3 +103,18 @@ func TestCanonicalProfileVectors(t *testing.T) {
 		t.Error("1 and 1e0 must hash equal")
 	}
 }
+
+// Regression vector of the F07-U08 Normalize edit: an identical comparator repeated in an `and` (X AND X = X) now collapses, which
+// intentionally changes the canonical hash of such filters; the hash equals the one of the plain filter.
+func TestHashRedundantIdenticalComparator(t *testing.T) {
+	plain := Hash(Normalize(mustJSON(t, `{"priority":{"lte":2},"title":{"eq":"a"}}`)))
+	redundant := Hash(Normalize(mustJSON(t, `{"and":[{"priority":{"lte":2}},{"priority":{"lte":2,"gte":1}}],"title":{"eq":"a"}}`)))
+	withRange := Hash(Normalize(mustJSON(t, `{"priority":{"lte":2,"gte":1},"title":{"eq":"a"}}`)))
+	if redundant != withRange || redundant == plain {
+		t.Fatalf("redundant conjunct not collapsed: %s %s", redundant, withRange)
+	}
+	const want = "afe27bb46c95137086332982808448bcedc22464f608bd8a67de3def93f2bca2"
+	if got := Hash(Normalize(mustJSON(t, `{"and":[{"priority":{"lte":2}},{"priority":{"lte":2}}]}`))); got != Hash(Normalize(mustJSON(t, `{"priority":{"lte":2}}`))) || got != want {
+		t.Fatalf("x and x: %s", got)
+	}
+}

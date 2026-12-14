@@ -125,7 +125,6 @@ func (p *parser) parseOr(sc qscope) *qnode {
 		if !p.isOr(p.i) {
 			break
 		}
-		p.spaceBefore(p.peek())
 		t := p.next()
 		if p.endOfTerms() {
 			p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, "OR needs a term on both sides", "token", t.s))
@@ -138,7 +137,6 @@ func (p *parser) parseOr(sc qscope) *qnode {
 
 func (p *parser) skipOrs(msg string) {
 	for p.isOr(p.i) {
-		p.spaceBefore(p.peek())
 		t := p.next()
 		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, msg, "token", t.s))
 	}
@@ -148,7 +146,6 @@ func (p *parser) parseAnd(sc qscope) *qnode {
 	var parts []*qnode
 	for !p.endOfTerms() && !p.isOr(p.i) {
 		if p.isAnd(p.i) {
-			p.spaceBefore(p.peek())
 			t := p.next()
 			if p.endOfTerms() || p.isOr(p.i) || len(parts) == 0 {
 				p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, "AND needs a term on both sides", "token", t.s))

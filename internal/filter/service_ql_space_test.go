@@ -2,14 +2,9 @@ package filter
 
 import "testing"
 
-// Spacing rules of F07 8.4.1: or_expr = and_expr { ws or_kw ws and_expr }, and_expr = unary { ( ws and_kw ws | ws1 ) unary }.
+// F07 8.4.1: ws = { " " | "\t" | "\n" } may be empty; and_expr = unary { ( ws and_kw ws | ws1 ) unary }; or_expr = and_expr { ws or_kw ws and_expr }.
 func TestQLSpacingRejected(t *testing.T) {
 	for q, want := range map[string]string{
-		`a||b`:                `ql.unexpected_token 1-2`,
-		`a&&b`:                `ql.unexpected_token 1-2`,
-		`a|| b`:               `ql.unexpected_token 1-2`,
-		`a ||b`:               `ql.unexpected_token 4-5`,
-		`a &&b`:               `ql.unexpected_token 4-5`,
 		`a(b)`:                `ql.unexpected_token 1-2`,
 		`(a)b`:                `ql.unexpected_token 3-4`,
 		`(a)(b)`:              `ql.unexpected_token 3-4`,
@@ -28,9 +23,18 @@ func TestQLSpacingRejected(t *testing.T) {
 }
 
 func TestQLSpacingAccepted(t *testing.T) {
-	for _, q := range []string{`a || b`, `a && b`, `a OR b`, `a and b`, "a\tOR\nb", `(a)`, `( a )`, `(a) b`, `a (b)`, `-(a b)`, `a -b`, `(a OR b)`, `((a))`, `a  b`, `assignee:(name:a) y`, `NOT (a)`} {
+	for _, q := range []string{`a||b`, `a|| b`, `a ||b`, `a || b`, `a&&b`, `a&& b`, `a &&b`, `(a)||(b)`, `(a)&&b`, `a||(b)`, `"a"||"b"`, `"a"&&"b"`,
+		`(a)or b`, `(a) OR(b)`, `"a"or"b"`, `a OR b`, `a and b`, "a\tOR\nb", `(a)`, `( a )`, `(a) b`, `a (b)`, `-(a b)`, `a -b`, `(a OR b)`, `((a))`,
+		`a  b`, `assignee:(name:a) y`, `NOT (a)`, `a||-b`, `a&&-b`} {
 		if ds := Parse(EntityIssue, q, ParseOpts{}).Diagnostics; len(ds) > 0 {
 			t.Errorf("%q: %v", q, dump(ds))
+		}
+	}
+	// a word keyword needs a word boundary: aorb and aandb are single words
+	for q, want := range map[string]string{`aorb`: `{"search":{"contains":"aorb"}}`, `aandb`: `{"search":{"contains":"aandb"}}`, `a||b`: `{"or":[{"search":{"contains":"a"}},{"search":{"contains":"b"}}]}`,
+		`a&&b`: `{"search":{"contains":"a b"}}`} {
+		if got := string(Canonical(Parse(EntityIssue, q, ParseOpts{}).AST)); got != want {
+			t.Errorf("%q: %s want %s", q, got, want)
 		}
 	}
 }
