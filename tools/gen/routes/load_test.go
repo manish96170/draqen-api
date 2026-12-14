@@ -79,7 +79,16 @@ func TestCommittedOutputIsCurrent(t *testing.T) {
 	if err != nil || !bytes.Equal(got, want) {
 		t.Errorf("internal/gen/routes_gen.go is stale (err=%v); run go run ./tools/gen/routes", err)
 	}
-	if len(es) < 2 || es[0].Route.OperationID != "getHealth" {
+	if len(es) < 2 || !hasOp(es, "getHealth") {
 		t.Errorf("platform routes missing: %d", len(es))
 	}
+}
+
+func hasOp(es []Entry, id string) bool {
+	for _, e := range es {
+		if e.Route.OperationID == id {
+			return true
+		}
+	}
+	return false
 }

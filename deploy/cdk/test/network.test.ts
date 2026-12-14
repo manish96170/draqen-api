@@ -224,11 +224,11 @@ describe('skipped without a VPC (dbAccess neon)', () => {
     const rds = cfg();
     expect(stackNames(rds)).toContain('dq-dev-network');
     const app = new App();
-    buildStacks(app, rds);
+    buildStacks(app, rds, { allowPlaceholderAsset: true });
     const net = app.synth().getStackByName('dq-dev-network');
     expect(Object.values(net.template.Resources).filter((r: any) => r.Type === 'AWS::EC2::VPC')).toHaveLength(1);
     const single = new App();
-    buildStacks(single, cfg({ stackLayout: 'single' }));
+    buildStacks(single, cfg({ stackLayout: 'single' }), { allowPlaceholderAsset: true });
     const all = Object.values(single.synth().getStackByName('dq-dev-all').template.Resources).map((r: any) => r.Type);
     expect(all.filter((x) => x === 'AWS::EC2::VPC')).toHaveLength(1);
     expect(all.filter((x) => x === 'AWS::AutoScaling::AutoScalingGroup')).toHaveLength(1);

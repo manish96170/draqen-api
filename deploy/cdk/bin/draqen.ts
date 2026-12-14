@@ -12,7 +12,8 @@ try {
     cli: cliOverrides((k) => app.node.tryGetContext(k)),
     env: process.env,
   });
-  configs.forEach((c) => buildStacks(app, c));
+  const allowPlaceholderAsset = String(app.node.tryGetContext('allowPlaceholderAsset')) === 'true';
+  configs.forEach((c) => buildStacks(app, c, { allowPlaceholderAsset }));
 } catch (e) {
   if (e instanceof ConfigError) {
     console.error(e.message);

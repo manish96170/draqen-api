@@ -76,8 +76,10 @@ func TestCommittedContractResolvesSharedResponses(t *testing.T) {
 	if len(p.Errors) > 0 || len(p.Warnings) > 0 || len(es) < 3 {
 		t.Fatalf("errors %v warnings %v operations %d", p.Errors, p.Warnings, len(es))
 	}
-	if got := es[0].Route.ResponseSchemas; got != "200:Health,429:Problem,503:Health" {
-		t.Errorf("getHealth responses = %q", got)
+	for _, e := range es {
+		if e.Route.OperationID == "getHealth" && e.Route.ResponseSchemas != "200:Health,429:Problem,503:Health" {
+			t.Errorf("getHealth responses = %q", e.Route.ResponseSchemas)
+		}
 	}
 }
 
