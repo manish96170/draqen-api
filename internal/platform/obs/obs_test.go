@@ -3,10 +3,7 @@ package obs
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -40,32 +37,6 @@ func goldenCtx() context.Context {
 	return WithAWSRequestID(ctx, "aws-req-1")
 }
 
-func TestLogGolden(t *testing.T) {
-	var b bytes.Buffer
-	o := newObs(t, &b, WithLevel(Full))
-	l := o.Logger(goldenCtx())
-	l.Info("request", FieldMethod, "GET", FieldStatus, 200, FieldDurationMS, 12, FieldBytesOut, 512, FieldCostUnits, 1.5, FieldRateRemain, 99,
-		FieldAPIKeyID, "key-1", FieldDBMS, 3, FieldDBQueries, 2, FieldDBPoolWaitMS, 0, FieldAuthzMS, 1, FieldErrorCode, "", FieldReplay, false)
-	l.Debug("job", WorkerAttrs("events", "issue.created", "retry", 2)...)
-	l.Warn("tick", FieldTick, "relay", FieldTickOutcome, "ok", FieldRowsClaimed, 4, FieldHandler, "relay")
-	l.Error("failed", FieldErrorType, "timeout", "err", errors.New("boom"))
-	if os.Getenv("UPDATE_GOLDEN") == "1" {
-		if err := os.MkdirAll(filepath.Dir(goldenPath), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(goldenPath, b.Bytes(), 0o644); err != nil { //nolint:gosec // G306: test fixture
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(goldenPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.String() != string(want) {
-		t.Fatalf("log golden mismatch (UPDATE_GOLDEN=1 to refresh)\ngot:\n%s\nwant:\n%s", b.String(), want)
-	}
-}
-
 func TestLevelGating(t *testing.T) {
 	for _, tc := range []struct {
 		l     Level
@@ -86,8 +57,8 @@ func TestLevelFromEnvAndDefault(t *testing.T) {
 	var b bytes.Buffer
 	env := map[string]string{}
 	get := func(k string) string { return env[k] }
-	o := newObs(&testing.T{}, &b, WithGetenv(get))
-	if _, ok := o.cfg.Level(), true; o.cfg.Level() != Minimal || !ok {
+	o := newObs(t, &b, WithGetenv(get))
+	if o.cfg.Level() != Minimal {
 		t.Fatalf("default level %v", o.cfg.Level())
 	}
 	env["OBS_LEVEL"] = "Full"
@@ -96,7 +67,7 @@ func TestLevelFromEnvAndDefault(t *testing.T) {
 		t.Fatalf("env level %v", o.cfg.Level())
 	}
 	env["OBS_LEVEL"] = "loud"
-	if _, err := New(WithGetenv(get), WithWriter(&b)); err == nil {
+	if _, err := New(WithStage("dev"), WithGetenv(get), WithWriter(&b)); err == nil {
 		t.Fatal("unknown OBS_LEVEL must be an error")
 	}
 	if o = newObs(t, &b, WithGetenv(get), WithLevel(Standard)); o.cfg.Level() != Standard {

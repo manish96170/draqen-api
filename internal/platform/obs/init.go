@@ -2,6 +2,7 @@ package obs
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -12,50 +13,15 @@ import (
 )
 
 type config struct {
-	out                         io.Writer
-	level                       func() Level
-	clk                         clock.Clock
-	service, stage, release, ns string
-	otel                        *bool
-	tp                          trace.TracerProvider
-	getenv                      func(string) string
+	out                     io.Writer
+	level                   func() Level
+	clk                     clock.Clock
+	service, stage, release string
+	errs                    []error
+	otel                    *bool
+	tp                      trace.TracerProvider
+	getenv                  func(string) string
 }
-
-// Option configures New and Init (F27 I10).
-type Option func(*config)
-
-// WithLevel fixes the level; it wins over OBS_LEVEL.
-func WithLevel(l Level) Option { return func(c *config) { c.level = StaticLevel(l) } }
-
-// WithLevelFunc sets a live level source, for example Reloader.Current (U23 wires the reloader).
-func WithLevelFunc(f func() Level) Option { return func(c *config) { c.level = f } }
-
-// WithWriter sets the log and EMF destination (default stdout).
-func WithWriter(w io.Writer) Option { return func(c *config) { c.out = w } }
-
-// WithClock sets the clock for log timestamps and EMF timestamps.
-func WithClock(clk clock.Clock) Option { return func(c *config) { c.clk = clk } }
-
-// WithService sets the log field service (function role: api, worker-events, scheduler ...).
-func WithService(s string) Option { return func(c *config) { c.service = s } }
-
-// WithStage sets the log field stage and the default EMF namespace Draqen/<stage>.
-func WithStage(s string) Option { return func(c *config) { c.stage = s } }
-
-// WithRelease sets the log field release.
-func WithRelease(s string) Option { return func(c *config) { c.release = s } }
-
-// WithNamespace overrides the EMF namespace.
-func WithNamespace(ns string) Option { return func(c *config) { c.ns = ns } }
-
-// WithOTel turns tracing on or off, overriding OBS_OTEL. Tracing stays off unless a provider is also injected (WithTracerProvider).
-func WithOTel(enabled bool) Option { return func(c *config) { c.otel = &enabled } }
-
-// WithTracerProvider injects the OTel provider used when tracing is enabled. The package pulls in no SDK.
-func WithTracerProvider(tp trace.TracerProvider) Option { return func(c *config) { c.tp = tp } }
-
-// WithGetenv replaces os.Getenv for OBS_LEVEL and OBS_OTEL (tests).
-func WithGetenv(f func(string) string) Option { return func(c *config) { c.getenv = f } }
 
 // Obs is the logger, metrics and tracing of one process.
 type Obs struct {
@@ -68,12 +34,18 @@ type Obs struct {
 	otel    bool
 }
 
-// New builds an Obs without touching package state. The level comes from WithLevel, else OBS_LEVEL (an unknown value is an error), else
+// New builds an Obs (an explicitly provided invalid option value is an *OptionError, joined if several) without touching package state. The level comes from WithLevel, else OBS_LEVEL (an unknown value is an error), else
 // DefaultLevel (Minimal). OTel is off unless WithOTel(true) or OBS_OTEL=1 and a provider is injected.
 func New(opts ...Option) (*Obs, error) {
 	c := &config{getenv: os.Getenv}
 	for _, o := range opts {
 		o(c)
+	}
+	if err := errors.Join(c.errs...); err != nil {
+		return nil, err
+	}
+	if c.stage == "" {
+		return nil, &OptionError{"WithStage", "stage is required (dev, staging or prod)"}
 	}
 	if c.level == nil {
 		l := DefaultLevel

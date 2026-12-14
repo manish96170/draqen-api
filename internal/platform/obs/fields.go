@@ -7,8 +7,23 @@ import (
 
 // The log field names of F27 12.2. Always-fields (ts, level, msg, service, stage, release, request_id, trace_id, cold_start,
 // aws_request_id) are written by the logger; the rest are request, worker and scheduler fields that callers pass as attributes.
-// Every string-valued one is allow-listed in log_policy.go (safeKeys or a safe suffix); numbers and booleans always pass.
+// Policy notes: "error" is the spec name; the U22 policy reduces an error value to its Go type (and code), never its message, so the line has
+// the type, not the text. "stack" is allowed by 12.2 at ERROR only when sanitised; no sanitiser exists, so the allow-list policy omits a string
+// stack ("[omitted]"): the key is present, the content never is. Every string-valued one is allow-listed in log_policy.go (safeKeys or a safe suffix); numbers and booleans always pass.
 const (
+	FieldTS           = "ts"
+	FieldLevel        = "level"
+	FieldMsg          = "msg"
+	FieldStage        = "stage"
+	FieldRelease      = "release"
+	FieldRequestID    = "request_id"
+	FieldTraceID      = "trace_id"
+	FieldWorkspaceID  = "workspace_id"
+	FieldUserID       = "user_id"
+	FieldActorType    = "actor_type"
+	FieldRoute        = "route"
+	FieldError        = "error"
+	FieldStack        = "stack"
 	FieldService      = "service"
 	FieldColdStart    = "cold_start"
 	FieldAWSRequestID = "aws_request_id"
@@ -41,8 +56,16 @@ const (
 	FieldRowsClaimed  = "rows_claimed"
 )
 
+// AllFields lists every Field* constant (fields_test.go proves it is complete by parsing this file; the golden test proves each is
+// written). Add a constant here and to the golden fixture together.
+var AllFields = []string{FieldTS, FieldLevel, FieldMsg, FieldStage, FieldRelease, FieldRequestID, FieldTraceID, FieldWorkspaceID, FieldUserID,
+	FieldActorType, FieldRoute, FieldError, FieldStack, FieldService, FieldColdStart, FieldAWSRequestID, FieldMethod, FieldStatus, FieldDurationMS,
+	FieldBytesOut, FieldCostUnits, FieldRateRemain, FieldAPIKeyID, FieldDBMS, FieldDBQueries, FieldDBPoolWaitMS, FieldAuthzMS, FieldErrorCode,
+	FieldErrorType, FieldReplay, FieldQueue, FieldEventID, FieldEventType, FieldJobID, FieldKind, FieldAttempt, FieldBatchSize, FieldLagMS,
+	FieldHandler, FieldOutcome, FieldTick, FieldTickOutcome, FieldRowsClaimed}
+
 // AlwaysFields are the keys every log line carries when known (trace_id and aws_request_id only when present).
-var AlwaysFields = []string{"ts", "level", "msg", FieldService, "stage", "release", "request_id", "trace_id", FieldColdStart, FieldAWSRequestID}
+var AlwaysFields = []string{FieldTS, FieldLevel, FieldMsg, FieldService, FieldStage, FieldRelease, FieldRequestID, FieldTraceID, FieldColdStart, FieldAWSRequestID}
 
 type coldKey struct{}
 

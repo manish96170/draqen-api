@@ -18,7 +18,7 @@ func TestOTelOffByDefault(t *testing.T) {
 	}
 	Configure(o.cfg)
 	t.Cleanup(func() { Configure(Config{}); SetTracerProvider(nil) })
-	_, _, err := Init(WithWriter(&b), WithLevel(Full), WithTracerProvider(recProvider{t: rt}), WithGetenv(func(string) string { return "" }))
+	_, _, err := Init(WithStage("dev"), WithWriter(&b), WithLevel(Full), WithTracerProvider(recProvider{t: rt}), WithGetenv(func(string) string { return "" }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,7 @@ func TestOTelOffByDefault(t *testing.T) {
 
 func TestOTelNoAllocsWhenOff(t *testing.T) {
 	var b bytes.Buffer
-	if _, _, err := Init(WithWriter(&b), WithLevel(Full), WithGetenv(func(string) string { return "" })); err != nil {
+	if _, _, err := Init(WithStage("dev"), WithWriter(&b), WithLevel(Full), WithGetenv(func(string) string { return "" })); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { Configure(Config{}) })
@@ -62,7 +62,7 @@ func TestOTelEnabledByEnvOrOption(t *testing.T) {
 	if newObs(t, &b, WithOTel(true)).OTelEnabled() || !strings.Contains(b.String(), "no_provider") {
 		t.Fatalf("enabled without a provider must stay off and warn: %s", b.String())
 	}
-	_, _, err := Init(WithWriter(&b), WithLevel(Full), WithOTel(true), WithTracerProvider(recProvider{t: rt}))
+	_, _, err := Init(WithStage("dev"), WithWriter(&b), WithLevel(Full), WithOTel(true), WithTracerProvider(recProvider{t: rt}))
 	if err != nil {
 		t.Fatal(err)
 	}
