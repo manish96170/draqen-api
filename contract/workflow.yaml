@@ -232,27 +232,6 @@ paths:
         - {name: from_status_id, in: query, schema: {type: string, format: uuid}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {type: object, required: [workflow_id, mode, moves], properties: {workflow_id: {type: string, format: uuid}, mode: {type: string, enum: [free, strict]}, moves: {type: array, items: {$ref: '#/components/schemas/Move'}}}}}}}
-  /statuses/{id}/visibility:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    get:
-      tags: [statuses]
-      operationId: getStatusVisibility
-      x-permissions: [workflow.read]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      parameters: [{name: team_id, in: query, required: true, schema: {type: string, format: uuid}}]
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
-    put:
-      tags: [statuses]
-      operationId: putStatusVisibility
-      x-permissions: [workflow.status.visibility.manage]
-      x-entitlement: workflow_custom
-      x-cost: { base: 5 }
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /statuses/{id}/delete-plan:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     post:
@@ -562,21 +541,6 @@ components:
             fields: {type: array, items: {type: string}}
             comment: {type: [object, 'null']}
             gates: {type: array, items: {type: object, properties: {gate_id: {type: string, format: uuid}, gate_type: {type: string}}}}
-    StatusVisibility:
-      type: object
-      required: [team_id, hidden_for]
-      properties:
-        team_id: {type: string, format: uuid}
-        hidden_for:
-          type: array
-          items:
-            type: object
-            required: [subject_type]
-            properties:
-              subject_type: {type: string, enum: [everyone, role, group, member_type]}
-              role_id: {type: string, format: uuid}
-              group_id: {type: string, format: uuid}
-              member_type: {type: string, enum: [internal, customer, guest]}
     Replacement:
       type: object
       required: [to_status_id]
