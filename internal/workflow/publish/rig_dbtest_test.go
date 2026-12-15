@@ -40,14 +40,11 @@ func catalogue(typ string) (events.CatEvent, bool) {
 }
 
 const seed = `
-ALTER TABLE config_epochs NO FORCE ROW LEVEL SECURITY; ALTER TABLE roles NO FORCE ROW LEVEL SECURITY; ALTER TABLE workflows NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE statuses NO FORCE ROW LEVEL SECURITY; ALTER TABLE workflow_transitions NO FORCE ROW LEVEL SECURITY; ALTER TABLE config_references NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE config_versions NO FORCE ROW LEVEL SECURITY; ALTER TABLE status_deletion_plans NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE workspaces NO FORCE ROW LEVEL SECURITY;
 INSERT INTO workspaces (id, slug, name, security_policy) VALUES ('%[1]s', 'wa', 'A', '{}'), ('%[2]s', 'wb', 'B', '{}');
 ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
-INSERT INTO config_epochs (workspace_id) VALUES ('%[1]s'), ('%[2]s');
 SELECT set_config('app.workspace_id', '%[1]s', false);
+INSERT INTO config_epochs (workspace_id) VALUES ('%[1]s');
 INSERT INTO roles (id, workspace_id, system_key, name, member_type, sort_key) VALUES ('%[9]s', '%[1]s', 'qa', 'QA', 'internal', 'b');
 INSERT INTO workflows (id, workspace_id, name_i18n, name_default, published_version) VALUES ('%[3]s', '%[1]s', '{"en":"A"}', 'A', 1);
 INSERT INTO statuses (id, workspace_id, workflow_id, name_i18n, name_default, category, sort_key, is_default) VALUES
@@ -56,6 +53,7 @@ INSERT INTO statuses (id, workspace_id, workflow_id, name_i18n, name_default, ca
 INSERT INTO workflow_transitions (id, workspace_id, workflow_id, from_status_id, to_status_id, sort_key) VALUES
   ('%[10]s', '%[1]s', '%[3]s', '%[5]s', '%[6]s', 'e1'), ('%[11]s', '%[1]s', '%[3]s', '%[6]s', '%[7]s', 'e2');
 SELECT set_config('app.workspace_id', '%[2]s', false);
+INSERT INTO config_epochs (workspace_id) VALUES ('%[2]s');
 INSERT INTO workflows (id, workspace_id, name_i18n, name_default, published_version) VALUES ('%[4]s', '%[2]s', '{"en":"B"}', 'B', 1);
 INSERT INTO statuses (id, workspace_id, workflow_id, name_i18n, name_default, category, sort_key, is_default) VALUES
   ('%[12]s', '%[2]s', '%[4]s', '{"en":"Z"}', 'Z', 'backlog', 'a', true);
