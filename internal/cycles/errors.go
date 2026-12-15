@@ -23,6 +23,8 @@ var (
 	ErrBadQuery = errors.New("cycles: invalid list query")
 	// ErrBadDeps: New was called without a required collaborator.
 	ErrBadDeps = errors.New("cycles: missing dependency")
+	// ErrPolicyUnavailable: the team settings cannot be read (a key missing from the settings registry, or an unusable value); 503 cycles_policy_unavailable.
+	ErrPolicyUnavailable = errors.New("cycles: policy unavailable")
 	// ErrNoActor: the context carries no actor, so nothing can be authorized.
 	ErrNoActor = errors.New("cycles: no actor in context")
 )

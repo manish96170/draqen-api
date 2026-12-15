@@ -10,57 +10,6 @@ tags:
 - {name: cycles}
 paths:
   /cycles:
-    get:
-      tags: [cycles]
-      x-module: cycles
-      operationId: listCycles
-      summary: List cycles (keyset by starts_at desc, id desc)
-      x-permissions: [cycle.read]
-      x-entitlement: core
-      x-cost: {base: 0, per_item: 1, item_param: first}
-      parameters:
-      - name: team_id
-        in: query
-        required: true
-        example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91
-        schema: {type: string, format: uuid}
-      - name: state
-        in: query
-        schema:
-          type: array
-          items: {$ref: '#/components/schemas/CycleState'}
-          maxItems: 4
-        style: form
-        explode: false
-      - name: include_deleted
-        in: query
-        schema: {type: boolean, default: false}
-      - {$ref: common.yaml#/components/parameters/First}
-      - {$ref: common.yaml#/components/parameters/After}
-      - {$ref: common.yaml#/components/parameters/Count}
-      - name: order
-        in: query
-        schema:
-          type: string
-          enum: [starts_at_desc, starts_at_asc]
-          default: starts_at_desc
-        description: 'batch 33 (F11-34): starts_at_asc with state=upcoming and first=1 gives the next cycle (End of next cycle, Next cycle reminder preset)'
-      - name: fields
-        in: query
-        schema:
-          type: string
-          enum: [full, picker]
-        description: 'batch 33: picker returns {id, number, name, starts_at, ends_at, state} only (menu cycle picker; same visibility)'
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CyclePage'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
     post:
       tags: [cycles]
       x-module: cycles
@@ -243,16 +192,6 @@ components:
         success: {type: boolean}
         cycle: {$ref: '#/components/schemas/Cycle'}
         last_sync_id: {type: integer, format: int64, minimum: 0}
-    CyclePage:
-      type: object
-      required: [nodes, page_info]
-      properties:
-        nodes:
-          type: array
-          items: {$ref: '#/components/schemas/Cycle'}
-          maxItems: 250
-        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
-        total_count: {type: integer, minimum: 0}
     CycleCreate:
       type: object
       required: [team_id, starts_at, ends_at]

@@ -1,6 +1,7 @@
 package cycles_test
 
 import (
+	"bytes"
 	"context"
 	"sync"
 	"testing"
@@ -50,9 +51,16 @@ func (r *rec) types() []string {
 // policy is a Policy with one TeamPolicy per team; a team missing from the map has cycles on, no cooldown and UTC.
 type policy struct {
 	byTeam map[uuid.UUID]cycles.TeamPolicy
+	err    error
 }
 
-func (p policy) Team(_ context.Context, _ db.Querier, _, team uuid.UUID) (cycles.TeamPolicy, error) {
+func (p *policy) Team(_ context.Context, _ db.Querier, _, team uuid.UUID) (cycles.TeamPolicy, error) {
+	if p.err != nil {
+		return cycles.TeamPolicy{}, p.err
+	}
+	if p.err != nil {
+		return cycles.TeamPolicy{}, p.err
+	}
 	if tp, ok := p.byTeam[team]; ok {
 		return tp, nil
 	}
@@ -65,14 +73,14 @@ type env struct {
 	mem  *memStore
 	ev   *rec
 	gate *testkit.Authorizer
-	pol  policy
+	pol  *policy
 	svc  *cycles.Cycles
 	clk  *clock.FakeClock
 }
 
 func newEnv(t testing.TB) *env {
 	t.Helper()
-	e := &env{mem: newMem(), ev: &rec{}, gate: &testkit.Authorizer{}, pol: policy{byTeam: map[uuid.UUID]cycles.TeamPolicy{}}, tx: &testkit.Tx{}, clk: clock.Fake(dd(30))}
+	e := &env{mem: newMem(), ev: &rec{}, gate: &testkit.Authorizer{}, pol: &policy{byTeam: map[uuid.UUID]cycles.TeamPolicy{}}, tx: &testkit.Tx{}, clk: clock.Fake(dd(30))}
 	ctx := reqctx.WithActor(context.Background(), reqctx.Actor{WorkspaceID: wsID, UserID: uuid.New(), MemberType: "internal", ActorType: "user"})
 	e.ctx = clock.WithContext(ctx, e.clk)
 	svc, err := cycles.New(e.mem, e.ev, e.gate, &testkit.Composer{}, e.pol)
@@ -92,3 +100,5 @@ func (e *env) create(t testing.TB, team uuid.UUID, startDay, lenDays int) cycles
 	}
 	return r.Cycle
 }
+
+func contains(b []byte, s string) bool { return bytes.Contains(b, []byte(s)) }

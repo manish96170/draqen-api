@@ -41,7 +41,7 @@ func (r *rig) seedIssues(t *testing.T) {
 func (r *rig) service(t *testing.T) (*cycles.Cycles, *rec) {
 	t.Helper()
 	ev := &rec{}
-	svc, err := cycles.New(r.store, ev, &testkit.Authorizer{}, &testkit.Composer{}, policy{})
+	svc, err := cycles.New(r.store, ev, &testkit.Authorizer{}, &testkit.Composer{}, &policy{})
 	if err != nil {
 		t.Fatal(err)
 	}

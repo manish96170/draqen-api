@@ -68,6 +68,8 @@ func mapErr(err error) error {
 		return apperr.Conflict(nil)
 	case errors.Is(err, ErrBadCursor), errors.Is(err, ErrBadQuery):
 		return apperr.Validation(apperr.FieldError{Path: "after", Code: "invalid", Message: "The page parameters are invalid."})
+	case errors.Is(err, ErrPolicyUnavailable):
+		return featureErr("cycles_policy_unavailable", http.StatusServiceUnavailable, "The cycle settings of the team are not available.")
 	case errors.Is(err, ErrNoCursorKey):
 		return apperr.New(apperr.CodeServiceUnavailable, "")
 	}

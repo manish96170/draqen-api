@@ -21,11 +21,11 @@ func SyncOf(tx db.Tx) int64 {
 	return id
 }
 
-// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers the cycle CRUD handlers. The other cycle operations (complete, undo,
+// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers createCycle, getCycle, updateCycle and deleteCycle. The other cycle operations (complete, undo,
 // snapshots, capacity, review) are still designed (contract/planning-cycles-releases.yaml) and have no handler.
 type Module struct {
 	// CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process). OPEN (lane A): no stable server key facility exists
-	// yet; without a key listCycles answers 503 service_unavailable (fail closed) and the other operations work.
+	// yet, so listCycles is not mounted (it stays in the designed fragment, ListCycles is ready); the key is kept for the day it mounts.
 	CursorKey []byte
 }
 
@@ -44,7 +44,6 @@ func (m Module) Register(app *bootstrap.App) error {
 		return err
 	}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
-	app.Router.Handle("listCycles", ListCycles(d))
 	app.Router.Handle("createCycle", CreateCycle(d))
 	app.Router.Handle("getCycle", GetCycle(d))
 	app.Router.Handle("updateCycle", UpdateCycle(d))
