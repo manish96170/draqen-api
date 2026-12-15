@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// planning-cycles-releases.yaml (F11-19) merges with the real shared components: 33 operations, 29 owned by module planning-cycles-releases and the 4
-// cycle operations (not listCycles, which waits for the server key) built by F11-02 by module planning-cycles (planning-cycles.yaml, no designed marker).
+// planning-cycles-releases.yaml (F11-19) merges with the real shared components: 33 operations, 31 owned by module planning-cycles-releases and the 2
+// cycle operations getCycle and deleteCycle (createCycle and updateCycle wait for registry rows, listCycles for the cursor key) built by F11-02 by module planning-cycles (planning-cycles.yaml, no designed marker).
 func TestPlanningCyclesReleasesFragment(t *testing.T) {
 	out, err := Render("../../../contract")
 	if err != nil {
@@ -33,9 +33,9 @@ func TestPlanningCyclesReleasesFragment(t *testing.T) {
 			count++
 		}
 	}
-	for _, id := range []string{"listCycles", "createCycle", "completeCycle", "putCycleCapacity", "listVersions", "getPlanningVersion", "createRelease", "publishReleaseNotes"} {
+	for _, id := range []string{"listCycles", "getCycle", "completeCycle", "putCycleCapacity", "listVersions", "getPlanningVersion", "createRelease", "publishReleaseNotes"} {
 		want := "planning-cycles-releases"
-		if id == "createCycle" {
+		if id == "getCycle" {
 			want = "planning-cycles"
 		}
 		if seen[id] != want {

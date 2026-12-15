@@ -66,3 +66,11 @@ func TestCreateWithoutPolicyAnswers503Problem(t *testing.T) {
 		t.Fatalf("%d %s", r.Status, r.Body)
 	}
 }
+
+func TestWrongTypedSettingIsAPolicyProblem(t *testing.T) {
+	vals := map[settings.Key]string{cycles.KeyEnabled: `"yes"`, cycles.KeyCooldownDays: `0`, cycles.KeyTimezone: `"UTC"`}
+	_, err := cycles.SettingsPolicy{Settings: fakeSettings{vals: vals}}.Team(context.Background(), nil, wsID, teamA)
+	if !errors.Is(err, cycles.ErrPolicyUnavailable) || !errors.Is(err, settings.ErrTypeMismatch) {
+		t.Fatalf("wrong type: %v", err)
+	}
+}

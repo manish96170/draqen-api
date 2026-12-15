@@ -24,15 +24,8 @@ type srv struct {
 func newServer(t *testing.T) *srv {
 	t.Helper()
 	e := newEnv(t)
-	var routes []router.Route
+	routes := designedRoutes()
 	for _, r := range gen.Routes {
-		if r.OperationID == "getCycle" { // listCycles is designed (unmounted) until the server key lands: mount its route here to test the handler
-			l := r
-			l.Method, l.Pattern, l.OperationID = "GET", "/v1/cycles", "listCycles"
-			l.Cost = router.CostSpec{Base: 0, PerItem: 1, ItemParam: "first"}
-			l.Entitlement = ""
-			routes = append(routes, l)
-		}
 		if cycleOps[r.OperationID] {
 			r.Idempotent = false // the Idempotency-Key middleware is the router's and has its own tests; TestRoutesDeclared pins the flag
 			r.Entitlement = ""   // the entitlement middleware has its own tests; TestRoutesDeclared pins the key
@@ -58,9 +51,7 @@ func TestRoutesDeclared(t *testing.T) {
 		method, pattern, perm string
 		idem                  bool
 	}{
-		"createCycle": {"POST", "/v1/cycles", "cycle.manage", true},
 		"getCycle":    {"GET", "/v1/cycles/{id}", "cycle.read", false},
-		"updateCycle": {"PATCH", "/v1/cycles/{id}", "cycle.manage", true},
 		"deleteCycle": {"DELETE", "/v1/cycles/{id}", "cycle.manage", false},
 	}
 	for _, r := range gen.Routes {
