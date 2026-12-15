@@ -52,6 +52,9 @@ INSERT INTO statuses (id, workspace_id, workflow_id, name_i18n, name_default, ca
   ('%[7]s', '%[1]s', '%[3]s', '{"en":"S3"}', 'S3', 'completed', 'c', false), ('%[8]s', '%[1]s', '%[3]s', '{"en":"S4"}', 'S4', 'canceled', 'd', false);
 INSERT INTO workflow_transitions (id, workspace_id, workflow_id, from_status_id, to_status_id, sort_key) VALUES
   ('%[10]s', '%[1]s', '%[3]s', '%[5]s', '%[6]s', 'e1'), ('%[11]s', '%[1]s', '%[3]s', '%[6]s', '%[7]s', 'e2');
+`
+
+const seedB = `
 SELECT set_config('app.workspace_id', '%[2]s', false);
 INSERT INTO config_epochs (workspace_id) VALUES ('%[2]s');
 INSERT INTO workflows (id, workspace_id, name_i18n, name_default, published_version) VALUES ('%[4]s', '%[2]s', '{"en":"B"}', 'B', 1);
@@ -74,6 +77,7 @@ func newDBRig(t *testing.T, has bool, atoms ...string) *rig {
 	t.Helper()
 	tdb := testkit.NewDB(t)
 	tdb.OwnerExec(t, fmt.Sprintf(seed, wsA, wsB, wfA, wfB, id(1), id(2), id(3), id(4), roleA, id(11), id(12), id(21)))
+	tdb.OwnerExec(t, fmt.Sprintf(seedB, wsA, wsB, wfA, wfB, id(1), id(2), id(3), id(4), roleA, id(11), id(12), id(21)))
 	h, err := db.Open(context.Background(), db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: tdb.DSN(), PoolMax: 8, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
 		t.Fatal(err)
