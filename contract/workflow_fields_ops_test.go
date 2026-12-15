@@ -11,7 +11,7 @@ var f06Fragments = map[string]struct {
 	count int
 	tags  []string
 }{
-	"workflow.yaml": {23, []string{"issue-types", "workflows", "statuses", "team-workflow", "gates"}},
+	"workflow.yaml": {21, []string{"issue-types", "workflows", "statuses", "team-workflow", "gates"}},
 	"fields.yaml":   {28, []string{"fields", "field-configs", "field-jobs", "field-resolution", "role-defaults"}},
 }
 
