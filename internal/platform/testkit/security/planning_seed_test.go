@@ -20,7 +20,7 @@ var planningTenant = strings.Fields(`projects project_teams project_members proj
  recent_items recent_searches dashboards dashboard_widgets dashboard_shares dashboard_schedules dashboard_schedule_runs dashboard_role_templates daily_issue_stats daily_issue_stats_team
  daily_issue_stats_by_label daily_issue_stats_by_customer sla_stats_daily daily_time_stats analytics_watermarks analytics_cache daily_issue_level_counts documents document_versions document_comments
  document_templates document_links doc_updates doc_snapshots doc_rooms collab_connections collab_chunks kb_sites kb_translation_groups kb_categories kb_articles kb_article_versions kb_audience_scopes kb_feedback
- kb_search_log kb_deflections kb_article_stats_daily kb_daily_stats`)
+ kb_search_log kb_deflections kb_article_stats_daily kb_daily_stats kb_slug_redirects kb_event_buffer`)
 
 func init() {
 	set := func(ws string) string {
