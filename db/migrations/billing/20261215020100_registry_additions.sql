@@ -5,7 +5,7 @@
 -- and grace_days, and the instance_config keys billing.provider, billing.currency, billing.trueup_basis, billing.credit_removed_seats and licence.grace_days.
 -- Added: instance_config addons.expiry_warn_days = 7. Not seeded because the doc states no value (OPEN item of the PR): billing.prices and billing.addon_prices (provider price ids per deployment),
 -- instance.id (generated at first boot) and deployment.mode (set per deployment).
--- NOT changed (OPEN item of the PR): docs.collab has lock_mode write_block and licensable false on main, 3.2 asks for hide and true. definerlint refuses an UPDATE of feature_registry in a migration, so the edit belongs to lane A in the platform seeds.
+-- docs.collab lock_mode hide and licensable true (3.2) are corrected by platform 20261215020200_docs_collab_registry_fix.sql, not here.
 -- Idempotent: ON CONFLICT DO NOTHING, so a rerun or a populated database never overwrites a value an operator changed.
 -- +goose Up
 INSERT INTO instance_config (key, value, is_public, value_schema, description) VALUES

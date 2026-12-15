@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-const billingPrefix = "20261215020" // the two F25-U01 files
+const billingPrefix = "20261215020" // the two F25-U01 files and the platform docs.collab fix of the same unit
 
 // F25-U01 on an empty database: the registry facts the F25 doc asks of 06 hold, and instance_health_state has exactly the documented shape and grants.
 func TestF25U01RegistryAndHealthState(t *testing.T) {
 	e := setup(t)
 	for q, want := range map[string]string{
 		`SELECT count(*)::text FROM feature_registry WHERE key IN ('members_all_admin', 'docs.collab', 'issues.max', 'teams.max')`:                                                                                             "4",
-		`SELECT lock_mode || licensable::text FROM feature_registry WHERE key = 'docs.collab'`:                                                                                                                                 "write_blockfalse",
+		`SELECT lock_mode || licensable::text FROM feature_registry WHERE key = 'docs.collab'`:                                                                                                                                 "hidetrue",
 		`SELECT value::text FROM plan_entitlements WHERE plan_key = 'free' AND feature_key = 'members_all_admin'`:                                                                                                              "true",
 		`SELECT count(*)::text FROM plan_entitlements WHERE plan_key <> 'free' AND feature_key = 'members_all_admin' AND value = 'true'::jsonb`:                                                                                "0",
 		`SELECT value::text FROM instance_config WHERE key = 'addons.expiry_warn_days'`:                                                                                                                                        "7",
@@ -103,9 +103,19 @@ func TestF25U01RollsForwardOnAPopulatedDatabase(t *testing.T) {
 	if _, err := su.Exec(ctx, string(seed)); err != nil {
 		t.Fatal(err)
 	}
+	if got := column(t, e, regRow("docs.collab")); got[0] != "write_blockfalse" {
+		t.Fatalf("before the fix docs.collab is %v", got)
+	}
+	others := column(t, e, regOthers)[0]
 	e.mig = nil
-	if n := e.migrateUp(t); n != 2 {
-		t.Fatalf("rolled forward %d files, want the 2 F25-U01 files", n)
+	if n := e.migrateUp(t); n != 3 {
+		t.Fatalf("rolled forward %d files, want the 3 files of F25-U01", n)
+	}
+	if got := column(t, e, regRow("docs.collab")); got[0] != "hidetrue" {
+		t.Errorf("docs.collab after roll-forward: %v, want hidetrue", got)
+	}
+	if got := column(t, e, regOthers); got[0] != others {
+		t.Errorf("another feature_registry row changed by the fix")
 	}
 	want := map[string]string{"addons.expiry_warn_days": "14", "billing.currency": `"eur"`, "billing.provider": `"manual"`, "billing.trueup_basis": `"eod"`}
 	for k, v := range want {
@@ -116,8 +126,8 @@ func TestF25U01RollsForwardOnAPopulatedDatabase(t *testing.T) {
 	if got := column(t, e, `SELECT version::text FROM instance_config WHERE key = 'billing.currency'`); got[0] != "2" {
 		t.Errorf("billing.currency version %v, want 2 (untouched)", got)
 	}
-	for _, f := range []string{"20261215020100_registry_additions.sql"} {
-		b, err := os.ReadFile(root + "/db/migrations/billing/" + f)
+	for _, f := range []string{"billing/20261215020100_registry_additions.sql", "platform/20261215020200_docs_collab_registry_fix.sql"} {
+		b, err := os.ReadFile(root + "/db/migrations/" + f)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -132,3 +142,10 @@ func TestF25U01RollsForwardOnAPopulatedDatabase(t *testing.T) {
 		t.Errorf("a further run applied %d files", n)
 	}
 }
+
+func regRow(key string) string {
+	return `SELECT lock_mode || licensable::text FROM feature_registry WHERE key = '` + key + `'`
+}
+
+// regOthers is one digest of every feature_registry row except docs.collab.
+const regOthers = `SELECT md5(string_agg(to_jsonb(r)::text, '|' ORDER BY key)) FROM feature_registry r WHERE key <> 'docs.collab'`
