@@ -40,6 +40,9 @@ func catalogue(typ string) (events.CatEvent, bool) {
 }
 
 const seed = `
+ALTER TABLE config_epochs NO FORCE ROW LEVEL SECURITY; ALTER TABLE roles NO FORCE ROW LEVEL SECURITY; ALTER TABLE workflows NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE statuses NO FORCE ROW LEVEL SECURITY; ALTER TABLE workflow_transitions NO FORCE ROW LEVEL SECURITY; ALTER TABLE config_references NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE config_versions NO FORCE ROW LEVEL SECURITY; ALTER TABLE status_deletion_plans NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE workspaces NO FORCE ROW LEVEL SECURITY;
 INSERT INTO workspaces (id, slug, name, security_policy) VALUES ('%[1]s', 'wa', 'A', '{}'), ('%[2]s', 'wb', 'B', '{}');
 ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
