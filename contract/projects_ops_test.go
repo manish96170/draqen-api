@@ -19,8 +19,8 @@ func projectsOps(t *testing.T) []opRef {
 			}
 		}
 	}
-	if len(out) != 45 {
-		t.Fatalf("%s operations = %d, want 45 (F10 section 4: 47 in the doc minus getProjectRoleDefaults and putProjectRoleDefaults, owned by fields.yaml)", projectsFragment, len(out))
+	if len(out) != 44 {
+		t.Fatalf("%s operations = %d, want 44 (F10 section 4: 47 in the doc minus the two role-defaults operations of fields.yaml, B68-ROLEDEF1, and convertIssueToProject, B69-CONVERT1)", projectsFragment, len(out))
 	}
 	return out
 }
@@ -99,7 +99,7 @@ func TestProjectsOperationsCarryTheExtensions(t *testing.T) {
 				t.Errorf("%s: no 402 although a plan entitlement is set", where)
 			}
 		}
-		if (o.method == "post" || o.method == "patch") && !hasIdempotencyKey(o.op) {
+		if (o.method == "post" || o.method == "patch") && o.op["x-idempotent"] != false && !hasIdempotencyKey(o.op) {
 			t.Errorf("%s: no Idempotency-Key parameter", where)
 		}
 	}
@@ -111,9 +111,8 @@ func TestProjectsMultiAtomModes(t *testing.T) {
 		mode  string
 		atoms []any
 	}{
-		"convertIssueToProject": {"all", []any{"issue.convert", "project.create", "issue.archive", "issue.read"}},
-		"editProjectUpdate":     {"any", []any{"project.update.post", "project.update.manage"}},
-		"deleteProjectUpdate":   {"any", []any{"project.update.post", "project.update.manage"}},
+		"editProjectUpdate":   {"any", []any{"project.update.post", "project.update.manage"}},
+		"deleteProjectUpdate": {"any", []any{"project.update.post", "project.update.manage"}},
 	}
 	for _, o := range projectsOps(t) {
 		perms, _ := o.op["x-permissions"].([]any)

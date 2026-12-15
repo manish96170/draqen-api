@@ -100,7 +100,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectWrite'
+                $ref: '#/components/schemas/Project'
         '400':
           $ref: common.yaml#/components/responses/ValidationFailed
         '401':
@@ -109,82 +109,6 @@ paths:
           $ref: common.yaml#/components/responses/EntitlementRequired
         '403':
           $ref: common.yaml#/components/responses/Forbidden
-        '409':
-          $ref: common.yaml#/components/responses/Conflict
-        '422':
-          $ref: common.yaml#/components/responses/ValidationFailed
-        '429':
-          $ref: common.yaml#/components/responses/RateLimited
-  /issues/{ref}/convert-to-project:
-    post:
-      tags:
-      - projects
-      operationId: convertIssueToProject
-      summary: 'Convert an issue into a project (batch 33 proposal, after the first release, W1B7-C1). One transaction: creates the project, moves
-        sub-issues into it, closes and archives the issue (resolution converted), writes the first project update. Not a delete'
-      x-permissions:
-      - issue.convert
-      - project.create
-      - issue.archive
-      - issue.read
-      x-permissions-mode: all
-      x-slice: after
-      x-entitlement: core
-      x-cost:
-        base: 10
-      x-idempotent: true
-      description: 'Permission in the doc: issue.convert (+ project.create, issue.archive, issue.read), read as ALL. Batch 33 proposal, after
-        the first release (W1B7-C1). 201 body in the doc: {project, moved_issue_ids[], closed_issue, change_group_id}; the schema is ProjectWrite
-        (OPEN).'
-      parameters:
-      - $ref: common.yaml#/components/parameters/IdempotencyKey
-      - name: ref
-        in: path
-        required: true
-        schema:
-          type: string
-        description: issue uuid or key
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                  maxLength: 200
-                  description: default the issue title
-                team_ids:
-                  type: array
-                  items:
-                    type: string
-                    format: uuid
-                  description: default the issue team (primary)
-                lead_id:
-                  type: string
-                  format: uuid
-                  description: default the primary assignee if able to lead, else the actor
-                move_comments_as_update:
-                  type: boolean
-                  default: false
-      responses:
-        '201':
-          description: 'created: {project, moved_issue_ids[], closed_issue, change_group_id}'
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectWrite'
-        '400':
-          $ref: common.yaml#/components/responses/ValidationFailed
-        '401':
-          $ref: common.yaml#/components/responses/Unauthorized
-        '402':
-          $ref: common.yaml#/components/responses/EntitlementRequired
-        '403':
-          $ref: common.yaml#/components/responses/Forbidden
-        '404':
-          $ref: common.yaml#/components/responses/NotFound
         '409':
           $ref: common.yaml#/components/responses/Conflict
         '422':
@@ -246,7 +170,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectWrite'
+                $ref: '#/components/schemas/Project'
         '400':
           $ref: common.yaml#/components/responses/ValidationFailed
         '401':
@@ -312,7 +236,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectWrite'
+                $ref: '#/components/schemas/Project'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
@@ -347,7 +271,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectWrite'
+                $ref: '#/components/schemas/Project'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
@@ -382,7 +306,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectWrite'
+                $ref: '#/components/schemas/Project'
         '401':
           $ref: common.yaml#/components/responses/Unauthorized
         '403':
@@ -1796,6 +1720,9 @@ paths:
           $ref: common.yaml#/components/responses/ValidationFailed
         '429':
           $ref: common.yaml#/components/responses/RateLimited
+      x-mints-secret: true
+      x-reveal-once: true
+      x-write-envelope: bare
   /roadmap/shares/{share_id}:
     parameters:
     - name: share_id
@@ -1845,10 +1772,8 @@ paths:
       x-entitlement: roadmap
       x-cost:
         base: 50
-      x-idempotent: true
+      x-idempotent: false
       description: csv answers 200 with the body; png answers 204 after authorisation and audit (the client renders the image). Cost 50.
-      parameters:
-      - $ref: common.yaml#/components/parameters/IdempotencyKey
       requestBody:
         required: true
         content:
@@ -2172,44 +2097,6 @@ components:
           - integer
           - 'null'
           description: Only with count=true.
-    Warning:
-      type: object
-      required:
-      - code
-      - message
-      properties:
-        code:
-          type: string
-          enum:
-          - dependency_date_conflict
-          - open_issues_on_complete
-          - target_before_milestone
-          - no_teams
-        message:
-          type: string
-        other_project_id:
-          type: string
-          format: uuid
-        count:
-          type: integer
-    ProjectWrite:
-      type: object
-      required:
-      - success
-      - project
-      - last_sync_id
-      properties:
-        success:
-          type: boolean
-        project:
-          $ref: '#/components/schemas/Project'
-        warnings:
-          type: array
-          items:
-            $ref: '#/components/schemas/Warning'
-        last_sync_id:
-          type: integer
-          format: int64
     ProjectCreate:
       type: object
       required:

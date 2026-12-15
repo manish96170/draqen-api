@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// projects.yaml (F10-U-F10-02) merges with the real shared components: 45 operations owned by module projects.
+// projects.yaml (F10-U-F10-02) merges with the real shared components: 44 operations owned by module projects.
 func TestProjectsFragment(t *testing.T) {
 	out, err := Render("../../../contract")
 	if err != nil {
@@ -32,8 +32,8 @@ func TestProjectsFragment(t *testing.T) {
 			count++
 		}
 	}
-	if count != 45 {
-		t.Errorf("projects operations %d, want 45", count)
+	if count != 44 {
+		t.Errorf("projects operations %d, want 44", count)
 	}
 	for id, mod := range map[string]string{"listProjects": "projects", "getRoadmap": "projects", "getProjectRoleDefaults": "fields"} {
 		if seen[id] != mod {
