@@ -18,8 +18,9 @@ func f13ClaimSeed(t *testing.T, e *env) {
 	   (md5($1 || 'a3')::uuid, $1, md5($1 || 'g3')::uuid, 'en', 's3', 'e', 'internal', 'draft', 'T', 'x', now() + interval '1 day', NULL),
 	   (md5($1 || 'a4')::uuid, $1, md5($1 || 'g4')::uuid, 'en', 's4', 'e', 'internal', 'draft', 'T', 'x', now() - interval '1 minute', now()),
 	   (md5($1 || 'a5')::uuid, $1, md5($1 || 'g5')::uuid, 'en', 's5', 'e', 'internal', 'draft', 'T', 'x', now() - interval '1 hour', NULL);
-	  INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience) VALUES (md5($1 || 'v1')::uuid, $1, md5($1 || 'a1')::uuid, 1, 'published', 'T', '{}', 'x', 'internal');
-	  UPDATE kb_articles SET status = 'published', published_version_id = md5($1 || 'v1')::uuid, published_at = now() WHERE id = md5($1 || 'a1')::uuid`, wsA)
+	  INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience) VALUES
+	   (md5($1 || 'v1')::uuid, $1, md5($1 || 'a1')::uuid, 1, 'published', 'T', '{}', 'x', 'internal'), (md5($1 || 'v2')::uuid, $1, md5($1 || 'a1')::uuid, 2, 'draft', 'T2', '{}', 'x', 'internal');
+	  UPDATE kb_articles SET status = 'published', published_version_id = md5($1 || 'v1')::uuid, draft_version_id = md5($1 || 'v2')::uuid, published_at = now() WHERE id = md5($1 || 'a1')::uuid`, wsA)
 }
 
 func claimIDs(t *testing.T, e *env, limit string) []string {

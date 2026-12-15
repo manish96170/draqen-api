@@ -6,8 +6,9 @@
 -- Added here, all built CONCURRENTLY outside a transaction: the unique path of a live category per (workspace_id, language) (R-2), the trigram index on lower(title) for short-query search (R-9; the
 -- plain title index of kb_core stays until a contract file drops it) and the scheduler scan index without the status filter (R-10: a published article can carry a scheduled newer draft; the old
 -- ix_kb_articles_scheduled is superseded and is dropped by a later contract file).
--- Risk: kb_categories.path is NOT NULL without default and nothing else makes it unique, so duplicate live (workspace_id, language, path) rows would make the unique index build fail. No handler or writer
--- exists yet and the tables are empty at launch (data-model 04 3.3), so none can exist today. The build fails closed (CONCURRENTLY leaves an invalid index, no data is changed; drop it and decide how to
+-- Risk: kb_categories.path is NOT NULL without default and nothing else makes it unique, so duplicate live (workspace_id, language, path) rows would make the unique index build fail. No handler writes
+-- categories yet and the tables are empty at launch (data-model 04 3.3), but draqen_app already has INSERT on kb_categories, so duplicates could appear once a writer exists. On a populated database
+-- with duplicates the unique index build fails closed (CONCURRENTLY leaves an invalid index, no data is changed; drop it and decide how to
 -- rewrite paths: an owner decision, the lints refuse a DO block precheck).
 -- +goose Up
 CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS ux_kb_categories_path ON kb_categories (workspace_id, language, path) WHERE deleted_at IS NULL;
