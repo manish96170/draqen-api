@@ -49,3 +49,13 @@ Not done (OPEN):
 - No handler contract tests (`internal/cycles`, `internal/releases`) and no `testdata/f11/*.json` fixtures (separate parts of F11-19); no mock server fixtures in `draqen-ui`; no `contract/examples/planning-cycles-releases`.
 - No Go or TS stubs (no stub generator exists, see `PASTE-LOG/issues.md`). `redocly lint` was not run (not in the repo tooling).
 - The F07-U01 and F09-01 branches (not on `main` yet) were merged into a throwaway scratch branch with this fragment: `contract merge --check`, `dq gen --check` and the contract and tool tests passed with no path, operationId or component clash. Re-run after they land.
+
+## Cycle CRUD operations split into planning-cycles.yaml (F11-02, 2026-12-15)
+
+| Change | Why |
+|---|---|
+| `listCycles`, `createCycle`, `getCycle`, `updateCycle`, `deleteCycle` and the schemas `CycleState`, `CycleCapacityUnit`, `Cycle`, `CycleResult`, `CyclePage`, `CycleCreate`, `CyclePatch` moved to the new `planning-cycles.yaml` (no `x-draqen-stability: designed`, `x-module: cycles`) | The designed marker is per file and the routes generator emits no route for a designed file; the five operations now have handlers (`internal/cycles`). Same split as `planning-versions.yaml` (F11-11) and `issue-views-display.yaml` |
+| `planning-cycles-releases.yaml` refers to the moved `Cycle` and `CycleCapacityUnit` through file references; `planning-cycles.yaml` refers to `CycleCompletionSummary` (still designed, in the old file) | Components stay one global namespace |
+| `x-idempotent: true` became `claim-only` on `createCycle` and `updateCycle`; an `example` was added to the `team_id` query parameter, the `{id}` path parameters and the create and patch bodies | `claim-only`: the key prevents a second write, replaying the body needs the `IdemStoreBody` wiring in boot (platform, not this unit), as for `putViewMeDisplay` and `createVersion`. The examples feed the conformance run (`internal/cycles/handler_conformance_test.go`) |
+
+OPEN (owner): the 400 of `createCycle` for dates that break RULE-2 is `validation_failed` with the field path (`ends_at` or `cooldown_ends_at`); the `PATCH` of a started cycle's `starts_at` is `validation_failed` with the code `started_start_locked` and a date edit of a cooldown or completed cycle `not_editable`; both are 400, not 409, because the contract names 409 only for `Conflict` (stale `expected_version`, with the stored row). `listCycles` needs a cursor key: without `Module.CursorKey` it answers 503 (see the PR).

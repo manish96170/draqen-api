@@ -42,6 +42,7 @@ type rig struct {
 	store    cycles.PgStore
 	clk      *clock.FakeClock
 	ctx      context.Context
+	tag      string
 }
 
 func newRig(t *testing.T, tag string) *rig {
@@ -52,7 +53,7 @@ func newRig(t *testing.T, tag string) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
-	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), team: id(tag + "t"), team2: id(tag + "t2"), clk: clock.Fake(t0.Add(30 * 24 * time.Hour))}
+	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), team: id(tag + "t"), team2: id(tag + "t2"), clk: clock.Fake(t0.Add(30 * 24 * time.Hour)), tag: tag}
 	r.store = cycles.PgStore{CursorKey: testKey}
 	r.ctx = clock.WithContext(bg, r.clk)
 	tdb.OwnerExec(t, strings.NewReplacer(":WS:", r.ws.String(), ":T:", r.team.String(), ":T2:", r.team2.String()).Replace(seedTmpl))

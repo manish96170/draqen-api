@@ -91,7 +91,7 @@ func (s PgStore) Update(ctx context.Context, q db.Querier, ws, id uuid.UUID, exp
 		u := string(*p.CapacityUnit)
 		unit = &u
 	}
-	tag, err := q.Exec(ctx, sqlUpdate, ws, id, expected, clock.From(ctx).Now(), p.Name, p.Description, p.StartsAt, p.EndsAt, p.CooldownEndsAt, unit)
+	tag, err := q.Exec(ctx, sqlUpdate, ws, id, expected, clock.From(ctx).Now(), p.Name, p.Description, p.StartsAt, p.EndsAt, p.CooldownEndsAt, unit, p.ClearName, p.ClearDescription)
 	if err != nil {
 		return Cycle{}, mapWriteErr(err)
 	}
