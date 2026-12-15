@@ -17,7 +17,7 @@ paths:
       x-module: workflow
       x-entitlement: null
       x-cost: { base: 5 }
-      parameters: [{name: team_id, in: query, required: true, schema: {type: string, format: uuid}}]
+      parameters: [{name: team_id, in: query, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}]
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
@@ -30,7 +30,7 @@ paths:
       x-module: workflow
       x-entitlement: workflow_custom
       x-cost: { base: 5 }
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+      requestBody: {required: true, content: {application/json: {example: {team_id: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, hidden_for: [{subject_type: member_type, member_type: customer}]}, schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
@@ -38,7 +38,7 @@ paths:
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
 components:
   parameters:
-    StatusId: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+    StatusId: {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b90, schema: {type: string, format: uuid}}
   schemas:
     StatusVisibility:
       type: object
