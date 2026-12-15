@@ -22,7 +22,7 @@ type batch struct {
 	ones []bool
 }
 
-func (c *batch) add(sql string, one bool, args ...any) {
+func (c *batch) add(sql string, one bool, args []any) {
 	c.b.Queue(sql, args...)
 	c.ones = append(c.ones, one)
 }
