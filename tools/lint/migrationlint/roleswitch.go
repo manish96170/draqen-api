@@ -62,6 +62,7 @@ func kbClaimFile(f migrate.File) bool {
 type definerWindow struct {
 	fn, sig, full string
 	grants        map[string]bool
+	exact         map[string]bool // statements compared with the literal case of their tokens
 }
 
 func newWindow(fn, sig, full, grantees string) *definerWindow {
@@ -77,9 +78,21 @@ func newWindow(fn, sig, full, grantees string) *definerWindow {
 // withStmt adds one more exact statement the window may run as the definer.
 func withStmt(w *definerWindow, s string) *definerWindow {
 	if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
-		w.grants[texts(r.Stmts[0].Toks)] = true
+		if w.exact == nil {
+			w.exact = map[string]bool{}
+		}
+		w.exact[rawTexts(r.Stmts[0].Toks)] = true
 	}
 	return w
+}
+
+// rawTexts joins the token texts without lower-casing, so the case of a string literal counts.
+func rawTexts(t []sqlscan.Token) string {
+	var w []string
+	for _, k := range t {
+		w = append(w, k.Text)
+	}
+	return strings.Join(w, " ")
 }
 
 func newGrantWindow(stmts ...string) *definerWindow {
@@ -178,7 +191,7 @@ func (w *roleWindow) inside(t []sqlscan.Token, info Info, f migrate.File) string
 	if !w.open || info.Kind == "role" {
 		return ""
 	}
-	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke" || info.Kind == "comment") && dw.grants[texts(t)]) {
+	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke") && dw.grants[texts(t)] || info.Kind == "comment" && dw.exact[rawTexts(t)]) {
 		return ""
 	}
 	return "only the definition of the file's one function (app.set_context in U66, ops.claim_consumer_inbox in U85) and its two exact grant statements may run as draqen_definer"
