@@ -38,22 +38,22 @@ func transArgs(ws, wf uuid.UUID, t draft.Transition) []any {
 // writeTransitions deletes first (the edge unique constraint is deferred, so a swapped edge is fine either way), then upserts, then replaces the
 // ACL of every transition whose entries differ. Removed transitions cascade their ACL and gates in the database.
 func writeTransitions(ctx context.Context, tx db.Tx, ws uuid.UUID, p Plan) error {
-	var ss []stmt
+	bt := &batch{}
 	for _, t := range p.TransRemoved {
-		ss = append(ss, stmt{sqlDeleteTransition, []any{ws, p.Workflow, t.ID}, true})
+		bt.add(sqlDeleteTransition, true, []any{ws, p.Workflow, t.ID})
 	}
 	for _, t := range p.TransAdded {
-		ss = append(ss, stmt{sqlInsertTransition, transArgs(ws, p.Workflow, t), true})
+		bt.add(sqlInsertTransition, true, transArgs(ws, p.Workflow, t))
 	}
 	for _, t := range p.TransUpdated {
-		ss = append(ss, stmt{sqlUpdateTransition, transArgs(ws, p.Workflow, t), true})
+		bt.add(sqlUpdateTransition, true, transArgs(ws, p.Workflow, t))
 	}
 	acl := append(append([]draft.Transition{}, p.TransAdded...), p.ACLReplaced...)
 	for _, t := range acl {
-		ss = append(ss, stmt{sqlClearACL, []any{ws, t.ID}, false})
+		bt.add(sqlClearACL, false, []any{ws, t.ID})
 		for _, s := range t.ACL {
-			ss = append(ss, stmt{sqlInsertACL, []any{ids.New(), ws, t.ID, s.SubjectType, s.RoleID, s.GroupID, textOrNil(s.MemberType), s.Effect}, true})
+			bt.add(sqlInsertACL, true, []any{ids.New(), ws, t.ID, s.SubjectType, s.RoleID, s.GroupID, textOrNil(s.MemberType), s.Effect})
 		}
 	}
-	return run(ctx, tx, ss)
+	return run(ctx, tx, bt)
 }

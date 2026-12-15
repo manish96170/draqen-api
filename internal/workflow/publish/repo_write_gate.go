@@ -29,15 +29,15 @@ func gateArgs(ws, wf uuid.UUID, g draft.Gate) []any {
 }
 
 func writeGates(ctx context.Context, tx db.Tx, ws uuid.UUID, p Plan) error {
-	var ss []stmt
+	bt := &batch{}
 	for _, g := range p.GatesRemoved {
-		ss = append(ss, stmt{sqlDeleteGate, []any{ws, p.Workflow, g.ID}, false})
+		bt.add(sqlDeleteGate, false, []any{ws, p.Workflow, g.ID})
 	}
 	for _, g := range p.GatesAdded {
-		ss = append(ss, stmt{sqlInsertGate, gateArgs(ws, p.Workflow, g), true})
+		bt.add(sqlInsertGate, true, gateArgs(ws, p.Workflow, g))
 	}
 	for _, g := range p.GatesUpdated {
-		ss = append(ss, stmt{sqlUpdateGate, gateArgs(ws, p.Workflow, g), true})
+		bt.add(sqlUpdateGate, true, gateArgs(ws, p.Workflow, g))
 	}
-	return run(ctx, tx, ss)
+	return run(ctx, tx, bt)
 }

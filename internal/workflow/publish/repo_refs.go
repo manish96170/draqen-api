@@ -46,9 +46,9 @@ func refreshReferences(ctx context.Context, tx db.Tx, ws uuid.UUID, p Plan) erro
 	for _, g := range touched {
 		drop = append(drop, g.ID)
 	}
-	ss := []stmt{}
+	bt := &batch{}
 	if len(drop) > 0 {
-		ss = append(ss, stmt{sqlDropRefs, []any{ws, drop}, false})
+		bt.add(sqlDropRefs, false, []any{ws, drop})
 	}
 	seen := map[uuid.UUID]bool{}
 	for _, g := range touched {
@@ -57,8 +57,8 @@ func refreshReferences(ctx context.Context, tx db.Tx, ws uuid.UUID, p Plan) erro
 		}
 		seen[g.ID] = true
 		for _, r := range gateRefs(g, p.Ends[g.TransitionID]) {
-			ss = append(ss, stmt{sqlInsertRef, []any{ids.New(), ws, g.ID, r.kind, r.target, r.path}, false})
+			bt.add(sqlInsertRef, false, []any{ids.New(), ws, g.ID, r.kind, r.target, r.path})
 		}
 	}
-	return run(ctx, tx, ss)
+	return run(ctx, tx, bt)
 }

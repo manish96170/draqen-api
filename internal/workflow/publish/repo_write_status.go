@@ -17,12 +17,12 @@ UPDATE statuses SET name_default = id::text, system_key = NULL WHERE workspace_i
 	sqlInsertStatus = `-- name: PubInsertStatus :exec
 INSERT INTO statuses (id, workspace_id, workflow_id, name_i18n, name_default, description_i18n, category, color, customer_label, system_key, is_default, sort_key)
 VALUES ($2, $1, $3, $4::jsonb, $5, $6::jsonb, $7, $8, $9::jsonb, $10, $11, $12)`
-	statusSet = ` SET name_i18n = $4::jsonb, name_default = $5, description_i18n = $6::jsonb, category = $7, color = $8, customer_label = $9::jsonb,
-  system_key = $10, is_default = $11, sort_key = $12, version = version + 1`
 	sqlUpdateStatus = `-- name: PubUpdateStatus :exec
-UPDATE statuses` + statusSet + ` WHERE workspace_id = $1 AND workflow_id = $3 AND id = $2 AND deleted_at IS NULL`
+UPDATE statuses SET name_i18n = $4::jsonb, name_default = $5, description_i18n = $6::jsonb, category = $7, color = $8, customer_label = $9::jsonb,
+  system_key = $10, is_default = $11, sort_key = $12, version = version + 1 WHERE workspace_id = $1 AND workflow_id = $3 AND id = $2 AND deleted_at IS NULL`
 	sqlReviveStatus = `-- name: PubReviveStatus :exec
-UPDATE statuses` + statusSet + `, deleted_at = NULL WHERE workspace_id = $1 AND workflow_id = $3 AND id = $2 AND deleted_at IS NOT NULL`
+UPDATE statuses SET name_i18n = $4::jsonb, name_default = $5, description_i18n = $6::jsonb, category = $7, color = $8, customer_label = $9::jsonb,
+  system_key = $10, is_default = $11, sort_key = $12, version = version + 1, deleted_at = NULL WHERE workspace_id = $1 AND workflow_id = $3 AND id = $2 AND deleted_at IS NOT NULL`
 )
 
 func statusArgs(ws, wf uuid.UUID, s draft.Status) []any {
@@ -32,22 +32,22 @@ func statusArgs(ws, wf uuid.UUID, s draft.Status) []any {
 }
 
 func writeStatuses(ctx context.Context, tx db.Tx, ws uuid.UUID, p Plan) error {
-	var ss []stmt
+	bt := &batch{}
 	for _, c := range p.StatusUpdated {
 		if c.Row && (c.Old.SystemKey != c.New.SystemKey || !eqMap(c.Old.NameI18n, c.New.NameI18n)) {
-			ss = append(ss, stmt{sqlParkStatus, []any{ws, c.New.ID}, true})
+			bt.add(sqlParkStatus, true, []any{ws, c.New.ID})
 		}
 	}
 	for _, s := range p.StatusRevived {
-		ss = append(ss, stmt{sqlReviveStatus, statusArgs(ws, p.Workflow, s), true})
+		bt.add(sqlReviveStatus, true, statusArgs(ws, p.Workflow, s))
 	}
 	for _, s := range p.StatusAdded {
-		ss = append(ss, stmt{sqlInsertStatus, statusArgs(ws, p.Workflow, s), true})
+		bt.add(sqlInsertStatus, true, statusArgs(ws, p.Workflow, s))
 	}
 	for _, c := range p.StatusUpdated {
 		if c.Row {
-			ss = append(ss, stmt{sqlUpdateStatus, statusArgs(ws, p.Workflow, c.New), true})
+			bt.add(sqlUpdateStatus, true, statusArgs(ws, p.Workflow, c.New))
 		}
 	}
-	return run(ctx, tx, ss)
+	return run(ctx, tx, bt)
 }
