@@ -92,7 +92,7 @@ func (s *Service) edgeVerdict(ctx context.Context, q db.Querier, v view, snap *S
 func (s *Service) evaluate(ctx context.Context, tx db.Tx, in ChangeInput, ws, wf uuid.UUID, edge *Edge) (*ChangeDecision, error) {
 	ch := &gates.Change{
 		Workspace: ws, TeamID: in.TeamID, IssueID: in.IssueID, IssueTypeID: in.IssueTypeID, WorkflowID: wf, IssueKey: in.IssueKey,
-		Create: in.Create, From: in.FromStatusID, To: in.ToStatusID, Actor: in.Actor, RunAs: in.RunAs, Via: in.Via, After: in.After,
+		Create: in.Create, From: in.FromStatusID, To: in.ToStatusID, Actor: in.Actor, RunAs: in.RunAs, Via: in.Via, Before: in.Before, Changed: in.Changed, After: in.After,
 		NewComment: in.NewComment, Override: in.Override, BypassGates: in.BypassGates, Run: in.Run, Chunk: in.Chunk, JobID: in.JobID,
 	}
 	out, err := s.d.Gates.Evaluate(ctx, tx, ch)

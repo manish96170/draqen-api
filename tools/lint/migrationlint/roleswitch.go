@@ -50,10 +50,19 @@ func f16ResolverFile(f migrate.File) bool {
 	return f.Module == "email" && f.Version == 20261210131100 && f.Name == "provider_message_resolver" && f.Phase == migrate.Expand
 }
 
+// kbClaimFile is the sixth: it redefines planning.claim_due_kb_publications (owned by draqen_definer since 20261210120300) so that the scan includes published articles with a scheduled newer
+// draft (F13 R-10, unit F13-KB-01). Bound like the others: module, version, name and the expand phase.
+const kbClaimComment = "COMMENT ON FUNCTION planning.claim_due_kb_publications(int) IS 'Due scheduled publications, any status (F13 R-10). The publish worker must clear scheduled_publish_at when it publishes: the scan no longer filters on status, so an uncleared article is claimed again.'"
+
+func kbClaimFile(f migrate.File) bool {
+	return f.Module == "kb" && f.Version == 20261214120300 && f.Name == "kb_claim_scheduled_drafts" && f.Phase == migrate.Expand
+}
+
 // definerWindow is what one listed file may do as draqen_definer: define exactly one function (name and parameter types) and run exactly its two grant statements.
 type definerWindow struct {
 	fn, sig, full string
 	grants        map[string]bool
+	exact         map[string]bool // statements compared with the literal case of their tokens
 }
 
 func newWindow(fn, sig, full, grantees string) *definerWindow {
@@ -64,6 +73,26 @@ func newWindow(fn, sig, full, grantees string) *definerWindow {
 		}
 	}
 	return w
+}
+
+// withStmt adds one more exact statement the window may run as the definer.
+func withStmt(w *definerWindow, s string) *definerWindow {
+	if r, err := sqlscan.Scan(s); err == nil && len(r.Stmts) == 1 {
+		if w.exact == nil {
+			w.exact = map[string]bool{}
+		}
+		w.exact[rawTexts(r.Stmts[0].Toks)] = true
+	}
+	return w
+}
+
+// rawTexts joins the token texts without lower-casing, so the case of a string literal counts.
+func rawTexts(t []sqlscan.Token) string {
+	var w []string
+	for _, k := range t {
+		w = append(w, k.Text)
+	}
+	return strings.Join(w, " ")
 }
 
 func newGrantWindow(stmts ...string) *definerWindow {
@@ -82,6 +111,7 @@ const setContextFn = "app.set_context(uuid, uuid, text, text, uuid, boolean)"
 var (
 	setContextWindow       = newWindow("app.set_context", setContextSignature, setContextFn, "draqen_app, draqen_worker")
 	providerResolverWindow = newWindow("email.resolve_email_provider_message", "text,text", "email.resolve_email_provider_message(text, text)", "draqen_system")
+	kbClaimWindow          = withStmt(newWindow("planning.claim_due_kb_publications", "integer", "planning.claim_due_kb_publications(int)", "draqen_system"), kbClaimComment)
 	claimInboxWindow       = newWindow("ops.claim_consumer_inbox", "text,uuid", "ops.claim_consumer_inbox(text, uuid)", "draqen_app")
 )
 
@@ -100,6 +130,8 @@ func windowOf(f migrate.File) *definerWindow {
 		return claimInboxWindow
 	case f16ResolverFile(f):
 		return providerResolverWindow
+	case kbClaimFile(f):
+		return kbClaimWindow
 	case u119File(f):
 		return flagsReadWindow
 	case guardLendFile(f):
@@ -159,7 +191,7 @@ func (w *roleWindow) inside(t []sqlscan.Token, info Info, f migrate.File) string
 	if !w.open || info.Kind == "role" {
 		return ""
 	}
-	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke") && dw.grants[texts(t)]) {
+	if dw := windowOf(f); dw != nil && (dw.creates(t) || (info.Kind == "grant" || info.Kind == "revoke") && dw.grants[texts(t)] || info.Kind == "comment" && dw.exact[rawTexts(t)]) {
 		return ""
 	}
 	return "only the definition of the file's one function (app.set_context in U66, ops.claim_consumer_inbox in U85) and its two exact grant statements may run as draqen_definer"
