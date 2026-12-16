@@ -1,0 +1,35 @@
+{
+ "$schema":"https://json-schema.org/draft/2020-12/schema","$id":"project-template.v1",
+ "title":"Project template definition v1 (project_templates.definition, data-model 04 section 5.8)",
+ "type":"object","additionalProperties":false,"required":["v"],
+ "properties":{
+  "v":{"const":1},
+  "project":{"type":"object","additionalProperties":false,"properties":{
+   "status":{"type":"string","enum":["backlog","planned","started","completed","canceled"]},
+   "priority":{"type":"integer","minimum":0,"maximum":4},
+   "summary":{"type":"string","maxLength":255},
+   "description_json":{"type":["object","null"],"maxProperties":16},
+   "label_names":{"type":"array","maxItems":50,"items":{"type":"string","minLength":1,"maxLength":60}},
+   "visibility":{"type":"string","enum":["internal","customer_visible"]},
+   "custom_fields":{"type":"object","maxProperties":64}}},
+  "milestones":{"type":"array","maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["name"],"properties":{
+   "name":{"type":"string","minLength":1,"maxLength":120},
+   "offset_days":{"type":"integer","minimum":0,"maximum":3650}}}},
+  "issues":{"type":"array","maxItems":100,"items":{"type":"object","additionalProperties":false,"required":["title"],"properties":{
+   "title":{"type":"string","minLength":1,"maxLength":255},
+   "issue_type_key":{"type":"string","maxLength":64},
+   "milestone":{"type":["string","null"],"maxLength":120},
+   "labels":{"type":"array","maxItems":50,"items":{"type":"string","maxLength":60}},
+   "estimate":{"type":["number","null"],"minimum":0},
+   "description_json":{"type":["object","null"],"maxProperties":16}}}},
+  "role_defaults":{"type":"array","maxItems":50,"items":{"type":"object","additionalProperties":false,"required":["field_key","user_ids"],"properties":{
+   "field_key":{"type":"string","minLength":1,"maxLength":64},
+   "user_ids":{"type":"array","maxItems":20,"items":{"type":"string","format":"uuid"}}}}},
+  "documents":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["template_key","title"],"properties":{
+   "template_key":{"type":"string","minLength":1,"maxLength":64},
+   "title":{"type":"string","minLength":1,"maxLength":200}}}},
+  "update_reminder":{"type":"object","additionalProperties":false,"required":["enabled","cadence_days"],"properties":{
+   "enabled":{"type":"boolean","default":false},
+   "cadence_days":{"type":"integer","minimum":1,"maximum":90,"default":14}}}
+ }
+}
