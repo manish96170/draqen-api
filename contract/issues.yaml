@@ -296,6 +296,39 @@ paths:
         '200': { description: Archived, content: { application/json: { schema: { $ref: '#/components/schemas/IssueMutationResult' } } } }
         '404': { $ref: 'common.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+  /issues/{ref}/convert-to-project:
+    post:
+      tags: [issues]
+      operationId: convertIssueToProject
+      summary: Convert an issue into a project (one transaction; not a delete)
+      description: Creates the project, moves sub-issues into it, closes and archives the issue (resolution converted) and writes the first project update. Owned by F04 per B69-CONVERT1; the response is the full envelope, not a bare resource.
+      x-entitlement: core
+      x-slice: after
+      x-permissions: [issue.convert, project.create, issue.archive, issue.read]
+      x-permissions-mode: all
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters:
+        - $ref: 'common.yaml#/components/parameters/IdempotencyKey'
+        - { $ref: '#/components/parameters/IssueRef' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 200, description: Default the issue title }
+                team_ids: { type: array, items: { type: string, format: uuid }, description: Default the issue team (primary) }
+                lead_id: { type: string, format: uuid, description: Default the primary assignee if able to lead, else the actor }
+                move_comments_as_update: { type: boolean, default: false }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/ConvertIssueToProjectResult' } } } }
+        '402': { $ref: 'common.yaml#/components/responses/EntitlementRequired' }
+        '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'common.yaml#/components/responses/NotFound' }
+        '409': { $ref: 'common.yaml#/components/responses/Conflict' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
   /issues/{ref}/unarchive:
     post:
       tags: [issues]
@@ -1237,6 +1270,14 @@ components:
           required: [reason]
           properties:
             reason: { type: string, minLength: 3, maxLength: 500 }
+    ConvertIssueToProjectResult:
+      type: object
+      required: [project, moved_issue_ids, closed_issue, change_group_id]
+      properties:
+        project: { $ref: 'projects.yaml#/components/schemas/Project' }
+        moved_issue_ids: { type: array, items: { type: string, format: uuid } }
+        closed_issue: { $ref: '#/components/schemas/Issue' }
+        change_group_id: { type: string, format: uuid }
     IssueMutationResult:
       type: object
       required: [success, issue]
