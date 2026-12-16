@@ -24,6 +24,8 @@ Owner answers of Dec 15 are pinned by `contract/projects_owner_test.go`. Tests a
 
 ## Open for Michael (OWNER)
 
+**Points 2, 3, 4, 7, 9, 11 to 17 are provisional conservative literal choices, not owner-approved; any later change goes through an expand change or contract/breaking-allow.yaml.**
+
 Points 1, 5, 6, 8 and 10 are answered (below). The others are not decided here; each line records the most conservative literal option taken.
 
 1. **ANSWERED (B68-ROLEDEF1, owner Option A, Dec 15 2026).** `GET` and `PUT /projects/{id}/role-defaults` stay owned by `fields.yaml` (F06, atoms `field.config.read` and `role_field.defaults.manage`) and are not in `projects.yaml`. The F10 doc gets a pointer in docs.
