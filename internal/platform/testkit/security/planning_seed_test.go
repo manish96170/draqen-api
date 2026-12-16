@@ -35,6 +35,6 @@ func init() {
 		seedPlans[k] = plan{sql: strings.TrimSpace(planningPlans[n]), owner: true, why: "foreign keys, checks and triggers need coherent parents: the rows come from the planning prerequisite of the owner step (F10-92)"}
 		approvals["seedPlan:"+k] = approval{secOwner, review, "", func(_ context.Context, _ env, tabs []table) error { _, err := find(tabs, k); return err }}
 	}
-	exempt["public.collab_tickets_used"] = "replay guard of the 30 second collab ticket (data-model 04 13.10, F12-U01): the key is a random 128-bit JWT id, no tenant column, no privilege for any runtime role until the collab function role is decided"
-	approvals["exempt:public.collab_tickets_used"] = approval{secOwner, review, "expires_at:timestamptz,jti:text", plainRegistry("public.collab_tickets_used")}
+	exempt["public.collab_tickets_used"] = "replay guard of the 30 second collab ticket (data-model 04 13.10, F12-U01): the key is a random 128-bit JWT id, no tenant column, no table-level privilege and no DELETE for any runtime role: draqen_app holds the column grant (jti, expires_at) only (B61-COLLAB1) and expired rows are purged by doc.purge_expired_collab_tickets() (B61-COLLAB2)"
+	approvals["exempt:public.collab_tickets_used"] = approval{secOwner, review, "expires_at:timestamptz,jti:text", collabTickets("public.collab_tickets_used")}
 }
