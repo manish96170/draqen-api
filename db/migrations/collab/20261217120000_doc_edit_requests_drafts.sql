@@ -6,7 +6,7 @@
 -- resolved_by_id point at workspace_members. doc_drafts holds one private server draft per (document_id, user_id) with a surrogate id (gen_random_uuid() default) for the tenant key, fillfactor 70 (frequent updates), the encoding check, the expiry index and the
 -- recovery index; content_z must be set exactly when encoding is not json (the spec says "set otherwise"). The unique key (workspace_id, document_id, user_id) is the target of the composite key of
 -- doc_draft_deltas (F12-U40, not in this file). The lock columns, content_version and the touch_updated_at WHEN clause of documents already exist (20261210120000_documents.sql); the heartbeat rule
--- and the content_version rule are proved by tests/roles/f12_u31_lock_mode_dbtest_test.go, no trigger changes here. The settings seeds (docs.collab.enabled, docs.collab.max_editors_per_room,
+-- rule is proved by tests/roles/f12_u31_lock_triggers_dbtest_test.go; the content_version bump is service-side (13.1, R-F12-13: written by the lock-mode PUT, restore and compaction), no trigger changes here. The settings seeds (docs.collab.enabled, docs.collab.max_editors_per_room,
 -- docs.collab.instance_max_editors) are registry rows of the config module and are not written here (see the PR). RLS: ENABLE, FORCE and ws_isolation. Grants: draqen_app SELECT, INSERT, UPDATE and DELETE.
 -- +goose Up
 CREATE TABLE doc_edit_requests (
