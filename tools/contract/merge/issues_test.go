@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// issues.yaml (F04-U01) merges with the real shared components: 50 operations, all owned by module issues, none redefining a shared one.
+// issues.yaml (F04-U01) merges with the real shared components: 51 operations, all owned by module issues, none redefining a shared one.
 func TestIssuesFragment(t *testing.T) {
 	out := repoRender(t)
 	var ops struct {
@@ -34,8 +34,8 @@ func TestIssuesFragment(t *testing.T) {
 			t.Errorf("%s: module %q", id, seen[id])
 		}
 	}
-	if count != 50 {
-		t.Errorf("issues operations %d, want 50", count)
+	if count != 51 {
+		t.Errorf("issues operations %d, want 51", count)
 	}
 	merged := string(out[FileOpenAPIYAML])
 	if strings.Contains(merged, "common.yaml#") || strings.Contains(merged, "issues.yaml#") {
