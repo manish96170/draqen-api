@@ -328,7 +328,7 @@ paths:
         '403': { $ref: 'common.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'common.yaml#/components/responses/NotFound' }
         '409': { $ref: 'common.yaml#/components/responses/Conflict' }
-        '422': { $ref: 'common.yaml#/components/responses/GateFailed' }
+        '422': { $ref: 'common.yaml#/components/responses/ValidationFailed' }
   /issues/{ref}/unarchive:
     post:
       tags: [issues]

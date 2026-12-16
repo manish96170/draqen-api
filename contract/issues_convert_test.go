@@ -31,6 +31,11 @@ func TestConvertIssueToProjectPin(t *testing.T) {
 	if _, has := op["x-write-envelope"]; has {
 		t.Error("x-write-envelope must stay unset: the response is the owner-specified envelope")
 	}
+	resps, _ := op["responses"].(map[string]any)
+	r422, _ := resps["422"].(map[string]any)
+	if r422["$ref"] != "common.yaml#/components/responses/ValidationFailed" {
+		t.Errorf("422 = %v, want the generic ValidationFailed problem, not GateFailed only", r422["$ref"])
+	}
 	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
 	res, _ := schemas["ConvertIssueToProjectResult"].(map[string]any)
 	if res == nil {
