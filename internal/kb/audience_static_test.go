@@ -1,145 +1,127 @@
 package kb_test
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/manish96170/draqen-api/internal/kb/visibility"
 )
 
-// RULE-18: the audience predicate is the only way a reader selects KB articles and categories. The guard parses Go and fails closed:
-//   - every string-building expression (literal, + chain, fmt.Sprintf/Sprint, strings.Join of literals, in-file const) is joined into one
-//     text; a text that reads kb_articles or kb_categories (FROM or JOIN, schema-qualified or not) needs the matching predicate
-//     (visibility.Apply or Article; ApplyCategory or Category) in the SAME statement or on a variable that statement uses;
-//   - a predicate call in another statement, in a comment, in a string, or inside a nested function literal does not count: each
-//     function literal is its own scope;
-//   - a SELECT whose table name is not a constant ("FROM " + name) cannot be proven and fails;
-//   - a query may carry the comment `kb:authoring-query` directly above its statement, except under read/ and public/ (there the marker
-//     itself is a violation). Writes (INSERT, UPDATE, DELETE FROM) are not reads.
-const (
-	authoringMarker = "kb:authoring-query"
-	visibilityPath  = "github.com/manish96170/draqen-api/internal/kb/visibility"
+// RULE-18 structural boundary: only visibility builds reader SQL referencing KB
+// tables and public views. Authoring and internal jobs may do so in the exact
+// article, category, scopes and consumers packages, with a per-file header marker.
+// All other packages, including future packages, may not contain protected names
+// in string literals. Tests are excluded. This checks structure, not predicate
+// semantics; TestMatrixAgainstRealSchema exercises those against PostgreSQL.
+// It does not prove SQL supplied dynamically or assembled outside this tree safe.
+// The existing fragments are the stable visibility API for future reader builders.
+var (
+	_ = visibility.Article
+	_ = visibility.Category
 )
 
-func readerDir(rel string) bool {
-	return strings.HasPrefix(rel, "read/") || strings.HasPrefix(rel, "public/")
+const authoringMarker = "// kb:authoring"
+
+// Include the actual migration name kb_audience_scopes and every kb_public_* view.
+var protectedKBName = regexp.MustCompile(`(?i)kb_(articles|categories|article_versions|article_audience_scopes|audience_scopes|public_[a-z0-9_]*)`)
+
+func authoringDir(dir string) bool {
+	switch dir {
+	case "article", "category", "scopes", "consumers":
+		return true
+	}
+	return false
 }
 
-func visibilityName(f *ast.File) string {
-	for _, im := range f.Imports {
-		if p, _ := strconv.Unquote(im.Path.Value); p == visibilityPath {
-			if im.Name != nil {
-				return im.Name.Name
+func headerMarker(f *ast.File) bool {
+	for _, group := range f.Comments {
+		for _, comment := range group.List {
+			if comment.Pos() < f.Package && strings.TrimSpace(comment.Text) == authoringMarker {
+				return true
 			}
-			return "visibility"
-		}
-	}
-	return ""
-}
-
-func markedAbove(fset *token.FileSet, f *ast.File, q query) bool {
-	if q.stmt == nil {
-		return false
-	}
-	line := fset.Position(q.stmt.Pos()).Line
-	for _, cg := range f.Comments {
-		if fset.Position(cg.End()).Line == line-1 && strings.Contains(cg.Text(), authoringMarker) {
-			return true
 		}
 	}
 	return false
 }
 
-func bodies(f *ast.File) []ast.Node {
-	var out []ast.Node
-	ast.Inspect(f, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.FuncDecl:
-			if x.Body != nil {
-				out = append(out, x.Body)
-			}
-		case *ast.FuncLit:
-			out = append(out, x.Body)
-		}
-		return true
-	})
-	return out
-}
-
-func checkScope(fset *token.FileSet, f *ast.File, rel string, sc *scope) []string {
-	var out []string
-	for _, q := range sc.queries {
-		kinds, unprovable := tables(q.text)
-		if kinds == "" && !unprovable {
-			continue
-		}
-		if !readerDir(rel) && markedAbove(fset, f, q) {
-			continue
-		}
-		at := rel + ":" + strconv.Itoa(fset.Position(q.pos).Line) + ": "
-		if unprovable {
-			out = append(out, at+"table name is not a constant, cannot prove the predicate (RULE-18)")
-		}
-		for _, k := range kinds {
-			ok := false
-			for _, p := range sc.preds {
-				ok = ok || p.kind == string(k) && p.vouches(q)
-			}
-			if !ok {
-				out = append(out, at+"query on kb_"+map[rune]string{'a': "articles", 'c': "categories"}[k]+" without its predicate on the same statement (RULE-18)")
+func anyMarker(f *ast.File) bool {
+	for _, group := range f.Comments {
+		for _, comment := range group.List {
+			if strings.TrimSpace(comment.Text) == authoringMarker {
+				return true
 			}
 		}
 	}
-	return out
+	return false
 }
 
-// violations parses one non-test file and returns its findings.
-func violations(rel, src string) []string {
-	if strings.HasPrefix(rel, "visibility/") || strings.HasSuffix(rel, "_test.go") {
+// structuralViolations inspects one source file; rel is relative to internal/kb.
+func structuralViolations(rel string, src []byte) []string {
+	rel = filepath.ToSlash(rel)
+	if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
 		return nil
 	}
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, rel, src, parser.ParseComments)
 	if err != nil {
-		return []string{rel + ": does not parse: " + err.Error()}
+		return []string{fmt.Sprintf("%s: cannot parse: %v", rel, err)}
 	}
-	var out []string
-	consts, vis := constsOf(f), visibilityName(f)
-	for _, b := range bodies(f) {
-		out = append(out, checkScope(fset, f, rel, analyse(b, vis, consts))...)
+	dir, marked := filepath.ToSlash(filepath.Dir(rel)), headerMarker(f)
+	if dir == "visibility" {
+		return nil
 	}
-	if readerDir(rel) {
-		for _, cg := range f.Comments {
-			if strings.Contains(cg.Text(), authoringMarker) {
-				out = append(out, rel+":"+strconv.Itoa(fset.Position(cg.Pos()).Line)+": "+authoringMarker+" is not allowed in a reader directory")
-			}
+	if authoringDir(dir) {
+		if !marked {
+			return []string{rel + ": authoring file requires // kb:authoring in its header"}
 		}
+		return nil
 	}
-	return out
+	var findings []string
+	if anyMarker(f) {
+		findings = append(findings, rel+": // kb:authoring is not allowed outside authoring packages")
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		lit, ok := n.(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			return true
+		}
+		value, err := strconv.Unquote(lit.Value)
+		if err != nil {
+			findings = append(findings, fmt.Sprintf("%s:%d: invalid string literal", rel, fset.Position(lit.Pos()).Line))
+		} else if protectedKBName.MatchString(value) {
+			findings = append(findings, fmt.Sprintf("%s:%d: protected KB name in string literal outside visibility/authoring", rel, fset.Position(lit.Pos()).Line))
+		}
+		return true
+	})
+	return findings
 }
 
-func TestRule18EveryReaderQueryGoesThroughThePredicate(t *testing.T) {
-	var bad []string
-	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".go") {
+func TestRule18StructuralBoundary(t *testing.T) {
+	var findings []string
+	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		data, rerr := os.ReadFile(p)
-		if rerr != nil {
-			return rerr
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
 		}
-		bad = append(bad, violations(filepath.ToSlash(p), string(data))...)
+		findings = append(findings, structuralViolations(path, data)...)
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(bad) > 0 {
-		t.Fatalf("%s", strings.Join(bad, "\n"))
+	if len(findings) != 0 {
+		t.Fatalf("RULE-18 structural boundary:\n%s", strings.Join(findings, "\n"))
 	}
 }
