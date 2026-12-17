@@ -16,6 +16,11 @@ type Deps struct {
 	Gate       authz.Authorizer
 	TeamTypes  *teamtypes.Service
 	Visibility *teamtypes.Visibility
+	Lifecycle  Lifecycle
+	Mapper     Mapper
+	Drafts     DraftPatcher
+	Publisher  Publisher
+	Ent        Entitlements
 }
 
 const paramID = "id"
@@ -38,4 +43,8 @@ func queryTeam(r *router.Request) (uuid.UUID, error) {
 
 func requiredField(path string) error {
 	return apperr.Validation(apperr.FieldError{Path: path, Code: "required", Message: "Required."})
+}
+
+func invalidParam(path, msg string) error {
+	return apperr.Validation(apperr.FieldError{Path: path, Code: "invalid", Message: msg})
 }

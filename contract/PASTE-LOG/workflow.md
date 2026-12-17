@@ -34,3 +34,15 @@ Source: F06 section 4.5 table (header "Atoms (all)"), `x-permissions-mode` conve
 - OPEN, doc names a conditional second atom the fragment does not carry: `putTeamIssueTypes` (`issue_type.enable`, plus `team.settings.workflow.edit` when the default workflow changes).
 
 Owner decision A3 (2026-12-11, the stricter reading of atoms): CLOSED, replaces the OPEN notes of the sweep above. `patchWorkflowDraft` lists `[workflow.edit, workflow.transitions.edit, gate.manage, sla.policy.manage]` and `putTeamIssueTypes` lists `[issue_type.enable, team.settings.workflow.edit]`, both `x-permissions-mode: all`. The doc (section 4.1 table) says "also" for the body-dependent atoms (`transition.*`/`acl.*`, `gate.*`, `status.set_sla_pause`) and "for default workflow" for the team atom; it has no ANY-of statement, so conditional atoms are `all`. Known over-restriction, to revisit when the authorisation wiring reads the mode: the handler still narrows by body op. `patchWorkflowDraft` left the first-atom registry; `catalogue_firstatom_f06_test.go` is deleted (its list is empty). `contract/permmode_sweep_c_test.go` pins atoms and mode.
+
+## workflow-lifecycle.yaml split (F06-06, 2026-12-17)
+
+Three read-only operations of `workflow.yaml` move to `workflow-lifecycle.yaml`, which has no `x-draqen-stability: designed` marker (the routes generator reads the marker per file): `getWorkflow`, `proposeStatusMapping`, `listGateTypes`. `workflow.yaml` keeps 18 operations and all components; the new file references them as `workflow.yaml#/components/schemas/...` (the merge rewrites the references). Same pattern as `workflow-visibility.yaml` (F06-08).
+
+| Change | Why |
+|---|---|
+| `x-auth: bearer` and `x-module: workflow` added; the path parameter `id` is declared on each operation; examples added for the path and query parameters; `403` and `404` responses added | The conformance harness derives requests from examples; the router answers 403 and 404. |
+
+`archiveWorkflow` and `restoreWorkflow` are POSTs with `x-idempotent: true`; boot wires no `IdemStoreBody` replay for them, so they stay in the designed fragment (handlers and service are built and tested). OPEN: archive/restore mount when IdemStoreBody replay is wired (lane A). RULE-30 is enforced race-free by the workflow row lock plus the trigger of migration `20261210080400_workflow_archive_guard.sql`.
+
+Other operations that stay designed: `listWorkflows`, `listWorkflowVersions` (no stable server cursor key), `createWorkflow` (no service), `patchWorkflowDraft`, `validateWorkflowDraft`, `publishWorkflowDraft`, `discardWorkflowDraft`, `restoreWorkflowVersion` (no workflow config domain, settings registry or SLA applier in boot).

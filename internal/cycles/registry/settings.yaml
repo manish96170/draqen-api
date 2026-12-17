@@ -1,0 +1,24 @@
+settings:
+  - key: cycles.enabled
+    category: cycles
+    value_type: bool
+    json_schema: {type: boolean}
+    default_value: false
+    scopes: [workspace, team]
+    inherit_group: cycles
+    lockable: false
+  - key: cycles.cooldown_days
+    category: cycles
+    value_type: int
+    json_schema: {type: integer, minimum: 0, maximum: 14}
+    default_value: 0
+    scopes: [workspace, team]
+    inherit_group: cycles
+    lockable: false
+  - key: regional.timezone
+    category: regional
+    value_type: string
+    json_schema: {type: string, minLength: 1, maxLength: 64}
+    default_value: UTC
+    scopes: [team]
+    lockable: false
