@@ -63,72 +63,6 @@ paths:
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
         '429': {$ref: common.yaml#/components/responses/RateLimited}
-    post:
-      tags: [cycles]
-      operationId: createCycle
-      summary: Create a cycle manually (must not overlap another cycle incl. cooldown)
-      description: 'Conflicts: cycle_overlap (overlaps another cycle including its cooldown) or cycles_disabled.'
-      x-permissions: [cycle.manage]
-      x-entitlement: core
-      x-audit: log
-      x-cost: {base: 5}
-      x-idempotent: claim-only   # the key prevents a second write; replaying the body needs IdemStoreBody wiring in boot (platform, not this unit)
-      parameters:
-      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            example: {team_id: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, name: Sprint 1, starts_at: '2026-09-07T00:00:00Z', ends_at: '2026-09-21T00:00:00Z'}
-            schema: {$ref: '#/components/schemas/CycleCreate'}
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CycleResult'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '409': {$ref: common.yaml#/components/responses/Conflict}
-        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
-  /cycles/{id}:
-    patch:
-      tags: [cycles]
-      operationId: updateCycle
-      summary: Edit name, description, dates (dates only while upcoming or current), capacity unit (upcoming only)
-      x-permissions: [cycle.manage]
-      x-entitlement: core
-      x-audit: log
-      x-cost: {base: 3}
-      x-idempotent: claim-only   # the key prevents a second write; replaying the body needs IdemStoreBody wiring in boot (platform, not this unit)
-      parameters:
-      - name: id
-        in: path
-        required: true
-        example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b92
-        schema: {$ref: common.yaml#/components/schemas/Id}
-      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            example: {name: Sprint one, expected_version: 1}
-            schema: {$ref: '#/components/schemas/CyclePatch'}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CycleResult'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '404': {$ref: common.yaml#/components/responses/NotFound}
-        '409': {$ref: common.yaml#/components/responses/Conflict}
-        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
   /cycles/{id}/complete-preview:
     get:
       tags: [cycles]
@@ -1002,37 +936,6 @@ paths:
         '429': {$ref: common.yaml#/components/responses/RateLimited}
 components:
   schemas:
-    CycleResult:
-      type: object
-      required: [success, cycle, last_sync_id]
-      properties:
-        success: {type: boolean}
-        cycle: {$ref: 'planning-cycles.yaml#/components/schemas/Cycle'}
-        last_sync_id: {type: integer, format: int64, minimum: 0}
-    CycleCreate:
-      type: object
-      required: [team_id, starts_at, ends_at]
-      properties:
-        team_id: {type: string, format: uuid}
-        name: {type: string, maxLength: 120}
-        description: {type: string, maxLength: 4000}
-        starts_at: {type: string, format: date-time}
-        ends_at: {type: string, format: date-time}
-        cooldown_ends_at: {type: string, format: date-time, description: defaults to ends_at + team cooldown_days}
-    CyclePatch:
-      type: object
-      properties:
-        expected_version: {type: integer, minimum: 0}
-        name:
-          type: [string, 'null']
-          maxLength: 120
-        description:
-          type: [string, 'null']
-          maxLength: 4000
-        starts_at: {type: string, format: date-time}
-        ends_at: {type: string, format: date-time}
-        cooldown_ends_at: {type: string, format: date-time}
-        capacity_unit: {$ref: 'planning-cycles.yaml#/components/schemas/CycleCapacityUnit'}
     CyclePage:
       type: object
       required: [nodes, page_info]

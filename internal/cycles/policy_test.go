@@ -17,7 +17,8 @@ import (
 // fakeSettings answers Resolve from a map; a key that is not in it is ErrUnknownKey as in the real registry.
 type fakeSettings struct {
 	settings.Service
-	vals map[settings.Key]string
+	vals        map[settings.Key]string
+	fromDefault map[settings.Key]bool
 }
 
 func (f fakeSettings) Resolve(_ context.Context, _ db.Querier, _ uuid.UUID, k settings.Key, _ settings.Context) (settings.Resolved, error) {
@@ -25,7 +26,11 @@ func (f fakeSettings) Resolve(_ context.Context, _ db.Querier, _ uuid.UUID, k se
 	if !ok {
 		return settings.Resolved{}, settings.ErrUnknownKey
 	}
-	return settings.Resolved{Key: k, Value: json.RawMessage(v)}, nil
+	src := settings.Source{Scope: settings.ScopeTeam}
+	if f.fromDefault[k] {
+		src = settings.Source{Scope: settings.ScopeDefault}
+	}
+	return settings.Resolved{Key: k, Value: json.RawMessage(v), Source: src}, nil
 }
 
 func TestSettingsPolicyReadsTheThreeKeys(t *testing.T) {
@@ -72,5 +77,28 @@ func TestWrongTypedSettingIsAPolicyProblem(t *testing.T) {
 	_, err := cycles.SettingsPolicy{Settings: fakeSettings{vals: vals}}.Team(context.Background(), nil, wsID, teamA)
 	if !errors.Is(err, cycles.ErrPolicyUnavailable) || !errors.Is(err, settings.ErrTypeMismatch) {
 		t.Fatalf("wrong type: %v", err)
+	}
+}
+
+type regional string
+
+func (r regional) WorkspaceTimezone(context.Context, db.Querier, uuid.UUID) (string, error) {
+	return string(r), nil
+}
+
+// regional.timezone is registered at team scope only with the default UTC: a team without its own value takes the workspace zone, a team with one keeps it.
+func TestTimezoneFallsBackToTheWorkspaceZoneOnlyFromTheDefault(t *testing.T) {
+	vals := map[settings.Key]string{cycles.KeyEnabled: `true`, cycles.KeyCooldownDays: `1`, cycles.KeyTimezone: `"UTC"`}
+	def := cycles.SettingsPolicy{Settings: fakeSettings{vals: vals, fromDefault: map[settings.Key]bool{cycles.KeyTimezone: true}}, Regional: regional("Asia/Kolkata")}
+	if got, err := def.Team(context.Background(), nil, wsID, teamA); err != nil || got.Location.String() != "Asia/Kolkata" {
+		t.Fatalf("default source: %+v %v", got, err)
+	}
+	own := cycles.SettingsPolicy{Settings: fakeSettings{vals: vals}, Regional: regional("Asia/Kolkata")}
+	if got, err := own.Team(context.Background(), nil, wsID, teamA); err != nil || got.Location.String() != "UTC" {
+		t.Fatalf("team value: %+v %v", got, err)
+	}
+	bad := cycles.SettingsPolicy{Settings: fakeSettings{vals: vals, fromDefault: map[settings.Key]bool{cycles.KeyTimezone: true}}, Regional: regional("Nope/Zone")}
+	if _, err := bad.Team(context.Background(), nil, wsID, teamA); !errors.Is(err, cycles.ErrPolicyUnavailable) {
+		t.Fatalf("bad workspace zone: %v", err)
 	}
 }

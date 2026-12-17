@@ -111,3 +111,6 @@ const (
 	sqlRollbackTo = "ROLLBACK TO SAVEPOINT cycle_insert"
 	sqlRelease    = "RELEASE SAVEPOINT cycle_insert"
 )
+
+const sqlWorkspaceTimezone = `-- name: CycleWorkspaceTimezone :many
+SELECT r.timezone FROM workspace_regional r WHERE r.workspace_id = $1`

@@ -21,7 +21,7 @@ func SyncOf(tx db.Tx) int64 {
 	return id
 }
 
-// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers getCycle and deleteCycle. createCycle and updateCycle wait for the cycles.* and regional.timezone registry rows, listCycles for the cursor key (all designed, unmounted). The other cycle operations (complete, undo,
+// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers createCycle, getCycle, updateCycle and deleteCycle. listCycles waits for the cursor key (designed, unmounted). The other cycle operations (complete, undo,
 // snapshots, capacity, review) are still designed (contract/planning-cycles-releases.yaml) and have no handler.
 type Module struct {
 	// CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process). OPEN (lane A): no stable server key facility exists
@@ -39,12 +39,14 @@ func (m Module) Register(app *bootstrap.App) error {
 	}
 	store := PgStore{}
 	store.CursorKey = m.CursorKey
-	svc, err := New(store, unitEvents{}, app.Authz, app.Visibility, SettingsPolicy{Settings: app.Settings})
+	svc, err := New(store, unitEvents{}, app.Authz, app.Visibility, SettingsPolicy{Settings: app.Settings, Regional: store})
 	if err != nil {
 		return err
 	}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
+	app.Router.Handle("createCycle", CreateCycle(d))
 	app.Router.Handle("getCycle", GetCycle(d))
+	app.Router.Handle("updateCycle", UpdateCycle(d))
 	app.Router.Handle("deleteCycle", DeleteCycle(d))
 	return nil
 }

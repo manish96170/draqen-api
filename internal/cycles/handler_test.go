@@ -51,6 +51,8 @@ func TestRoutesDeclared(t *testing.T) {
 		method, pattern, perm string
 		idem                  bool
 	}{
+		"createCycle": {"POST", "/v1/cycles", "cycle.manage", true},
+		"updateCycle": {"PATCH", "/v1/cycles/{id}", "cycle.manage", true},
 		"getCycle":    {"GET", "/v1/cycles/{id}", "cycle.read", false},
 		"deleteCycle": {"DELETE", "/v1/cycles/{id}", "cycle.manage", false},
 	}
