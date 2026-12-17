@@ -33,7 +33,7 @@ func newWorld(t *testing.T) *world {
 	}
 	t.Cleanup(h.Close)
 	ws := id("ws")
-	tdb.OwnerExec(t, seedSQL(ws))
+	tdb.OwnerExec(t, seedSQL(ws, id("wsB")))
 	return &world{h: h, ws: ws}
 }
 
@@ -73,36 +73,60 @@ func set(s string) string { f := strings.Fields(s); sort.Strings(f); return stri
 
 func idp(n string) *uuid.UUID { u := id(n); return &u }
 
+const (
+	pubSet  = "pub pubScoped inD3"
+	pubCats = "cPub cD1 cD2 cD3"
+	// base is what every customer-class viewer without a matching scope sees.
+	baseArts = pubSet + " cust inCust"
+	baseCats = pubCats + " cCust"
+)
+
+func vw(mt string, cust, tier string, internal bool) visibility.Viewer {
+	v := visibility.Viewer{MemberType: mt, CanReadInternal: internal}
+	if cust != "" {
+		v.CustomerID = idp(cust)
+	}
+	if tier != "" {
+		v.TierID = idp(tier)
+	}
+	return v
+}
+
+var zero = uuid.Nil
+
+// RULE-3: "A viewer with no customer_id (stub, guest) sees only unscoped content", so a tier without a customer matches no scope.
 var viewers = []struct {
 	name     string
 	v        visibility.Viewer
 	articles string
 	cats     string
 }{
-	{"anonymous", visibility.Anonymous("en"), "pub pubScoped", "cPub"},
-	{"customer C1 tier T1", visibility.Viewer{MemberType: "customer", CustomerID: idp("C1"), TierID: idp("T1")},
-		"pub pubScoped cust custC1 custT1 inCust inScoped inChild inTier", "cPub cCust cScoped cTier cChild"},
-	{"customer C2 tier T2", visibility.Viewer{MemberType: "customer", CustomerID: idp("C2"), TierID: idp("T2")},
-		"pub pubScoped cust inCust", "cPub cCust"},
-	{"customer C1 tier T2 (grandchild scope)", visibility.Viewer{MemberType: "customer", CustomerID: idp("C1"), TierID: idp("T2")},
-		"pub pubScoped cust custC1 inCust inScoped inChild inGrand", "cPub cCust cScoped cChild cGrand"},
-	{"customer C1 without tier", visibility.Viewer{MemberType: "customer", CustomerID: idp("C1")},
-		"pub pubScoped cust custC1 inCust inScoped inChild", "cPub cCust cScoped cChild"},
-	{"customer without customer, tier T1", visibility.Viewer{MemberType: "customer", TierID: idp("T1")},
-		"pub pubScoped cust custT1 inCust inTier", "cPub cCust cTier"},
-	{"stub customer (no customer, no tier)", visibility.Viewer{MemberType: "customer"}, "pub pubScoped cust inCust", "cPub cCust"},
-	{"guest", visibility.Viewer{MemberType: "guest"}, "pub pubScoped cust inCust", "cPub cCust"},
-	{"customer flagged kb.read.internal", visibility.Viewer{MemberType: "customer", CustomerID: idp("C1"), TierID: idp("T1"), CanReadInternal: true},
-		"pub pubScoped cust custC1 custT1 inCust inScoped inChild inTier", "cPub cCust cScoped cTier cChild"},
-	{"internal without kb.read.internal", visibility.Viewer{MemberType: "internal"},
-		"pub pubScoped cust custC1 custT1 inCust inScoped inChild inGrand inTier custUncat inArchCat", "cPub cCust cScoped cTier cChild cGrand cArch"},
-	{"internal with kb.read.internal", visibility.Viewer{MemberType: "internal", CanReadInternal: true},
-		"pub pubScoped cust custC1 custT1 inCust inScoped inChild inGrand inTier custUncat inArchCat int intInPub pubUnderInt intUncat",
-		"cPub cCust cScoped cTier cInt cChild cPubUnderInt cGrand cArch"},
+	{"anonymous", visibility.Anonymous("en"), pubSet, pubCats},
+	{"customer C1 tier T1", vw("customer", "C1", "T1", false), baseArts + " custC1 custT1 inScoped inChild inTier", baseCats + " cScoped cTier cChild"},
+	{"customer C2 tier T2", vw("customer", "C2", "T2", false), baseArts, baseCats},
+	{"customer C1 tier T2 (grandchild scope)", vw("customer", "C1", "T2", false), baseArts + " custC1 inScoped inChild inGrand", baseCats + " cScoped cChild cGrand"},
+	{"customer C1 without tier", vw("customer", "C1", "", false), baseArts + " custC1 inScoped inChild", baseCats + " cScoped cChild"},
+	{"customer C1 with zero tier", visibility.Viewer{MemberType: "customer", CustomerID: idp("C1"), TierID: &zero}, baseArts + " custC1 inScoped inChild", baseCats + " cScoped cChild"},
+	{"mixed scopes: matching customer only", vw("customer", "C3", "T2", false), baseArts + " mix inMixCat", baseCats + " cScopedMix"},
+	{"mixed scopes: matching tier only", vw("customer", "C2", "T3", false), baseArts + " mix inMixCat", baseCats + " cScopedMix"},
+	{"mixed scopes: customer without tier", vw("customer", "C3", "", false), baseArts + " mix inMixCat", baseCats + " cScopedMix"},
+	{"mixed scopes: neither matches", vw("customer", "C2", "T2", false), baseArts, baseCats},
+	{"tier without customer (RULE-3)", vw("customer", "", "T1", false), baseArts, baseCats},
+	{"zero customer with tier", visibility.Viewer{MemberType: "customer", CustomerID: &zero, TierID: idp("T1")}, baseArts, baseCats},
+	{"stub customer (no customer, no tier)", vw("customer", "", "", false), baseArts, baseCats},
+	{"guest", vw("guest", "", "", false), baseArts, baseCats},
+	{"customer flagged kb.read.internal", vw("customer", "C1", "T1", true), baseArts + " custC1 custT1 inScoped inChild inTier", baseCats + " cScoped cTier cChild"},
+	{"internal without kb.read.internal", vw("internal", "", "", false),
+		baseArts + " custC1 custT1 mix inScoped inChild inGrand inTier inMixCat custUncat inArchCat",
+		baseCats + " cScoped cTier cChild cGrand cScopedMix cArch"},
+	{"internal with kb.read.internal", vw("internal", "", "", true),
+		baseArts + " custC1 custT1 mix inScoped inChild inGrand inTier inMixCat custUncat inArchCat int intInPub pubUnderInt intUncat",
+		baseCats + " cScoped cTier cChild cGrand cScopedMix cArch cInt cPubUnderInt"},
 }
 
-// TestMatrixAgainstRealSchema is the section 6 matrix on the real migrated schema: one seeded workspace, every viewer kind, the exact
-// visible set. Drafts, in-review, archived and deleted articles, deleted categories and articles under a deleted category never appear.
+// TestMatrixAgainstRealSchema is the section 6 matrix on the real migrated schema: seeded workspaces A and B, every viewer kind, the
+// exact visible set. Never visible: drafts, in-review, archived and deleted articles, deleted categories and their articles, articles
+// under an over-depth chain (inD4, cD4) or a cycle (inCycle, cCycA, cCycB), and anything of workspace B.
 func TestMatrixAgainstRealSchema(t *testing.T) {
 	w := newWorld(t)
 	for _, tc := range viewers {

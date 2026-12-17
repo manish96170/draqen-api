@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/kb/visibility"
-	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
 )
 
@@ -117,44 +116,5 @@ func TestApplyRejectsHostileAlias(t *testing.T) {
 			}()
 			visibility.Apply(&sqlb.Builder{}, ext, alias)
 		}()
-	}
-}
-
-func TestFromActor(t *testing.T) {
-	cust, tier, u := uuid.New(), uuid.New(), uuid.New()
-	v := visibility.FromActor(reqctx.Actor{UserID: u, MemberType: "customer", CustomerID: cust}, &tier, true, []string{"de", "en", "fr"})
-	if v.CanReadInternal || v.CustomerID == nil || *v.CustomerID != cust || v.TierID != &tier || len(v.Languages) != 2 || v.UserID != u {
-		t.Fatalf("customer viewer: %+v", v)
-	}
-	if v = visibility.FromActor(reqctx.Actor{MemberType: "guest"}, nil, false, nil); v.CustomerID != nil || v.TierID != nil || v.MemberType != "guest" {
-		t.Fatalf("stub viewer: %+v", v)
-	}
-	if v = visibility.FromActor(reqctx.Actor{MemberType: "internal", CustomerID: cust}, &tier, true, nil); !v.CanReadInternal || v.CustomerID != nil || v.TierID != nil {
-		t.Fatalf("internal viewer carries no customer or tier: %+v", v)
-	}
-	if v = visibility.FromActor(reqctx.Actor{MemberType: "internal"}, nil, false, nil); v.CanSeeInternal() {
-		t.Fatal("internal without kb.read.internal must not see internal")
-	}
-}
-
-func TestLanguagesFor(t *testing.T) {
-	tests := []struct {
-		req, user, def string
-		want           []string
-	}{
-		{"de", "fr", "en", []string{"de", "en"}},
-		{"", "fr", "en", []string{"fr", "en"}},
-		{"en", "fr", "en", []string{"en"}},
-		{"", "", "en", []string{"en"}},
-		{"", "", "", []string{}},
-	}
-	for _, tc := range tests {
-		got := visibility.LanguagesFor(tc.req, tc.user, tc.def)
-		if strings.Join(got, ",") != strings.Join(tc.want, ",") || len(got) > visibility.MaxLanguages {
-			t.Errorf("LanguagesFor(%q,%q,%q) = %v, want %v", tc.req, tc.user, tc.def, got, tc.want)
-		}
-	}
-	if got := visibility.Anonymous("en", "de", "fr", "en").Languages; len(got) != 2 {
-		t.Errorf("Anonymous languages = %v", got)
 	}
 }

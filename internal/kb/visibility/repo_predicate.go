@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/uuid"
+
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
 )
 
@@ -47,16 +49,17 @@ type pctx struct {
 
 func newCtx(q *sqlb.Builder, v Viewer) *pctx {
 	c := &pctx{v: v, cls: v.class()}
-	if c.cls == classExternal {
-		if v.CustomerID != nil {
-			c.cust = q.Arg(*v.CustomerID) + "::uuid"
-		}
-		if v.TierID != nil {
+	// RULE-3: a viewer without a customer id (stub, guest) sees only unscoped content, so a tier alone is never matched.
+	if c.cls == classExternal && present(v.CustomerID) {
+		c.cust = q.Arg(*v.CustomerID) + "::uuid"
+		if present(v.TierID) {
 			c.tier = q.Arg(*v.TierID) + "::uuid"
 		}
 	}
 	return c
 }
+
+func present(id *uuid.UUID) bool { return id != nil && *id != uuid.Nil }
 
 func ident(alias string) string {
 	if !identRE.MatchString(alias) || strings.HasPrefix(alias, "kbc") || alias == "s" {
@@ -131,12 +134,13 @@ func rowOK(c *pctx, cn, target string) string {
 	return and(cn+".deleted_at IS NULL", arch, audienceArm(c, cn+".audience"), scopeGate(c, cn, target, cn+".id"))
 }
 
-// chainSQL unrolls the category chain: level 1 is the article's category, each next level its parent, up to maxDepth.
+// chainSQL unrolls the category chain: level 1 is the article's category, each next level its parent. The schema does not bound the
+// chain, so the last level must be a root (parent_id IS NULL): an over-depth or cyclic chain is not visible (fail closed).
 func chainSQL(c *pctx, ws, id string, level int) string {
 	cn := fmt.Sprintf("kbc%d", level)
-	up := ""
+	up := cn + ".parent_id IS NULL"
 	if level < maxDepth {
-		up = cn + ".parent_id IS NULL OR " + chainSQL(c, ws, cn+".parent_id", level+1)
+		up += " OR " + chainSQL(c, ws, cn+".parent_id", level+1)
 	}
 	return "EXISTS (SELECT 1 FROM kb_categories " + cn + " WHERE " + cn + ".workspace_id = " + ws + " AND " + cn + ".id = " + id +
 		" AND " + and(rowOK(c, cn, "category"), up) + ")"

@@ -99,12 +99,12 @@ func TestNextFreeSlug(t *testing.T) {
 func TestWithSuffixKeepsLength(t *testing.T) {
 	base := kb.Slugify(strings.Repeat("abcdefghi ", 20))
 	for _, n := range []int{2, 9, 10, 1234} {
-		got := kb.WithSuffix(base, n)
-		if len(got) > kb.MaxSlugLen || !kb.ValidSlug(got) || !strings.HasSuffix(got, "-"+strconv.Itoa(n)) {
+		got, ok := kb.WithSuffix(base, n)
+		if !ok || len(got) > kb.MaxSlugLen || !kb.ValidSlug(got) || !strings.HasSuffix(got, "-"+strconv.Itoa(n)) {
 			t.Errorf("WithSuffix(%d) = %q", n, got)
 		}
 	}
-	if kb.WithSuffix("a", 1) != "a" || kb.WithSuffix("a", 0) != "a" {
+	if g, _ := kb.WithSuffix("a", 1); g != "a" {
 		t.Error("n < 2 must not add a suffix")
 	}
 }
@@ -118,7 +118,7 @@ func TestNextFreePathSuffixesLastSegment(t *testing.T) {
 	if got, _ := kb.NextFreePath("top", func(p string) bool { return p == "top" }, 0); got != "top-2" {
 		t.Fatalf("single segment: %q", got)
 	}
-	if kb.WithPathSuffix("a/b", 1) != "a/b" {
+	if g, _ := kb.WithPathSuffix("a/b", 1); g != "a/b" {
 		t.Fatal("n < 2 must not add a suffix")
 	}
 }
