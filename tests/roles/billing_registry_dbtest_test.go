@@ -93,7 +93,7 @@ func healthChecks(t *testing.T, e *env) {
 // F25-U01 on a populated database: the migrations before F25 ran and operators changed instance_config; the F25 files then roll forward without
 // touching any operator value, and a second run of the same seed statements changes nothing.
 func TestF25U01RollsForwardOnAPopulatedDatabase(t *testing.T) {
-	e := setupFS(t, copyWithout(t, billingPrefix))
+	e := setupFS(t, copyWithout(t, billingPrefix, "20261218020"))
 	su := e.conn(t, "postgres", "draqen")
 	ctx := context.Background()
 	seed, err := os.ReadFile(root + "/testdata/billing/registry_seed.sql")
@@ -108,8 +108,8 @@ func TestF25U01RollsForwardOnAPopulatedDatabase(t *testing.T) {
 	}
 	others := column(t, e, regOthers)[0]
 	e.mig = nil
-	if n := e.migrateUp(t); n != 3 {
-		t.Fatalf("rolled forward %d files, want the 3 files of F25-U01", n)
+	if n := e.migrateUp(t); n != 5 {
+		t.Fatalf("rolled forward %d files, want the 3 files of F25-U01 and the 2 of F25-instance-role", n)
 	}
 	if got := column(t, e, regRow("docs.collab")); got[0] != "hidetrue" {
 		t.Errorf("docs.collab after roll-forward: %v, want hidetrue", got)

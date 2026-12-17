@@ -15,6 +15,8 @@ import (
 var allowedStmts = []struct{ sql, owner, reason string }{
 	{"SELECT ops.check_roles()", "F00-U35 (migration 500)", "role-graph self check; its body is a recognised function of this tree"},
 	{"SELECT ops.check_roles(true)", "F00-U35 (migrations 500 and 520)", "the same check at the end of the roles and limiter-grants migrations"},
+	{"DO $g$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'draqen_instance') THEN GRANT SELECT ON instance_health_state TO draqen_instance; END IF; END $g$",
+		"F25-instance-role (billing 20261218020100)", "one SELECT grant to the console role, skipped where the cluster-level role does not exist yet; no function, no definer"},
 }
 
 // allowedCreates are reviewed CREATE statements of kinds the lint does not model: the two extensions the identity base migration needs (F02-48). Both are trusted
@@ -80,7 +82,7 @@ func checkForm(rel string, st sqlscan.Stmt) error {
 		ok = isRoleReset(st.Src)
 	case "set":
 		ok = isDefinerWindow(st.Src) || word(t, 1) == "search_path" || oneOf(word(t, 1), "session", "local") && word(t, 2) == "search_path"
-	case "select":
+	case "select", "do":
 		for _, a := range allowedStmts {
 			ok = ok || norm(st.Src) == a.sql
 		}
