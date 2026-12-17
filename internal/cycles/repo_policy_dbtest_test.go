@@ -17,7 +17,7 @@ func TestWorkspaceTimezoneReadsTheRegionalRow(t *testing.T) {
 		}
 		return nil
 	})
-	r.tdb.OwnerExec(t, "SELECT set_config('app.workspace_id', '"+r.ws.String()+"', false); INSERT INTO workspace_regional (workspace_id, timezone) VALUES ('"+r.ws.String()+"', 'Asia/Kolkata')")
+	r.tdb.OwnerExec(t, "SELECT set_config('app.workspace_id', '"+r.ws.String()+"', false); INSERT INTO workspace_languages (workspace_id, language_code, sort_key) VALUES ('"+r.ws.String()+"', 'en', 'a'); INSERT INTO workspace_regional (workspace_id, timezone) VALUES ('"+r.ws.String()+"', 'Asia/Kolkata')")
 	r.tx(t, func(ctx context.Context, q db.Querier) error {
 		if tz, err := r.store.WorkspaceTimezone(ctx, q, r.ws); err != nil || tz != "Asia/Kolkata" {
 			t.Fatalf("row: %q %v", tz, err)
