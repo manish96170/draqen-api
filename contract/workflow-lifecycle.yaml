@@ -24,44 +24,6 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
         '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-  /workflows/{id}/archive:
-    post:
-      tags: [workflows]
-      operationId: archiveWorkflow
-      description: Archives the workflow. A workflow that a team_issue_types row or a team default still uses cannot be archived (409, code workflow_in_use, extensions.code workflow.in_use). Archiving an archived workflow answers it unchanged.
-      x-permissions: [workflow.edit]
-      x-auth: bearer
-      x-module: workflow
-      x-entitlement: null
-      x-cost: { base: 5 }
-      x-idempotent: claim-only
-      parameters:
-        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
-        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /workflows/{id}/restore:
-    post:
-      tags: [workflows]
-      operationId: restoreWorkflow
-      description: Brings an archived workflow back. The unique live name can refuse it (409). Restoring a live workflow answers it unchanged.
-      x-permissions: [workflow.edit]
-      x-auth: bearer
-      x-module: workflow
-      x-entitlement: null
-      x-cost: { base: 5 }
-      x-idempotent: claim-only
-      parameters:
-        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
-        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
   /workflows/{id}/status-mapping:
     get:
       tags: [workflows]

@@ -30,9 +30,7 @@ func (s *Service) Archive(ctx context.Context, tx db.Tx, actor reqctx.Actor, wf 
 			return View{}, inUse(n)
 		}
 		at := clock.From(ctx).Now().UTC()
-		if err = s.flip(ctx, tx, ws, row, &at, "workflow.archived"); err != nil {
-			return View{}, err
-		}
+		return s.flip(ctx, tx, ws, row, &at, "workflow.archived")
 	}
 	return s.view(ctx, tx, ws, wf, false)
 }
@@ -44,9 +42,7 @@ func (s *Service) Restore(ctx context.Context, tx db.Tx, actor reqctx.Actor, wf 
 		return View{}, err
 	}
 	if row.ArchivedAt != nil {
-		if err = s.flip(ctx, tx, ws, row, nil, "workflow.restored"); err != nil {
-			return View{}, err
-		}
+		return s.flip(ctx, tx, ws, row, nil, "workflow.restored")
 	}
 	return s.view(ctx, tx, ws, wf, false)
 }
@@ -69,16 +65,23 @@ func (s *Service) lockedRow(ctx context.Context, tx db.Tx, actor reqctx.Actor, w
 	return ws, row, nil
 }
 
-func (s *Service) flip(ctx context.Context, tx db.Tx, ws uuid.UUID, row Row, at *time.Time, typ string) error {
+// flip writes archived_at, reads the answer, and only then stages the event: statements that read other tables come before the audit write
+// (lock order of data-model/02 3.1).
+func (s *Service) flip(ctx context.Context, tx db.Tx, ws uuid.UUID, row Row, at *time.Time, typ string) (View, error) {
 	n, err := s.d.Store.SetArchived(ctx, tx, ws, row.ID, at)
 	if err != nil {
-		return apperr.Wrap(err)
+		return View{}, apperr.Wrap(err)
+	}
+	v, err := s.view(ctx, tx, ws, row.ID, false)
+	if err != nil {
+		return View{}, err
 	}
 	ent := events.EntityRef{Type: "workflow", ID: row.ID, Version: &n}
-	return s.d.Emit.Emit(ctx, tx, events.Event{
+	err = s.d.Emit.Emit(ctx, tx, events.Event{
 		Type: typ, Entity: ent, Payload: map[string]any{"v": 1, "workflow_id": row.ID, "name": row.NameDefault},
 		IdempotencyKey: events.IKVersion(row.ID, n),
 		Change:         &events.ChangeSpec{EntityType: "workflow", Action: "update", Channels: []string{"ws"}},
 		Audit:          &events.AuditRow{Action: typ, Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "config"}},
 	})
+	return v, err
 }

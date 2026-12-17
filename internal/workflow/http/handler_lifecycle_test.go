@@ -11,7 +11,7 @@ import (
 func wfPath(suffix string) string { return "/v1/workflows/" + wf1.String() + suffix }
 
 func TestMountedLifecycleRoutes(t *testing.T) {
-	want := map[string]string{"getWorkflow": "workflow.read", "archiveWorkflow": "workflow.edit", "restoreWorkflow": "workflow.edit", "proposeStatusMapping": "workflow.read", "listGateTypes": "gate.read"}
+	want := map[string]string{"getWorkflow": "workflow.read", "proposeStatusMapping": "workflow.read", "listGateTypes": "gate.read"}
 	got := map[string]bool{}
 	for _, r := range gen.Routes {
 		if a, ok := want[r.OperationID]; ok {
@@ -26,7 +26,7 @@ func TestMountedLifecycleRoutes(t *testing.T) {
 	}
 	for _, r := range gen.Routes {
 		switch r.OperationID {
-		case "patchWorkflowDraft", "publishWorkflowDraft", "validateWorkflowDraft", "discardWorkflowDraft", "restoreWorkflowVersion", "listWorkflows", "createWorkflow", "listWorkflowVersions":
+		case "archiveWorkflow", "restoreWorkflow", "patchWorkflowDraft", "publishWorkflowDraft", "validateWorkflowDraft", "discardWorkflowDraft", "restoreWorkflowVersion", "listWorkflows", "createWorkflow", "listWorkflowVersions":
 			t.Errorf("%s is mounted: it must stay designed (see LifecycleModule)", r.OperationID)
 		}
 	}

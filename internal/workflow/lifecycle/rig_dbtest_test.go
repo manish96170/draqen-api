@@ -30,7 +30,7 @@ ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
 ALTER TABLE users FORCE ROW LEVEL SECURITY;
 INSERT INTO config_epochs (workspace_id) VALUES (':WS:');
 INSERT INTO teams (id, workspace_id, key, name, sort_key) VALUES (':T:', ':WS:', 'ONE', 'One', 'a');
-INSERT INTO issue_types (id, workspace_id, key, name, plural_name) VALUES (':TA:', ':WS:', 'bug', '{"en":"Bug"}', '{"en":"Bugs"}');
+INSERT INTO issue_types (id, workspace_id, key, name, plural_name) VALUES (':TA:', ':WS:', 'bug', '{"en":"Bug"}', '{"en":"Bugs"}'), (':TB:', ':WS:', 'task', '{"en":"Task"}', '{"en":"Tasks"}');
 INSERT INTO workflows (id, workspace_id, name_i18n, name_default) VALUES (':FREE:', ':WS:', '{"en":"Free"}', 'Free'), (':BOUND:', ':WS:', '{"en":"Bound"}', 'Bound'), (':DEF:', ':WS:', '{"en":"Def"}', 'Def');
 INSERT INTO team_issue_types (workspace_id, team_id, issue_type_id, workflow_id, position) VALUES (':WS:', ':T:', ':TA:', ':BOUND:', 1);
 UPDATE teams SET default_workflow_id = ':DEF:' WHERE id = ':T:';
@@ -52,7 +52,7 @@ func newRig(t testing.TB) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
-	r := &rig{h: h, tdb: tdb, repl: strings.NewReplacer(":WS:", lit("ws"), ":U:", lit("u"), ":T:", lit("t"), ":TA:", lit("ta"), ":FREE:", lit("free"), ":BOUND:", lit("bound"), ":DEF:", lit("def"))}
+	r := &rig{h: h, tdb: tdb, repl: strings.NewReplacer(":WS:", lit("ws"), ":U:", lit("u"), ":T:", lit("t"), ":TA:", lit("ta"), ":TB:", lit("tb"), ":FREE:", lit("free"), ":BOUND:", lit("bound"), ":DEF:", lit("def"))}
 	r.tdb.OwnerExec(t, r.repl.Replace("SELECT set_config('app.workspace_id', ':WS:', false);\n"+seed))
 	return r
 }

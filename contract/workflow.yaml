@@ -116,6 +116,32 @@ paths:
       x-cost: { base: 5 }
       responses:
         '204': {description: Discarded}
+  /workflows/{id}/archive:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [workflows]
+      operationId: archiveWorkflow
+      description: Archives the workflow. A workflow that a team_issue_types row or a team default still uses cannot be archived (409, code workflow_in_use, extensions.code workflow.in_use).
+      x-permissions: [workflow.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /workflows/{id}/restore:
+    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
+    post:
+      tags: [workflows]
+      operationId: restoreWorkflow
+      x-permissions: [workflow.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
   /workflows/{id}/versions:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:

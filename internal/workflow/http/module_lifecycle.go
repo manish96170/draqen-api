@@ -9,8 +9,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/workflow/teamtypes"
 )
 
-// LifecycleModule (name workflow-lifecycle, the merge module of contract/workflow-lifecycle.yaml) registers the five F06-06 operations that
-// have a production happy path today: getWorkflow, archiveWorkflow, restoreWorkflow, proposeStatusMapping and listGateTypes. They read and
+// LifecycleModule (name workflow-lifecycle, the merge module of contract/workflow-lifecycle.yaml) registers the three F06-06 operations that
+// have a production happy path today and need no Idempotency-Key: getWorkflow, proposeStatusMapping and listGateTypes. They read and
 // write the workflows row, the usage tables, the status table and gate_types, and need nothing that boot does not wire.
 //
 // The other F06-06 operations stay in the designed fragment contract/workflow.yaml. Their handlers are built and tested (patchWorkflowDraft,
@@ -18,6 +18,8 @@ import (
 //   - no config.Domain "workflow" is passed to boot (bootstrap.Options.Domains is empty), so app.Config cannot open, validate or publish a
 //     workflow draft (config.ErrUnknownDomain);
 //   - the publish domain reads workflow.transition_mode for every team that uses the workflow, and no settings registry is wired in boot;
+//   - archiveWorkflow and restoreWorkflow are POSTs that must replay a stored response for an Idempotency-Key; boot wires no IdemStoreBody route
+//     for them (claim-only would not replay), so they mount when that replay is wired (lane A). Handlers and service are built and tested.
 //   - a publish that changes an SLA pause fails closed (publish.UnavailableSLA: module 05 has no applier).
 //
 // createWorkflow has no service (seeds, clone and the workflows.max limit are not built). listWorkflows and listWorkflowVersions need a keyset
@@ -40,8 +42,6 @@ func (LifecycleModule) Register(app *bootstrap.App) error {
 	}
 	d := Deps{DB: app.DB, Gate: app.Authz, Lifecycle: svc, Mapper: planner}
 	app.Router.Handle("getWorkflow", GetWorkflow(d))
-	app.Router.Handle("archiveWorkflow", ArchiveWorkflow(d))
-	app.Router.Handle("restoreWorkflow", RestoreWorkflow(d))
 	app.Router.Handle("proposeStatusMapping", ProposeStatusMapping(d))
 	app.Router.Handle("listGateTypes", ListGateTypes(d))
 	return nil

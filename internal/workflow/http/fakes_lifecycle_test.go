@@ -145,13 +145,13 @@ func lifeServer(t *testing.T, l *life, g authz.Authorizer) *testkit.Server {
 	return testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: h})
 }
 
-// lifeRoutes is the generated table for the five mounted operations and the hand-built one for the five designed ones (their fragment is
+// lifeRoutes is the generated table for the three mounted operations and the hand-built ones for the designed ones (their fragment is
 // designed, so the generator emits no route for them), with the atoms of contract/workflow.yaml.
 func lifeRoutes() []router.Route {
 	var out []router.Route
 	for _, r := range gen.Routes {
 		switch r.OperationID {
-		case "getWorkflow", "archiveWorkflow", "restoreWorkflow", "proposeStatusMapping", "listGateTypes":
+		case "getWorkflow", "proposeStatusMapping", "listGateTypes":
 			r.Idempotent, r.Entitlement = false, ""
 			out = append(out, r)
 		}
@@ -160,6 +160,8 @@ func lifeRoutes() []router.Route {
 		return router.Route{Method: m, Pattern: p, OperationID: op, Auth: "bearer", Module: "workflow", Permissions: atoms}
 	}
 	return append(out,
+		rt("POST", "/v1/workflows/{id}/archive", "archiveWorkflow", "workflow.edit"),
+		rt("POST", "/v1/workflows/{id}/restore", "restoreWorkflow", "workflow.edit"),
 		rt("PATCH", "/v1/workflows/{id}", "patchWorkflowDraft", "workflow.edit"),
 		rt("POST", "/v1/workflows/{id}/validate", "validateWorkflowDraft", "workflow.edit"),
 		rt("POST", "/v1/workflows/{id}/publish", "publishWorkflowDraft", "workflow.publish"),
