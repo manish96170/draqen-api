@@ -56,16 +56,6 @@ paths:
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
   /workflows/{id}:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    get:
-      tags: [workflows]
-      operationId: getWorkflow
-      x-permissions: [workflow.read]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      parameters: [{name: include, in: query, schema: {type: string, enum: [draft]}}]
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
     patch:
       tags: [workflows]
       operationId: patchWorkflowDraft
@@ -126,27 +116,6 @@ paths:
       x-cost: { base: 5 }
       responses:
         '204': {description: Discarded}
-  /workflows/{id}/archive:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    post:
-      tags: [workflows]
-      operationId: archiveWorkflow
-      x-permissions: [workflow.edit]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /workflows/{id}/restore:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    post:
-      tags: [workflows]
-      operationId: restoreWorkflow
-      x-permissions: [workflow.edit]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
   /workflows/{id}/versions:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:
@@ -174,26 +143,6 @@ paths:
       responses:
         '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowDraftResult'}}}}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /workflows/{id}/status-mapping:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    get:
-      tags: [workflows]
-      operationId: proposeStatusMapping
-      x-permissions: [workflow.read]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      parameters: [{name: to, in: query, required: true, schema: {type: string, format: uuid}}]
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, required: [pairs], properties: {pairs: {type: array, items: {$ref: '#/components/schemas/StatusPair'}}}}}}}
-  /gate-types:
-    get:
-      tags: [gates]
-      operationId: listGateTypes
-      x-permissions: [gate.read]
-      x-entitlement: gates
-      x-cost: { base: 1 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: '#/components/schemas/GateType'}}}}}}}
   /teams/{id}/issue-types:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:
