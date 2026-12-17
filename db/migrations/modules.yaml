@@ -96,7 +96,7 @@ modules:
     depends: [platform, identity, issues, config, customers, email]
   - name: email
     owner: F16
-    depends: [platform, identity, issues, customers]
+    depends: [platform, identity, issues, customers, workflow]
   - name: notify
     owner: F17
     depends: [platform]

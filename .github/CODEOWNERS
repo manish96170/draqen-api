@@ -172,6 +172,7 @@
 /contract/views-search.yaml @manish96170
 /contract/webhooks-apikeys-oauth.yaml @manish96170
 /contract/workflow.yaml @manish96170
+/contract/workflow-lifecycle.yaml @manish96170
 /contract/openapi*.yaml @manish96170
 /contract/breaking-allow.yaml @manish96170
 
