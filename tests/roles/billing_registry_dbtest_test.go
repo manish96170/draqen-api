@@ -53,6 +53,7 @@ func healthGrants(t *testing.T, e *env) {
 			t.Errorf("draqen_system %q: %v, want 42501", q, err)
 		}
 	}
+	// draqen_instance is left out on purpose: it holds SELECT on instance_health_state (see billing_instance_role_dbtest_test.go)
 	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
 		if n := column(t, e, `SELECT 'x' WHERE has_any_column_privilege($1, 'instance_health_state', 'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege($1, 'instance_health_state', 'DELETE,TRUNCATE')`, r); len(n) != 0 {
 			t.Errorf("%s holds a privilege on instance_health_state", r)

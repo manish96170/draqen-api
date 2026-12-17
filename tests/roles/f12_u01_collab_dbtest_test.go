@@ -33,12 +33,12 @@ func TestF12U01CollabTables(t *testing.T) {
 	if n := column(t, e, `SELECT 'x' FROM pg_attribute WHERE attrelid = 'collab_tickets_used'::regclass AND attname = 'workspace_id' AND NOT attisdropped`); len(n) != 0 {
 		t.Errorf("collab_tickets_used has a workspace_id")
 	}
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
 		if n := column(t, e, `SELECT 'x' WHERE has_table_privilege($1, 'collab_tickets_used', 'UPDATE') OR has_table_privilege($1, 'collab_tickets_used', 'DELETE') OR has_table_privilege($1, 'collab_tickets_used', 'TRUNCATE')`, r); len(n) != 0 {
 			t.Errorf("%s holds UPDATE, DELETE or TRUNCATE on collab_tickets_used", r)
 		}
 	}
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
 		if n := column(t, e, `SELECT 'x' WHERE has_table_privilege($1, 'collab_tickets_used', 'SELECT') OR has_table_privilege($1, 'collab_tickets_used', 'INSERT')`, r); len(n) != 0 {
 			t.Errorf("%s holds a table-level SELECT or INSERT on collab_tickets_used", r)
 		}
@@ -132,7 +132,7 @@ func TestF12U01TicketReplay(t *testing.T) {
 }
 
 func init() {
-	roles := []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"}
+	roles := []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"}
 	for _, tb := range []string{"collab_tickets_used", "collab_chunks"} {
 		for _, r := range roles {
 			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
