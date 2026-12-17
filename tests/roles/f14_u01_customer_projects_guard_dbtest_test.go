@@ -12,7 +12,8 @@ func TestF14CustomerProjectsGuardAndTouch(t *testing.T) {
 	e := setup(t)
 	e.cpFixture(t)
 	su := e.conn(t, "postgres", "draqen")
-	runIdTries(t, su, []idTry{{"link", cpRow(wsA, "cu1", "pa"), ""}, {"age the row", `UPDATE customer_projects SET updated_at = now() - interval '1 day'`, ""}})
+	old := `INSERT INTO customer_projects (id, workspace_id, customer_id, project_id, updated_at) VALUES (gen_random_uuid(), '` + wsA.String() + `', md5('` + wsA.String() + `cu1')::uuid, md5('` + wsA.String() + `pa')::uuid, now() - interval '1 day')`
+	runIdTries(t, su, []idTry{{"link with an old updated_at", old, ""}})
 	for _, mt := range []string{"customer", "guest"} {
 		tx, done := issTx(e, t, wsA, idOf(wsA, "u3"), mt)
 		_, err := tx.Exec(context.Background(), cpRow(wsA, "cu2", "pb"))
