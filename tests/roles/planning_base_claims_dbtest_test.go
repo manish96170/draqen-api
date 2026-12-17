@@ -47,7 +47,7 @@ func TestPlanningBaseClaimFunctions(t *testing.T) {
 	_, err = sys.Exec(ctx, `SELECT * FROM planning.claim_due_view_subscriptions(0)`)
 	expectRefused(t, "claim limit", err, "22023")
 	for _, fn := range []string{"planning.claim_due_view_subscriptions(1)", "planning.claim_due_schedules(1)", "planning.claim_idle_rooms(1, 60, 'x')", "planning.claim_due_kb_publications(1)"} {
-		for _, role := range []string{"draqen_app", "draqen_worker", "draqen_public", "draqen_reporting", "draqen_rollup"} {
+		for _, role := range []string{"draqen_app", "draqen_worker", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
 			c := e.conn(t, role, "draqen")
 			_, err := c.Exec(ctx, `SELECT * FROM `+fn)
 			expectRefused(t, role+" calls "+fn, err, "42501")

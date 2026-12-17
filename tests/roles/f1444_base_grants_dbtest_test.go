@@ -46,6 +46,12 @@ func init() {
 			}
 		}
 		matrix = append(matrix, want{role: "draqen_rollup", rel: t, priv: "DELETE", allowed: t == "template_usage_daily"})
+		for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
+			for _, c := range cols[t] {
+				matrix = append(matrix, want{"draqen_instance", t, priv, c, false})
+			}
+		}
+		matrix = append(matrix, want{role: "draqen_instance", rel: t, priv: "DELETE", allowed: false})
 		d := f14Definer[t]
 		for i, priv := range []string{"SELECT", "UPDATE"} {
 			for _, c := range cols[t] {

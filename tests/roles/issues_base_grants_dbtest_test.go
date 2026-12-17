@@ -51,7 +51,7 @@ func init() {
 			}
 		}
 		matrix = append(matrix, want{role: "draqen_definer", rel: t, priv: "DELETE", allowed: dg[3] == "yes"})
-		for _, r := range []string{"draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_bulk_import", "draqen_security_assign", "draqen_security_override"} {
+		for _, r := range []string{"draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_bulk_import", "draqen_security_assign", "draqen_security_override"} {
 			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 				matrix = append(matrix, want{role: r, rel: t, priv: priv})
 			}

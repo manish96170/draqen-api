@@ -64,14 +64,14 @@ func indexOf(s string, c byte) int {
 
 func init() {
 	for _, tb := range []string{"kb_slug_redirects", "kb_event_buffer"} {
-		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
 			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 				allowed := (tb == "kb_slug_redirects" && r == "draqen_app") || (tb == "kb_event_buffer" && r == "draqen_rollup" && (priv == "SELECT" || priv == "DELETE"))
 				matrix = append(matrix, want{role: r, rel: tb, priv: priv, allowed: allowed})
 			}
 		}
 	}
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
 		matrix = append(matrix, want{role: r, rel: "kb_public_redirects", priv: "SELECT", allowed: r == "draqen_public"}, want{role: r, rel: "kb_public_redirects", priv: "INSERT"})
 	}
 }
