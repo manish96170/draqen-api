@@ -11,7 +11,7 @@ import (
 
 // the grant matrix rows of the table: draqen_app holds the four table-level privileges, no other role holds any
 func init() {
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
 		for _, p := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 			matrix = append(matrix, want{role: r, rel: "customer_projects", priv: p, allowed: r == "draqen_app"})
 		}
@@ -117,7 +117,7 @@ func TestF14CustomerProjectsRLS(t *testing.T) {
 // F14-U-01: draqen_app holds SELECT, INSERT, UPDATE and DELETE and no other role holds anything; no PUBLIC grant and no grant option.
 func TestF14CustomerProjectsGrants(t *testing.T) {
 	e := setup(t)
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
 		for _, p := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 			if got := column(t, e, `SELECT has_table_privilege($1, 'customer_projects', $2)::text`, r, p)[0] == "true"; got != (r == "draqen_app") {
 				t.Errorf("%s %s: %v", r, p, got)

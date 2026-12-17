@@ -18,7 +18,7 @@ func TestF12U31TableShape(t *testing.T) {
 		if n := column(t, e, `SELECT 'x' FROM pg_policy WHERE polrelid = $1::regclass AND polname = 'ws_isolation' AND polpermissive AND polcmd = '*'`, tb); len(n) != 1 {
 			t.Errorf("%s: ws_isolation is missing", tb)
 		}
-		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"} {
+		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
 			for _, p := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 				got := column(t, e, `SELECT has_table_privilege($1, $2, $3)::text`, r, tb, p)[0] == "true"
 				if got != (r == "draqen_app") {
@@ -94,7 +94,7 @@ func TestF12U31EditRequests(t *testing.T) {
 }
 
 func init() {
-	roles := []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"}
+	roles := []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"}
 	for _, tb := range []string{"doc_edit_requests", "doc_drafts"} {
 		for _, r := range roles {
 			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
