@@ -2614,7 +2614,7 @@ events:
     notify_rule: "RL: (loop) release_created"
     consumers_other: "RT"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2631,7 +2631,7 @@ events:
     notify_rule: "—"
     consumers_other: "RT"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2648,7 +2648,7 @@ events:
     notify_rule: "RL: (loop) release_state_changed"
     consumers_other: "RT AN"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2665,7 +2665,7 @@ events:
     notify_rule: "NT: system_notice (owner)"
     consumers_other: "RT AN"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2682,7 +2682,7 @@ events:
     notify_rule: "—"
     consumers_other: "RT"
     idempotency: "N"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2699,7 +2699,7 @@ events:
     notify_rule: "—"
     consumers_other: "RT"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2716,7 +2716,7 @@ events:
     notify_rule: "NT: release_notes (+, customer contacts who opted in)"
     consumers_other: "PS RT"
     idempotency: "N"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -2733,7 +2733,7 @@ events:
     notify_rule: "—"
     consumers_other: "RT"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`release_events`"
     retention: "`release_events`"
     enum_extensions: []
@@ -10434,7 +10434,7 @@ events:
     notify_rule: "—"
     consumers_other: "PS RT"
     idempotency: "V"
-    ordering: "T"
+    ordering: "E"
     store: "`planning_events` [release]"
     retention: "`planning_events` [release]"
     enum_extensions: []
@@ -10451,7 +10451,7 @@ events:
     notify_rule: "NT: release_notes (customer contacts, only for channel email and audience customers)"
     consumers_other: "RT"
     idempotency: "A"
-    ordering: "T"
+    ordering: "E"
     store: "`planning_events` [release]"
     retention: "`planning_events` [release]"
     enum_extensions: []
