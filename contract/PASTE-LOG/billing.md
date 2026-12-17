@@ -11,7 +11,7 @@ Source: `features/F25-billing-plans-instance-admin.md` section 4.2 (the add-ons 
 | Change | Why |
 |---|---|
 | `x-permission: [a]` became `x-permissions: [a]`; `getEntitlements` has `[authenticated]` (doc: "authenticated member", section 6: no atom) | B48-1, owner decision A4. Every operation has one atom, so no `x-permissions-mode` is needed. |
-| `x-rate-limit-cost: N` became `x-cost: { base: N }` | Canonical object; `x-rate-limit-cost` is not accepted. Costs are the 4.1 values (1 per read, 5 per write; the webhook route 1). |
+| `x-rate-limit-cost: N` became `x-cost: { base: N }` | Canonical object; `x-rate-limit-cost` is not accepted. Costs are the 4.1 values (1 per read, 5 per write; the webhook route 1). The doc block gives the dry run `validateLicense` cost 1; 4.1 says 5 per write, so it is 5 here (a test pins read=1, write=5). |
 | `x-entitlement: [billing]` became `x-entitlement: billing`, `[core]` became `core`, absent became `null` | The generator wants a key or null. `getUsageHistory`, seats, events, workspace discounts and every `/instance/*` operation carry `null` as in the doc (the instance realm has no plan; the catalogue key `instance_admin` is not named by the doc). OPEN: the doc gates only `getBilling`, `updateBilling` and the money operations with `billing`; whether seats, events and workspace discounts also need it is not decided. |
 | `x-permission: [none: signature]` of `receiveBillingWebhook` became `x-auth: signed`, `x-permissions: []`, `security: []` | Same form as the integrations edge endpoints. `[none]` is for `x-auth: public` only. |
 | `/instance/*` operations got `x-auth: instance` | Section 6: console routes run in the instance realm (the generator requires non-empty atoms there, all have one). |

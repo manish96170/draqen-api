@@ -54,8 +54,12 @@ func TestBillingOperationsCarryTheExtensions(t *testing.T) {
 		if s, ok := ent.(string); !has || (ent != nil && (!ok || !catalogHas(t, "permissions.merged.yaml", s))) {
 			t.Errorf("%s: x-entitlement %v missing or not in the catalogue", where, ent)
 		}
-		if _, ok := o.op["x-cost"].(map[string]any)["base"]; !ok {
-			t.Errorf("%s: x-cost.base missing", where)
+		want := 5
+		if o.method == "get" || o.id == "receiveBillingWebhook" {
+			want = 1
+		}
+		if base, _ := o.op["x-cost"].(map[string]any)["base"].(int); base != want {
+			t.Errorf("%s: x-cost.base = %v, want %d (F25 4.1: 1 per read, 5 per write, the webhook route 1)", where, base, want)
 		}
 		checkBillingResponses(t, where, o)
 	}
