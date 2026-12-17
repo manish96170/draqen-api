@@ -19,11 +19,16 @@ import (
 // RULE-18 structural boundary: only visibility builds reader SQL referencing KB
 // tables and public views. Authoring and internal jobs may do so in the exact
 // article, category, scopes and consumers packages, with a per-file header marker.
-// All other packages, including future packages, may not contain protected names
-// in string literals. Tests are excluded. This checks structure, not predicate
-// semantics; TestMatrixAgainstRealSchema exercises those against PostgreSQL.
-// It does not prove SQL supplied dynamically or assembled outside this tree safe.
-// The existing fragments are the stable visibility API for future reader builders.
+// Other packages may not contain protected names in string literals; outside
+// visibility, exported values and exported functions returning those names are
+// forbidden. Reader-named files cannot use the authoring marker and, if they
+// contain a protected literal, must reference a visibility builder. Tests are excluded.
+// This coarse file-level check does not prove each reader query is filtered, or
+// detect fragmented names such as "kb_" + "articles" or dynamically supplied SQL.
+// Acceptance for KB-06 and KB-09: each article get/list/search reader operation
+// needs a dbtest asserting hidden articles are not returned for each viewer kind.
+// TestMatrixAgainstRealSchema proves the current predicate against PostgreSQL;
+// it does not replace those per-reader tests. Existing fragments are the API.
 var (
 	_ = visibility.Article
 	_ = visibility.Category
@@ -76,17 +81,21 @@ func structuralViolations(rel string, src []byte) []string {
 		return []string{fmt.Sprintf("%s: cannot parse: %v", rel, err)}
 	}
 	dir, marked := filepath.ToSlash(filepath.Dir(rel)), headerMarker(f)
-	if dir == "visibility" {
-		return nil
-	}
-	if authoringDir(dir) {
-		if !marked {
-			return []string{rel + ": authoring file requires // kb:authoring in its header"}
-		}
-		return nil
-	}
+	reader := readerFile(filepath.Base(rel))
 	var findings []string
-	if anyMarker(f) {
+	if dir != "visibility" {
+		findings = append(findings, exportedKBViolations(f, fset, rel)...)
+	}
+	if reader {
+		findings = append(findings, readerFileViolations(f, rel)...)
+	}
+	if dir == "visibility" || authoringDir(dir) {
+		if dir != "visibility" && !reader && !marked {
+			findings = append(findings, rel+": authoring file requires // kb:authoring in its header")
+		}
+		return findings
+	}
+	if anyMarker(f) && !reader {
 		findings = append(findings, rel+": // kb:authoring is not allowed outside authoring packages")
 	}
 	ast.Inspect(f, func(n ast.Node) bool {

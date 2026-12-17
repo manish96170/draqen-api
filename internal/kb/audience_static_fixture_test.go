@@ -35,7 +35,7 @@ func TestRule18StructuralFixtures(t *testing.T) {
 			}
 			for _, dir := range []string{"article", "category", "scopes", "consumers"} {
 				src := []byte("// kb:authoring\npackage sample\n" + tc.body)
-				if got := structuralViolations(dir+"/service_read.go", src); len(got) != 0 {
+				if got := structuralViolations(dir+"/service_create.go", src); len(got) != 0 {
 					t.Errorf("%s: marked authoring rejected: %v", dir, got)
 				}
 			}
@@ -59,10 +59,10 @@ func TestRule18CrossFileAndMarkers(t *testing.T) {
 		name, path, src string
 		bad             bool
 	}{
-		{"unmarked authoring", "article/service_read.go", "package article\nvar q = `kb_articles`", true},
+		{"unmarked authoring", "article/service_create.go", "package article\nvar q = `kb_articles`", true},
 		{"unmarked empty authoring", "category/doc.go", "package category", true},
-		{"marker after package", "article/service_read.go", "package article\n// kb:authoring\nvar q = `kb_articles`", true},
-		{"marker not a whole comment", "article/service_read.go", "// kb:authoring-query\npackage article", true},
+		{"marker after package", "article/service_create.go", "package article\n// kb:authoring\nvar q = `kb_articles`", true},
+		{"marker not a whole comment", "article/service_create.go", "// kb:authoring-query\npackage article", true},
 		{"reader marker", "read/query.go", "// kb:authoring\npackage read", true},
 		{"reader marker in function", "read/query.go", "package read\nfunc f() {\n// kb:authoring\n_ = 1\n}", true},
 		{"reader marker above two statements", "read/query.go", "package read\nfunc f() {\n// kb:authoring\n_ = 1; _ = `kb_articles`\n}", true},
