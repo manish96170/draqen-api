@@ -40,6 +40,23 @@ Emitter modules are the Go packages of `data-model/00-conventions.md` section 1 
 | `security_level.preview_viewed` | `issues` | I |
 | `sync_connector.reauth_required` | `syncer` | I |
 
+## A2. Ordering scope override: `release.*` (owner decision B64-REL1, Dec 15 2026, Option A)
+
+A release (a `versions` row, catalogue entity "release") can be scoped to the workspace, a team or a project, so a team ordering key does not exist for every release. Every `release.*` event is ordered by the release itself: ordering scope `E` (entity, the per-release sequence). Only the Ordering column changes; the emitter stays `planning`.
+
+| Event | Emitter | Ordering |
+|---|---|---|
+| `release.created` | | `E` |
+| `release.updated` | | `E` |
+| `release.state_changed` | | `E` |
+| `release.released` | | `E` |
+| `release.issues_moved` | | `E` |
+| `release.notes_updated` | | `E` |
+| `release.notes_published` | | `E` |
+| `release.deleted` | | `E` |
+| `release.notes_unpublished` | | `E` |
+| `release.notes_announced` | | `E` |
+
 ## B. Decisions
 
 | Subject | Decision | Rule applied |
