@@ -45,37 +45,36 @@ func TestF14CustomerProjectsKeys(t *testing.T) {
 		{"other customer, same project", cpRow(wsA, "cu2", "pa"), ""},
 		{"project of another workspace", cpIns + wsA.String() + `', md5('` + wsA.String() + `cu2')::uuid, md5('` + wsB.String() + `pa')::uuid)`, "23503"},
 		{"customer of another workspace", cpIns + wsA.String() + `', md5('` + wsB.String() + `cu1')::uuid, md5('` + wsA.String() + `pc')::uuid)`, "23503"},
+		{"unknown customer", cpIns + wsA.String() + `', gen_random_uuid(), md5('` + wsA.String() + `pc')::uuid)`, "23503"},
 		{"unknown project", cpIns + wsA.String() + `', md5('` + wsA.String() + `cu2')::uuid, gen_random_uuid())`, "23503"},
 		{"unknown linked_by", `UPDATE customer_projects SET linked_by_id = gen_random_uuid() WHERE workspace_id = '` + wsA.String() + `'`, "23503"},
 		{"same pair in the other workspace", cpRow(wsB, "cu1", "pa"), ""},
 	})
 }
 
-// F14-U-01: customer and project deletes remove the links (hard delete on purge), the supporting indexes exist and updated_at is touched.
-func TestF14CustomerProjectsCascade(t *testing.T) {
+// F14-U-01: the keys are NO ACTION (05 P1 removes links through customers.UnlinkProject): a linked customer or project cannot be deleted until the link is removed.
+func TestF14CustomerProjectsNoCascade(t *testing.T) {
 	e := setup(t)
 	e.cpFixture(t)
 	su := e.conn(t, "postgres", "draqen")
 	for _, c := range []string{"fk_customer_projects_customer_id", "fk_customer_projects_project_id"} {
-		if n := column(t, e, `SELECT 'x' FROM pg_constraint WHERE conname = $1 AND confdeltype = 'c' AND convalidated AND array_length(conkey, 1) = 2`, c); len(n) != 1 {
-			t.Errorf("%s is not a validated cascading composite key", c)
+		if n := column(t, e, `SELECT 'x' FROM pg_constraint WHERE conname = $1 AND confdeltype = 'a' AND convalidated AND array_length(conkey, 1) = 2`, c); len(n) != 1 {
+			t.Errorf("%s is not a validated NO ACTION composite key", c)
 		}
 	}
 	if n := column(t, e, `SELECT 'x' FROM pg_indexes WHERE indexname = 'ix_customer_projects_project_id' AND indexdef LIKE '%(workspace_id, project_id)'`); len(n) != 1 {
 		t.Errorf("index (workspace_id, project_id) missing")
 	}
+	delCu := `DELETE FROM customers WHERE id = md5('` + wsA.String() + `cu2')::uuid`
+	delPr := `DELETE FROM projects WHERE id = md5('` + wsA.String() + `pa')::uuid`
 	runIdTries(t, su, []idTry{
-		{"link one", cpRow(wsA, "cu1", "pa"), ""},
-		{"link two", cpRow(wsA, "cu2", "pa"), ""},
-		{"delete the customer", `DELETE FROM customers WHERE id = md5('` + wsA.String() + `cu2')::uuid`, ""},
+		{"link", cpRow(wsA, "cu2", "pa"), ""},
+		{"delete the linked customer", delCu, "23503"},
+		{"delete the linked project", delPr, "23503"},
+		{"unlink", `DELETE FROM customer_projects WHERE workspace_id = '` + wsA.String() + `'`, ""},
+		{"delete the customer", delCu, ""},
+		{"delete the project", delPr, ""},
 	})
-	if n := column(t, e, `SELECT count(*)::text FROM customer_projects WHERE workspace_id = $1`, wsA); n[0] != "1" {
-		t.Errorf("%s links after the customer delete, want 1", n[0])
-	}
-	runIdTries(t, su, []idTry{{"delete the project", `DELETE FROM projects WHERE id = md5('` + wsA.String() + `pa')::uuid`, ""}})
-	if n := column(t, e, `SELECT count(*)::text FROM customer_projects WHERE workspace_id = $1`, wsA); n[0] != "0" {
-		t.Errorf("%s links after the project delete, want 0", n[0])
-	}
 }
 
 // F14-U-01: tenant isolation and the member type guard as draqen_app: internal sees its rows, customers and guests see none, the other workspace is invisible.

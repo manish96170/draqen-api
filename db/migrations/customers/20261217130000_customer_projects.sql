@@ -2,7 +2,7 @@
 -- +phase: expand
 -- Owner: F14 module (customers) (F14-U-01, R-F14-6, data-model 05 section 3.12)
 -- customer_projects: links a customer organisation to a project (Projects tab of the customer page, per-organisation roadmap shares). The foreign key to projects (planning, reached through the docs
--- dependency) and to customers are composite; both cascade, because the link is hard deleted on unlink, on customer purge and on project purge. linked_by_id keeps the user (05 user reference table: keep).
+-- dependency) and to customers are composite with the default NO ACTION: the links are removed by the service (customers.UnlinkProject, 05 P1) before a customer or project purge. linked_by_id keeps the user (05 user reference table: keep).
 -- Customers and guests never read it: the restrictive member_type_guard allows only app.member_type = 'internal' (roadmap shares are rendered by the API). Grants (draqen_app only): SELECT, INSERT, UPDATE, DELETE.
 -- +goose Up
 CREATE TABLE customer_projects (
@@ -17,8 +17,8 @@ CREATE TABLE customer_projects (
   UNIQUE (workspace_id, id),
   UNIQUE (workspace_id, customer_id, project_id),
   FOREIGN KEY (workspace_id) REFERENCES workspaces (id) ON DELETE CASCADE,
-  CONSTRAINT fk_customer_projects_customer_id FOREIGN KEY (workspace_id, customer_id) REFERENCES customers (workspace_id, id) ON DELETE CASCADE,
-  CONSTRAINT fk_customer_projects_project_id FOREIGN KEY (workspace_id, project_id) REFERENCES projects (workspace_id, id) ON DELETE CASCADE,
+  CONSTRAINT fk_customer_projects_customer_id FOREIGN KEY (workspace_id, customer_id) REFERENCES customers (workspace_id, id),
+  CONSTRAINT fk_customer_projects_project_id FOREIGN KEY (workspace_id, project_id) REFERENCES projects (workspace_id, id),
   CONSTRAINT fk_customer_projects_linked_by_id FOREIGN KEY (linked_by_id) REFERENCES users (id)
 );
 CREATE INDEX ix_customer_projects_project_id ON customer_projects (workspace_id, project_id);
