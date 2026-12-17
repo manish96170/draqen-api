@@ -1,0 +1,9 @@
+settings:
+  - key: workflow.transition_mode
+    category: workflow
+    value_type: enum
+    json_schema: {enum: [free, strict]}
+    default_value: free
+    scopes: [workspace, team]
+    inherit_group: workflow
+    lockable: true
