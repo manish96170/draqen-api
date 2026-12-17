@@ -1,5 +1,2142 @@
-# Placeholder. Owner feature: F25. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F25 (F25-U02). Pasted from features/F25-billing-plans-instance-admin.md section 4.2, see PASTE-LOG/billing.md for the adaptations.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen billing (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info: {title: 'Draqen billing, plans and instance admin', version: 1.0.0, description: 'Entitlements, usage, billing, vouchers, licence and the instance console (F25). Error codes added by this fragment (application/problem+json, code): workspace_suspended 403, licence_invalid 422 (extensions.reason), voucher_invalid 422, voucher_unsupported 404, voucher_exhausted 409, voucher_not_better 409, voucher_plan_mismatch 422, billing_provider_error 502, billing_unavailable 404, seat_limit_reached 402 (licensed pool).'}
+servers:
+- {url: /v1}
+tags:
+- {name: entitlements, description: Effective entitlements of the active workspace}
+- {name: usage, description: Plan usage and limits}
+- {name: billing, description: 'Subscription, invoices, seats and provider webhooks (hosted deployments)'}
+- {name: vouchers, description: 'Voucher preview, redemption and workspace discounts'}
+- {name: instance, description: 'Instance console: workspaces, plans, vouchers, licence, settings, health, audit'}
+paths:
+  /workspace/entitlements:
+    get:
+      tags: [entitlements]
+      operationId: getEntitlements
+      summary: Effective entitlements of the active workspace (drives UI locks)
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 1}
+      description: Effective entitlements of the active workspace (drives UI locks). Allowed with any signed-in member.
+      responses:
+        '200':
+          description: ok
+          headers:
+            ETag:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EntitlementsResponse'}
+              example:
+                plan_key: pro
+                status: active
+                deployment_mode: hosted
+                members_all_admin: false
+                over_limit_since: null
+                epoch: 42
+                entitlements:
+                - {key: sla, kind: boolean, value: true, source: plan, required_plan: pro}
+                - {key: teams.max, kind: limit, value: null, source: plan, required_plan: null}
+        '304': {description: not modified}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /workspace/usage:
+    get:
+      tags: [usage]
+      operationId: getWorkspaceUsage
+      summary: Plan, limits, meters, seats and warnings for the Plan and usage page
+      x-permissions: [plan.usage.read]
+      x-entitlement: core
+      x-cost: {base: 1}
+      description: Plan, limits, meters, seats and warnings for the Plan and usage page. Allowed with atom plan.usage.read.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UsageResponse'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /workspace/usage/history:
+    get:
+      tags: [usage]
+      operationId: getUsageHistory
+      summary: Monthly history of one usage metric
+      x-permissions: [plan.usage.read]
+      x-entitlement: null
+      x-cost: {base: 1}
+      description: Monthly history of one usage metric. Allowed with atom plan.usage.read.
+      parameters:
+      - name: metric
+        in: query
+        required: true
+        schema: {$ref: '#/components/schemas/BillingMetric'}
+      - name: months
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 25, default: 6}
+      - name: dimension
+        in: query
+        schema: {type: string, default: ''}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [metric, points]
+                properties:
+                  metric: {$ref: '#/components/schemas/BillingMetric'}
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      required: [period_start, value]
+                      properties:
+                        period_start: {type: string, format: date}
+                        value: {type: integer, format: int64}
+                        limit:
+                          type: [integer, 'null']
+                          format: int64
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing:
+    get:
+      tags: [billing]
+      operationId: getBilling
+      summary: Subscription, seats, discounts, next period (SaaS only; 404 billing_unavailable on licensed deployments)
+      x-permissions: [billing.read]
+      x-entitlement: billing
+      x-cost: {base: 1}
+      x-audit: log
+      description: Subscription, seats, discounts, next period (SaaS only; 404 billing_unavailable on licensed deployments). Allowed with atom billing.read.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BillingOverview'}
+              example:
+                plan_key: pro
+                subscription: {billing_provider: stripe, status: active, plan_key: pro, interval: month, seats: 12, unit_price_cents: 900, currency: usd, period_start: '2026-12-01T00:00:00Z', period_end: '2027-01-01T00:00:00Z', cancel_at_period_end: false, trial_end: null}
+                seats: {policy: all_active_humans, weights: null, billable: 12, purchased: 12, internal: 12, customer: 0, guest: 0, suspended: 1, excluded: 0}
+                billing_email: billing@example.com
+                next_invoice_estimate_cents: 10800
+                pending_trueup_cents: 0
+                discounts: []
+                version: 3
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [billing]
+      operationId: updateBilling
+      summary: Change billing email and preferred interval (takes effect through the provider)
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Change billing email and preferred interval (takes effect through the provider). Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                billing_email: {type: string, format: email}
+                interval:
+                  type: string
+                  enum: [month, year]
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BillingOverview'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+        '502': {$ref: '#/components/responses/BillingProviderError'}
+  /billing/checkout:
+    post:
+      tags: [billing]
+      operationId: createCheckoutSession
+      summary: Start an upgrade or plan change; returns provider hosted URL
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Start an upgrade or plan change; returns provider hosted URL. Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan_key, interval]
+              additionalProperties: false
+              properties:
+                plan_key:
+                  type: string
+                  enum: [pro, plus, enterprise]
+                interval:
+                  type: string
+                  enum: [month, year]
+                return_url: {type: string, format: uri}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RedirectUrl'}
+              example: {url: 'https://billing.example.com/checkout/session', expires_at: '2026-12-17T12:00:00Z'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409':
+          description: downgrade must use cancel or portal
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+        '502': {$ref: '#/components/responses/BillingProviderError'}
+  /billing/portal:
+    post:
+      tags: [billing]
+      operationId: createPortalSession
+      summary: Provider portal (payment method, tax ids, invoices)
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Provider portal (payment method, tax ids, invoices). Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RedirectUrl'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+        '502': {$ref: '#/components/responses/BillingProviderError'}
+  /billing/cancel:
+    post:
+      tags: [billing]
+      operationId: cancelSubscription
+      summary: Cancel at period end; workspace falls back to Free after the period (nothing deleted)
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Cancel at period end; workspace falls back to Free after the period (nothing deleted). Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BillingOverview'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+        '502': {$ref: '#/components/responses/BillingProviderError'}
+  /billing/resume:
+    post:
+      tags: [billing]
+      operationId: resumeSubscription
+      summary: Undo a scheduled cancellation before the period ends
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Undo a scheduled cancellation before the period ends. Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BillingOverview'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/invoices:
+    get:
+      tags: [billing]
+      operationId: listInvoices
+      summary: List invoices
+      x-permissions: [billing.read]
+      x-entitlement: billing
+      x-cost: {base: 1}
+      x-audit: log
+      description: List invoices. Allowed with atom billing.read.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [draft, open, paid, void, uncollectible]
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InvoicePage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/invoices/{id}:
+    get:
+      tags: [billing]
+      operationId: getInvoice
+      summary: Get one invoice
+      x-permissions: [billing.read]
+      x-entitlement: billing
+      x-cost: {base: 1}
+      x-audit: log
+      description: Get one invoice. Allowed with atom billing.read.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Invoice'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/seats:
+    get:
+      tags: [billing]
+      operationId: listSeatSnapshots
+      summary: Daily seat snapshots (invoice audit)
+      x-permissions: [billing.read]
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: log
+      description: Daily seat snapshots (invoice audit). Allowed with atom billing.read.
+      parameters:
+      - name: from
+        in: query
+        schema: {type: string, format: date}
+      - name: to
+        in: query
+        schema: {type: string, format: date}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/SeatSnapshot'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/events:
+    get:
+      tags: [billing]
+      operationId: listBillingEvents
+      summary: Seat and true-up ledger
+      x-permissions: [billing.read]
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: log
+      description: Seat and true-up ledger. Allowed with atom billing.read.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: kind
+        in: query
+        schema: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BillingEventPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/discounts:
+    get:
+      tags: [vouchers]
+      operationId: listWorkspaceDiscounts
+      summary: Discounts applied to the active workspace
+      x-permissions: [billing.read]
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: log
+      description: Discounts applied to the active workspace. Allowed with atom billing.read.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/Discount'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/vouchers/preview:
+    post:
+      tags: [vouchers]
+      operationId: previewVoucher
+      summary: Preview a voucher without redeeming it
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Preview a voucher without redeeming it. Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VoucherCodeRequest'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VoucherPreview'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/vouchers/redeem:
+    post:
+      tags: [vouchers]
+      operationId: redeemVoucher
+      summary: Redeem a voucher for the active workspace
+      x-permissions: [billing.manage]
+      x-entitlement: billing
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Redeem a voucher for the active workspace. Allowed with atom billing.manage.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VoucherCodeRequest'}
+      responses:
+        '201':
+          description: redeemed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Discount'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /billing/webhooks/{provider}:
+    post:
+      tags: [billing]
+      operationId: receiveBillingWebhook
+      summary: Provider webhook (edge endpoint, unauthenticated, signature verified, always 200 after dedupe)
+      x-auth: signed
+      x-permissions: []
+      security: []
+      description: 'Edge endpoint for provider events: unauthenticated, the provider signature is verified, the provider event id is the idempotency key, and the answer is 200 after dedupe.'
+      x-entitlement: null
+      x-cost: {base: 1}
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [stripe, paddle]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        '200': {description: accepted or duplicate}
+        '400':
+          description: bad signature
+          content:
+            application/problem+json:
+              schema: {$ref: common.yaml#/components/schemas/Problem}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces:
+    get:
+      tags: [instance]
+      operationId: listInstanceWorkspaces
+      summary: List workspaces of the instance
+      x-permissions: [instance.workspace.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: List workspaces of the instance. Allowed with atom instance.workspace.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 80}
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum: [active, suspended, pending_deletion, deleted]
+      - name: plan_key
+        in: query
+        schema: {type: string}
+      - name: order_by
+        in: query
+        schema:
+          type: string
+          enum: [created_at, name, billable_seats, storage_bytes, last_active_at]
+          default: created_at
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspacePage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [instance]
+      operationId: createInstanceWorkspace
+      summary: Create a workspace
+      x-permissions: [instance.workspace.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Create a workspace. Allowed with atom instance.workspace.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/InstanceWorkspaceCreate'}
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspace'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}:
+    get:
+      tags: [instance]
+      operationId: getInstanceWorkspace
+      summary: Get one workspace (aggregates only)
+      x-permissions: [instance.workspace.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: Get one workspace (aggregates only). Allowed with atom instance.workspace.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspace'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [instance]
+      operationId: requestInstanceWorkspaceDeletion
+      summary: Start the 30-day deletion flow of 01 (never immediate)
+      x-permissions: [instance.workspace.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Start the 30-day deletion flow of 01 (never immediate). Allowed with atom instance.workspace.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '202':
+          description: scheduled
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspace'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/suspend:
+    post:
+      tags: [instance]
+      operationId: suspendInstanceWorkspace
+      summary: Suspend a workspace
+      x-permissions: [instance.workspace.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Suspend a workspace. Allowed with atom instance.workspace.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              additionalProperties: false
+              properties:
+                reason:
+                  type: string
+                  enum: [billing, abuse, admin]
+                note: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspace'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/unsuspend:
+    post:
+      tags: [instance]
+      operationId: unsuspendInstanceWorkspace
+      summary: Lift a suspension
+      x-permissions: [instance.workspace.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Lift a suspension. Allowed with atom instance.workspace.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspace'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/plan:
+    put:
+      tags: [instance]
+      operationId: assignWorkspacePlan
+      summary: Assign a plan to a workspace
+      x-permissions: [instance.plan.assign]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Assign a plan to a workspace. Allowed with atom instance.plan.assign; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PlanAssign'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceWorkspace'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/entitlement-overrides:
+    get:
+      tags: [instance]
+      operationId: listEntitlementOverrides
+      summary: List entitlement overrides of a workspace
+      x-permissions: [instance.plan.assign]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: List entitlement overrides of a workspace. Allowed with atom instance.plan.assign; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/EntitlementOverride'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/entitlement-overrides/{feature_key}:
+    put:
+      tags: [instance]
+      operationId: setEntitlementOverride
+      summary: Set one entitlement override
+      x-permissions: [instance.plan.assign]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Set one entitlement override. Allowed with atom instance.plan.assign; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: '#/components/parameters/FeatureKey'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EntitlementOverrideInput'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EntitlementOverride'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    delete:
+      tags: [instance]
+      operationId: removeEntitlementOverride
+      summary: Remove one entitlement override
+      x-permissions: [instance.plan.assign]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Remove one entitlement override. Allowed with atom instance.plan.assign; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: '#/components/parameters/FeatureKey'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '204': {description: removed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/usage:
+    get:
+      tags: [instance]
+      operationId: getInstanceWorkspaceUsage
+      summary: Aggregates only (counters, seats, storage); never tenant content
+      x-permissions: [instance.usage.read]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      description: Aggregates only (counters, seats, storage); never tenant content. Allowed with atom instance.usage.read; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UsageResponse'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/discounts:
+    get:
+      tags: [instance]
+      operationId: listInstanceWorkspaceDiscounts
+      summary: List discounts of a workspace
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: List discounts of a workspace. Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/Discount'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [instance]
+      operationId: createManualDiscount
+      summary: Grant a manual discount
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Grant a manual discount. Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ManualDiscountInput'}
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Discount'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/workspaces/{id}/discounts/{discount_id}:
+    delete:
+      tags: [instance]
+      operationId: endWorkspaceDiscount
+      summary: End a discount early (sets ended_at)
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: End a discount early (sets ended_at). Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - name: discount_id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      responses:
+        '204': {description: ended}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/plans:
+    get:
+      tags: [instance]
+      operationId: listPlansMatrix
+      summary: Plan and entitlement matrix
+      x-permissions: [instance.plan.assign]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: Plan and entitlement matrix. Allowed with atom instance.plan.assign; instance realm only.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanMatrix'}
+              example:
+                plans:
+                - {key: free, name: Free, rank: 0, is_public: true}
+                - {key: pro, name: Pro, rank: 1, is_public: true}
+                features:
+                - {key: sla, kind: boolean, unit: null, category: service_desk, licensable: true, lock_mode: write_block, description: SLA policies}
+                cells:
+                  free: {sla: false}
+                  pro: {sla: true}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/plans/{plan_key}/entitlements/{feature_key}:
+    put:
+      tags: [instance]
+      operationId: setPlanEntitlement
+      summary: Change one cell of the matrix (data, no deploy); audited, bumps entitlement cache epoch
+      x-permissions: [instance.plan.assign]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Change one cell of the matrix (data, no deploy); audited, bumps entitlement cache epoch. Allowed with atom instance.plan.assign; instance realm only.
+      parameters:
+      - name: plan_key
+        in: path
+        required: true
+        schema: {type: string}
+      - {$ref: '#/components/parameters/FeatureKey'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              additionalProperties: false
+              properties:
+                value: {$ref: '#/components/schemas/EntitlementValue'}
+                expected_value: {$ref: '#/components/schemas/EntitlementValue'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlanMatrix'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/vouchers:
+    get:
+      tags: [instance]
+      operationId: listVouchers
+      summary: List vouchers
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: List vouchers. Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: program
+        in: query
+        schema:
+          type: string
+          enum: [education, nonprofit, startup, custom]
+      - name: active
+        in: query
+        schema: {type: boolean}
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 32}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VoucherPage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [instance]
+      operationId: createVoucher
+      summary: Create a voucher
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Create a voucher. Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/VoucherInput'}
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Voucher'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/vouchers/{id}:
+    get:
+      tags: [instance]
+      operationId: getVoucher
+      summary: Get one voucher
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: Get one voucher. Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Voucher'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [instance]
+      operationId: updateVoucher
+      summary: Only active, valid_to, max_redemptions (>= redeemed_count), notes are editable after creation
+      x-permissions: [instance.voucher.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Only active, valid_to, max_redemptions (>= redeemed_count), notes are editable after creation. Allowed with atom instance.voucher.manage; instance realm only.
+      parameters:
+      - {$ref: '#/components/parameters/BillingResourceId'}
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              additionalProperties: false
+              properties:
+                active: {type: boolean}
+                valid_to:
+                  type: [string, 'null']
+                  format: date-time
+                max_redemptions:
+                  type: [integer, 'null']
+                  minimum: 1
+                notes: {type: string, maxLength: 1000}
+                expected_version: {type: integer}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Voucher'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/license:
+    get:
+      tags: [instance]
+      operationId: getLicense
+      summary: Current licence state
+      x-permissions: [instance.license.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: Current licence state. Allowed with atom instance.license.manage; instance realm only.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LicenseState'}
+              example:
+                state: none
+                deployment_mode: hosted
+                license_id: null
+                customer: null
+                edition: null
+                seats: null
+                seats_used: 0
+                valid_from: null
+                valid_until: null
+                grace_until: null
+                instance_bound: false
+                features: {}
+                installed_at: null
+                verified_at: null
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    post:
+      tags: [instance]
+      operationId: installLicense
+      summary: Install or renew a licence file (multipart or JSON body of the file); verified offline
+      x-permissions: [instance.license.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Install or renew a licence file (multipart or JSON body of the file); verified offline. Allowed with atom instance.license.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LicenseFile'}
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: {type: string, format: binary}
+      responses:
+        '201':
+          description: installed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LicenseState'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/license/validate:
+    post:
+      tags: [instance]
+      operationId: validateLicense
+      summary: Dry run, installs nothing
+      x-permissions: [instance.license.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Dry run, installs nothing. Allowed with atom instance.license.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LicenseFile'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LicenseValidation'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/settings:
+    get:
+      tags: [instance]
+      operationId: getInstanceSettings
+      summary: Read instance settings
+      x-permissions: [instance.settings.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: Read instance settings. Allowed with atom instance.settings.manage; instance realm only.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceSettings'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+    patch:
+      tags: [instance]
+      operationId: updateInstanceSettings
+      summary: Change instance settings
+      x-permissions: [instance.settings.manage]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 5}
+      x-idempotent: true
+      x-write-envelope: bare
+      x-audit: security
+      description: Change instance settings. Allowed with atom instance.settings.manage; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, changes]
+              additionalProperties: false
+              properties:
+                expected_version: {type: integer}
+                changes: {type: object, additionalProperties: true}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceSettings'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '409': {$ref: common.yaml#/components/responses/Conflict}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/health:
+    get:
+      tags: [instance]
+      operationId: getInstanceHealth
+      summary: Instance health
+      x-permissions: [instance.health.read]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      description: Instance health. Allowed with atom instance.health.read; instance realm only.
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceHealth'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/usage:
+    get:
+      tags: [instance]
+      operationId: getInstanceUsage
+      summary: Instance usage aggregates
+      x-permissions: [instance.usage.read]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      description: Instance usage aggregates. Allowed with atom instance.usage.read; instance realm only.
+      parameters:
+      - name: month
+        in: query
+        schema: {type: string, pattern: '^\d{4}-\d{2}$'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceUsage'}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /instance/audit:
+    get:
+      tags: [instance]
+      operationId: listInstanceAudit
+      summary: Instance audit log
+      x-permissions: [instance.audit.read]
+      x-auth: instance
+      x-entitlement: null
+      x-cost: {base: 1}
+      x-audit: security
+      description: Instance audit log. Allowed with atom instance.audit.read; instance realm only.
+      parameters:
+      - {$ref: common.yaml#/components/parameters/First}
+      - {$ref: common.yaml#/components/parameters/After}
+      - name: action
+        in: query
+        schema: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, page_info]
+                properties:
+                  nodes:
+                    type: array
+                    items: {$ref: '#/components/schemas/InstanceAuditEntry'}
+                  page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  parameters:
+    BillingResourceId:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    FeatureKey:
+      name: feature_key
+      in: path
+      required: true
+      schema: {type: string, pattern: '^[a-z0-9_.]+$'}
+  responses:
+    BillingProviderError:
+      description: The billing provider failed or timed out (code billing_provider_error, retryable)
+      content:
+        application/problem+json:
+          schema: {$ref: common.yaml#/components/schemas/Problem}
+  schemas:
+    RedirectUrl:
+      type: object
+      required: [url, expires_at]
+      properties:
+        url: {type: string, format: uri}
+        expires_at: {type: string, format: date-time}
+    EntitlementValue:
+      description: boolean, number (null = unlimited), string (enum) or string array
+      type: [boolean, number, string, array, 'null']
+      items: {type: string}
+    BillingMetric:
+      type: string
+      enum: [rule_evaluations, translation_chars, ai_tokens_in, ai_tokens_out, storage_bytes, api_requests, api_cost, webhook_deliveries, emails_sent, export_bytes, seats_active, seats_billed, issues_created, issues_active, teams_active]
+    EffectiveEntitlement:
+      type: object
+      required: [key, kind, value, source]
+      properties:
+        key: {type: string}
+        kind:
+          type: string
+          enum: [boolean, limit, enum, quota]
+        value: {$ref: '#/components/schemas/EntitlementValue'}
+        source:
+          type: string
+          enum: [override, licence, plan, default]
+        required_plan:
+          type: [string, 'null']
+          description: lowest public plan that grants it, for upgrade prompts
+        lock_mode:
+          type: string
+          enum: [write_block, pause, degrade, hide]
+    EntitlementsResponse:
+      type: object
+      required: [plan_key, status, entitlements, epoch]
+      properties:
+        plan_key: {type: string}
+        status:
+          type: string
+          enum: [active, trialing, past_due, grace, expired, canceled]
+        deployment_mode:
+          type: string
+          enum: [hosted, licensed]
+        members_all_admin: {type: boolean}
+        over_limit_since:
+          type: [string, 'null']
+          format: date-time
+        epoch: {type: integer, format: int64, description: 'cache epoch, changes on any plan or override change'}
+        entitlements:
+          type: array
+          items: {$ref: '#/components/schemas/EffectiveEntitlement'}
+    UsageMeter:
+      type: object
+      required: [metric, label_key, used, behavior, state]
+      properties:
+        metric: {type: string}
+        resource: {type: string, description: catalogue usage resource}
+        label_key: {type: string, description: i18n key}
+        unit:
+          type: string
+          enum: [count, bytes, chars, tokens, days, rps]
+        kind:
+          type: string
+          enum: [counter, gauge]
+        used: {type: integer, format: int64}
+        limit:
+          type: [integer, 'null']
+          format: int64
+        pct:
+          type: [integer, 'null']
+        period_start: {type: string, format: date}
+        resets_at:
+          type: [string, 'null']
+          format: date-time
+        projected_exhaustion:
+          type: [string, 'null']
+          format: date
+        behavior:
+          type: string
+          enum: [paused, blocked, throttled, none]
+        state:
+          type: string
+          enum: [ok, warning_80, warning_95, reached]
+        top_dimensions:
+          type: array
+          items:
+            type: object
+            required: [dimension, value]
+            properties:
+              dimension: {type: string}
+              label: {type: string}
+              value: {type: integer, format: int64}
+    SeatBreakdown:
+      type: object
+      required: [policy, billable, internal, customer, guest, suspended, excluded]
+      properties:
+        policy:
+          type: string
+          enum: [all_active_humans, internal_only, weighted]
+        weights:
+          type: [object, 'null']
+          additionalProperties: {type: number}
+        billable: {type: number}
+        purchased:
+          type: [integer, 'null']
+        internal: {type: integer}
+        customer: {type: integer}
+        guest: {type: integer}
+        suspended: {type: integer}
+        excluded: {type: integer}
+    UsageResponse:
+      type: object
+      required: [plan_key, status, meters, seats, warnings]
+      properties:
+        plan_key: {type: string}
+        plan_name: {type: string}
+        status: {type: string}
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+        cancel_effective_at:
+          type: [string, 'null']
+          format: date-time
+        over_limit_since:
+          type: [string, 'null']
+          format: date-time
+        deployment_mode:
+          type: string
+          enum: [hosted, licensed]
+        meters:
+          type: array
+          items: {$ref: '#/components/schemas/UsageMeter'}
+        caps:
+          type: array
+          items:
+            type: object
+            required: [key, used, limit]
+            properties:
+              key: {type: string}
+              used: {type: integer}
+              limit:
+                type: [integer, 'null']
+          description: teams.max, issues.max, custom_fields.max etc.
+        seats: {$ref: '#/components/schemas/SeatBreakdown'}
+        warnings:
+          type: array
+          items:
+            type: object
+            required: [code, severity]
+            properties:
+              code: {type: string}
+              severity:
+                type: string
+                enum: [info, warning, critical]
+              params: {type: object, additionalProperties: true}
+    Subscription:
+      type: object
+      required: [billing_provider, status, plan_key, interval, seats, cancel_at_period_end]
+      properties:
+        billing_provider: {type: string}
+        status:
+          type: string
+          enum: [incomplete, trialing, active, past_due, paused, canceled]
+        plan_key: {type: string}
+        interval:
+          type: string
+          enum: [month, year]
+        seats: {type: integer}
+        unit_price_cents:
+          type: [integer, 'null']
+        currency:
+          type: [string, 'null']
+        period_start:
+          type: [string, 'null']
+          format: date-time
+        period_end:
+          type: [string, 'null']
+          format: date-time
+        cancel_at_period_end: {type: boolean}
+        trial_end:
+          type: [string, 'null']
+          format: date-time
+    BillingOverview:
+      type: object
+      required: [plan_key, subscription, seats, discounts, version]
+      properties:
+        plan_key: {type: string}
+        subscription:
+          oneOf:
+          - {$ref: '#/components/schemas/Subscription'}
+          - {type: 'null'}
+        seats: {$ref: '#/components/schemas/SeatBreakdown'}
+        billing_email:
+          type: [string, 'null']
+          format: email
+        next_invoice_estimate_cents:
+          type: [integer, 'null']
+        pending_trueup_cents:
+          type: [integer, 'null']
+        discounts:
+          type: array
+          items: {$ref: '#/components/schemas/Discount'}
+        version: {type: integer}
+    InvoiceLine:
+      type: object
+      required: [description, quantity, amount_cents, kind]
+      properties:
+        description: {type: string}
+        quantity: {type: number}
+        unit_cents:
+          type: [integer, 'null']
+        amount_cents: {type: integer, format: int64}
+        kind:
+          type: string
+          enum: [seat, plan, trueup, discount]
+    Invoice:
+      type: object
+      required: [id, status, currency, total_cents, period_start, period_end]
+      properties:
+        id: {type: string, format: uuid}
+        number:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [draft, open, paid, void, uncollectible]
+        currency: {type: string}
+        subtotal_cents: {type: integer, format: int64}
+        discount_cents: {type: integer, format: int64}
+        tax_cents: {type: integer, format: int64}
+        total_cents: {type: integer, format: int64}
+        amount_paid_cents: {type: integer, format: int64}
+        period_start: {type: string, format: date}
+        period_end: {type: string, format: date}
+        issued_at:
+          type: [string, 'null']
+          format: date-time
+        due_at:
+          type: [string, 'null']
+          format: date-time
+        paid_at:
+          type: [string, 'null']
+          format: date-time
+        hosted_invoice_url:
+          type: [string, 'null']
+          format: uri
+        pdf_url:
+          type: [string, 'null']
+          format: uri
+        lines:
+          type: array
+          items: {$ref: '#/components/schemas/InvoiceLine'}
+    InvoicePage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/Invoice'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    SeatSnapshot:
+      type: object
+      required: [day, internal_count, customer_count, guest_count, suspended_count, excluded_count, billable_seats, seat_policy]
+      properties:
+        day: {type: string, format: date}
+        internal_count: {type: integer}
+        customer_count: {type: integer}
+        guest_count: {type: integer}
+        suspended_count: {type: integer}
+        excluded_count: {type: integer}
+        billable_seats: {type: number}
+        peak_billable_seats: {type: number}
+        seat_policy: {type: string}
+    BillingEvent:
+      type: object
+      required: [id, kind, occurred_at, delta_seats, seats_after, status]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {type: string}
+        occurred_at: {type: string, format: date-time}
+        delta_seats: {type: number}
+        seats_after: {type: number}
+        amount_cents:
+          type: [integer, 'null']
+          format: int64
+        proration_fraction:
+          type: [number, 'null']
+        status:
+          type: string
+          enum: [pending, applied, skipped, failed]
+        period_start:
+          type: [string, 'null']
+          format: date
+        period_end:
+          type: [string, 'null']
+          format: date
+    BillingEventPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/BillingEvent'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    Discount:
+      type: object
+      required: [id, source, kind, value, scope, starts_at]
+      properties:
+        id: {type: string, format: uuid}
+        source:
+          type: string
+          enum: [voucher, manual]
+        program:
+          type: [string, 'null']
+          enum: [education, nonprofit, startup, custom, null]
+        code_hint:
+          type: [string, 'null']
+        kind:
+          type: string
+          enum: [percent, amount, free_months]
+        value: {type: number}
+        currency:
+          type: [string, 'null']
+        scope:
+          type: string
+          enum: [plan, seats, workspace]
+        plan_keys:
+          type: array
+          items: {type: string}
+        starts_at: {type: string, format: date-time}
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+        suspended: {type: boolean, description: true while the workspace plan is not in plan_keys}
+    VoucherCodeRequest:
+      type: object
+      required: [code]
+      additionalProperties: false
+      properties:
+        code: {type: string, minLength: 6, maxLength: 32, pattern: '^[A-Za-z0-9-]+$'}
+    VoucherPreview:
+      type: object
+      required: [valid, kind, value, scope]
+      properties:
+        valid: {type: boolean}
+        kind: {type: string}
+        value: {type: number}
+        currency:
+          type: [string, 'null']
+        scope: {type: string}
+        plan_keys:
+          type: array
+          items: {type: string}
+        duration_months:
+          type: [integer, 'null']
+        estimated_saving_12m_cents:
+          type: [integer, 'null']
+        replaces_discount_id:
+          type: [string, 'null']
+          format: uuid
+    VoucherInput:
+      type: object
+      required: [code, kind, value, scope, program]
+      additionalProperties: false
+      properties:
+        code: {type: string, minLength: 6, maxLength: 32, pattern: '^[A-Za-z0-9-]+$'}
+        kind:
+          type: string
+          enum: [percent, amount, free_months]
+        value: {type: number, exclusiveMinimum: 0}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        scope:
+          type: string
+          enum: [plan, seats, workspace]
+        plan_keys:
+          type: array
+          items:
+            type: string
+            enum: [pro, plus, enterprise]
+        duration_months:
+          type: [integer, 'null']
+          minimum: 1
+        max_redemptions:
+          type: [integer, 'null']
+          minimum: 1
+        valid_from: {type: string, format: date-time}
+        valid_to:
+          type: [string, 'null']
+          format: date-time
+        program:
+          type: string
+          enum: [education, nonprofit, startup, custom]
+        notes: {type: string, maxLength: 1000}
+    Voucher:
+      allOf:
+      - {$ref: '#/components/schemas/VoucherInput'}
+      - type: object
+        required: [id, redeemed_count, active, version]
+        properties:
+          id: {type: string, format: uuid}
+          redeemed_count: {type: integer}
+          active: {type: boolean}
+          version: {type: integer}
+          created_by_id: {type: string, format: uuid}
+          created_at: {type: string, format: date-time}
+    VoucherPage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/Voucher'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    ManualDiscountInput:
+      type: object
+      required: [kind, value, scope, reason]
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum: [percent, amount, free_months]
+        value: {type: number, exclusiveMinimum: 0}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        scope:
+          type: string
+          enum: [plan, seats, workspace]
+        plan_keys:
+          type: array
+          items: {type: string}
+        starts_at: {type: string, format: date-time}
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+        reason: {type: string, minLength: 3, maxLength: 500}
+    InstanceWorkspace:
+      type: object
+      required: [id, slug, name, status, plan_key, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        name: {type: string}
+        status:
+          type: string
+          enum: [active, suspended, pending_deletion, deleted]
+        suspended_reason:
+          type: [string, 'null']
+        plan_key: {type: string}
+        plan_status: {type: string}
+        plan_source:
+          type: string
+          enum: [manual, billing, license, trial, internal]
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+        billable_seats: {type: number}
+        storage_bytes: {type: integer, format: int64}
+        owner_email: {type: string, format: email}
+        created_at: {type: string, format: date-time}
+        last_active_at:
+          type: [string, 'null']
+          format: date-time
+        overrides_count: {type: integer}
+        discounts_count: {type: integer}
+    InstanceWorkspacePage:
+      type: object
+      required: [nodes, page_info]
+      properties:
+        nodes:
+          type: array
+          items: {$ref: '#/components/schemas/InstanceWorkspace'}
+        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
+    InstanceWorkspaceCreate:
+      type: object
+      required: [slug, name, owner_email]
+      additionalProperties: false
+      properties:
+        slug: {type: string, pattern: '^[a-z0-9][a-z0-9-]{1,38}$'}
+        name: {type: string, minLength: 1, maxLength: 80}
+        owner_email: {type: string, format: email}
+        plan_key: {type: string, default: free}
+        blueprint_key: {type: string}
+        mode:
+          type: string
+          enum: [single_company, cross_company]
+          default: single_company
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+    PlanAssign:
+      type: object
+      required: [plan_key, reason]
+      additionalProperties: false
+      properties:
+        plan_key: {type: string}
+        status:
+          type: string
+          enum: [active, trialing, grace, canceled]
+          default: active
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+        trial_ends_at:
+          type: [string, 'null']
+          format: date-time
+        seats:
+          type: [integer, 'null']
+        seat_policy:
+          type: string
+          enum: [all_active_humans, internal_only, weighted]
+        seat_weights:
+          type: [object, 'null']
+          additionalProperties: {type: number}
+        reason: {type: string, minLength: 3, maxLength: 500}
+    EntitlementOverrideInput:
+      type: object
+      required: [value, reason]
+      additionalProperties: false
+      properties:
+        value: {$ref: '#/components/schemas/EntitlementValue'}
+        reason: {type: string, minLength: 3, maxLength: 500}
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+        audit_ack: {type: boolean}
+    EntitlementOverride:
+      allOf:
+      - {$ref: '#/components/schemas/EntitlementOverrideInput'}
+      - type: object
+        required: [feature_key, created_at]
+        properties:
+          feature_key: {type: string}
+          created_by_id: {type: string, format: uuid}
+          created_at: {type: string, format: date-time}
+    PlanMatrix:
+      type: object
+      required: [plans, features, cells]
+      properties:
+        plans:
+          type: array
+          items:
+            type: object
+            required: [key, name, rank]
+            properties:
+              key: {type: string}
+              name: {type: string}
+              rank: {type: integer}
+              is_public: {type: boolean}
+        features:
+          type: array
+          items:
+            type: object
+            required: [key, kind, category]
+            properties:
+              key: {type: string}
+              kind: {type: string}
+              unit:
+                type: [string, 'null']
+              category: {type: string}
+              licensable: {type: boolean}
+              lock_mode: {type: string}
+              description: {type: string}
+        cells:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: {$ref: '#/components/schemas/EntitlementValue'}
+          description: plan_key -> feature_key -> value
+    LicenseFile:
+      type: object
+      required: [payload, sig, kid]
+      properties:
+        payload: {type: string, description: base64url of RFC 8785 canonical JSON}
+        sig: {type: string, description: base64url Ed25519 signature over the decoded payload bytes}
+        kid: {type: string}
+        format: {type: integer, const: 1}
+    LicenseState:
+      type: object
+      required: [state, deployment_mode]
+      properties:
+        state:
+          type: string
+          enum: [none, active, grace, expired, invalid]
+        deployment_mode:
+          type: string
+          enum: [hosted, licensed]
+        license_id:
+          type: [string, 'null']
+        customer:
+          type: [string, 'null']
+        edition:
+          type: [string, 'null']
+        seats:
+          type: [integer, 'null']
+        seats_used: {type: number}
+        valid_from:
+          type: [string, 'null']
+          format: date-time
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+        grace_until:
+          type: [string, 'null']
+          format: date-time
+        instance_bound: {type: boolean}
+        features:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/EntitlementValue'}
+        installed_at:
+          type: [string, 'null']
+          format: date-time
+        verified_at:
+          type: [string, 'null']
+          format: date-time
+    LicenseValidation:
+      type: object
+      required: [ok]
+      properties:
+        ok: {type: boolean}
+        reason:
+          type: [string, 'null']
+          enum: [bad_format, bad_signature, unknown_key, revoked, not_yet_valid, expired, instance_mismatch, older_than_active, seats_below_usage, null]
+        warnings:
+          type: array
+          items: {type: string}
+        preview: {$ref: '#/components/schemas/LicenseState'}
+    InstanceSettings:
+      type: object
+      required: [version, values]
+      properties:
+        version: {type: integer}
+        values: {type: object, additionalProperties: true, description: 'non-secret keys of instance_config; secrets are returned as {set: true}'}
+    InstanceHealth:
+      type: object
+      required: [overall, components, checked_at]
+      properties:
+        overall:
+          type: string
+          enum: [ok, degraded, down]
+        checked_at: {type: string, format: date-time}
+        version:
+          type: object
+          properties:
+            app: {type: string}
+            schema: {type: string}
+            migrations_pending: {type: integer}
+        components:
+          type: array
+          items:
+            type: object
+            required: [component, status]
+            properties:
+              component: {type: string}
+              status:
+                type: string
+                enum: [ok, degraded, down, unknown]
+              since: {type: string, format: date-time}
+              detail: {type: object, additionalProperties: true}
+        queues:
+          type: array
+          items:
+            type: object
+            required: [queue, depth, oldest_age_s, dlq]
+            properties:
+              queue: {type: string}
+              depth: {type: integer}
+              oldest_age_s: {type: integer}
+              dlq: {type: integer}
+        outbox:
+          type: object
+          properties:
+            unrelayed: {type: integer}
+            lag_s: {type: integer}
+    InstanceUsage:
+      type: object
+      required: [month, totals]
+      properties:
+        month: {type: string}
+        totals:
+          type: object
+          properties:
+            workspaces: {type: integer}
+            billable_seats: {type: number}
+            storage_bytes: {type: integer, format: int64}
+            rule_evaluations: {type: integer, format: int64}
+            api_requests: {type: integer, format: int64}
+            ai_tokens: {type: integer, format: int64}
+        by_plan:
+          type: array
+          items:
+            type: object
+            required: [plan_key, workspaces, billable_seats]
+            properties:
+              plan_key: {type: string}
+              workspaces: {type: integer}
+              billable_seats: {type: number}
+        top_workspaces:
+          type: array
+          items:
+            type: object
+            required: [workspace_id, metric, value]
+            properties:
+              workspace_id: {type: string, format: uuid}
+              name: {type: string}
+              metric: {type: string}
+              value: {type: integer, format: int64}
+    InstanceAuditEntry:
+      type: object
+      required: [id, created_at, action, target_kind]
+      properties:
+        id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        actor_user_id: {type: string, format: uuid}
+        action: {type: string}
+        target_kind: {type: string}
+        target_id:
+          type: [string, 'null']
+        workspace_id:
+          type: [string, 'null']
+          format: uuid
+        before:
+          type: [object, 'null']
+        after:
+          type: [object, 'null']
