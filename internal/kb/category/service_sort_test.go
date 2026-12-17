@@ -13,7 +13,7 @@ func TestPlanSortKey(t *testing.T) {
 	p := func(id byte) *uuid.UUID { u := nid(id); return &u }
 	between := func(name string, before, after *uuid.UUID, lo, hi string) {
 		k, err := category.PlanSortKey(sibs, before, after)
-		if err != nil || !(lo == "" || k > lo) || !(hi == "" || k < hi) {
+		if err != nil || (lo != "" && k <= lo) || (hi != "" && k >= hi) {
 			t.Errorf("%s: key %q err %v, want (%q, %q)", name, k, err, lo, hi)
 		}
 	}

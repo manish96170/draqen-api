@@ -64,9 +64,9 @@ func (PgStore) Siblings(ctx context.Context, q db.Querier, ws uuid.UUID, languag
 
 // Rewrite sets path and depth of the given rows and bumps their version; it returns the new version of each id.
 func (PgStore) Rewrite(ctx context.Context, q db.Querier, ws uuid.UUID, changes []Change) (map[uuid.UUID]int, error) {
-	ids, paths, depths := make([]uuid.UUID, len(changes)), make([]string, len(changes)), make([]int32, len(changes))
+	ids, paths, depths := make([]uuid.UUID, len(changes)), make([]string, len(changes)), make([]int, len(changes))
 	for i, c := range changes {
-		ids[i], paths[i], depths[i] = c.ID, c.NewPath, int32(c.NewDepth)
+		ids[i], paths[i], depths[i] = c.ID, c.NewPath, c.NewDepth
 	}
 	rows, err := q.Query(ctx, sqlRewrite, ws, ids, paths, depths)
 	if err != nil {
