@@ -1,5 +1,7 @@
 package cycles
 
+//authz:public the service authorizes cycle.read on the team of the cycle after its reads (service_core.go); one audit-writing denial point keeps the lock order
+
 import (
 	"context"
 	"net/http"
@@ -19,10 +21,8 @@ func GetCycle(d Deps) router.Handler {
 		var c Cycle
 		err = d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
 			var err error
-			if c, err = d.Svc.Get(ctx, tx, id); err != nil {
-				return err
-			}
-			return d.Gate.Require(ctx, r.Actor, "cycle.read", teamScope(c.TeamID), true)
+			c, err = d.Svc.Get(ctx, tx, id)
+			return err
 		})
 		if err != nil {
 			return nil, mapErr(err)

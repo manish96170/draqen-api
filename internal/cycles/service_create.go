@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
@@ -33,15 +34,16 @@ func (s *Cycles) Create(ctx context.Context, tx db.Tx, in CreateInput) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.visible(ctx, tx, a, in.TeamID); err != nil {
-		return Result{}, s.denyFirst(ctx, a, in.TeamID, false, orTeamTarget(err))
-	}
-	pol, err := s.policy.Team(ctx, tx, a.WorkspaceID, in.TeamID)
-	if err != nil {
-		return Result{}, s.denyFirst(ctx, a, in.TeamID, false, err)
-	}
-	if err := s.requireManage(ctx, a, in.TeamID, false); err != nil {
+	verr := s.visible(ctx, tx, a, in.TeamID)
+	pol, perr := s.policy.Team(ctx, tx, a.WorkspaceID, in.TeamID)
+	if err := s.gate.Require(ctx, a, atomCycleManage, authz.Scope{TeamID: in.TeamID}, false); err != nil {
 		return Result{}, err
+	}
+	if verr != nil {
+		return Result{}, orTeamTarget(verr)
+	}
+	if perr != nil {
+		return Result{}, perr
 	}
 	if !pol.Enabled {
 		return Result{}, ErrDisabled

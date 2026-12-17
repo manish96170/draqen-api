@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/router"
 )
@@ -83,8 +82,6 @@ func idParam(r *router.Request) (uuid.UUID, error) {
 	}
 	return id, nil
 }
-
-func teamScope(team uuid.UUID) authz.Scope { return authz.Scope{TeamID: team} }
 
 // syncReader returns a reader of the sync id of tx; call it after the transaction committed (0 when the transaction staged no event).
 func syncReader(tx db.Tx) func() int64 { return func() int64 { return SyncOf(tx) } }

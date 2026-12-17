@@ -47,21 +47,8 @@ func actorOf(ctx context.Context) (reqctx.Actor, error) {
 	return a, nil
 }
 
-// require asks the gate for atom on the team. The gate writes an audit row on a denial (lock-order step 6), so it runs in its own read-only tenant
-// transaction: the caller's transaction keeps its domain reads and writes (step 5) ahead of every audit write, and the denial point stays one.
-func (s *Cycles) require(ctx context.Context, a reqctx.Actor, atom string, team uuid.UUID, hide bool) error {
-	return s.db.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, _ db.Tx) error {
-		return s.gate.Require(ctx, a, atom, authz.Scope{TeamID: team}, hide)
-	})
-}
-
-func (s *Cycles) requireRead(ctx context.Context, a reqctx.Actor, team uuid.UUID) error {
-	return s.require(ctx, a, atomCycleRead, team, true)
-}
-
-func (s *Cycles) requireManage(ctx context.Context, a reqctx.Actor, team uuid.UUID, hide bool) error {
-	return s.require(ctx, a, atomCycleManage, team, hide)
-}
+// The service methods call s.gate.Require directly (no wrapper: the lock-order lint follows a bounded call depth). The gate writes an audit row on a
+// denial (step 6), so callers run their domain reads and row locks first, in the caller's transaction.
 
 // visible hides a cycle of a private team from a non-member (hidden equals absent, ADR-008). System actors pass.
 func (s *Cycles) visible(ctx context.Context, q db.Querier, a reqctx.Actor, team uuid.UUID) error {
@@ -112,7 +99,7 @@ func (s *Cycles) Get(ctx context.Context, q db.Querier, id uuid.UUID) (Cycle, er
 	if err != nil {
 		return Cycle{}, err
 	}
-	if err := s.requireRead(ctx, a, c.TeamID); err != nil {
+	if err := s.gate.Require(ctx, a, atomCycleRead, authz.Scope{TeamID: c.TeamID}, true); err != nil {
 		return Cycle{}, err
 	}
 	return c, nil
@@ -136,7 +123,7 @@ func (s *Cycles) List(ctx context.Context, q db.Querier, in ListQuery) (Page[Cyc
 			return Page[Cycle]{}, err
 		}
 	}
-	if err := s.requireRead(ctx, a, in.TeamID); err != nil {
+	if err := s.gate.Require(ctx, a, atomCycleRead, authz.Scope{TeamID: in.TeamID}, true); err != nil {
 		return Page[Cycle]{}, err
 	}
 	return p, nil

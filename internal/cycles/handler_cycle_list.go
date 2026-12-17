@@ -1,10 +1,11 @@
 package cycles
 
+//authz:public the service authorizes cycle.read on the team after its reads (service_core.go); one audit-writing denial point keeps the lock order
+
 import (
 	"context"
 	"net/http"
 
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/router"
 )
@@ -21,10 +22,8 @@ func ListCycles(d Deps) router.Handler {
 		var pg Page[Cycle]
 		err = d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
 			var err error
-			if pg, err = d.Svc.List(ctx, tx, in); err != nil {
-				return err
-			}
-			return d.Gate.Require(ctx, r.Actor, "cycle.read", authz.Scope{TeamID: in.TeamID}, true)
+			pg, err = d.Svc.List(ctx, tx, in)
+			return err
 		})
 		if err != nil {
 			return nil, mapErr(err)

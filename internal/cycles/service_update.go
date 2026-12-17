@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
@@ -111,29 +112,30 @@ func (s *Cycles) Update(ctx context.Context, tx db.Tx, id uuid.UUID, in UpdateIn
 	if err != nil {
 		return Result{}, err
 	}
-	pre, err := s.store.Get(ctx, tx, a.WorkspaceID, id)
-	if err != nil {
-		return Result{}, err
-	}
 	dates := in.StartsAt != nil || in.EndsAt != nil || in.CooldownEndsAt != nil
-	if dates {
-		if err := s.store.LockTeam(ctx, tx, pre.TeamID); err != nil {
-			return Result{}, err
-		}
-	}
 	cur, err := s.store.Lock(ctx, tx, a.WorkspaceID, id)
 	if err != nil {
 		return Result{}, err
 	}
-	var pol TeamPolicy
 	if dates {
-		pol, err = s.policy.Team(ctx, tx, a.WorkspaceID, cur.TeamID)
+		if err := s.store.LockTeam(ctx, tx, cur.TeamID); err != nil {
+			return Result{}, err
+		}
 	}
-	if aerr := s.authorizeManage(ctx, tx, a, cur.TeamID); aerr != nil {
-		return Result{}, aerr
+	verr := s.visible(ctx, tx, a, cur.TeamID)
+	var pol TeamPolicy
+	var perr error
+	if dates {
+		pol, perr = s.policy.Team(ctx, tx, a.WorkspaceID, cur.TeamID)
 	}
-	if err != nil {
+	if err := s.gate.Require(ctx, a, atomCycleManage, authz.Scope{TeamID: cur.TeamID}, true); err != nil {
 		return Result{}, err
+	}
+	if verr != nil {
+		return Result{}, verr
+	}
+	if perr != nil {
+		return Result{}, perr
 	}
 	if in.Expected != nil && *in.Expected != cur.Version {
 		return Result{}, &ConflictError{Current: cur}
