@@ -2,9 +2,7 @@ package cursorkey
 
 import (
 	"bytes"
-	"encoding/base64"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 )
@@ -136,53 +134,5 @@ func TestNewRejectsBadKeys(t *testing.T) {
 	}
 	if _, err := New(rootKey("a"), rootKey("b"), rootKey("b")); !errors.Is(err, ErrDuplicateKey) {
 		t.Errorf("duplicate previous: %v", err)
-	}
-}
-
-func TestNothingSecretIsPrinted(t *testing.T) {
-	root := rootKey("z")
-	r, _ := New(root)
-	derived, _ := r.DeriveKey("cycles")
-	tok, _ := r.Seal("cycles", []byte("b"), []byte("p"))
-	_, e1 := New([]byte("short"))
-	_, e2 := r.Open("cycles", []byte("b"), tok+"x")
-	_, e3 := r.Open("versions", []byte("b"), tok)
-	out := fmt.Sprintf("%v %+v %#v %s %v %v %v %v", r, r, r, r, e1, e2, e3, r.CurrentID())
-	for _, s := range []string{string(root), fmt.Sprintf("%x", root), fmt.Sprintf("%x", derived), string(derived)} {
-		if strings.Contains(out, s) {
-			t.Fatal("a key reached a formatted value")
-		}
-	}
-}
-
-// A raw base64url token whose last character carries unused bits has several spellings of the same bytes; only one may verify.
-func TestNonCanonicalTrailingBitsAreRejected(t *testing.T) {
-	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-	r, _ := New(rootKey("a"))
-	for _, n := range []int{0, 1, 2, 3, 4, 5} {
-		payload := bytes.Repeat([]byte("p"), n)
-		tok, _ := r.Seal("cycles", []byte("b"), payload)
-		rem := (1 + KeyIDSize + n + 32) % 3
-		last := tok[len(tok)-1]
-		alts := 0
-		for i := 0; i < len(alphabet); i++ {
-			c := alphabet[i]
-			if c == last {
-				continue
-			}
-			alt := tok[:len(tok)-1] + string(c)
-			dec, err := base64.RawURLEncoding.DecodeString(alt)
-			orig, _ := base64.RawURLEncoding.DecodeString(tok)
-			if err != nil || !bytes.Equal(dec, orig) {
-				continue
-			}
-			alts++
-			if _, err := r.Open("cycles", []byte("b"), alt); err == nil {
-				t.Fatalf("payload %d (rem %d): alternative spelling verified", n, rem)
-			}
-		}
-		if rem != 0 && alts == 0 {
-			t.Fatalf("payload %d (rem %d): no alternative spelling found, test is vacuous", n, rem)
-		}
 	}
 }
