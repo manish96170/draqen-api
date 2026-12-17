@@ -22,7 +22,7 @@ import { SecurityStack } from './security-stack';
 export const MIGRATE_MEMORY_MB = 1024;
 export const MIGRATE_TIMEOUT_S = 900;
 // The login roles whose credentials the roles action sets (internal/platform/migrate/roles.go LoginRoles). A test compares this with the Go list.
-export const LOGIN_ROLES = ['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_rollup'] as const;
+export const LOGIN_ROLES = ['draqen_app', 'draqen_worker', 'draqen_system', 'draqen_authn', 'draqen_public', 'draqen_reporting', 'draqen_rollup', 'draqen_instance'] as const;
 // The placeholder code asset: a stub that fails at init. Only the test-only opt-in uses it.
 export const PLACEHOLDER_ASSET_DIR = path.join(__dirname, '..', '..', 'assets', 'migrate-placeholder');
 
