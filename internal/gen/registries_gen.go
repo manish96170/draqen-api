@@ -25,7 +25,12 @@ type RegistryEvent struct{ Module, Type, Role, Source string }
 var RegistryPermissions = []RegistryPermission{}
 
 // RegistrySettings lists setting definitions sorted by key.
-var RegistrySettings = []RegistrySetting{}
+var RegistrySettings = []RegistrySetting{
+	{"cycles", "cycles.cooldown_days", "cycles", "int", "{\"maximum\":14,\"minimum\":0,\"type\":\"integer\"}", "0", []string{"team", "workspace"}, "cycles", "workspace_admin", "", "", "", "", "", false, false, false, "internal/cycles/registry/settings.yaml:10"},
+	{"cycles", "cycles.enabled", "cycles", "bool", "{\"type\":\"boolean\"}", "false", []string{"team", "workspace"}, "cycles", "workspace_admin", "", "", "", "", "", false, false, false, "internal/cycles/registry/settings.yaml:2"},
+	{"cycles", "regional.timezone", "regional", "string", "{\"maxLength\":64,\"minLength\":1,\"type\":\"string\"}", "\"UTC\"", []string{"team"}, "", "workspace_admin", "", "", "", "", "", false, false, false, "internal/cycles/registry/settings.yaml:18"},
+	{"workflow", "workflow.transition_mode", "workflow", "enum", "{\"enum\":[\"free\",\"strict\"]}", "\"free\"", []string{"team", "workspace"}, "workflow", "workspace_admin", "", "", "", "", "", true, false, false, "internal/workflow/registry/settings.yaml:2"},
+}
 
 // RegistryEvents lists event declarations sorted by type, role, module.
 var RegistryEvents = []RegistryEvent{}

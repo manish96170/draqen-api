@@ -2,6 +2,8 @@
 package platform
 
 import (
+	"io/fs"
+
 	"github.com/manish96170/draqen-api/internal/gen"
 	"github.com/manish96170/draqen-api/internal/gen/permcat"
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
@@ -24,6 +26,13 @@ func Wire(base bootstrap.Options) bootstrap.Options {
 	}
 	if base.Idempotency.ClaimOnly == nil {
 		base.Idempotency.ClaimOnly = gi.ClaimOnly
+	}
+	if base.SettingsFS == nil {
+		fsys, err := settingsFS(gen.RegistrySettings)
+		if err != nil {
+			panic("platform: generated settings registry: " + err.Error())
+		}
+		base.SettingsFS = []fs.FS{fsys}
 	}
 	if base.AuthzCatalog == nil {
 		base.AuthzCatalog = permcat.Registry{}
