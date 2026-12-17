@@ -1,5 +1,7 @@
 package cycles
 
+//authz:public the service authorizes cycle.manage on the team of the cycle after its reads and before any write (service_delete.go); one audit-writing denial point keeps the lock order
+
 import (
 	"context"
 	"net/http"
@@ -15,16 +17,6 @@ func DeleteCycle(d Deps) router.Handler {
 		id, err := idParam(r)
 		if err != nil {
 			return nil, err
-		}
-		err = d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
-			c, err := d.Svc.Get(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			return d.Gate.Require(ctx, r.Actor, "cycle.manage", teamScope(c.TeamID), true)
-		})
-		if err != nil {
-			return nil, mapErr(err)
 		}
 		err = d.DB.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
 			return d.Svc.Delete(ctx, tx, id)

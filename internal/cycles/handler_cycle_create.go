@@ -1,5 +1,7 @@
 package cycles
 
+//authz:public the service authorizes cycle.manage on the team of the cycle after its reads and before any write (service_create.go); one audit-writing denial point keeps the lock order
+
 import (
 	"context"
 	"net/http"
@@ -16,12 +18,6 @@ func CreateCycle(d Deps) router.Handler {
 		in, err := readCreate(r)
 		if err != nil {
 			return nil, err
-		}
-		err = d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
-			return d.Gate.Require(ctx, r.Actor, "cycle.manage", teamScope(in.TeamID), false)
-		})
-		if err != nil {
-			return nil, mapErr(err)
 		}
 		var res Result
 		var sync func() int64

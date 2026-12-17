@@ -18,6 +18,15 @@ func (s *Cycles) authorizeManage(ctx context.Context, q db.Querier, a reqctx.Act
 	return s.requireManage(ctx, a, team, true)
 }
 
+// denyFirst returns the gate's denial when the caller lacks cycle.manage, else err: a read problem (an invisible team, an unavailable policy) is never
+// shown to a caller who may not manage the team, so a denied caller learns nothing beyond the denial.
+func (s *Cycles) denyFirst(ctx context.Context, a reqctx.Actor, team uuid.UUID, hide bool, err error) error {
+	if derr := s.requireManage(ctx, a, team, hide); derr != nil {
+		return derr
+	}
+	return err
+}
+
 // Delete soft-deletes a cycle that never started and holds no issues (RULE-5), under the row lock, and stages cycle.deleted.
 func (s *Cycles) Delete(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 	a, err := actorOf(ctx)
@@ -28,11 +37,11 @@ func (s *Cycles) Delete(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if err := s.authorizeManage(ctx, tx, a, pre.TeamID); err != nil {
-		return err
-	}
 	cur, err := s.store.Lock(ctx, tx, a.WorkspaceID, id)
 	if err != nil {
+		return err
+	}
+	if err := s.authorizeManage(ctx, tx, a, pre.TeamID); err != nil {
 		return err
 	}
 	if !Deletable(clock.From(ctx).Now(), cur) {

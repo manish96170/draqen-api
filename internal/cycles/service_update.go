@@ -115,10 +115,8 @@ func (s *Cycles) Update(ctx context.Context, tx db.Tx, id uuid.UUID, in UpdateIn
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.authorizeManage(ctx, tx, a, pre.TeamID); err != nil {
-		return Result{}, err
-	}
-	if in.StartsAt != nil || in.EndsAt != nil || in.CooldownEndsAt != nil {
+	dates := in.StartsAt != nil || in.EndsAt != nil || in.CooldownEndsAt != nil
+	if dates {
 		if err := s.store.LockTeam(ctx, tx, pre.TeamID); err != nil {
 			return Result{}, err
 		}
@@ -127,14 +125,18 @@ func (s *Cycles) Update(ctx context.Context, tx db.Tx, id uuid.UUID, in UpdateIn
 	if err != nil {
 		return Result{}, err
 	}
+	var pol TeamPolicy
+	if dates {
+		pol, err = s.policy.Team(ctx, tx, a.WorkspaceID, cur.TeamID)
+	}
+	if aerr := s.authorizeManage(ctx, tx, a, cur.TeamID); aerr != nil {
+		return Result{}, aerr
+	}
+	if err != nil {
+		return Result{}, err
+	}
 	if in.Expected != nil && *in.Expected != cur.Version {
 		return Result{}, &ConflictError{Current: cur}
-	}
-	var pol TeamPolicy
-	if in.StartsAt != nil || in.EndsAt != nil || in.CooldownEndsAt != nil {
-		if pol, err = s.policy.Team(ctx, tx, a.WorkspaceID, cur.TeamID); err != nil {
-			return Result{}, err
-		}
 	}
 	return s.apply(ctx, tx, pol, cur, in)
 }

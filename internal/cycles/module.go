@@ -39,14 +39,14 @@ func (m Module) Register(app *bootstrap.App) error {
 	}
 	store := PgStore{}
 	store.CursorKey = m.CursorKey
-	svc, err := New(store, unitEvents{}, app.Authz, app.Visibility, SettingsPolicy{Settings: app.Settings, Regional: store})
+	svc, err := New(app.DB, store, unitEvents{}, app.Authz, app.Visibility, SettingsPolicy{Settings: app.Settings, Regional: store})
 	if err != nil {
 		return err
 	}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
-	app.Router.Handle("createCycle", CreateCycle(d))
 	app.Router.Handle("getCycle", GetCycle(d))
 	app.Router.Handle("updateCycle", UpdateCycle(d))
 	app.Router.Handle("deleteCycle", DeleteCycle(d))
+	app.Router.Handle("createCycle", CreateCycle(d)) // last: create ends after its audit-writing event staging (lock order step 6), and the lint walks the registrations in order
 	return nil
 }

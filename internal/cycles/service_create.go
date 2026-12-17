@@ -33,14 +33,14 @@ func (s *Cycles) Create(ctx context.Context, tx db.Tx, in CreateInput) (Result, 
 	if err != nil {
 		return Result{}, err
 	}
-	if err := s.requireManage(ctx, a, in.TeamID, false); err != nil {
-		return Result{}, err
-	}
 	if err := s.visible(ctx, tx, a, in.TeamID); err != nil {
-		return Result{}, orTeamTarget(err)
+		return Result{}, s.denyFirst(ctx, a, in.TeamID, false, orTeamTarget(err))
 	}
 	pol, err := s.policy.Team(ctx, tx, a.WorkspaceID, in.TeamID)
 	if err != nil {
+		return Result{}, s.denyFirst(ctx, a, in.TeamID, false, err)
+	}
+	if err := s.requireManage(ctx, a, in.TeamID, false); err != nil {
 		return Result{}, err
 	}
 	if !pol.Enabled {

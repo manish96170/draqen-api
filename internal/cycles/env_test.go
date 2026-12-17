@@ -83,7 +83,7 @@ func newEnv(t testing.TB) *env {
 	e := &env{mem: newMem(), ev: &rec{}, gate: &testkit.Authorizer{}, pol: &policy{byTeam: map[uuid.UUID]cycles.TeamPolicy{}}, tx: &testkit.Tx{}, clk: clock.Fake(dd(30))}
 	ctx := reqctx.WithActor(context.Background(), reqctx.Actor{WorkspaceID: wsID, UserID: uuid.New(), MemberType: "internal", ActorType: "user"})
 	e.ctx = clock.WithContext(ctx, e.clk)
-	svc, err := cycles.New(e.mem, e.ev, e.gate, &testkit.Composer{}, e.pol)
+	svc, err := cycles.New(&testkit.DB{}, e.mem, e.ev, e.gate, &testkit.Composer{}, e.pol)
 	if err != nil {
 		t.Fatal(err)
 	}

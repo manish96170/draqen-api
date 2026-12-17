@@ -116,3 +116,20 @@ func TestRULE_30_LiveCountsForExternalViewersAndRestrictedCycles(t *testing.T) {
 		t.Fatalf("customer viewer: %v %+v", err, got.Counters)
 	}
 }
+
+// A caller without cycle.manage learns only the denial: an invisible team or an unavailable policy does not show through (reads run first, the gate
+// answers before any read problem is returned).
+func TestDeniedCreateLearnsNothingFromTheReads(t *testing.T) {
+	e := newEnv(t)
+	e.gate.DenyAtoms("cycle.manage")
+	in := cycles.CreateInput{TeamID: teamA, StartsAt: dd(60), EndsAt: dd(67)}
+	e.mem.hidden[teamA] = true
+	if _, err := e.svc.Create(e.ctx, e.tx, in); !isStatus(err, apperr.CodeForbidden) {
+		t.Fatalf("hidden team: %v", err)
+	}
+	e.mem.hidden[teamA] = false
+	e.pol.err = cycles.ErrPolicyUnavailable
+	if _, err := e.svc.Create(e.ctx, e.tx, in); !isStatus(err, apperr.CodeForbidden) {
+		t.Fatalf("policy down: %v", err)
+	}
+}

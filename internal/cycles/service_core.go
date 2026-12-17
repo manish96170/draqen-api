@@ -21,6 +21,7 @@ const (
 // Cycles implements Service over a Store. Gate decides the permission atoms (it is mandatory: there is no service path without it), Vis is the
 // composer of the viewer predicate (RULE-30), Events stages cycle.* events and Policy resolves the team settings.
 type Cycles struct {
+	db     db.DB
 	store  Store
 	events Events
 	gate   authz.Authorizer
@@ -31,11 +32,11 @@ type Cycles struct {
 var _ Service = (*Cycles)(nil)
 
 // New builds the service; every collaborator is required.
-func New(st Store, ev Events, gate authz.Authorizer, vis visibility.Composer, pol Policy) (*Cycles, error) {
-	if st == nil || ev == nil || gate == nil || vis == nil || pol == nil {
+func New(h db.DB, st Store, ev Events, gate authz.Authorizer, vis visibility.Composer, pol Policy) (*Cycles, error) {
+	if h == nil || st == nil || ev == nil || gate == nil || vis == nil || pol == nil {
 		return nil, ErrBadDeps
 	}
-	return &Cycles{store: st, events: ev, gate: gate, vis: vis, policy: pol}, nil
+	return &Cycles{db: h, store: st, events: ev, gate: gate, vis: vis, policy: pol}, nil
 }
 
 func actorOf(ctx context.Context) (reqctx.Actor, error) {
@@ -46,12 +47,20 @@ func actorOf(ctx context.Context) (reqctx.Actor, error) {
 	return a, nil
 }
 
+// require asks the gate for atom on the team. The gate writes an audit row on a denial (lock-order step 6), so it runs in its own read-only tenant
+// transaction: the caller's transaction keeps its domain reads and writes (step 5) ahead of every audit write, and the denial point stays one.
+func (s *Cycles) require(ctx context.Context, a reqctx.Actor, atom string, team uuid.UUID, hide bool) error {
+	return s.db.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, _ db.Tx) error {
+		return s.gate.Require(ctx, a, atom, authz.Scope{TeamID: team}, hide)
+	})
+}
+
 func (s *Cycles) requireRead(ctx context.Context, a reqctx.Actor, team uuid.UUID) error {
-	return s.gate.Require(ctx, a, atomCycleRead, authz.Scope{TeamID: team}, true)
+	return s.require(ctx, a, atomCycleRead, team, true)
 }
 
 func (s *Cycles) requireManage(ctx context.Context, a reqctx.Actor, team uuid.UUID, hide bool) error {
-	return s.gate.Require(ctx, a, atomCycleManage, authz.Scope{TeamID: team}, hide)
+	return s.require(ctx, a, atomCycleManage, team, hide)
 }
 
 // visible hides a cycle of a private team from a non-member (hidden equals absent, ADR-008). System actors pass.

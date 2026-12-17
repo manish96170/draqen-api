@@ -7,14 +7,15 @@ import (
 	"time"
 
 	"github.com/manish96170/draqen-api/internal/cycles"
+	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
 func TestNewRequiresEveryCollaborator(t *testing.T) {
 	e := newEnv(t)
-	if _, err := cycles.New(e.mem, e.ev, nil, nil, e.pol); !errors.Is(err, cycles.ErrBadDeps) {
+	if _, err := cycles.New(&testkit.DB{}, e.mem, e.ev, nil, nil, e.pol); !errors.Is(err, cycles.ErrBadDeps) {
 		t.Fatalf("nil authorizer: %v", err)
 	}
-	if _, err := cycles.New(e.mem, nil, e.gate, nil, e.pol); !errors.Is(err, cycles.ErrBadDeps) {
+	if _, err := cycles.New(&testkit.DB{}, e.mem, nil, e.gate, nil, e.pol); !errors.Is(err, cycles.ErrBadDeps) {
 		t.Fatalf("nil events: %v", err)
 	}
 }
