@@ -18,6 +18,8 @@ func TestRule18ExportedValues(t *testing.T) {
 		{"exported const indirect", "const table = `kb_articles`\nconst Table = table", true},
 		{"exported repeated const", "const ( table = `kb_articles`; Table )", true},
 		{"exported function indirect", "const table = `kb_articles`\nfunc Table() string { return table }", true},
+		{"exported function local value", "func Table() string { const table = `kb_articles`; return table }", true},
+		{"cyclic declarations terminate", "var first = second\nvar second = first\nfunc Table() string { return first }", false},
 		{"exported function formats literal", "func Table() string { return fmt.Sprintf(`%s`, `kb_articles`) }", true},
 		{"unexported const", "const table = `kb_articles`", false},
 		{"unexported variable", "var table = `kb_articles`", false},

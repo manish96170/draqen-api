@@ -6,9 +6,24 @@ import (
 	"go/token"
 )
 
-// protectedValue follows same-file variable and constant references as well as
-// literals in an expression. Object cycles are bounded by seen.
-func protectedValue(n ast.Node, seen map[*ast.Object]bool) bool {
+// valueBindings conservatively records same-file declarations by name, including
+// locals. Without type information shadowed names may produce false positives.
+func valueBindings(f *ast.File) map[string][]ast.Expr {
+	bindings := make(map[string][]ast.Expr)
+	ast.Inspect(f, func(n ast.Node) bool {
+		if spec, ok := n.(*ast.ValueSpec); ok {
+			for _, name := range spec.Names {
+				bindings[name.Name] = append(bindings[name.Name], spec.Values...)
+			}
+		}
+		return true
+	})
+	return bindings
+}
+
+// protectedValue follows same-file declaration names and literals. Name cycles
+// are bounded by seen; this is conservative and is not Go type resolution.
+func protectedValue(n ast.Node, bindings map[string][]ast.Expr, seen map[string]bool) bool {
 	found := false
 	ast.Inspect(n, func(n ast.Node) bool {
 		if found || n == nil {
@@ -19,16 +34,16 @@ func protectedValue(n ast.Node, seen map[*ast.Object]bool) bool {
 			return false
 		}
 		id, ok := n.(*ast.Ident)
-		if !ok || id.Obj == nil || seen[id.Obj] {
+		if !ok || seen[id.Name] {
 			return true
 		}
-		spec, ok := id.Obj.Decl.(*ast.ValueSpec)
+		values, ok := bindings[id.Name]
 		if !ok {
 			return true
 		}
-		seen[id.Obj] = true
-		for _, value := range spec.Values {
-			if protectedValue(value, seen) {
+		seen[id.Name] = true
+		for _, value := range values {
+			if protectedValue(value, bindings, seen) {
 				found = true
 				break
 			}
@@ -40,14 +55,15 @@ func protectedValue(n ast.Node, seen map[*ast.Object]bool) bool {
 
 func exportedKBViolations(f *ast.File, fset *token.FileSet, rel string) []string {
 	var findings []string
+	bindings := valueBindings(f)
 	for _, decl := range f.Decls {
 		switch d := decl.(type) {
 		case *ast.GenDecl:
 			if d.Tok == token.CONST || d.Tok == token.VAR {
-				findings = append(findings, exportedValues(d, fset, rel)...)
+				findings = append(findings, exportedValues(d, fset, rel, bindings)...)
 			}
 		case *ast.FuncDecl:
-			if d.Name.IsExported() && d.Body != nil && exportedReturn(d.Body) {
+			if d.Name.IsExported() && d.Body != nil && exportedReturn(d.Body, bindings) {
 				findings = append(findings, fmt.Sprintf("%s:%d: exported function %s returns a protected KB name", rel, fset.Position(d.Pos()).Line, d.Name.Name))
 			}
 		}
@@ -55,7 +71,7 @@ func exportedKBViolations(f *ast.File, fset *token.FileSet, rel string) []string
 	return findings
 }
 
-func exportedValues(d *ast.GenDecl, fset *token.FileSet, rel string) []string {
+func exportedValues(d *ast.GenDecl, fset *token.FileSet, rel string, bindings map[string][]ast.Expr) []string {
 	var findings []string
 	var previous []ast.Expr
 	for _, raw := range d.Specs {
@@ -74,7 +90,7 @@ func exportedValues(d *ast.GenDecl, fset *token.FileSet, rel string) []string {
 				continue
 			}
 			for _, value := range values {
-				if protectedValue(value, map[*ast.Object]bool{}) {
+				if protectedValue(value, bindings, map[string]bool{}) {
 					findings = append(findings, fmt.Sprintf("%s:%d: exported value %s contains a protected KB name", rel, fset.Position(name.Pos()).Line, name.Name))
 					break
 				}
@@ -84,7 +100,7 @@ func exportedValues(d *ast.GenDecl, fset *token.FileSet, rel string) []string {
 	return findings
 }
 
-func exportedReturn(body *ast.BlockStmt) bool {
+func exportedReturn(body *ast.BlockStmt, bindings map[string][]ast.Expr) bool {
 	found := false
 	ast.Inspect(body, func(n ast.Node) bool {
 		if _, ok := n.(*ast.FuncLit); ok {
@@ -92,7 +108,7 @@ func exportedReturn(body *ast.BlockStmt) bool {
 		}
 		if ret, ok := n.(*ast.ReturnStmt); ok {
 			for _, value := range ret.Results {
-				if protectedValue(value, map[*ast.Object]bool{}) {
+				if protectedValue(value, bindings, map[string]bool{}) {
 					found = true
 					return false
 				}
