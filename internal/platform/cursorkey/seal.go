@@ -44,7 +44,7 @@ func (r *Ring) Open(purpose string, bind []byte, token string) ([]byte, error) {
 	if !validPurpose(purpose) {
 		return nil, ErrPurpose
 	}
-	b, err := base64.RawURLEncoding.DecodeString(token)
+	b, err := base64.RawURLEncoding.Strict().DecodeString(token)
 	if err != nil || len(b) < 1+KeyIDSize+sha256.Size || b[0] != version {
 		return nil, ErrBadToken
 	}

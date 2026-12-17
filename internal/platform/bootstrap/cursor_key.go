@@ -15,6 +15,13 @@ const (
 	envCursorKeyPrev = "CURSOR_KEY_PREVIOUS_REFS"
 )
 
+// Modules are created before the App, so a module cannot be handed its cursor key as a field. It takes it in Register instead:
+//
+//	key := m.CursorKey
+//	if len(key) == 0 {
+//		key, _ = app.DeriveKey("cycles") // an error leaves it empty: the list answers 503 until the deployment provides the server key
+//	}
+//
 // DeriveKey returns the key of purpose derived from the server key of sealed list cursors (HKDF; see cursorkey). A purpose is one list, for
 // example "cycles". It fails when the App holds no server key.
 func (a *App) DeriveKey(purpose string) ([]byte, error) {

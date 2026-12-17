@@ -154,3 +154,27 @@ func TestNoKeyInFormattedAppOrSettings(t *testing.T) {
 		t.Fatal("a key reached a formatted value")
 	}
 }
+
+type cursorMod struct{ got *[]byte }
+
+func (cursorMod) Name() string { return "cycles" }
+func (m cursorMod) Register(app *App) error {
+	k, err := app.DeriveKey("cycles")
+	*m.got = k
+	return err
+}
+
+func TestModuleObtainsItsDerivedKeyDuringRegister(t *testing.T) {
+	var got []byte
+	o := fullOptions(cursorEnv())
+	o.CursorKeys = cursorStore(t, map[string][]byte{refCur: rootBytes("a")})
+	a, err := BuildWith(context.Background(), o, db.ProfileAPI, cursorMod{got: &got})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close(context.Background()) })
+	want, _ := a.DeriveKey("cycles")
+	if len(got) != 32 || !bytes.Equal(got, want) {
+		t.Fatal("the module did not receive the derived key in Register")
+	}
+}
