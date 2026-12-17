@@ -66,7 +66,7 @@ func TestF13KB01ClaimFunctionShape(t *testing.T) {
 	  AND p.proconfig = ARRAY['search_path=pg_catalog, pg_temp'] AND p.proargnames = ARRAY['p_limit', 'r_workspace', 'r_id'] AND obj_description(p.oid, 'pg_proc') LIKE '%must clear scheduled_publish_at%'`); len(n) != 1 {
 		t.Errorf("owner, definer flag, search path, result columns or comment of the claim function")
 	}
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
 		if n := column(t, e, `SELECT 'x' WHERE has_function_privilege($1, 'planning.claim_due_kb_publications(int)', 'EXECUTE')`, r); len(n) != 0 && r != "draqen_definer" {
 			t.Errorf("%s may execute the claim function", r)
 		}
