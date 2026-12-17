@@ -1241,7 +1241,7 @@ paths:
       x-permissions: [instance.license.manage]
       x-auth: instance
       x-entitlement: null
-      x-cost: {base: 1}
+      x-cost: {base: 5}
       x-idempotent: true
       x-write-envelope: bare
       x-audit: security
