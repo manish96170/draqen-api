@@ -7,10 +7,12 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/config"
+	"github.com/manish96170/draqen-api/internal/platform/cursorkey"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/flags"
 	"github.com/manish96170/draqen-api/internal/platform/ports/objectstore"
+	"github.com/manish96170/draqen-api/internal/platform/ports/secretstore"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 	"github.com/manish96170/draqen-api/internal/platform/ratelimit"
 	"github.com/manish96170/draqen-api/internal/platform/router"
@@ -26,6 +28,12 @@ type Options struct {
 	Out     io.Writer // logs and EMF metrics, default os.Stdout
 	SSM     SSMAPI
 	Secrets *Secrets // default: the cache of Options.SSM when it is a SecretsHolder (NewSSMCache), else a new one per BuildWith
+
+	CursorKeys secretstore.Store // reads CURSOR_KEY_REF and CURSOR_KEY_PREVIOUS_REFS; default: the ssm scheme over Secrets
+
+	RequireCursorKey bool // start-up fails when CURSOR_KEY_REF is unset (the deployment flips it on once the secret is provisioned)
+
+	cursors *cursorkey.Ring // set by BuildWith before the pools open
 
 	SQS        queue.SQSAPI // QUEUE_MODE=sqs
 	QueueNames []string     // names expanded with QUEUE_URL_PREFIX into dq-<stage>-<name>
