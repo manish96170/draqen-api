@@ -24,7 +24,7 @@ type srv struct {
 func newServer(t *testing.T) *srv {
 	t.Helper()
 	e := newEnv(t)
-	routes := designedRoutes()
+	var routes []router.Route
 	for _, r := range gen.Routes {
 		if cycleOps[r.OperationID] {
 			r.Idempotent = false // the Idempotency-Key middleware is the router's and has its own tests; TestRoutesDeclared pins the flag
@@ -51,6 +51,7 @@ func TestRoutesDeclared(t *testing.T) {
 		method, pattern, perm string
 		idem                  bool
 	}{
+		"listCycles":  {"GET", "/v1/cycles", "cycle.read", false},
 		"createCycle": {"POST", "/v1/cycles", "cycle.manage", true},
 		"updateCycle": {"PATCH", "/v1/cycles/{id}", "cycle.manage", true},
 		"getCycle":    {"GET", "/v1/cycles/{id}", "cycle.read", false},

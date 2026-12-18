@@ -21,11 +21,11 @@ func SyncOf(tx db.Tx) int64 {
 	return id
 }
 
-// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers createCycle, getCycle, updateCycle and deleteCycle. listCycles waits for the cursor key (designed, unmounted). The other cycle operations (complete, undo,
+// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers listCycles, createCycle, getCycle, updateCycle and deleteCycle. The other cycle operations (complete, undo,
 // snapshots, capacity, review) are still designed (contract/planning-cycles-releases.yaml) and have no handler.
 type Module struct {
-	// CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process). OPEN (lane A): no stable server key facility exists
-	// yet, so listCycles is not mounted (it stays in the designed fragment, ListCycles is ready); the key is kept for the day it mounts.
+	// CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process). Empty: Register derives the key of purpose "cycles"
+	// from the server key of the deployment (CURSOR_KEY_REF); without it listCycles answers 503 (fail closed).
 	CursorKey []byte
 }
 
@@ -39,11 +39,15 @@ func (m Module) Register(app *bootstrap.App) error {
 	}
 	store := PgStore{}
 	store.CursorKey = m.CursorKey
+	if len(store.CursorKey) == 0 {
+		store.CursorKey, _ = app.DeriveKey("cycles") // an error leaves it empty: the list answers 503 until the deployment provides the server key
+	}
 	svc, err := New(app.DB, store, unitEvents{}, app.Authz, app.Visibility, SettingsPolicy{Settings: app.Settings, Regional: store})
 	if err != nil {
 		return err
 	}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
+	app.Router.Handle("listCycles", ListCycles(d))
 	app.Router.Handle("getCycle", GetCycle(d))
 	app.Router.Handle("updateCycle", UpdateCycle(d))
 	app.Router.Handle("deleteCycle", DeleteCycle(d))
