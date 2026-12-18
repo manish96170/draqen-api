@@ -21,7 +21,7 @@ import (
 // assemble builds the App in dependency order; it stops at the first failure and returns the partly built App so the caller can Close it.
 // The migrate profile gets the database (MigrateDSN only), the clock and observability, and no service that needs the application tables.
 func assemble(ctx context.Context, o Options, st Settings, pools Pools) (*App, error) {
-	a := &App{Clock: o.Clock}
+	a := &App{Clock: o.Clock, Cursors: o.cursors}
 	core, met := newObs(o, st)
 	a.Obs = met
 	d, err := db.Open(ctx, st.DB, o.Clock)

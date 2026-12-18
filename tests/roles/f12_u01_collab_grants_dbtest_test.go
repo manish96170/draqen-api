@@ -78,7 +78,7 @@ func TestF12U01PurgeExpiredTickets(t *testing.T) {
 	if err := e.conn(t, "draqen_system", "draqen").QueryRow(ctx, `SELECT doc.purge_expired_collab_tickets()`).Scan(&n); err != nil || n != 0 {
 		t.Errorf("second purge returned %d, %v; want 0", n, err)
 	}
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"} {
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
 		_, err := e.conn(t, r, "draqen").Exec(ctx, `SELECT doc.purge_expired_collab_tickets()`)
 		expectRefused(t, r+" purge", err, "42501")
 	}

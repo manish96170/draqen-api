@@ -78,6 +78,8 @@ func classify(st sqlscan.Stmt) (Info, bool) {
 		return Info{Kind: w}, true
 	case w == "insert" || w == "update" || w == "delete" || w == "with":
 		return Info{Kind: "dml"}, true
+	case w == "do":
+		return classifyDo(t)
 	case w == "select":
 		for _, k := range t {
 			if k.Is("into") {
