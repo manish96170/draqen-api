@@ -52,13 +52,65 @@ INSERT INTO cycles (id, workspace_id, team_id, number, name, description_text, s
   capacity_unit, created_by_id, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $13)`
 
-// sqlUpdate: $1 workspace, $2 id, $3 expected version, $4 now, then the nullable patch fields (NULL keeps the column).
+// sqlUpdate: $1 workspace, $2 id, $3 expected version, $4 now, then the nullable patch fields (NULL keeps the column; $11 and $12 clear name and description).
 const sqlUpdate = `-- name: CycleUpdate :execrows
 UPDATE cycles SET
-  name = coalesce($5, name), description_text = coalesce($6, description_text),
+  name = CASE WHEN $11::bool THEN NULL ELSE coalesce($5, name) END,
+  description_text = CASE WHEN $12::bool THEN NULL ELSE coalesce($6, description_text) END,
   starts_at = coalesce($7, starts_at), ends_at = coalesce($8, ends_at), cooldown_ends_at = coalesce($9, cooldown_ends_at),
   capacity_unit = coalesce($10, capacity_unit), version = version + 1, updated_at = $4::timestamptz
 WHERE workspace_id = $1 AND id = $2 AND version = $3 AND deleted_at IS NULL`
 
 const sqlNextNumber = `-- name: CycleNextNumber :one
 SELECT coalesce(max(number), 0) + 1 FROM cycles WHERE workspace_id = $1 AND team_id = $2`
+
+const sqlLockTeam = `-- name: CycleLockTeam :exec
+SELECT pg_advisory_xact_lock(hashtextextended('cycle:' || $1::text, 0))`
+
+// sqlFindOverlap: $1 workspace, $2 team, $3 from, $4 to (the cooldown end), $5 the cycle to leave out. The span of a cycle includes its cooldown, as
+// the exclusion constraint cycles_no_overlap does.
+const sqlFindOverlap = `-- name: CycleFindOverlap :one
+SELECT c.id FROM cycles c
+WHERE c.workspace_id = $1 AND c.team_id = $2 AND c.deleted_at IS NULL AND c.id <> $5
+  AND tstzrange(c.starts_at, c.cooldown_ends_at, '[)') && tstzrange($3::timestamptz, $4::timestamptz, '[)')
+ORDER BY c.starts_at LIMIT 1`
+
+// visibility:exempt integrity check: a cycle with any live issue cannot be deleted, whoever may see the issue
+const sqlIssueCount = `-- name: CycleIssueCount :one
+-- visibility:exempt integrity check for delete (RULE-5), the count is never shown
+SELECT count(*) FROM issues i WHERE i.workspace_id = $1 AND i.cycle_id = $2 AND i.deleted_at IS NULL`
+
+const sqlSoftDelete = `-- name: CycleSoftDelete :execrows
+UPDATE cycles SET deleted_at = $3::timestamptz, updated_at = $3::timestamptz, version = version + 1
+WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL`
+
+const sqlTeamVisible = `-- name: CycleTeamVisible :one
+SELECT EXISTS (SELECT 1 FROM teams t WHERE t.workspace_id = $1 AND t.id = $3 AND t.deleted_at IS NULL
+  AND (NOT t.is_private OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.workspace_id = t.workspace_id AND tm.team_id = t.id AND tm.user_id = $2)))`
+
+// The live counts of a cycle differ only in the estimate expression of its unit; the composed viewer predicate (alias i) follows the head and the cycle id
+// the predicate (repo_counts.go).
+const (
+	countSelect = `SELECT count(*), count(*) FILTER (WHERE i.status_category = 'started'), count(*) FILTER (WHERE i.status_category = 'completed'),
+  count(*) FILTER (WHERE i.status_category = 'canceled'),
+  coalesce(sum(`
+	countMid  = `) FILTER (WHERE i.status_category <> 'canceled'), 0)::float8, coalesce(sum(`
+	countFrom = `) FILTER (WHERE i.status_category = 'completed'), 0)::float8 FROM issues i WHERE `
+
+	estPoints = "coalesce(i.estimate_points, 0)"
+	estHours  = "coalesce(i.remaining_estimate_s, 0) / 3600.0"
+	estIssues = "1"
+
+	countHeadPoints = countSelect + estPoints + countMid + estPoints + countFrom
+	countHeadHours  = countSelect + estHours + countMid + estHours + countFrom
+	countHeadIssues = countSelect + estIssues + countMid + estIssues + countFrom
+)
+
+const (
+	sqlSavepoint  = "SAVEPOINT cycle_insert"
+	sqlRollbackTo = "ROLLBACK TO SAVEPOINT cycle_insert"
+	sqlRelease    = "RELEASE SAVEPOINT cycle_insert"
+)
+
+const sqlWorkspaceTimezone = `-- name: CycleWorkspaceTimezone :many
+SELECT r.timezone FROM workspace_regional r WHERE r.workspace_id = $1`
