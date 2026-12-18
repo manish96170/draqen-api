@@ -111,4 +111,6 @@ type Patch struct {
 	StartsAt, EndsAt  *time.Time
 	CooldownEndsAt    *time.Time
 	CapacityUnit      *CapacityUnit
+	// ClearName and ClearDescription set the column to NULL (a nil pointer alone keeps it).
+	ClearName, ClearDescription bool
 }
