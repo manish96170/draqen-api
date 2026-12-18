@@ -4,6 +4,9 @@ package category
 
 import (
 	"context"
+	"strconv"
+
+	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -25,31 +28,63 @@ func payload(c kb.Category) map[string]any {
 		"sort_key": c.SortKey, "path": c.Path, "depth": c.Depth, "language": c.Language, "version": c.Version}
 }
 
-// emit stages one catalogue event of the category in the transaction of tx (outbox, change_log and sync id come with the unit).
-// changed names the columns an update touched; from carries their previous values (`updated_from`, F13 5.1); old is the audience before
-// the change, so readers that lose access get the invalidation too.
-func (s *Service) emit(ctx context.Context, tx db.Tx, typ string, c kb.Category, old kb.Audience, changed []string, from map[string]any) error {
-	aud, vis, err := s.audienceOf(ctx, tx, c, old)
-	if err != nil {
-		return err
+// pending is one event whose audience is already resolved. Every read happens before the first Emit (the unit audits at Emit, and the
+// lock order of data-model 02 3.1 puts domain statements before it).
+type pending struct {
+	typ     string
+	c       kb.Category
+	aud     events.Audience
+	vis     string
+	changed []string
+	from    map[string]any
+	via     string
+}
+
+// plan resolves the audience of a change from before to after.
+func (c *audCalc) plan(ctx context.Context, tx db.Tx, typ string, cat kb.Category, before, after audState, changed []string, from map[string]any) (pending, error) {
+	aud, vis, err := c.audience(ctx, tx, before, after)
+	return pending{typ: typ, c: cat, aud: aud, vis: vis, changed: changed, from: from}, err
+}
+
+// emitAll stages the events. A customer audience larger than MaxAudienceChunk is split over several events of the same transaction (the
+// envelope has a size bound and events.Audience has no all-customers form), never truncated.
+func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
+	for _, p := range evs {
+		ids := p.aud.Customers
+		for i := 0; i == 0 || i*MaxAudienceChunk < len(ids); i++ {
+			chunk := ids[min(i*MaxAudienceChunk, len(ids)):min((i+1)*MaxAudienceChunk, len(ids))]
+			if err := emitOne(ctx, tx, p, chunk, i); err != nil {
+				return err
+			}
+		}
 	}
+	return nil
+}
+
+func emitOne(ctx context.Context, tx db.Tx, p pending, chunk []uuid.UUID, i int) error {
+	c := p.c
 	v := c.Version
 	ent := events.EntityRef{Type: EntityType, ID: c.ID, Key: c.Path, Version: &v}
-	p := map[string]any{"v": 1, "category": payload(c)}
+	body := map[string]any{"v": 1, "category": payload(c)}
 	action := "update"
-	switch typ {
+	switch p.typ {
 	case evCreated:
 		action = "create"
 	case evDeleted:
-		action, p["category"] = "remove", map[string]any{"id": c.ID}
-		p["category_id"] = c.ID
+		action, body["category"] = "remove", map[string]any{"id": c.ID}
+		body["category_id"] = c.ID
 	}
-	if len(changed) > 0 {
-		p["changed"] = changed
+	if len(p.changed) > 0 {
+		body["changed"] = p.changed
+	}
+	ik := events.IKVersion(c.ID, c.Version) + p.via
+	if i > 0 {
+		ik += ":c" + strconv.Itoa(i)
 	}
 	return events.From(tx).Emit(ctx, events.Event{
-		Type: typ, Entity: ent, Payload: p, UpdatedFrom: from, Visibility: vis, Audience: aud,
-		IdempotencyKey: events.IKVersion(c.ID, c.Version),
+		Type: p.typ, Entity: ent, Payload: body, UpdatedFrom: p.from, Visibility: p.vis,
+		Audience:       events.Audience{Internal: true, Customers: chunk},
+		IdempotencyKey: ik,
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}},
 	})
 }

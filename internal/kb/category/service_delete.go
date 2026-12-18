@@ -31,6 +31,18 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 		if children || articles {
 			return kb.CategoryNotEmpty()
 		}
+		chain, err := s.store.Ancestors(ctx, tx, ws, c.ID)
+		if err != nil {
+			return err
+		}
+		calc, err := s.newCalc(ctx, tx, ws, chain)
+		if err != nil {
+			return err
+		}
+		p, err := calc.plan(ctx, tx, evDeleted, c, calc.state(chain), audState{}, nil, nil)
+		if err != nil {
+			return err
+		}
 		now := clock.From(ctx).Now()
 		if c.Version, err = s.store.SoftDelete(ctx, tx, ws, c.ID, now); err != nil {
 			return err
@@ -39,6 +51,7 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 		if err = s.store.DropTargetRedirects(ctx, tx, ws, c.ID); err != nil {
 			return err
 		}
-		return s.emit(ctx, tx, evDeleted, c, c.Audience, nil, nil)
+		p.c = c
+		return emitAll(ctx, tx, []pending{p})
 	})
 }

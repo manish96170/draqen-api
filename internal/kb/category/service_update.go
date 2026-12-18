@@ -77,7 +77,13 @@ func apply(old kb.Category, in UpdateInput) (kb.Category, []string) {
 }
 
 // checkNarrowing is RULE-4: a category may not become narrower than its published articles (public -> any article, customers -> customers
-// or internal, internal -> internal). The row is locked, so no article is published under it between the count and the write.
+// or internal, internal -> internal). The category row is locked FOR UPDATE (s.lock) before the published articles are counted.
+//
+// Lock order the article side must follow (hand-off for KB-06/07): the transaction that publishes an article, or changes its audience or
+// category, takes SELECT ... FOR SHARE on the category chain rows BEFORE it reads or updates the article row. The narrowing then waits for
+// that transaction and counts its article after the commit; an article transaction that locked the article first could publish after the
+// count. TestNarrowingSerialisesWithAPublishThatHoldsTheCategoryShareLock proves the narrowing side. A database trigger that enforces
+// "published article audience <= category audience" would make it unconditional; adding it is an OWNER decision (suggested for KB-06).
 func (s *Service) checkNarrowing(ctx context.Context, tx db.Tx, old kb.Category, next kb.Audience) error {
 	var wider []string
 	if next == old.Audience {

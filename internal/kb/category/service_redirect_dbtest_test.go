@@ -24,6 +24,12 @@ func TestCreateOnAFormerPathDropsItsRedirect(t *testing.T) {
 	if n.Path != "alpha" || r.redirect(t, ws, "alpha") != uuid.Nil {
 		t.Fatalf("a live path wins: %q redirect %s", n.Path, r.redirect(t, ws, "alpha"))
 	}
+	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, ExpectedVersion: 2, Slug: ptr("zeta")}); err != nil {
+		t.Fatal(err)
+	}
+	if r.redirect(t, ws, "omega") != a.ID {
+		t.Fatal("second rename wrote no redirect")
+	}
 	if err := r.svc.Delete(r.ctx, actor(ws), category.DeleteInput{ID: a.ID}); err != nil {
 		t.Fatal(err)
 	}

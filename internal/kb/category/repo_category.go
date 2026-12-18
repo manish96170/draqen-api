@@ -98,8 +98,8 @@ func (PgStore) Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (
 	return t, err
 }
 
-func (PgStore) CustomerIDs(ctx context.Context, q db.Querier, ws, id uuid.UUID, scoped bool) ([]uuid.UUID, error) {
-	rows, err := q.Query(ctx, sqlCustomers, ws, id, scoped)
+func (PgStore) CustomerIDs(ctx context.Context, q db.Querier, ws uuid.UUID, scoped []uuid.UUID, limit int) ([]uuid.UUID, error) {
+	rows, err := q.Query(ctx, sqlCustomers, ws, scoped, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -111,6 +111,44 @@ func (PgStore) CustomerIDs(ctx context.Context, q db.Querier, ws, id uuid.UUID, 
 			return nil, err
 		}
 		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Ancestors returns the category with id and its ancestors, root first.
+func (PgStore) Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([]ChainNode, error) {
+	rows, err := q.Query(ctx, sqlAncestors, ws, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ChainNode
+	for rows.Next() {
+		var n ChainNode
+		var a string
+		if err = rows.Scan(&n.ID, &a); err != nil {
+			return nil, err
+		}
+		n.Audience = kb.Audience(a)
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// ScopedAmong returns which of the categories have audience scopes.
+func (PgStore) ScopedAmong(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := q.Query(ctx, sqlScopedAmong, ws, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[uuid.UUID]bool{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
 	}
 	return out, rows.Err()
 }

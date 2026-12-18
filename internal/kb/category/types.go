@@ -19,8 +19,10 @@ const (
 	MaxPathRetries     = 3   // retries after a unique violation on the path index, then SlugTaken
 	MaxListNodes       = 500 // the list is the whole tree the viewer may see (contract: not paginated, max 500)
 	MaxIconLen         = 40
-	MaxSuffix          = 200 // highest -N tried on a path collision
-	MaxExplicitSlugLen = 60  // KbCategoryCreate.slug maxLength
+	MaxSuffix          = 1000  // highest -N tried on a path collision (RULE-16 allows 500 categories per language, plus headroom)
+	MaxAudienceChunk   = 1000  // customer ids per event; a larger audience is split over several events of the same transaction
+	MaxAudienceTotal   = 50000 // customers one change may notify; beyond it the write fails instead of omitting customers
+	MaxExplicitSlugLen = 60    // KbCategoryCreate.slug maxLength
 )
 
 // Field is a patch value that tells "absent" from "null": Set is false when the client did not send the key.
@@ -72,6 +74,12 @@ type ListQuery struct {
 	Language     string
 	Audience     kb.Audience
 	ExcludeEmpty bool
+}
+
+// ChainNode is one category of an ancestor chain with its own audience.
+type ChainNode struct {
+	ID       uuid.UUID
+	Audience kb.Audience
 }
 
 // Node is a category as the path planner sees it.

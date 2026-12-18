@@ -81,6 +81,11 @@ func TestMoveCollisionGetsSuffix(t *testing.T) {
 
 func seedArticle(t *testing.T, r *rig, ws, cat uuid.UUID, slug, audience, status string) {
 	t.Helper()
+	r.tdb.OwnerExec(t, "BEGIN;\n"+articleSQL(ws, cat, slug, audience, status)+"COMMIT;")
+}
+
+// articleSQL inserts an article (and its published version) in the transaction of the caller.
+func articleSQL(ws, cat uuid.UUID, slug, audience, status string) string {
 	g := uuid.NewSHA1(uuid.NameSpaceOID, []byte("g"+slug+cat.String()))
 	art := uuid.NewSHA1(uuid.NameSpaceOID, []byte("a"+slug+cat.String()))
 	ver := "NULL"
@@ -88,7 +93,7 @@ func seedArticle(t *testing.T, r *rig, ws, cat uuid.UUID, slug, audience, status
 		ver = "'" + art.String() + "'"
 	}
 	w := "'" + ws.String() + "'"
-	sql := "BEGIN;\nSELECT set_config('app.workspace_id', " + w + ", false);\nSET CONSTRAINTS ALL DEFERRED;\n" +
+	sql := "SELECT set_config('app.workspace_id', " + w + ", false);\nSET CONSTRAINTS ALL DEFERRED;\n" +
 		"INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) VALUES ('" + g.String() + "', " + w + ", 'en', 'article');\n" +
 		"INSERT INTO kb_articles (id, workspace_id, category_id, translation_group_id, language, slug, audience, status, title, published_version_id, etag) VALUES ('" +
 		art.String() + "', " + w + ", '" + cat.String() + "', '" + g.String() + "', 'en', '" + slug + "', '" + audience + "', '" + status + "', 'T', " + ver + ", 'e');\n"
@@ -96,7 +101,7 @@ func seedArticle(t *testing.T, r *rig, ws, cat uuid.UUID, slug, audience, status
 		sql += "INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience) VALUES ('" +
 			art.String() + "', " + w + ", '" + art.String() + "', 1, 'published', 'T', '{}', '', '" + audience + "');\n"
 	}
-	r.tdb.OwnerExec(t, sql+"COMMIT;")
+	return sql
 }
 
 func TestArticleSlugBlocksCategorySlug(t *testing.T) {

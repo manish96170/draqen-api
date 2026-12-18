@@ -87,8 +87,24 @@ func (s *Service) insertFree(ctx context.Context, tx db.Tx, c kb.Category, paren
 			if err = s.store.DropRedirects(ctx, tx, out.WorkspaceID, out.Language, []string{out.Path}); err != nil {
 				return out, err
 			}
-			return out, s.emit(ctx, tx, evCreated, out, out.Audience, nil, nil)
+			return out, s.emitCreated(ctx, tx, out)
 		}
 	}
 	return c, kb.SlugTaken(slug)
+}
+
+func (s *Service) emitCreated(ctx context.Context, tx db.Tx, c kb.Category) error {
+	chain, err := s.store.Ancestors(ctx, tx, c.WorkspaceID, c.ID)
+	if err != nil {
+		return err
+	}
+	calc, err := s.newCalc(ctx, tx, c.WorkspaceID, chain)
+	if err != nil {
+		return err
+	}
+	p, err := calc.plan(ctx, tx, evCreated, c, audState{}, calc.state(chain), nil, nil)
+	if err != nil {
+		return err
+	}
+	return emitAll(ctx, tx, []pending{p})
 }
