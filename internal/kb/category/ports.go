@@ -43,11 +43,10 @@ type Store interface {
 	DropRedirects(ctx context.Context, q db.Querier, ws uuid.UUID, language string, paths []string) error
 	DropTargetRedirects(ctx context.Context, q db.Querier, ws, id uuid.UUID) error
 	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)
-	// CustomerIDs lists up to limit customers that pass the scopes of the given scoped categories (all customers when none).
-	CustomerIDs(ctx context.Context, q db.Querier, ws uuid.UUID, scoped []uuid.UUID, limit int) ([]uuid.UUID, error)
-	// Ancestors returns the category and its ancestors, root first; ScopedAmong tells which categories have audience scopes.
+	// Ancestors returns the category and its ancestors, root first.
 	Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([]ChainNode, error)
-	ScopedAmong(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error)
+	// LockSet locks the ancestors of id and of target and the subtree of id in one root-to-leaf statement (the chain lock order).
+	LockSet(ctx context.Context, q db.Querier, ws, id uuid.UUID, target *uuid.UUID) error
 	Descendants(ctx context.Context, q db.Querier, ws uuid.UUID, language, path string) ([]kb.Category, error)
 	Siblings(ctx context.Context, q db.Querier, ws uuid.UUID, language string, parent *uuid.UUID, except uuid.UUID) ([]Sibling, error)
 	// Insert writes c; inserted is false (no error) when a unique index refused the row (ON CONFLICT DO NOTHING keeps the transaction alive).

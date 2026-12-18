@@ -18,6 +18,16 @@ type envelope struct {
 		Internal  bool     `json:"internal"`
 		Customers []string `json:"customer_ids"`
 	} `json:"audience"`
+	Payload struct {
+		Effective string `json:"effective_audience"`
+		Before    bool   `json:"customer_visible_before"`
+		After     bool   `json:"customer_visible_after"`
+		Category  struct {
+			ID      string `json:"id"`
+			Version int    `json:"version"`
+		} `json:"category"`
+	} `json:"payload"`
+	IK    string `json:"idempotency_key"`
 	Actor struct {
 		Type string `json:"type"`
 		ID   string `json:"id"`
@@ -54,41 +64,40 @@ INSERT INTO customers (id, workspace_id, name, slug) VALUES ('`+id.String()+`', 
 	return id
 }
 
-func TestEventAudienceFollowsTheCategoryAudience(t *testing.T) {
+func TestEventsStateTheEffectiveAudienceAndNeverListCustomers(t *testing.T) {
 	ws := wsID("evaud")
 	r := newRig(t, ws)
-	c1 := seedCustomer(t, r, ws, "acme")
+	r.customers(t, ws, 3)
 	for _, aud := range []kb.Audience{kb.AudienceInternal, kb.AudienceCustomers, kb.AudiencePublic} {
-		if _, err := r.svc.Create(r.ctx, actor(ws), category.CreateInput{Name: "Cat " + string(aud), Audience: aud}); err != nil {
-			t.Fatal(err)
-		}
+		r.createAs(t, ws, "Cat "+string(aud), aud, nil)
 	}
 	ev := r.envelopes(t, ws, "kb_category.created")
 	if len(ev) != 3 {
 		t.Fatalf("%d events", len(ev))
 	}
-	if ev[0].Visibility != "internal" || len(ev[0].Audience.Customers) != 0 || !ev[0].Audience.Internal {
-		t.Fatalf("internal category: %+v", ev[0])
-	}
-	for _, e := range ev[1:] {
-		if e.Visibility != "customer" || !e.Audience.Internal || len(e.Audience.Customers) != 1 || e.Audience.Customers[0] != c1.String() {
-			t.Fatalf("customer-readable category: %+v", e)
+	for i, want := range []struct {
+		eff string
+		vis string
+		cv  bool
+	}{{"internal", "internal", false}, {"customers", "customer", true}, {"public", "customer", true}} {
+		e := ev[i]
+		if e.Payload.Effective != want.eff || e.Visibility != want.vis || e.Payload.After != want.cv || e.Payload.Before || !e.Audience.Internal || len(e.Audience.Customers) != 0 {
+			t.Fatalf("event %d: %+v", i, e)
 		}
 	}
 }
 
-func TestAudienceChangeNotifiesCustomersWhoLoseAccess(t *testing.T) {
+func TestAudienceChangeSaysCustomersLoseAccess(t *testing.T) {
 	ws := wsID("evlose")
 	r := newRig(t, ws)
-	c1 := seedCustomer(t, r, ws, "acme")
 	c := r.create(t, ws, "Open", nil)
 	in := kb.AudienceInternal
 	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: c.ID, ExpectedVersion: 1, Audience: &in}); err != nil {
 		t.Fatal(err)
 	}
 	ev := r.envelopes(t, ws, "kb_category.updated")
-	if len(ev) != 1 || len(ev[0].Audience.Customers) != 1 || ev[0].Audience.Customers[0] != c1.String() || ev[0].Visibility != "customer" {
-		t.Fatalf("a customer that loses access must get the invalidation: %+v", ev)
+	if len(ev) != 1 || !ev[0].Payload.Before || ev[0].Payload.After || ev[0].Visibility != "customer" || ev[0].Payload.Effective != "internal" {
+		t.Fatalf("customers that lose access must be told: %+v", ev)
 	}
 }
 

@@ -26,9 +26,6 @@ const (
 	KeyAudienceNarrower  = "kb.error.audience_exceeds_category"
 )
 
-// ErrAudienceTooLarge fails a write whose event audience would exceed MaxAudienceTotal customers.
-var ErrAudienceTooLarge = errors.New("category: the event audience exceeds the supported number of customers")
-
 // AudienceNarrower is the 422 of RULE-4; n is the number of published articles that would exceed the category.
 func AudienceNarrower(n int) *apperr.Error {
 	e := fieldErr("audience", CodeAudienceNarrower, fmt.Sprintf("%d published articles are wider than this audience; move them first.", n))

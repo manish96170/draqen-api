@@ -54,13 +54,18 @@ func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx con
 	})
 }
 
-// lock takes the path lock of the category's (workspace, language) and then the row lock; the order is the same in every writer.
-func (s *Service) lock(ctx context.Context, tx db.Tx, ws, id uuid.UUID) (kb.Category, error) {
+// lock takes the path lock of the category's (workspace, language), then locks the affected set root to leaf in ONE statement (the ancestors
+// of the category and of the target parent, and the subtree of the category), then reads the row. Article publishers lock their category
+// chain root to leaf as well (see checkNarrowing), so the two never wait for each other in opposite order.
+func (s *Service) lock(ctx context.Context, tx db.Tx, ws, id uuid.UUID, target *uuid.UUID) (kb.Category, error) {
 	lang, err := s.store.Peek(ctx, tx, ws, id)
 	if err != nil {
 		return kb.Category{}, err
 	}
 	if err = s.store.LockPaths(ctx, tx, ws, lang); err != nil {
+		return kb.Category{}, err
+	}
+	if err = s.store.LockSet(ctx, tx, ws, id, target); err != nil {
 		return kb.Category{}, err
 	}
 	return s.store.GetForUpdate(ctx, tx, ws, id)

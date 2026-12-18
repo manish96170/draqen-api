@@ -25,7 +25,11 @@ func (s *Service) Move(ctx context.Context, actor reqctx.Actor, in MoveInput) (o
 }
 
 func (s *Service) move(ctx context.Context, tx db.Tx, ws uuid.UUID, in MoveInput) (kb.Category, error) {
-	old, err := s.lock(ctx, tx, ws, in.ID)
+	var target *uuid.UUID
+	if in.Parent.Set {
+		target = in.Parent.Val
+	}
+	old, err := s.lock(ctx, tx, ws, in.ID, target)
 	if err != nil {
 		return old, err
 	}

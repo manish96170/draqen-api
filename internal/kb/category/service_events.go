@@ -4,9 +4,6 @@ package category
 
 import (
 	"context"
-	"strconv"
-
-	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -28,44 +25,35 @@ func payload(c kb.Category) map[string]any {
 		"sort_key": c.SortKey, "path": c.Path, "depth": c.Depth, "language": c.Language, "version": c.Version}
 }
 
-// pending is one event whose audience is already resolved. Every read happens before the first Emit (the unit audits at Emit, and the
-// lock order of data-model 02 3.1 puts domain statements before it).
+// pending is one event: the category, its effective audience before and after the change and the fields that changed. Every read happens
+// before the first Emit (the unit audits at Emit, and the lock order of data-model 02 3.1 puts domain statements before it).
 type pending struct {
-	typ     string
-	c       kb.Category
-	aud     events.Audience
-	vis     string
-	changed []string
-	from    map[string]any
-	via     string
+	typ           string
+	c             kb.Category
+	before, after kb.Audience
+	changed       []string
+	from          map[string]any
 }
 
-// plan resolves the audience of a change from before to after.
-func (c *audCalc) plan(ctx context.Context, tx db.Tx, typ string, cat kb.Category, before, after audState, changed []string, from map[string]any) (pending, error) {
-	aud, vis, err := c.audience(ctx, tx, before, after)
-	return pending{typ: typ, c: cat, aud: aud, vis: vis, changed: changed, from: from}, err
-}
-
-// emitAll stages the events. A customer audience larger than MaxAudienceChunk is split over several events of the same transaction (the
-// envelope has a size bound and events.Audience has no all-customers form), never truncated.
+// emitAll stages one event per change. events.Audience has no all-customers or tier form, only id lists, so the events carry
+// Audience{Internal} (staff) and say in the payload whether customers could read the category before and after
+// (customer_visible_before/after, effective_audience, may_be_scoped); the sync fan-out expands that to customers (OWNER item).
 func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
 	for _, p := range evs {
-		ids := p.aud.Customers
-		for i := 0; i == 0 || i*MaxAudienceChunk < len(ids); i++ {
-			chunk := ids[min(i*MaxAudienceChunk, len(ids)):min((i+1)*MaxAudienceChunk, len(ids))]
-			if err := emitOne(ctx, tx, p, chunk, i); err != nil {
-				return err
-			}
+		if err := emitOne(ctx, tx, p); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func emitOne(ctx context.Context, tx db.Tx, p pending, chunk []uuid.UUID, i int) error {
+func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 	c := p.c
 	v := c.Version
 	ent := events.EntityRef{Type: EntityType, ID: c.ID, Key: c.Path, Version: &v}
-	body := map[string]any{"v": 1, "category": payload(c)}
+	body := map[string]any{"v": 1, "category": payload(c), "effective_audience": string(p.after),
+		"customer_visible_before": customerVisible(p.before), "customer_visible_after": customerVisible(p.after),
+		"may_be_scoped": p.after == kb.AudienceCustomers || p.before == kb.AudienceCustomers}
 	action := "update"
 	switch p.typ {
 	case evCreated:
@@ -77,14 +65,22 @@ func emitOne(ctx context.Context, tx db.Tx, p pending, chunk []uuid.UUID, i int)
 	if len(p.changed) > 0 {
 		body["changed"] = p.changed
 	}
-	ik := events.IKVersion(c.ID, c.Version) + p.via
-	if i > 0 {
-		ik += ":c" + strconv.Itoa(i)
+	from := p.from
+	if p.before != p.after {
+		from = map[string]any{}
+		for k, x := range p.from {
+			from[k] = x
+		}
+		from["effective_audience"] = string(p.before)
+	}
+	vis := "internal"
+	if customerVisible(p.before) || customerVisible(p.after) {
+		vis = "customer"
 	}
 	return events.From(tx).Emit(ctx, events.Event{
-		Type: p.typ, Entity: ent, Payload: body, UpdatedFrom: p.from, Visibility: p.vis,
-		Audience:       events.Audience{Internal: true, Customers: chunk},
-		IdempotencyKey: ik,
+		Type: p.typ, Entity: ent, Payload: body, UpdatedFrom: from, Visibility: vis,
+		Audience:       events.Audience{Internal: true},
+		IdempotencyKey: events.IKVersion(c.ID, c.Version),
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}},
 	})
 }

@@ -29,20 +29,25 @@ const sqlDropTarget = `DELETE FROM kb_slug_redirects r WHERE r.workspace_id = $1
 const sqlTier = `SELECT cu.tier_id FROM customers cu WHERE cu.workspace_id = $1 AND cu.id = $2`
 
 const sqlAncestors = `WITH RECURSIVE chain AS (
-  SELECT k.id, k.parent_id, k.audience, 1 AS lvl FROM kb_categories k WHERE k.workspace_id = $1 AND k.id = $2
+  SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL) AS hidden, 1 AS lvl
+  FROM kb_categories k WHERE k.workspace_id = $1 AND k.id = $2
   UNION ALL
-  SELECT k.id, k.parent_id, k.audience, c.lvl + 1 FROM kb_categories k JOIN chain c ON k.workspace_id = $1 AND k.id = c.parent_id WHERE c.lvl < 4)
-SELECT id, audience FROM chain ORDER BY lvl DESC`
+  SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL), c.lvl + 1
+  FROM kb_categories k JOIN chain c ON k.workspace_id = $1 AND k.id = c.parent_id WHERE c.lvl < 4)
+SELECT id, audience, hidden FROM chain ORDER BY lvl DESC`
 
-const sqlScopedAmong = `SELECT DISTINCT s.target_id FROM kb_audience_scopes s WHERE s.workspace_id = $1 AND s.target_type = 'category' AND s.target_id = ANY($2::uuid[])`
-
-// Customers that may read a category chain: every live customer that passes the scopes of each scoped customers category on it (RULE-3).
-// $2 lists only categories that have scopes; $3 is the limit (one more than the cap, so an overflow is detected, never truncated).
-const sqlCustomers = `SELECT cu.id FROM customers cu WHERE cu.workspace_id = $1 AND cu.deleted_at IS NULL
-  AND NOT EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS sc(id) WHERE NOT EXISTS (
-    SELECT 1 FROM kb_audience_scopes s WHERE s.workspace_id = $1 AND s.target_type = 'category' AND s.target_id = sc.id
-      AND ((s.scope_type = 'customer' AND s.scope_id = cu.id) OR (s.scope_type = 'tier' AND s.scope_id = cu.tier_id))))
-ORDER BY cu.id LIMIT $3`
+// One statement locks the whole affected set root to leaf (depth, id): the ancestors of the category and of the target parent ($2) and the
+// subtree of the category ($3). Publishers lock their chain root to leaf too, so no two transactions wait for each other.
+const sqlLockSet = `WITH RECURSIVE up AS (
+  SELECT k.id, k.parent_id, 1 AS lvl FROM kb_categories k WHERE k.workspace_id = $1 AND k.id = ANY($2::uuid[])
+  UNION ALL
+  SELECT k.id, k.parent_id, u.lvl + 1 FROM kb_categories k JOIN up u ON k.workspace_id = $1 AND k.id = u.parent_id WHERE u.lvl < 4),
+down AS (
+  SELECT k.id, 1 AS lvl FROM kb_categories k WHERE k.workspace_id = $1 AND k.id = $3
+  UNION ALL
+  SELECT k.id, d.lvl + 1 FROM kb_categories k JOIN down d ON k.workspace_id = $1 AND k.parent_id = d.id WHERE d.lvl < 4)
+SELECT c.id FROM kb_categories c WHERE c.workspace_id = $1 AND (c.id IN (SELECT id FROM up) OR c.id IN (SELECT id FROM down))
+ORDER BY c.depth, c.id FOR UPDATE OF c`
 
 const sqlDescendants = `SELECT ` + catCols + ` FROM kb_categories c
 WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL AND c.path LIKE $3 || '/%'

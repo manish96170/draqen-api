@@ -35,28 +35,29 @@ func (s *Service) rewrite(ctx context.Context, tx db.Tx, old, c kb.Category, cha
 	if err != nil {
 		return c, slugTaken(err, c.Slug)
 	}
-	versions, err := s.persist(ctx, tx, c, plan)
-	if err != nil {
-		return out, err
-	}
 	after, err := s.store.Ancestors(ctx, tx, c.WorkspaceID, c.ID)
 	if err != nil {
 		return out, err
 	}
-	evs, err := s.updates(ctx, tx, old, out, changed, desc, plan, versions, [2][]ChainNode{before, after})
+	evs, hit := s.affected(old, out, changed, desc, plan, [2][]ChainNode{before, after})
+	versions, err := s.persist(ctx, tx, c, plan, hit)
 	if err != nil {
 		return out, err
+	}
+	for i := 1; i < len(evs); i++ {
+		evs[i].c.Version = versions[evs[i].c.ID]
 	}
 	// Events last: the unit audits and allocates the sync id at Emit, and the lock order of data-model 02 3.1 puts domain writes before it.
 	return out, emitAll(ctx, tx, evs)
 }
 
-// persist rewrites the descendants and writes the redirects of the planned changes; it returns the new versions of the descendants.
-func (s *Service) persist(ctx context.Context, tx db.Tx, c kb.Category, plan []Change) (map[uuid.UUID]int, error) {
+// persist rewrites the path, depth and version of the descendants that moved or whose effective audience changed (the version bump keeps
+// their event idempotency keys distinct per transition) and writes the redirects of the moved ones.
+func (s *Service) persist(ctx context.Context, tx db.Tx, c kb.Category, plan, hit []Change) (map[uuid.UUID]int, error) {
 	var versions map[uuid.UUID]int
-	if len(plan) > 1 {
+	if len(hit) > 0 {
 		var err error
-		if versions, err = s.store.Rewrite(ctx, tx, c.WorkspaceID, plan[1:]); err != nil {
+		if versions, err = s.store.Rewrite(ctx, tx, c.WorkspaceID, hit); err != nil {
 			return nil, err
 		}
 	}
@@ -67,61 +68,37 @@ func (s *Service) persist(ctx context.Context, tx db.Tx, c kb.Category, plan []C
 	return versions, nil
 }
 
-// updates builds the kb_category.updated events of the category and of every descendant whose path or effective audience changed. The
-// audience of each distinct state is read once (audCalc), however many descendants share it. The state of a descendant is the state of
-// its parent chain plus itself, so one ancestor query serves the whole subtree.
-func (s *Service) updates(ctx context.Context, tx db.Tx, old, c kb.Category, changed []string, desc []kb.Category, plan []Change,
-	versions map[uuid.UUID]int, chains [2][]ChainNode) ([]pending, error) {
-	all := [][]ChainNode{chains[0], chains[1]}
-	calc, err := s.newCalc(ctx, tx, c.WorkspaceID, append(all, descNodes(desc))...)
-	if err != nil {
-		return nil, err
-	}
-	b, a := calc.state(chains[0]), calc.state(chains[1])
-	root, err := calc.plan(ctx, tx, evUpdated, c, b, a, changed, fromOf(old, changed))
-	if err != nil {
-		return nil, err
-	}
-	evs := []pending{root}
+// affected builds the events of the category and of every descendant whose path or effective audience changed, and the rewrite list of
+// those descendants. A descendant's chain is its parent's chain plus itself, so two ancestor queries serve the whole subtree and nothing
+// per descendant is retained beyond its chain.
+func (s *Service) affected(old, c kb.Category, changed []string, desc []kb.Category, plan []Change, chains [2][]ChainNode) ([]pending, []Change) {
+	b, a := effective(chains[0]), effective(chains[1])
+	evs := []pending{{typ: evUpdated, c: c, before: b, after: a, changed: changed, from: fromOf(old, changed)}}
 	moved := map[uuid.UUID]Change{}
 	for _, ch := range plan {
 		moved[ch.ID] = ch
 	}
-	chainB, chainA := map[uuid.UUID][]ChainNode{c.ID: chains[0]}, map[uuid.UUID][]ChainNode{c.ID: chains[1]}
+	cb, ca := map[uuid.UUID][]ChainNode{c.ID: chains[0]}, map[uuid.UUID][]ChainNode{c.ID: chains[1]}
+	var hit []Change
 	for _, d := range desc {
-		pb, pa := chainB[*d.ParentID], chainA[*d.ParentID]
-		chainB[d.ID] = append(append([]ChainNode{}, pb...), ChainNode{d.ID, d.Audience})
-		chainA[d.ID] = append(append([]ChainNode{}, pa...), ChainNode{d.ID, d.Audience})
-		sb, sa := calc.state(chainB[d.ID]), calc.state(chainA[d.ID])
+		cb[d.ID], ca[d.ID] = extend(cb[*d.ParentID], d), extend(ca[*d.ParentID], d)
+		sb, sa := effective(cb[d.ID]), effective(ca[d.ID])
 		ch, isMoved := moved[d.ID]
-		if !isMoved && sb.key() == sa.key() {
+		if !isMoved && sb == sa {
 			continue
 		}
 		if !isMoved {
-			ch = Change{OldPath: d.Path, NewPath: d.Path, OldDepth: d.Depth, NewDepth: d.Depth}
+			ch = Change{ID: d.ID, OldPath: d.Path, NewPath: d.Path, OldDepth: d.Depth, NewDepth: d.Depth}
 		}
 		fields := ChangedFields(ch)
-		if sb.key() != sa.key() {
+		if sb != sa {
 			fields = append(fields, "audience")
 		}
 		d.Path, d.Depth = ch.NewPath, ch.NewDepth
-		d.Version = versions[d.ID]
-		p, err := calc.plan(ctx, tx, evUpdated, d, sb, sa, fields, map[string]any{"path": ch.OldPath, "depth": ch.OldDepth})
-		if err != nil {
-			return nil, err
-		}
-		p.via = ":d"
-		evs = append(evs, p)
+		evs = append(evs, pending{typ: evUpdated, c: d, before: sb, after: sa, changed: fields, from: map[string]any{"path": ch.OldPath, "depth": ch.OldDepth}})
+		hit = append(hit, ch)
 	}
-	return evs, nil
-}
-
-func descNodes(desc []kb.Category) []ChainNode {
-	out := make([]ChainNode, len(desc))
-	for i, d := range desc {
-		out[i] = ChainNode{d.ID, d.Audience}
-	}
-	return out
+	return evs, hit
 }
 
 func fromOf(old kb.Category, changed []string) map[string]any {

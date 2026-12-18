@@ -98,23 +98,6 @@ func (PgStore) Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (
 	return t, err
 }
 
-func (PgStore) CustomerIDs(ctx context.Context, q db.Querier, ws uuid.UUID, scoped []uuid.UUID, limit int) ([]uuid.UUID, error) {
-	rows, err := q.Query(ctx, sqlCustomers, ws, scoped, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []uuid.UUID
-	for rows.Next() {
-		var c uuid.UUID
-		if err = rows.Scan(&c); err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
-}
-
 // Ancestors returns the category with id and its ancestors, root first.
 func (PgStore) Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([]ChainNode, error) {
 	rows, err := q.Query(ctx, sqlAncestors, ws, id)
@@ -126,7 +109,7 @@ func (PgStore) Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([
 	for rows.Next() {
 		var n ChainNode
 		var a string
-		if err = rows.Scan(&n.ID, &a); err != nil {
+		if err = rows.Scan(&n.ID, &a, &n.Hidden); err != nil {
 			return nil, err
 		}
 		n.Audience = kb.Audience(a)
@@ -135,20 +118,16 @@ func (PgStore) Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([
 	return out, rows.Err()
 }
 
-// ScopedAmong returns which of the categories have audience scopes.
-func (PgStore) ScopedAmong(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
-	rows, err := q.Query(ctx, sqlScopedAmong, ws, ids)
+// LockSet locks the ancestors of id and of target (nil for a root) and the subtree of id in one statement, root to leaf.
+func (PgStore) LockSet(ctx context.Context, q db.Querier, ws, id uuid.UUID, target *uuid.UUID) error {
+	ids := []uuid.UUID{id}
+	if target != nil {
+		ids = append(ids, *target)
+	}
+	rows, err := q.Query(ctx, sqlLockSet, ws, ids, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	defer rows.Close()
-	out := map[uuid.UUID]bool{}
-	for rows.Next() {
-		var id uuid.UUID
-		if err = rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
+	rows.Close()
+	return rows.Err()
 }

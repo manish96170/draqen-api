@@ -98,13 +98,5 @@ func (s *Service) emitCreated(ctx context.Context, tx db.Tx, c kb.Category) erro
 	if err != nil {
 		return err
 	}
-	calc, err := s.newCalc(ctx, tx, c.WorkspaceID, chain)
-	if err != nil {
-		return err
-	}
-	p, err := calc.plan(ctx, tx, evCreated, c, audState{}, calc.state(chain), nil, nil)
-	if err != nil {
-		return err
-	}
-	return emitAll(ctx, tx, []pending{p})
+	return emitAll(ctx, tx, []pending{{typ: evCreated, c: c, after: effective(chain)}})
 }

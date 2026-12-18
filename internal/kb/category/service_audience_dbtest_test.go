@@ -27,69 +27,73 @@ func (r *rig) createAs(t *testing.T, ws uuid.UUID, name string, aud kb.Audience,
 	return c
 }
 
-func (r *rig) all(t *testing.T, ws uuid.UUID, typ string) (n int, ids map[string]bool, vis map[string]bool) {
-	ids, vis = map[string]bool{}, map[string]bool{}
+func (r *rig) summary(t *testing.T, ws uuid.UUID, typ string) (n int, anyBefore, anyAfter, customerVis bool) {
+	t.Helper()
 	for _, e := range r.envelopes(t, ws, typ) {
 		n++
-		vis[e.Visibility] = true
-		for _, c := range e.Audience.Customers {
-			ids[c] = true
-		}
+		anyBefore = anyBefore || e.Payload.Before
+		anyAfter = anyAfter || e.Payload.After
+		customerVis = customerVis || e.Visibility == "customer"
 	}
-	return n, ids, vis
+	return
 }
 
 func TestPublicChildUnderInternalParentIsStaffOnly(t *testing.T) {
 	ws := wsID("eff")
 	r := newRig(t, ws)
-	r.customers(t, ws, 3)
 	p := r.createAs(t, ws, "Staff", kb.AudienceInternal, nil)
 	r.createAs(t, ws, "Kid", kb.AudiencePublic, &p.ID)
-	n, ids, vis := r.all(t, ws, "kb_category.created")
-	if n != 2 || len(ids) != 0 || vis["customer"] {
-		t.Fatalf("events %d customers %d visibility %v: the effective audience is internal", n, len(ids), vis)
+	n, _, after, vis := r.summary(t, ws, "kb_category.created")
+	if n != 2 || after || vis {
+		t.Fatalf("events %d customer-visible %v/%v: the effective audience is internal", n, after, vis)
 	}
 }
 
-func TestMoveOutOfInternalParentNotifiesCustomers(t *testing.T) {
+func TestArchivedAncestorHidesTheChildFromCustomers(t *testing.T) {
+	ws := wsID("effarch")
+	r := newRig(t, ws)
+	p := r.create(t, ws, "Open", nil)
+	r.tdb.OwnerExec(t, "SELECT set_config('app.workspace_id', '"+ws.String()+"', false); UPDATE kb_categories SET archived_at = now() WHERE id = '"+p.ID.String()+"';")
+	r.createAs(t, ws, "Kid", kb.AudiencePublic, &p.ID)
+	evs := r.envelopes(t, ws, "kb_category.created")
+	if last := evs[len(evs)-1]; last.Payload.After || last.Payload.Effective != "internal" || last.Visibility != "internal" {
+		t.Fatalf("a category below an archived one is internal, as the visibility predicate reads it: %+v", last)
+	}
+}
+
+func TestMoveOutOfInternalParentSaysCustomersGainAccess(t *testing.T) {
 	ws := wsID("effmove")
 	r := newRig(t, ws)
-	r.customers(t, ws, 3)
 	p := r.createAs(t, ws, "Staff", kb.AudienceInternal, nil)
 	k := r.createAs(t, ws, "Kid", kb.AudiencePublic, &p.ID)
 	if _, err := r.svc.Move(r.ctx, actor(ws), category.MoveInput{ID: k.ID, Parent: category.Some[*uuid.UUID](nil)}); err != nil {
 		t.Fatal(err)
 	}
-	_, ids, vis := r.all(t, ws, "kb_category.updated")
-	if len(ids) != 3 || !vis["customer"] {
-		t.Fatalf("customers that gain access must be told: %d %v", len(ids), vis)
+	if _, before, after, vis := r.summary(t, ws, "kb_category.updated"); before || !after || !vis {
+		t.Fatalf("before %v after %v visibility %v", before, after, vis)
 	}
 }
 
-func TestNarrowingAnAncestorInvalidatesDescendants(t *testing.T) {
+func TestNarrowingAnAncestorInvalidatesDescendantsWithDistinctKeys(t *testing.T) {
 	ws := wsID("effnarrow")
 	r := newRig(t, ws)
-	r.customers(t, ws, 3)
 	p := r.create(t, ws, "Open", nil)
-	k := r.create(t, ws, "Kid", &p.ID)
-	g := r.create(t, ws, "Grand", &k.ID)
-	in := kb.AudienceInternal
-	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: p.ID, ExpectedVersion: 1, Audience: &in}); err != nil {
+	r.create(t, ws, "Kid", &p.ID)
+	toInternal, toPublic := kb.AudienceInternal, kb.AudiencePublic
+	for i, a := range []*kb.Audience{&toInternal, &toPublic, &toInternal} {
+		if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: p.ID, ExpectedVersion: i + 1, Audience: a}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cn := r.tdb.OwnerConn(t)
+	if _, err := cn.Exec(bg, `SELECT set_config('app.workspace_id', $1, false)`, ws.String()); err != nil {
 		t.Fatal(err)
 	}
-	n, ids, _ := r.all(t, ws, "kb_category.updated")
-	if n != 3 || len(ids) != 3 {
-		t.Fatalf("updated events %d (want the category, its child %s and grandchild %s), customers %d", n, k.ID, g.ID, len(ids))
+	var n, d int
+	if err := cn.QueryRow(bg, `SELECT count(*), count(DISTINCT idempotency_key) FROM outbox WHERE workspace_id = $1 AND type = 'kb_category.updated'`, ws).Scan(&n, &d); err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestLargeAudienceIsChunkedNotTruncated(t *testing.T) {
-	ws := wsID("big")
-	r := newRig(t, ws)
-	r.customers(t, ws, 5600)
-	r.create(t, ws, "Everyone", nil)
-	n, ids, _ := r.all(t, ws, "kb_category.created")
-	if n != 6 || len(ids) != 5600 {
-		t.Fatalf("events %d customers %d, want 6 chunks and every customer", n, len(ids))
+	if n != 6 || d != 6 {
+		t.Fatalf("updated events %d, distinct idempotency keys %d: three audience changes of the parent must give the child three distinct events", n, d)
 	}
 }
