@@ -80,10 +80,13 @@ func apply(old kb.Category, in UpdateInput) (kb.Category, []string) {
 // or internal, internal -> internal). The row is locked, so no article is published under it between the count and the write.
 func (s *Service) checkNarrowing(ctx context.Context, tx db.Tx, old kb.Category, next kb.Audience) error {
 	var wider []string
-	switch {
-	case next == old.Audience || next == kb.AudiencePublic:
+	if next == old.Audience {
 		return nil
-	case next == kb.AudienceCustomers:
+	}
+	switch next {
+	case kb.AudiencePublic:
+		return nil
+	case kb.AudienceCustomers:
 		wider = []string{string(kb.AudiencePublic)}
 	default:
 		wider = []string{string(kb.AudiencePublic), string(kb.AudienceCustomers)}
