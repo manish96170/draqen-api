@@ -61,11 +61,11 @@ func TestRenameIntoTakenPathGetsSuffixAndNoSelfRedirect(t *testing.T) {
 	ws := wsID("rename-taken")
 	r := newRig(t, ws)
 	a, b := r.create(t, ws, "Alpha", nil), r.create(t, ws, "Beta", nil)
-	out, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: b.ID, Slug: ptr("alpha")})
+	out, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: b.ID, ExpectedVersion: 1, Slug: ptr("alpha")})
 	if err != nil || out.Path != "alpha-2" || out.Slug != "alpha-2" {
 		t.Fatalf("rename onto a taken path: %+v %v", out, err)
 	}
-	same, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, Slug: ptr("alpha")})
+	same, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, ExpectedVersion: 1, Slug: ptr("alpha")})
 	if err != nil || same.Version != 1 {
 		t.Fatalf("a no-op rename must not write: %+v %v", same, err)
 	}
@@ -81,10 +81,10 @@ func TestRenameBackDropsRedirectOfTheLivePath(t *testing.T) {
 	ws := wsID("rename-back")
 	r := newRig(t, ws)
 	a := r.create(t, ws, "Alpha", nil)
-	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, Slug: ptr("omega")}); err != nil {
+	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, ExpectedVersion: 1, Slug: ptr("omega")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, Slug: ptr("alpha")}); err != nil {
+	if _, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: a.ID, ExpectedVersion: 2, Slug: ptr("alpha")}); err != nil {
 		t.Fatal(err)
 	}
 	if r.redirect(t, ws, "alpha") != uuid.Nil || r.redirect(t, ws, "omega") != a.ID {

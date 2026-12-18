@@ -41,7 +41,7 @@ func TestValidateUpdate(t *testing.T) {
 	if category.ValidateUpdate(category.UpdateInput{Slug: &bad}) == nil || category.ValidateUpdate(category.UpdateInput{Name: &empty}) == nil {
 		t.Error("invalid patch accepted")
 	}
-	if err := category.ValidateUpdate(category.UpdateInput{Slug: &ok, Icon: category.Some[*string](nil)}); err != nil {
+	if err := category.ValidateUpdate(category.UpdateInput{ExpectedVersion: 1, Slug: &ok, Icon: category.Some[*string](nil)}); err != nil {
 		t.Errorf("valid patch refused: %v", err)
 	}
 }

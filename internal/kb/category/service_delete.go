@@ -36,6 +36,9 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 			return err
 		}
 		c.DeletedAt = &now
-		return emit(ctx, tx, evDeleted, c, nil, nil)
+		if err = s.store.DropTargetRedirects(ctx, tx, ws, c.ID); err != nil {
+			return err
+		}
+		return s.emit(ctx, tx, evDeleted, c, c.Audience, nil, nil)
 	})
 }

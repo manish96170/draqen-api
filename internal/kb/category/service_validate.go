@@ -66,6 +66,9 @@ func ValidateCreate(in CreateInput) (CreateInput, error) {
 // ValidateUpdate checks the fields an UpdateInput carries.
 func ValidateUpdate(in UpdateInput) error {
 	var f fields
+	if in.ExpectedVersion <= 0 {
+		f.add("expected_version", "required", "Required.")
+	}
 	if in.Name != nil {
 		f.text("name", strings.TrimSpace(*in.Name), 1, kb.MaxNameLen)
 	}

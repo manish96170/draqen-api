@@ -14,9 +14,27 @@ const (
 	sqlGetLock         = `SELECT ` + catCols + ` FROM kb_categories c WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL FOR UPDATE OF c`
 )
 
-// $3 is the base path; the pattern matches base and base-2, base-3 ... of the same level, live rows only.
-const sqlPathsLike = `SELECT c.path FROM kb_categories c
-WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL AND (c.path = $3 OR c.path LIKE $3 || '-%')`
+// $3 holds the exact candidate paths the suffix helper can produce; $4 is the category that is being written (its own row never counts).
+const sqlPathsAmong = `SELECT c.path FROM kb_categories c
+WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL AND c.id <> $4 AND c.path = ANY($3::text[])`
+
+const sqlArticleSlug = `SELECT EXISTS (SELECT 1 FROM kb_articles a WHERE a.workspace_id = $1 AND a.language = $2 AND a.category_id = $3
+  AND a.deleted_at IS NULL AND lower(a.slug) = lower($4))`
+
+const sqlWider = `SELECT count(*) FROM kb_articles a WHERE a.workspace_id = $1 AND a.category_id = $2 AND a.deleted_at IS NULL
+  AND a.status = 'published' AND a.audience = ANY($3::text[])`
+
+const sqlDropTarget = `DELETE FROM kb_slug_redirects r WHERE r.workspace_id = $1 AND r.target_type = 'category' AND r.target_id = $2`
+
+const sqlTier = `SELECT cu.tier_id FROM customers cu WHERE cu.workspace_id = $1 AND cu.id = $2`
+
+// Customers that may read the category: all live customers, narrowed by the category scopes when the audience is customers (RULE-3).
+const sqlCustomers = `SELECT cu.id FROM customers cu WHERE cu.workspace_id = $1 AND cu.deleted_at IS NULL
+  AND ($3::boolean = false
+    OR NOT EXISTS (SELECT 1 FROM kb_audience_scopes s WHERE s.workspace_id = $1 AND s.target_type = 'category' AND s.target_id = $2)
+    OR EXISTS (SELECT 1 FROM kb_audience_scopes s WHERE s.workspace_id = $1 AND s.target_type = 'category' AND s.target_id = $2
+      AND ((s.scope_type = 'customer' AND s.scope_id = cu.id) OR (s.scope_type = 'tier' AND s.scope_id = cu.tier_id))))
+ORDER BY cu.id LIMIT 20000`
 
 const sqlDescendants = `SELECT ` + catCols + ` FROM kb_categories c
 WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL AND c.path LIKE $3 || '/%'
@@ -41,6 +59,7 @@ WHERE c.workspace_id = $1 AND c.id = v.id RETURNING c.id, c.version`
 
 const sqlRedirectUpsert = `INSERT INTO kb_slug_redirects (workspace_id, language, old_path, target_type, target_id)
 SELECT $1, $2, v.old_path, 'category', v.id FROM unnest($3::text[], $4::uuid[]) AS v(old_path, id)
+WHERE NOT EXISTS (SELECT 1 FROM kb_categories k WHERE k.workspace_id = $1 AND k.language = $2 AND k.path = v.old_path AND k.deleted_at IS NULL)
 ON CONFLICT (workspace_id, language, old_path) DO UPDATE SET target_type = 'category', target_id = excluded.target_id, created_at = now()`
 
 const sqlRedirectDrop = `DELETE FROM kb_slug_redirects r WHERE r.workspace_id = $1 AND r.language = $2 AND r.old_path = ANY($3::text[])`

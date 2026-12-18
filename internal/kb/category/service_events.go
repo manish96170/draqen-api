@@ -26,12 +26,17 @@ func payload(c kb.Category) map[string]any {
 }
 
 // emit stages one catalogue event of the category in the transaction of tx (outbox, change_log and sync id come with the unit).
-// changed names the columns an update touched; from carries their previous values (`updated_from`, F13 5.1).
-func emit(ctx context.Context, tx db.Tx, typ string, c kb.Category, changed []string, from map[string]any) error {
+// changed names the columns an update touched; from carries their previous values (`updated_from`, F13 5.1); old is the audience before
+// the change, so readers that lose access get the invalidation too.
+func (s *Service) emit(ctx context.Context, tx db.Tx, typ string, c kb.Category, old kb.Audience, changed []string, from map[string]any) error {
+	aud, vis, err := s.audienceOf(ctx, tx, c, old)
+	if err != nil {
+		return err
+	}
 	v := c.Version
 	ent := events.EntityRef{Type: EntityType, ID: c.ID, Key: c.Path, Version: &v}
 	p := map[string]any{"v": 1, "category": payload(c)}
-	action, vis := "update", "customer"
+	action := "update"
 	switch typ {
 	case evCreated:
 		action = "create"
@@ -42,11 +47,8 @@ func emit(ctx context.Context, tx db.Tx, typ string, c kb.Category, changed []st
 	if len(changed) > 0 {
 		p["changed"] = changed
 	}
-	if c.Audience == kb.AudienceInternal {
-		vis = "internal"
-	}
 	return events.From(tx).Emit(ctx, events.Event{
-		Type: typ, Entity: ent, Payload: p, UpdatedFrom: from, Visibility: vis, Audience: events.Audience{Internal: true},
+		Type: typ, Entity: ent, Payload: p, UpdatedFrom: from, Visibility: vis, Audience: aud,
 		IdempotencyKey: events.IKVersion(c.ID, c.Version),
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}},
 	})

@@ -117,7 +117,7 @@ func TestCreateRLSIsolatesWorkspaces(t *testing.T) {
 	if ca.Path != "shared" || cb.Path != "shared" {
 		t.Fatalf("the same path may live in two workspaces: %q %q", ca.Path, cb.Path)
 	}
-	if _, err := r.svc.Update(r.ctx, actor(b), category.UpdateInput{ID: ca.ID, Name: ptr("x")}); code(err) != "not_found" {
+	if _, err := r.svc.Update(r.ctx, actor(b), category.UpdateInput{ID: ca.ID, ExpectedVersion: 1, Name: ptr("x")}); code(err) != "not_found" {
 		t.Fatalf("workspace B reached a category of A: %v", err)
 	}
 	if got := r.count(t, b, `SELECT count(*) FROM kb_categories WHERE id = $1`, ca.ID); got != 0 {

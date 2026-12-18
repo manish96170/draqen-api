@@ -11,8 +11,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-func (PgStore) PathsLike(ctx context.Context, q db.Querier, ws uuid.UUID, language, base string) (map[string]bool, error) {
-	rows, err := q.Query(ctx, sqlPathsLike, ws, language, base)
+func (PgStore) PathsAmong(ctx context.Context, q db.Querier, ws uuid.UUID, language string, cands []string, self uuid.UUID) (map[string]bool, error) {
+	rows, err := q.Query(ctx, sqlPathsAmong, ws, language, cands, self)
 	if err != nil {
 		return nil, err
 	}
@@ -91,5 +91,17 @@ func (PgStore) Redirect(ctx context.Context, q db.Querier, ws uuid.UUID, languag
 		return err
 	}
 	_, err := q.Exec(ctx, sqlRedirectUpsert, ws, language, paths, ids)
+	return err
+}
+
+// DropRedirects removes the redirects that start at a path that is live (a live path always wins).
+func (PgStore) DropRedirects(ctx context.Context, q db.Querier, ws uuid.UUID, language string, paths []string) error {
+	_, err := q.Exec(ctx, sqlRedirectDrop, ws, language, paths)
+	return err
+}
+
+// DropTargetRedirects removes the redirects that point at a deleted category.
+func (PgStore) DropTargetRedirects(ctx context.Context, q db.Querier, ws, id uuid.UUID) error {
+	_, err := q.Exec(ctx, sqlDropTarget, ws, id)
 	return err
 }

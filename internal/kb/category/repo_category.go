@@ -79,3 +79,38 @@ func (PgStore) SoftDelete(ctx context.Context, q db.Querier, ws, id uuid.UUID, a
 	err = q.QueryRow(ctx, sqlSoftDelete, ws, id, at).Scan(&v)
 	return v, missing(err)
 }
+
+func (PgStore) ArticleSlugTaken(ctx context.Context, q db.Querier, ws uuid.UUID, language string, category uuid.UUID, slug string) (b bool, err error) {
+	err = q.QueryRow(ctx, sqlArticleSlug, ws, language, category, slug).Scan(&b)
+	return b, err
+}
+
+func (PgStore) WiderArticles(ctx context.Context, q db.Querier, ws, id uuid.UUID, audiences []string) (n int, err error) {
+	err = q.QueryRow(ctx, sqlWider, ws, id, audiences).Scan(&n)
+	return n, err
+}
+
+func (PgStore) Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (t *uuid.UUID, err error) {
+	err = q.QueryRow(ctx, sqlTier, ws, customer).Scan(&t)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return t, err
+}
+
+func (PgStore) CustomerIDs(ctx context.Context, q db.Querier, ws, id uuid.UUID, scoped bool) ([]uuid.UUID, error) {
+	rows, err := q.Query(ctx, sqlCustomers, ws, id, scoped)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uuid.UUID
+	for rows.Next() {
+		var c uuid.UUID
+		if err = rows.Scan(&c); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

@@ -21,7 +21,7 @@ type API interface {
 	Update(ctx context.Context, actor reqctx.Actor, in UpdateInput) (kb.Category, error)
 	Move(ctx context.Context, actor reqctx.Actor, in MoveInput) (kb.Category, error)
 	Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput) error
-	List(ctx context.Context, actor reqctx.Actor, v visibility.Viewer, q ListQuery) ([]kb.Category, error)
+	List(ctx context.Context, actor reqctx.Actor, q ListQuery) ([]kb.Category, error)
 }
 
 var _ API = (*Service)(nil)
@@ -34,8 +34,17 @@ type Store interface {
 	Peek(ctx context.Context, q db.Querier, ws, id uuid.UUID) (string, error)
 	LockPaths(ctx context.Context, q db.Querier, ws uuid.UUID, language string) error
 	GetForUpdate(ctx context.Context, q db.Querier, ws, id uuid.UUID) (kb.Category, error)
-	// PathsLike returns the live paths equal to base or starting with base and a hyphen.
-	PathsLike(ctx context.Context, q db.Querier, ws uuid.UUID, language, base string) (map[string]bool, error)
+	// PathsAmong returns which of the exact candidate paths are live for another category than self.
+	PathsAmong(ctx context.Context, q db.Querier, ws uuid.UUID, language string, cands []string, self uuid.UUID) (map[string]bool, error)
+	// ArticleSlugTaken reports a live article of the category (same language) with that slug (RULE-14: the URL of an article and a child category).
+	ArticleSlugTaken(ctx context.Context, q db.Querier, ws uuid.UUID, language string, category uuid.UUID, slug string) (bool, error)
+	// WiderArticles counts live published articles of the category whose audience is one of audiences (RULE-4).
+	WiderArticles(ctx context.Context, q db.Querier, ws, id uuid.UUID, audiences []string) (int, error)
+	DropRedirects(ctx context.Context, q db.Querier, ws uuid.UUID, language string, paths []string) error
+	DropTargetRedirects(ctx context.Context, q db.Querier, ws, id uuid.UUID) error
+	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)
+	// CustomerIDs lists the customers that may read the category (event audience); scoped applies the category scopes.
+	CustomerIDs(ctx context.Context, q db.Querier, ws, id uuid.UUID, scoped bool) ([]uuid.UUID, error)
 	// Descendants locks and returns the live categories below path, shallowest first.
 	Descendants(ctx context.Context, q db.Querier, ws uuid.UUID, language, path string) ([]kb.Category, error)
 	Siblings(ctx context.Context, q db.Querier, ws uuid.UUID, language string, parent *uuid.UUID, except uuid.UUID) ([]Sibling, error)

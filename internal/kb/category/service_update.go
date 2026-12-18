@@ -37,6 +37,9 @@ func (s *Service) update(ctx context.Context, tx db.Tx, ws uuid.UUID, in UpdateI
 	if len(changed) == 0 {
 		return old, nil
 	}
+	if err = s.checkNarrowing(ctx, tx, old, c.Audience); err != nil {
+		return old, err
+	}
 	if c.Slug != old.Slug {
 		parentPath, parentDepth := ParentPath(old.Path), old.Depth-1
 		if err = s.place(ctx, tx, &c, parentPath, parentDepth, c.Slug); err != nil {
@@ -71,4 +74,26 @@ func apply(old kb.Category, in UpdateInput) (kb.Category, []string) {
 		changed = append(changed, "audience")
 	}
 	return c, changed
+}
+
+// checkNarrowing is RULE-4: a category may not become narrower than its published articles (public -> any article, customers -> customers
+// or internal, internal -> internal). The row is locked, so no article is published under it between the count and the write.
+func (s *Service) checkNarrowing(ctx context.Context, tx db.Tx, old kb.Category, next kb.Audience) error {
+	var wider []string
+	switch {
+	case next == old.Audience || next == kb.AudiencePublic:
+		return nil
+	case next == kb.AudienceCustomers:
+		wider = []string{string(kb.AudiencePublic)}
+	default:
+		wider = []string{string(kb.AudiencePublic), string(kb.AudienceCustomers)}
+	}
+	n, err := s.store.WiderArticles(ctx, tx, old.WorkspaceID, old.ID, wider)
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return AudienceNarrower(n)
+	}
+	return nil
 }

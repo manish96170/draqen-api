@@ -37,19 +37,20 @@ func (s *Service) rewrite(ctx context.Context, tx db.Tx, old, c kb.Category, cha
 			return out, err
 		}
 	}
-	if paths, ids := RedirectRows(plan); len(paths) > 0 {
+	if len(plan) > 0 {
+		paths, ids := RedirectRows(plan)
 		if err = s.store.Redirect(ctx, tx, c.WorkspaceID, c.Language, paths, ids, NewPaths(plan)); err != nil {
 			return out, err
 		}
 	}
 	// Events last: the unit audits and allocates the sync id at Emit, and the lock order of data-model 02 3.1 puts domain writes before it.
-	if err = emit(ctx, tx, evUpdated, out, changed, fromOf(old, changed)); err != nil {
+	if err = s.emit(ctx, tx, evUpdated, out, old.Audience, changed, fromOf(old, changed)); err != nil {
 		return out, err
 	}
-	return out, emitDescendants(ctx, tx, desc, plan, versions)
+	return out, s.emitDescendants(ctx, tx, desc, plan, versions)
 }
 
-func emitDescendants(ctx context.Context, tx db.Tx, desc []kb.Category, plan []Change, versions map[uuid.UUID]int) error {
+func (s *Service) emitDescendants(ctx context.Context, tx db.Tx, desc []kb.Category, plan []Change, versions map[uuid.UUID]int) error {
 	byID := make(map[uuid.UUID]kb.Category, len(desc))
 	for _, d := range desc {
 		byID[d.ID] = d
@@ -60,7 +61,7 @@ func emitDescendants(ctx context.Context, tx db.Tx, desc []kb.Category, plan []C
 			continue
 		}
 		d.Path, d.Depth, d.Version = ch.NewPath, ch.NewDepth, versions[ch.ID]
-		if err := emit(ctx, tx, evUpdated, d, ChangedFields(ch), map[string]any{"path": ch.OldPath, "depth": ch.OldDepth}); err != nil {
+		if err := s.emit(ctx, tx, evUpdated, d, d.Audience, ChangedFields(ch), map[string]any{"path": ch.OldPath, "depth": ch.OldDepth}); err != nil {
 			return err
 		}
 	}

@@ -38,16 +38,20 @@ func wsOf(actor reqctx.Actor) (uuid.UUID, error) {
 	return actor.WorkspaceID, nil
 }
 
-// write authorizes the actor for kb.category.manage and runs fn in a tenant transaction of its workspace.
+// write runs fn in a tenant transaction of the actor (installed in ctx, so events and audit carry the authenticated actor, not a system
+// actor). kb.category.manage is checked inside the transaction, where the authorizer reads its epochs.
 func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx context.Context, tx db.Tx, ws uuid.UUID) error) error {
-	if err := s.authz.Require(ctx, actor, AtomManage, authz.Scope{}, false); err != nil {
-		return err
-	}
 	ws, err := wsOf(actor)
 	if err != nil {
 		return err
 	}
-	return s.db.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) error { return fn(ctx, tx, ws) })
+	ctx = reqctx.WithActor(ctx, actor)
+	return s.db.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
+		if err := s.authz.Require(ctx, actor, AtomManage, authz.Scope{}, false); err != nil {
+			return err
+		}
+		return fn(ctx, tx, ws)
+	})
 }
 
 // lock takes the path lock of the category's (workspace, language) and then the row lock; the order is the same in every writer.
@@ -63,7 +67,10 @@ func (s *Service) lock(ctx context.Context, tx db.Tx, ws, id uuid.UUID) (kb.Cate
 }
 
 func checkVersion(c kb.Category, expected int) error {
-	if expected > 0 && expected != c.Version {
+	switch {
+	case expected < 0:
+		return fieldErr("expected_version", "invalid", "Must not be negative.")
+	case expected > 0 && expected != c.Version:
 		return kb.VersionConflict(c)
 	}
 	return nil
@@ -80,15 +87,47 @@ func (s *Service) place(ctx context.Context, tx db.Tx, c *kb.Category, parentPat
 		return kb.SlugReserved("slug", slug)
 	}
 	base := JoinPath(parentPath, slug)
-	seen, err := s.store.PathsLike(ctx, tx, c.WorkspaceID, c.Language, base)
+	seen, err := s.store.PathsAmong(ctx, tx, c.WorkspaceID, c.Language, candidates(base), c.ID)
 	if err != nil {
 		return err
 	}
-	free, ok := kb.NextFreePath(base, func(p string) bool { return seen[p] && p != c.Path }, 0)
+	free, ok := kb.NextFreePath(base, func(p string) bool { return seen[p] }, MaxSuffix)
 	if !ok {
 		return kb.SlugTaken(slug)
 	}
-	c.Slug, c.Path, c.Depth = LastSegment(free), free, depth
+	last := LastSegment(free)
+	if err = s.articleFree(ctx, tx, *c, slug, last); err != nil {
+		return err
+	}
+	c.Slug, c.Path, c.Depth = last, free, depth
+	return nil
+}
+
+// candidates are the exact paths NextFreePath can ask about (the suffix shortens a long last segment), so the lookup sees every one.
+func candidates(base string) []string {
+	out := []string{base}
+	for n := 2; n <= MaxSuffix+1; n++ {
+		if p, ok := kb.WithPathSuffix(base, n); ok {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// articleFree is RULE-14: a child category may not share its slug with a live article of the parent category (one URL, two targets).
+func (s *Service) articleFree(ctx context.Context, tx db.Tx, c kb.Category, wanted, last string) error {
+	if c.ParentID == nil {
+		return nil
+	}
+	for _, sl := range []string{wanted, last} {
+		taken, err := s.store.ArticleSlugTaken(ctx, tx, c.WorkspaceID, c.Language, *c.ParentID, sl)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return kb.SlugTaken(sl)
+		}
+	}
 	return nil
 }
 

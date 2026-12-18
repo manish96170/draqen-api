@@ -3,13 +3,10 @@
 package category_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/kb/category"
-	"github.com/manish96170/draqen-api/internal/kb/visibility"
-	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -47,7 +44,7 @@ VALUES ('00000000-0000-4000-8000-0000000000a2', '`+ws.String()+`', '`+kid.ID.Str
 	}
 }
 
-func TestListReturnsOnlyWhatTheViewerMayRead(t *testing.T) {
+func TestListViewerIsDerivedFromTheActor(t *testing.T) {
 	ws := wsID("list")
 	r := newRig(t, ws)
 	pub := r.create(t, ws, "Pages", nil)
@@ -55,13 +52,9 @@ func TestListReturnsOnlyWhatTheViewerMayRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.create(t, ws, "Kid", &pub.ID)
-	names := func(v visibility.Viewer, q category.ListQuery) (out []string) {
-		var rows []kb.Category
-		var err error
-		if err = r.h.Read(reqctx.WithActor(r.ctx, actor(ws)), func(ctx context.Context, tx db.Querier) error {
-			rows, err = category.PgStore{}.List(ctx, tx, ws, v, q)
-			return err
-		}); err != nil {
+	paths := func(a reqctx.Actor, q category.ListQuery) (out []string) {
+		rows, err := r.svc.List(r.ctx, a, q)
+		if err != nil {
 			t.Fatal(err)
 		}
 		for _, c := range rows {
@@ -69,21 +62,30 @@ func TestListReturnsOnlyWhatTheViewerMayRead(t *testing.T) {
 		}
 		return out
 	}
-	staff := visibility.Viewer{MemberType: visibility.MemberInternal, CanReadInternal: true}
-	if got := names(staff, category.ListQuery{}); len(got) != 3 {
+	staff := actor(ws)
+	customer := reqctx.Actor{WorkspaceID: ws, UserID: staff.UserID, ActorID: staff.UserID, MemberType: "customer", ActorType: "user", CustomerID: wsID("cust")}
+	guest := reqctx.Actor{WorkspaceID: ws, UserID: staff.UserID, ActorID: staff.UserID, MemberType: "guest", ActorType: "user"}
+	if got := paths(staff, category.ListQuery{}); len(got) != 3 {
 		t.Fatalf("staff sees %v", got)
 	}
-	if got := names(visibility.Anonymous("en"), category.ListQuery{}); len(got) != 2 || got[0] != "pages" {
-		t.Fatalf("anonymous sees %v", got)
+	if got := paths(customer, category.ListQuery{}); len(got) != 2 || got[0] != "pages" {
+		t.Fatalf("a customer actor must never see internal categories: %v", got)
 	}
-	if got := names(staff, category.ListQuery{Audience: kb.AudienceInternal}); len(got) != 1 || got[0] != "staff" {
+	if got := paths(guest, category.ListQuery{}); len(got) != 2 {
+		t.Fatalf("guest sees %v", got)
+	}
+	if got := paths(staff, category.ListQuery{Audience: kb.AudienceInternal}); len(got) != 1 || got[0] != "staff" {
 		t.Fatalf("audience filter %v", got)
 	}
-	if got := names(staff, category.ListQuery{ExcludeEmpty: true}); len(got) != 0 {
+	if got := paths(staff, category.ListQuery{ExcludeEmpty: true}); len(got) != 0 {
 		t.Fatalf("include_empty=false %v", got)
 	}
-	got, err := r.svc.List(reqctx.WithActor(r.ctx, actor(ws)), actor(ws), staff, category.ListQuery{Language: "en"})
-	if err != nil || len(got) != 3 {
-		t.Fatalf("service list %v %v", got, err)
+	r.auth.DenyAtoms(category.AtomReadInternal)
+	if got := paths(staff, category.ListQuery{}); len(got) != 2 {
+		t.Fatalf("an internal member without kb.read.internal sees %v", got)
+	}
+	r.auth.DenyAtoms(category.AtomRead)
+	if _, err := r.svc.List(r.ctx, staff, category.ListQuery{}); err == nil {
+		t.Fatal("list without kb.read accepted")
 	}
 }

@@ -19,7 +19,8 @@ const (
 	MaxPathRetries     = 3   // retries after a unique violation on the path index, then SlugTaken
 	MaxListNodes       = 500 // the list is the whole tree the viewer may see (contract: not paginated, max 500)
 	MaxIconLen         = 40
-	MaxExplicitSlugLen = 60 // KbCategoryCreate.slug maxLength
+	MaxSuffix          = 200 // highest -N tried on a path collision
+	MaxExplicitSlugLen = 60  // KbCategoryCreate.slug maxLength
 )
 
 // Field is a patch value that tells "absent" from "null": Set is false when the client did not send the key.

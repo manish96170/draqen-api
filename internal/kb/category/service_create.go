@@ -84,7 +84,10 @@ func (s *Service) insertFree(ctx context.Context, tx db.Tx, c kb.Category, paren
 			return c, slugTaken(err, slug)
 		}
 		if inserted {
-			return out, emit(ctx, tx, evCreated, out, nil, nil)
+			if err = s.store.DropRedirects(ctx, tx, out.WorkspaceID, out.Language, []string{out.Path}); err != nil {
+				return out, err
+			}
+			return out, s.emit(ctx, tx, evCreated, out, out.Audience, nil, nil)
 		}
 	}
 	return c, kb.SlugTaken(slug)

@@ -18,7 +18,7 @@ type staleStore struct {
 	probes int
 }
 
-func (s *staleStore) PathsLike(context.Context, db.Querier, uuid.UUID, string, string) (map[string]bool, error) {
+func (s *staleStore) PathsAmong(context.Context, db.Querier, uuid.UUID, string, []string, uuid.UUID) (map[string]bool, error) {
 	s.probes++
 	return map[string]bool{}, nil
 }
