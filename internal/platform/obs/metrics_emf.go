@@ -16,8 +16,9 @@ import (
 )
 
 // metricDefaultLevel is the per-level default-enabled flag: the lowest level at which a metric is emitted. The 13 built metrics stay as they
-// are; six are on at Minimal (the proposed six-core set, F27 12.1), the other seven are available but off until Standard. A name not listed
-// here needs Standard. Which six is a proposal awaiting the owner (docs/build/lanes/A/DECISIONS.md).
+// are; six are on at Minimal (the six-core set of F27 12.1, confirmed by the owner), the other seven are available but off until Standard. A name not
+// listed here needs Standard. One minimum level per metric, no runtime override. The per-metric dimension table is still a proposal
+// (docs/build/lanes/A/DECISIONS.md, B81-METRICSET1).
 var metricDefaultLevel = map[string]Level{
 	"outbox_lag_seconds": Minimal, "outbox_unrelayed": Minimal, "db_connect_errors": Minimal,
 	"dlq_depth": Minimal, "migration_dirty": Minimal, "rls_violation_total": Minimal,
