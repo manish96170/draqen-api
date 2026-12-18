@@ -1,0 +1,3 @@
+go test fuzz v1
+string("@alice @priority:high @")
+byte(0)
