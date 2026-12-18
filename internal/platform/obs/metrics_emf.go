@@ -15,10 +15,24 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
-// coreMetrics are emitted at every level (F00 section 12 "Core metrics"); everything else needs Standard or Full.
-var coreMetrics = map[string]bool{"http_5xx_rate": true, "http_p95_ms": true, "outbox_lag_seconds": true, "outbox_unrelayed": true,
-	"dlq_depth": true, "job_dead_total": true, "rate_limit_store_errors": true, "ratelimit_store_errors": true, "db_pool_in_use": true,
-	"db_connect_errors": true, "rls_violation_total": true, "migration_dirty": true, "authz_cache_hit_ratio": true}
+// metricDefaultLevel is the per-level default-enabled flag: the lowest level at which a metric is emitted. The 13 built metrics stay as they
+// are; six are on at Minimal (the six-core set of F27 12.1, confirmed by the owner), the other seven are available but off until Standard. A name not
+// listed here needs Standard. One minimum level per metric, no runtime override. The per-metric dimension table is still a proposal
+// (docs/build/lanes/A/DECISIONS.md, B81-METRICSET1).
+var metricDefaultLevel = map[string]Level{
+	"outbox_lag_seconds": Minimal, "outbox_unrelayed": Minimal, "db_connect_errors": Minimal,
+	"dlq_depth": Minimal, "migration_dirty": Minimal, "rls_violation_total": Minimal,
+	"http_5xx_rate": Standard, "http_p95_ms": Standard, "job_dead_total": Standard, "rate_limit_store_errors": Standard,
+	"ratelimit_store_errors": Standard, "db_pool_in_use": Standard, "authz_cache_hit_ratio": Standard}
+
+// DefaultEnabled reports whether the metric name is emitted at level l (an invalid level counts as DefaultLevel).
+func DefaultEnabled(name string, l Level) bool {
+	from, ok := metricDefaultLevel[name]
+	if !ok {
+		from = Standard
+	}
+	return l.orDefault() >= from
+}
 
 // dimKeys are the only CloudWatch dimension keys (bounded enums or route templates); F00 U53 wants tier/ring/database for tenant metrics.
 // Any other key whose name ends in "id" or is a tenant/actor/workspace identifier becomes an EMF property, everything else is dropped.
@@ -98,7 +112,7 @@ func (e *emf) Timing(ctx context.Context, name string, d time.Duration, dims ...
 }
 
 func (e *emf) emit(_ context.Context, name, unit string, v float64, dims []Dim) {
-	if !coreMetrics[name] && e.cfg.Level().orDefault() < Standard {
+	if !DefaultEnabled(name, e.cfg.Level()) {
 		return
 	}
 	if !validName(name) || math.IsNaN(v) || math.IsInf(v, 0) {
