@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// Every function row of the real allow file names a function that exists, has a reason, and reaches no lock or database call.
-func TestObsAllowRowsTakeNoLock(t *testing.T) {
+// Every obs row of the real allow file names a function that exists, has a reason, and whose own body has no direct Lock, database or transaction selector call. This proves only that AST property, not that caller-supplied callbacks (String, Code) take no lock.
+func TestObsAllowRowsHaveNoDirectLockCalls(t *testing.T) {
 	b, err := os.ReadFile("../../../" + allowPath)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +56,7 @@ func TestObsAllowRowsTakeNoLock(t *testing.T) {
 				if sel, ok := n.(*ast.SelectorExpr); ok {
 					switch sel.Sel.Name {
 					case "Lock", "RLock", "Unlock", "RUnlock", "Exec", "Query", "QueryRow", "Begin":
-						t.Errorf("obs.%s calls %s: a real lock-order candidate, not an allow-list row", fd.Name.Name, sel.Sel.Name)
+						t.Errorf("obs.%s calls %s: direct lock or database call in an allow-listed function: a real lock-order candidate", fd.Name.Name, sel.Sel.Name)
 					}
 				}
 				return true
