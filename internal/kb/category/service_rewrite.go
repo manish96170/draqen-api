@@ -39,7 +39,11 @@ func (s *Service) rewrite(ctx context.Context, tx db.Tx, old, c kb.Category, cha
 	if err != nil {
 		return out, err
 	}
-	sub, err := s.store.SubtreeNodes(ctx, tx, c.WorkspaceID, c.ID)
+	live := make([]uuid.UUID, len(desc))
+	for i, d := range desc {
+		live[i] = d.ID
+	}
+	sub, err := s.store.SubtreeNodes(ctx, tx, c.WorkspaceID, c.ID, live)
 	if err != nil {
 		return out, err
 	}
@@ -73,7 +77,7 @@ func (s *Service) persist(ctx context.Context, tx db.Tx, c kb.Category, plan, hi
 }
 
 // affected builds the events of the category and of every descendant whose path or effective audience changed, and the rewrite list of
-// those descendants. The chain of a descendant is built from ALL rows of the subtree (deleted and archived included), so a hidden node
+// those descendants. The chain of a descendant is built from the live descendants and their ancestors (deleted and archived ones included), so a hidden node
 // anywhere on it makes the descendant internal, as the visibility predicate reads it.
 func affected(old, c kb.Category, changed []string, desc []kb.Category, plan []Change, nodes []SubNode, chains [2][]ChainNode) ([]pending, []Change) {
 	b, a := effective(chains[0]), effective(chains[1])

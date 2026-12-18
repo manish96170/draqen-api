@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -39,10 +40,14 @@ func TestCategoryLimitIsEnforcedAtTheBoundary(t *testing.T) {
 	}
 }
 
+// The holder keeps the per-language advisory lock of the path protocol, so every creator blocks on it: the test observes all 8 waiting in
+// pg_locks (granted = false, advisory) before the holder commits, then exactly the 3 free slots are taken.
 func TestConcurrentCreatesRaceForTheLastSlots(t *testing.T) {
-	ws := wsID("limit-race")
-	r := newRig(t, ws)
+	l := newLockRig(t, "limit-race")
+	r, ws := l.r, l.ws
 	r.seedCategories(t, ws, "en", category.MaxCategoriesPerLanguage-3)
+	l.exec(t, l.owner, `BEGIN`)
+	l.exec(t, l.owner, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, "kbcat:"+ws.String()+":en")
 	const n = 8
 	errs := make([]error, n)
 	var wg sync.WaitGroup
@@ -53,6 +58,16 @@ func TestConcurrentCreatesRaceForTheLastSlots(t *testing.T) {
 			_, errs[i] = r.svc.Create(r.ctx, actor(ws), category.CreateInput{Name: fmt.Sprintf("Racer %d", i)})
 		}()
 	}
+	deadline := time.Now().Add(20 * time.Second)
+	for waiting := 0; waiting < n; {
+		if err := l.probe.QueryRow(bg, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of %d creators are blocked on the language lock", waiting, n)
+		}
+	}
+	l.exec(t, l.owner, `COMMIT`)
 	wg.Wait()
 	ok := 0
 	for _, e := range errs {

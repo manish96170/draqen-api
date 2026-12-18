@@ -129,9 +129,9 @@ func (PgStore) LockSet(ctx context.Context, q db.Querier, ws, root uuid.UUID, id
 	return rows.Err()
 }
 
-// SubtreeNodes returns every category below parent, deleted and archived included, shallowest first, as chain nodes with their parent.
-func (PgStore) SubtreeNodes(ctx context.Context, q db.Querier, ws, parent uuid.UUID) ([]SubNode, error) {
-	rows, err := q.Query(ctx, sqlSubtreeNodes, ws, parent)
+// SubtreeNodes returns the live descendants ids of root and their ancestors below root (hidden ones included), shallowest first.
+func (PgStore) SubtreeNodes(ctx context.Context, q db.Querier, ws, root uuid.UUID, ids []uuid.UUID) ([]SubNode, error) {
+	rows, err := q.Query(ctx, sqlSubtreeNodes, ws, root, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,8 @@ func (PgStore) SubtreeNodes(ctx context.Context, q db.Querier, ws, parent uuid.U
 	for rows.Next() {
 		var n SubNode
 		var a string
-		if err = rows.Scan(&n.ID, &n.Parent, &a, &n.Hidden); err != nil {
+		var depth int
+		if err = rows.Scan(&n.ID, &n.Parent, &a, &n.Hidden, &depth); err != nil {
 			return nil, err
 		}
 		n.Audience = kb.Audience(a)
