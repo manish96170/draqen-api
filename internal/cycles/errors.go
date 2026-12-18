@@ -1,6 +1,10 @@
 package cycles
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/google/uuid"
+)
 
 var (
 	// ErrNotFound: no such cycle in the workspace of the transaction (also another workspace's id, RULE-38).
@@ -17,4 +21,39 @@ var (
 	ErrNoCursorKey = errors.New("cycles: cursor key not configured")
 	// ErrBadQuery: the list query is invalid (page size, state, order).
 	ErrBadQuery = errors.New("cycles: invalid list query")
+	// ErrBadDeps: New was called without a required collaborator.
+	ErrBadDeps = errors.New("cycles: missing dependency")
+	// ErrPolicyUnavailable: the team settings cannot be read (a key missing from the settings registry, or an unusable value); 503 cycles_policy_unavailable.
+	ErrPolicyUnavailable = errors.New("cycles: policy unavailable")
+	// ErrNoActor: the context carries no actor, so nothing can be authorized.
+	ErrNoActor = errors.New("cycles: no actor in context")
 )
+
+var (
+	// ErrDisabled: cycles.enabled is false for the team (RULE-1, cycles_disabled).
+	ErrDisabled = errors.New("cycles: cycles_disabled")
+	// ErrStarted: the cycle starts at or before now and cannot be deleted (RULE-5, cycle_started).
+	ErrStarted = errors.New("cycles: cycle_started")
+	// ErrHasIssues: the cycle holds issues and cannot be deleted (RULE-5, cycle_has_issues).
+	ErrHasIssues = errors.New("cycles: cycle_has_issues")
+	// ErrTeamTarget: the team does not exist or is hidden from the caller (hidden equals absent, ADR-008).
+	ErrTeamTarget = errors.New("cycles: team not found")
+)
+
+// OverlapError wraps ErrOverlap with the cycle that is in the way (extensions.conflicting_cycle_id, RULE-3); ConflictingID is Nil when only the
+// constraint named the conflict.
+type OverlapError struct{ ConflictingID uuid.UUID }
+
+func (e *OverlapError) Error() string { return ErrOverlap.Error() }
+func (e *OverlapError) Unwrap() error { return ErrOverlap }
+
+// ConflictError wraps ErrVersionConflict with the row as it is stored now.
+type ConflictError struct{ Current Cycle }
+
+func (e *ConflictError) Error() string { return ErrVersionConflict.Error() }
+func (e *ConflictError) Unwrap() error { return ErrVersionConflict }
+
+// FieldError is an input problem of one field; the handler renders it as validation_failed.
+type FieldError struct{ Path, Code, Message string }
+
+func (e *FieldError) Error() string { return "cycles: " + e.Path + ": " + e.Code }
