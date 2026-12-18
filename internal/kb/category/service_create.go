@@ -50,7 +50,15 @@ func (s *Service) create(ctx context.Context, tx db.Tx, ws uuid.UUID, in CreateI
 	if err := s.store.LockPaths(ctx, tx, ws, c.Language); err != nil {
 		return c, err
 	}
+	if n, err := s.store.CountLive(ctx, tx, ws, c.Language); err != nil {
+		return c, err
+	} else if n >= MaxCategoriesPerLanguage {
+		return c, CategoryLimit()
+	}
 	if in.ParentID != nil {
+		if err := s.store.LockSet(ctx, tx, ws, uuid.Nil, *in.ParentID); err != nil {
+			return c, err
+		}
 		p, err := s.store.GetForUpdate(ctx, tx, ws, *in.ParentID)
 		if err != nil {
 			return c, err

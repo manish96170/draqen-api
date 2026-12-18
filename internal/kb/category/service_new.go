@@ -65,7 +65,11 @@ func (s *Service) lock(ctx context.Context, tx db.Tx, ws, id uuid.UUID, target *
 	if err = s.store.LockPaths(ctx, tx, ws, lang); err != nil {
 		return kb.Category{}, err
 	}
-	if err = s.store.LockSet(ctx, tx, ws, id, target); err != nil {
+	ids := []uuid.UUID{id}
+	if target != nil {
+		ids = append(ids, *target)
+	}
+	if err = s.store.LockSet(ctx, tx, ws, id, ids...); err != nil {
 		return kb.Category{}, err
 	}
 	return s.store.GetForUpdate(ctx, tx, ws, id)

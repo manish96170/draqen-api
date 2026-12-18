@@ -45,8 +45,12 @@ type Store interface {
 	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)
 	// Ancestors returns the category and its ancestors, root first.
 	Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([]ChainNode, error)
-	// LockSet locks the ancestors of id and of target and the subtree of id in one root-to-leaf statement (the chain lock order).
-	LockSet(ctx context.Context, q db.Querier, ws, id uuid.UUID, target *uuid.UUID) error
+	// LockSet locks the ancestors of ids and the subtree of root (uuid.Nil for none) in one root-to-leaf statement (the chain lock order).
+	LockSet(ctx context.Context, q db.Querier, ws, root uuid.UUID, ids ...uuid.UUID) error
+	// SubtreeNodes lists every row below parent, deleted and archived included, shallowest first.
+	SubtreeNodes(ctx context.Context, q db.Querier, ws, parent uuid.UUID) ([]SubNode, error)
+	// CountLive counts the live categories of the language (RULE-16); the caller holds the path lock of the language.
+	CountLive(ctx context.Context, q db.Querier, ws uuid.UUID, language string) (int, error)
 	Descendants(ctx context.Context, q db.Querier, ws uuid.UUID, language, path string) ([]kb.Category, error)
 	Siblings(ctx context.Context, q db.Querier, ws uuid.UUID, language string, parent *uuid.UUID, except uuid.UUID) ([]Sibling, error)
 	// Insert writes c; inserted is false (no error) when a unique index refused the row (ON CONFLICT DO NOTHING keeps the transaction alive).

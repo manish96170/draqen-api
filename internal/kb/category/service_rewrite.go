@@ -39,7 +39,11 @@ func (s *Service) rewrite(ctx context.Context, tx db.Tx, old, c kb.Category, cha
 	if err != nil {
 		return out, err
 	}
-	evs, hit := s.affected(old, out, changed, desc, plan, [2][]ChainNode{before, after})
+	sub, err := s.store.SubtreeNodes(ctx, tx, c.WorkspaceID, c.ID)
+	if err != nil {
+		return out, err
+	}
+	evs, hit := affected(old, out, changed, desc, plan, sub, [2][]ChainNode{before, after})
 	versions, err := s.persist(ctx, tx, c, plan, hit)
 	if err != nil {
 		return out, err
@@ -69,9 +73,9 @@ func (s *Service) persist(ctx context.Context, tx db.Tx, c kb.Category, plan, hi
 }
 
 // affected builds the events of the category and of every descendant whose path or effective audience changed, and the rewrite list of
-// those descendants. A descendant's chain is its parent's chain plus itself, so two ancestor queries serve the whole subtree and nothing
-// per descendant is retained beyond its chain.
-func (s *Service) affected(old, c kb.Category, changed []string, desc []kb.Category, plan []Change, chains [2][]ChainNode) ([]pending, []Change) {
+// those descendants. The chain of a descendant is built from ALL rows of the subtree (deleted and archived included), so a hidden node
+// anywhere on it makes the descendant internal, as the visibility predicate reads it.
+func affected(old, c kb.Category, changed []string, desc []kb.Category, plan []Change, nodes []SubNode, chains [2][]ChainNode) ([]pending, []Change) {
 	b, a := effective(chains[0]), effective(chains[1])
 	evs := []pending{{typ: evUpdated, c: c, before: b, after: a, changed: changed, from: fromOf(old, changed)}}
 	moved := map[uuid.UUID]Change{}
@@ -79,9 +83,11 @@ func (s *Service) affected(old, c kb.Category, changed []string, desc []kb.Categ
 		moved[ch.ID] = ch
 	}
 	cb, ca := map[uuid.UUID][]ChainNode{c.ID: chains[0]}, map[uuid.UUID][]ChainNode{c.ID: chains[1]}
+	for _, n := range nodes {
+		cb[n.ID], ca[n.ID] = extend(cb[n.Parent], n.ChainNode), extend(ca[n.Parent], n.ChainNode)
+	}
 	var hit []Change
 	for _, d := range desc {
-		cb[d.ID], ca[d.ID] = extend(cb[*d.ParentID], d), extend(ca[*d.ParentID], d)
 		sb, sa := effective(cb[d.ID]), effective(ca[d.ID])
 		ch, isMoved := moved[d.ID]
 		if !isMoved && sb == sa {

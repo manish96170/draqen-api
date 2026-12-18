@@ -2,7 +2,6 @@ package category
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -19,7 +18,7 @@ type listStmt func(b *sqlb.Builder) string
 func (f listStmt) Write(b *sqlb.Builder) string { return f(b) }
 
 // List is the reader of the category tree: only rows the viewer may read (visibility.Category applies the audience, scope, archive and
-// ancestor rules), sorted by sort_key, at most MaxListNodes (the contract does not paginate it).
+// ancestor rules), sorted by sort_key, at most MaxCategoriesPerLanguage rows per language, which create enforces (RULE-16), so nothing is truncated.
 func (PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, v visibility.Viewer, in ListQuery) ([]kb.Category, error) {
 	stmt, args := sqlb.Bind(listStmt(func(b *sqlb.Builder) string { return listSQL(b, ws, v, in) }), 1)
 	rows, err := q.Query(ctx, stmt, args...)
@@ -53,5 +52,5 @@ func listSQL(b *sqlb.Builder, ws uuid.UUID, v visibility.Viewer, in ListQuery) s
 	if in.ExcludeEmpty {
 		sql += " AND c.article_count > 0"
 	}
-	return sql + " ORDER BY c.sort_key, c.id LIMIT " + strconv.Itoa(MaxListNodes)
+	return sql + " ORDER BY c.sort_key, c.id"
 }

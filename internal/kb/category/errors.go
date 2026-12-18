@@ -34,3 +34,18 @@ func AudienceNarrower(n int) *apperr.Error {
 	e.Params = map[string]any{"count": n}
 	return e
 }
+
+// CodeCategoryLimit is the 422 of RULE-16 (500 categories per workspace per language). RULE-16 and RULE-37 name no key for it, so the
+// code is ours (OWNER item): kb.category_limit with the i18n key kb.error.category_limit.
+const (
+	CodeCategoryLimit = "kb.category_limit"
+	KeyCategoryLimit  = "kb.error.category_limit"
+)
+
+// CategoryLimit is that 422.
+func CategoryLimit() *apperr.Error {
+	e := fieldErr("language", CodeCategoryLimit, fmt.Sprintf("A language has at most %d categories.", MaxCategoriesPerLanguage))
+	e.MessageKey, e.Status = KeyCategoryLimit, http.StatusUnprocessableEntity
+	e.Fields[0].MessageKey = KeyCategoryLimit
+	return e
+}

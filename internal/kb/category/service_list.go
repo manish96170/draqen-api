@@ -17,7 +17,7 @@ const AtomReadInternal = "kb.read.internal"
 
 // List is listKbCategories: the flat tree the actor may read, sorted by sort_key. The Viewer is derived from the authenticated actor
 // (member type, customer, tier, kb.read.internal), never supplied by the caller, and visibility.Category decides what is readable. The
-// contract does not paginate it (at most MaxListNodes), so there is no cursor.
+// contract does not paginate it (create enforces at most MaxCategoriesPerLanguage per language, so the read never truncates), so there is no cursor.
 func (s *Service) List(ctx context.Context, actor reqctx.Actor, q ListQuery) (out []kb.Category, err error) {
 	ws, err := wsOf(actor)
 	if err != nil {

@@ -43,7 +43,7 @@ const sqlLockSet = `WITH RECURSIVE up AS (
   UNION ALL
   SELECT k.id, k.parent_id, u.lvl + 1 FROM kb_categories k JOIN up u ON k.workspace_id = $1 AND k.id = u.parent_id WHERE u.lvl < 4),
 down AS (
-  SELECT k.id, 1 AS lvl FROM kb_categories k WHERE k.workspace_id = $1 AND k.id = $3
+  SELECT k.id, 1 AS lvl FROM kb_categories k WHERE k.workspace_id = $1 AND k.id = $3::uuid
   UNION ALL
   SELECT k.id, d.lvl + 1 FROM kb_categories k JOIN down d ON k.workspace_id = $1 AND k.parent_id = d.id WHERE d.lvl < 4)
 SELECT c.id FROM kb_categories c WHERE c.workspace_id = $1 AND (c.id IN (SELECT id FROM up) OR c.id IN (SELECT id FROM down))
@@ -52,6 +52,18 @@ ORDER BY c.depth, c.id FOR UPDATE OF c`
 const sqlDescendants = `SELECT ` + catCols + ` FROM kb_categories c
 WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL AND c.path LIKE $3 || '/%'
 ORDER BY c.depth, c.path FOR UPDATE OF c`
+
+// Every row below the category, deleted and archived ones included, so that the chain of a live descendant is complete (a deleted or
+// archived node anywhere on it hides the descendant from customers). The rows are locked by the lock set already; no lock here.
+const sqlSubtreeNodes = `WITH RECURSIVE down AS (
+  SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL) AS hidden, 1 AS lvl
+  FROM kb_categories k WHERE k.workspace_id = $1 AND k.parent_id = $2
+  UNION ALL
+  SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL), d.lvl + 1
+  FROM kb_categories k JOIN down d ON k.workspace_id = $1 AND k.parent_id = d.id WHERE d.lvl < 4)
+SELECT id, parent_id, audience, hidden FROM down ORDER BY lvl, id`
+
+const sqlCountLive = `SELECT count(*) FROM kb_categories c WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL`
 
 const sqlSiblings = `SELECT c.id, c.sort_key FROM kb_categories c
 WHERE c.workspace_id = $1 AND c.language = $2 AND c.deleted_at IS NULL AND c.id <> $4

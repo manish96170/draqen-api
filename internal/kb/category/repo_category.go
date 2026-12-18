@@ -118,16 +118,38 @@ func (PgStore) Ancestors(ctx context.Context, q db.Querier, ws, id uuid.UUID) ([
 	return out, rows.Err()
 }
 
-// LockSet locks the ancestors of id and of target (nil for a root) and the subtree of id in one statement, root to leaf.
-func (PgStore) LockSet(ctx context.Context, q db.Querier, ws, id uuid.UUID, target *uuid.UUID) error {
-	ids := []uuid.UUID{id}
-	if target != nil {
-		ids = append(ids, *target)
-	}
-	rows, err := q.Query(ctx, sqlLockSet, ws, ids, id)
+// LockSet locks the ancestors of the given categories (ids, nil entries skipped) and the subtree of root (uuid.Nil for none) in one
+// statement, root to leaf (depth, id).
+func (PgStore) LockSet(ctx context.Context, q db.Querier, ws, root uuid.UUID, ids ...uuid.UUID) error {
+	rows, err := q.Query(ctx, sqlLockSet, ws, ids, root)
 	if err != nil {
 		return err
 	}
 	rows.Close()
 	return rows.Err()
+}
+
+// SubtreeNodes returns every category below parent, deleted and archived included, shallowest first, as chain nodes with their parent.
+func (PgStore) SubtreeNodes(ctx context.Context, q db.Querier, ws, parent uuid.UUID) ([]SubNode, error) {
+	rows, err := q.Query(ctx, sqlSubtreeNodes, ws, parent)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []SubNode
+	for rows.Next() {
+		var n SubNode
+		var a string
+		if err = rows.Scan(&n.ID, &n.Parent, &a, &n.Hidden); err != nil {
+			return nil, err
+		}
+		n.Audience = kb.Audience(a)
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+func (PgStore) CountLive(ctx context.Context, q db.Querier, ws uuid.UUID, language string) (n int, err error) {
+	err = q.QueryRow(ctx, sqlCountLive, ws, language).Scan(&n)
+	return n, err
 }

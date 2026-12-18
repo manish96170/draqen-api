@@ -25,9 +25,9 @@ func effective(chain []ChainNode) kb.Audience {
 
 func customerVisible(a kb.Audience) bool { return a == kb.AudiencePublic || a == kb.AudienceCustomers }
 
-// extend appends a descendant to its parent's chain.
-func extend(chain []ChainNode, d kb.Category) []ChainNode {
+// extend appends a node to its parent's chain.
+func extend(chain []ChainNode, n ChainNode) []ChainNode {
 	out := make([]ChainNode, len(chain), len(chain)+1)
 	copy(out, chain)
-	return append(out, ChainNode{ID: d.ID, Audience: d.Audience, Hidden: d.ArchivedAt != nil || d.DeletedAt != nil})
+	return append(out, n)
 }

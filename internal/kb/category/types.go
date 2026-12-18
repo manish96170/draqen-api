@@ -16,11 +16,11 @@ const (
 
 // Limits of the category operations.
 const (
-	MaxPathRetries     = 3   // retries after a unique violation on the path index, then SlugTaken
-	MaxListNodes       = 500 // the list is the whole tree the viewer may see (contract: not paginated, max 500)
-	MaxIconLen         = 40
-	MaxSuffix          = 1000 // highest -N tried on a path collision (RULE-16 allows 500 categories per language, plus headroom)
-	MaxExplicitSlugLen = 60   // KbCategoryCreate.slug maxLength
+	MaxPathRetries           = 3   // retries after a unique violation on the path index, then SlugTaken
+	MaxCategoriesPerLanguage = 500 // RULE-16: categories per workspace per language; the unpaginated tree can never exceed it
+	MaxIconLen               = 40
+	MaxSuffix                = 1000 // highest -N tried on a path collision (RULE-16 allows 500 categories per language, plus headroom)
+	MaxExplicitSlugLen       = 60   // KbCategoryCreate.slug maxLength
 )
 
 // Field is a patch value that tells "absent" from "null": Set is false when the client did not send the key.
@@ -79,6 +79,12 @@ type ChainNode struct {
 	ID       uuid.UUID
 	Audience kb.Audience
 	Hidden   bool // archived or deleted: no customer reads the category or anything below it (visibility rowOK)
+}
+
+// SubNode is a row below a category with its parent; deleted and archived rows have Hidden set.
+type SubNode struct {
+	ChainNode
+	Parent uuid.UUID
 }
 
 // Node is a category as the path planner sees it.
