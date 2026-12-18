@@ -6,6 +6,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/config"
+	"github.com/manish96170/draqen-api/internal/platform/cursorkey"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/entitlements"
 	"github.com/manish96170/draqen-api/internal/platform/events"
@@ -44,6 +45,7 @@ type App struct {
 	Router       router.Registry
 	Clock        clock.Clock
 	Obs          obs.Metrics
+	Cursors      *cursorkey.Ring // server key of sealed list cursors; nil when CURSOR_KEY_REF is unset (see Options.RequireCursorKey), then DeriveKey errors
 
 	closers []func(context.Context) error // run newest first by Close
 }

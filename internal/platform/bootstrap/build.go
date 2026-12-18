@@ -41,6 +41,9 @@ func BuildWith(ctx context.Context, o Options, p Profile, mods ...Module) (*App,
 	if err := ResolveDSNs(ctx, &st, o.Secrets); err != nil {
 		return nil, err
 	}
+	if o.cursors, err = loadCursorRing(ctx, o, st); err != nil {
+		return nil, err
+	}
 	app, err := assemble(ctx, o, st, pools)
 	if err != nil {
 		if app != nil {
