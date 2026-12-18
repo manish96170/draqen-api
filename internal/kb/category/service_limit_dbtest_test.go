@@ -3,6 +3,7 @@
 package category_test
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"testing"
@@ -58,13 +59,17 @@ func TestConcurrentCreatesRaceForTheLastSlots(t *testing.T) {
 			_, errs[i] = r.svc.Create(r.ctx, actor(ws), category.CreateInput{Name: fmt.Sprintf("Racer %d", i)})
 		}()
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	// The poll counts only waiters on THIS test's lock: the advisory lock key of the workspace and language (classid and objid are
+	// the two halves of the 64-bit key), in this database, never other sessions' locks. The query context has its own deadline, so
+	// a stuck test fails with a message and never hangs.
+	ctx, cancel := context.WithTimeout(bg, 20*time.Second)
+	defer cancel()
 	for waiting := 0; waiting < n; {
-		if err := l.probe.QueryRow(bg, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).Scan(&waiting); err != nil {
-			t.Fatal(err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("only %d of %d creators are blocked on the language lock", waiting, n)
+		if err := l.probe.QueryRow(ctx, `SELECT count(*) FROM pg_locks
+			WHERE locktype = 'advisory' AND NOT granted
+			  AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+			  AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1::text, 0)`, "kbcat:"+ws.String()+":en").Scan(&waiting); err != nil {
+			t.Fatalf("only %d of %d creators are blocked on the language lock: %v", waiting, n, err)
 		}
 	}
 	l.exec(t, l.owner, `COMMIT`)
