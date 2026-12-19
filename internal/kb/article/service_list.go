@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/kb"
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
@@ -44,7 +43,10 @@ func (s *Service) List(ctx context.Context, actor reqctx.Actor, q ListQuery) (pa
 	}
 	ctx = reqctx.WithActor(ctx, actor)
 	err = s.db.Read(ctx, func(ctx context.Context, tx db.Querier) error {
-		if err := s.requireAny(ctx, actor, authz.Scope{}, AtomRead, AtomReadInternal, AtomAuthor, AtomReview, AtomPublish); err != nil {
+		if ok, err := s.canRead(ctx, actor); err != nil || !ok {
+			if err == nil {
+				err = forbidden()
+			}
 			return err
 		}
 		w, err := s.viewerOf(ctx, tx, actor, q.Language)

@@ -60,28 +60,45 @@ func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx con
 	return ErrBusy
 }
 
-// holds reports whether the actor holds at least one of the atoms on the resource scope.
-func (s *Service) holds(ctx context.Context, actor reqctx.Actor, sc authz.Scope, atoms ...string) (bool, error) {
-	for _, a := range atoms {
-		d, err := s.authz.Can(ctx, actor, a, sc)
-		if err != nil {
-			return false, err
-		}
-		if d.Allow {
-			return true, nil
+// Each authorization check names its atoms as constants (authzlint atom-const): one small function per atom set.
+
+// canAuthorOrPublish is the update check (kb.author with own_only, or kb.publish).
+func (s *Service) canAuthorOrPublish(ctx context.Context, actor reqctx.Actor, sc authz.Scope) (bool, error) {
+	if d, err := s.authz.Can(ctx, actor, AtomAuthor, sc); err != nil || d.Allow {
+		return d.Allow, err
+	}
+	d, err := s.authz.Can(ctx, actor, AtomPublish, authz.Scope{})
+	return d.Allow, err
+}
+
+// canAuthoring is an internal author's check: kb.author, kb.review or kb.publish.
+func (s *Service) canAuthoring(ctx context.Context, actor reqctx.Actor) (bool, error) {
+	for _, f := range []func() (authz.Decision, error){
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomAuthor, authz.Scope{}) },
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomReview, authz.Scope{}) },
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomPublish, authz.Scope{}) },
+	} {
+		if d, err := f(); err != nil || d.Allow {
+			return d.Allow, err
 		}
 	}
 	return false, nil
 }
 
-// requireAny is the 403 of the contract when the actor holds none of the atoms.
-func (s *Service) requireAny(ctx context.Context, actor reqctx.Actor, sc authz.Scope, atoms ...string) error {
-	ok, err := s.holds(ctx, actor, sc, atoms...)
-	if err != nil || ok {
-		return err
+// canRead is the reader check: kb.read, kb.read.internal, or an author atom (get), plus kb.publish for the list.
+func (s *Service) canRead(ctx context.Context, actor reqctx.Actor) (bool, error) {
+	for _, f := range []func() (authz.Decision, error){
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomRead, authz.Scope{}) },
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomReadInternal, authz.Scope{}) },
+	} {
+		if d, err := f(); err != nil || d.Allow {
+			return d.Allow, err
+		}
 	}
-	return apperr.Forbidden(authz.Decision{})
+	return s.canAuthoring(ctx, actor)
 }
+
+func forbidden() error { return apperr.Forbidden(authz.Decision{}) }
 
 // scopeOf is the resource of an article for kb.author's own_only condition: the actor counts as its creator when it created or owns it.
 func scopeOf(actor reqctx.Actor, a Article) authz.Scope {

@@ -28,7 +28,7 @@ func (s *Service) Create(ctx context.Context, actor reqctx.Actor, in CreateInput
 		return out, err
 	}
 	err = s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) (err error) {
-		if err = s.requireAny(ctx, actor, authz.Scope{}, AtomAuthor); err != nil {
+		if err = s.authz.Require(ctx, actor, AtomAuthor, authz.Scope{}, false); err != nil {
 			return err
 		}
 		out, err = s.create(ctx, tx, actor, ws, in, body)

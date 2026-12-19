@@ -41,6 +41,6 @@ func (s *Service) viewerOf(ctx context.Context, tx db.Querier, actor reqctx.Acto
 	if !v.CanSeeInternal() {
 		return viewer{v: v}, nil
 	}
-	ok, err := s.holds(ctx, actor, authz.Scope{}, AtomAuthor, AtomReview, AtomPublish)
+	ok, err := s.canAuthoring(ctx, actor)
 	return viewer{v: v, author: ok}, err
 }

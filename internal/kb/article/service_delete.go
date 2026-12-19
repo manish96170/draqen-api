@@ -28,7 +28,7 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 		if a.DeletedAt != nil {
 			return kb.NotFound("article")
 		}
-		if err = s.requireAny(ctx, actor, scopeOf(actor, a), AtomDelete); err != nil {
+		if err = s.authz.Require(ctx, actor, AtomDelete, scopeOf(actor, a), false); err != nil {
 			return err
 		}
 		if in.ExpectedVersion != a.Version {
@@ -82,7 +82,7 @@ func (s *Service) restore(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws 
 	if a.DeletedAt == nil || clock.From(ctx).Now().Sub(*a.DeletedAt) > TrashDays*24*time.Hour {
 		return a, kb.NotFound("article")
 	}
-	if err = s.requireAny(ctx, actor, scopeOf(actor, a), AtomDelete); err != nil {
+	if err = s.authz.Require(ctx, actor, AtomDelete, scopeOf(actor, a), false); err != nil {
 		return a, err
 	}
 	if in.ExpectedVersion > 0 && in.ExpectedVersion != a.Version {
