@@ -117,10 +117,10 @@ var viewers = []struct {
 	{"guest", vw("guest", "", "", false), baseArts, baseCats},
 	{"customer flagged kb.read.internal", vw("customer", "C1", "T1", true), baseArts + " custC1 custT1 inScoped inChild inTier", baseCats + " cScoped cTier cChild"},
 	{"internal without kb.read.internal", vw("internal", "", "", false),
-		baseArts + " custC1 custT1 mix inScoped inChild inGrand inTier inMixCat custUncat inArchCat",
+		baseArts + " wider custC1 custT1 mix inScoped inChild inGrand inTier inMixCat custUncat inArchCat",
 		baseCats + " cScoped cTier cChild cGrand cScopedMix cArch"},
 	{"internal with kb.read.internal", vw("internal", "", "", true),
-		baseArts + " custC1 custT1 mix inScoped inChild inGrand inTier inMixCat custUncat inArchCat int intInPub pubUnderInt intUncat",
+		baseArts + " wider custC1 custT1 mix inScoped inChild inGrand inTier inMixCat custUncat inArchCat int intInPub pubUnderInt intUncat",
 		baseCats + " cScoped cTier cChild cGrand cScopedMix cArch cInt cPubUnderInt"},
 }
 

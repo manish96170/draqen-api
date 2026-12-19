@@ -78,3 +78,34 @@ func TestTranslationsOfAGroupAreListedOnlyWhenVisible(t *testing.T) {
 		t.Fatalf("resolved sibling: %+v %v", a.Title, err)
 	}
 }
+
+// P2-10: the cursor is bound to the actor, not only to the viewer class.
+func TestCursorOfOneActorIsRejectedForAnother(t *testing.T) {
+	ws := uid("cursoractor")
+	r := newRig(t, ws)
+	for i := 0; i < 3; i++ {
+		r.create(t, ws, article.CreateInput{Title: fmt.Sprintf("T%d", i)})
+	}
+	p, err := r.svc.List(r.ctx, internal(ws), article.ListQuery{First: 1})
+	if err != nil || p.EndCursor == "" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	other := internal(ws)
+	other.UserID = uid("someone-else")
+	if _, err = r.svc.List(r.ctx, other, article.ListQuery{First: 1, After: p.EndCursor}); code(err) != "cursor_invalid" {
+		t.Fatalf("another internal user reusing the cursor: %v", err)
+	}
+	if _, err = r.svc.List(r.ctx, internal(ws), article.ListQuery{First: 1, After: p.EndCursor}); err != nil {
+		t.Fatalf("the same actor: %v", err)
+	}
+	c1, c2 := customer(ws, 1), customer(ws, 3)
+	pc, err := r.svc.List(r.ctx, c1, article.ListQuery{First: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pc.EndCursor != "" {
+		if _, err = r.svc.List(r.ctx, c2, article.ListQuery{First: 1, After: pc.EndCursor}); code(err) != "cursor_invalid" {
+			t.Fatalf("another customer reusing the cursor: %v", err)
+		}
+	}
+}

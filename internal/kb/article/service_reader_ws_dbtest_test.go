@@ -61,3 +61,33 @@ func TestAnonymousViewerThroughTheStore(t *testing.T) {
 		t.Fatalf("anonymous list: %v %v", titles, err)
 	}
 }
+
+// P2-13: "wider" is a public article in a customers category (a bad writer or an old narrowing left it published). The predicate hides it from
+// every EXTERNAL viewer (anonymous, guest, customer: fail closed, RULE-4) through get and list, and shows it to an internal reader, who must be
+// able to find and fix it. Whether the database should forbid the state is the OWNER proposal of the PR.
+func TestArticleWiderThanItsCategoryIsHiddenFromExternalViewers(t *testing.T) {
+	f := newFixture(t, "wider")
+	id := f.r.ownerIDOf(t, f.ws, "wider")
+	err := f.r.h.WithTx(f.r.ctx, db.TxOptions{Workspace: f.ws, ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
+		if _, err := (article.PgStore{}).Get(ctx, tx, f.ws, visibility.Anonymous("en"), false, id); code(err) != "not_found" {
+			t.Errorf("anonymous get: %v", err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []reqctx.Actor{customer(f.ws, 1), customer(f.ws, 2), guest(f.ws)} {
+		if _, err := f.r.svc.Get(f.r.ctx, a, article.GetQuery{ID: id}); code(err) != "not_found" {
+			t.Errorf("%s get: %v", a.MemberType, err)
+		}
+		for _, title := range f.titlesOf(t, a) {
+			if title == "wider" {
+				t.Errorf("%s list returned the wider article", a.MemberType)
+			}
+		}
+	}
+	if _, err := f.r.svc.Get(f.r.ctx, internal(f.ws), article.GetQuery{ID: id}); err != nil {
+		t.Errorf("an internal reader must still find it: %v", err)
+	}
+}

@@ -80,7 +80,7 @@ func and(parts ...string) string {
 
 func articleSQL(c *pctx, a string) string {
 	a = ident(a)
-	chain := chainSQL(c, a+".workspace_id", a+".category_id", 1)
+	chain := chainSQL(c, a+".workspace_id", a+".category_id", 1, a+".audience")
 	if c.cls == classInternal {
 		chain = a + ".category_id IS NULL OR " + chain
 	}
@@ -90,7 +90,7 @@ func articleSQL(c *pctx, a string) string {
 
 func categorySQL(c *pctx, a string) string {
 	a = ident(a)
-	return and(rowOK(c, a, "category"), a+".parent_id IS NULL OR "+chainSQL(c, a+".workspace_id", a+".parent_id", 2))
+	return and(rowOK(c, a, "category"), a+".parent_id IS NULL OR "+chainSQL(c, a+".workspace_id", a+".parent_id", 2, ""))
 }
 
 // audienceArm is the audience term of the matrix (F13 6): anonymous reads public, customers and guests add customers, internal
@@ -135,13 +135,19 @@ func rowOK(c *pctx, cn, target string) string {
 }
 
 // chainSQL unrolls the category chain: level 1 is the article's category, each next level its parent. The schema does not bound the
-// chain, so the last level must be a root (parent_id IS NULL): an over-depth or cyclic chain is not visible (fail closed).
-func chainSQL(c *pctx, ws, id string, level int) string {
+// chain, so the last level must be a root (parent_id IS NULL): an over-depth or cyclic chain is not visible (fail closed). artAud is the
+// audience column of the article (empty for a category): an external viewer (customer, guest, anonymous) never gets an article that is WIDER
+// than a category of its chain (a public article in a customers category), the RULE-4 hierarchy read fail closed (KB-06 review P2-13).
+func chainSQL(c *pctx, ws, id string, level int, artAud string) string {
 	cn := fmt.Sprintf("kbc%d", level)
 	up := cn + ".parent_id IS NULL"
 	if level < maxDepth {
-		up += " OR " + chainSQL(c, ws, cn+".parent_id", level+1)
+		up += " OR " + chainSQL(c, ws, cn+".parent_id", level+1, artAud)
+	}
+	narrow := ""
+	if artAud != "" && c.cls != classInternal {
+		narrow = artAud + " <> 'public' OR " + cn + ".audience = 'public'"
 	}
 	return "EXISTS (SELECT 1 FROM kb_categories " + cn + " WHERE " + cn + ".workspace_id = " + ws + " AND " + cn + ".id = " + id +
-		" AND " + and(rowOK(c, cn, "category"), up) + ")"
+		" AND " + and(rowOK(c, cn, "category"), narrow, up) + ")"
 }

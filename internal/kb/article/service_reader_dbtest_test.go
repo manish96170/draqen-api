@@ -138,7 +138,7 @@ func same(a, b []string) bool {
 func TestHiddenArticlesAreNotReturnedByGetOrListForAnyViewerKind(t *testing.T) {
 	f := newFixture(t, "matrix")
 	f.r.auth.DenyAtoms(article.AtomAuthor, article.AtomReview, article.AtomPublish)
-	cust := []string{"pubA", "custA", "wider"}
+	cust := []string{"pubA", "custA"}
 	internalReads := []string{"pubA", "custA", "wider", "scopedA", "tierA", "intA", "intInPub", "inIntChain", "inArchCat"}
 	for name, tc := range map[string]struct {
 		actor reqctx.Actor

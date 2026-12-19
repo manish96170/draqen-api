@@ -3,6 +3,7 @@
 package article_test
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"testing"
@@ -54,22 +55,24 @@ func TestTwoUpdatersWithTheSameVersionExactlyOneWins(t *testing.T) {
 	}
 }
 
-// waitForWaiters blocks until n backends that hold relation locks of this database wait for a lock: the first for the row (a transaction id),
-// the second for the language advisory lock the first holds. Counted in pg_locks.
+// waitForWaiters blocks until n backends of THIS test's database wait for a lock held by the test's lock holder: the first for the article row (a
+// transaction id), the second for the language advisory lock the first holds. The test's own connections (holder, probe) are excluded by
+// pid, the database by oid, and the poll has a deadline.
 func (l *lockRig) waitForWaiters(t *testing.T, n int) {
 	t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
+	ctx, cancel := context.WithTimeout(bg, 20*time.Second)
+	defer cancel()
 	for {
 		var got int
-		if err := l.probe.QueryRow(bg, `SELECT count(DISTINCT w.pid) FROM pg_locks w
-WHERE w.locktype IN ('transactionid', 'advisory') AND NOT w.granted AND w.pid <> pg_backend_pid()
-  AND EXISTS (SELECT 1 FROM pg_locks r WHERE r.pid = w.pid AND r.locktype = 'relation' AND r.database = (SELECT oid FROM pg_database WHERE datname = current_database()))`).Scan(&got); err != nil {
+		if err := l.probe.QueryRow(ctx, `SELECT count(DISTINCT w.pid) FROM pg_locks w
+WHERE w.locktype IN ('transactionid', 'advisory') AND NOT w.granted AND w.pid <> ALL($2)
+  AND EXISTS (SELECT 1 FROM pg_locks r WHERE r.pid = w.pid AND r.locktype = 'relation' AND r.database = $1)`, l.db, l.mine).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
 		if got >= n {
 			return
 		}
-		if time.Now().After(deadline) {
+		if ctx.Err() != nil {
 			t.Fatalf("only %d backends wait, want %d", got, n)
 		}
 	}

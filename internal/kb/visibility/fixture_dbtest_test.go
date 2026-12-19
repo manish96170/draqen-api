@@ -48,6 +48,7 @@ var arts = []art{
 	{"custT1", "cPub", "customers", "published"},
 	{"mix", "cPub", "customers", "published"},
 	{"inCust", "cCust", "customers", "published"},
+	{"wider", "cCust", "public", "published"}, // audience wider than its category: hidden from every external viewer (RULE-4, fail closed)
 	{"inScoped", "cScoped", "customers", "published"},
 	{"inChild", "cChild", "customers", "published"},
 	{"inGrand", "cGrand", "customers", "published"},

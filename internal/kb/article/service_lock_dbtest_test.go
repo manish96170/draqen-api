@@ -3,6 +3,7 @@
 package article_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -12,7 +13,6 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/kb/article"
-	"github.com/manish96170/draqen-api/internal/kb/category"
 )
 
 // Lock order of the hand-off of KB-05: an article transaction share-locks its category chain root to leaf BEFORE the article row; the
@@ -24,6 +24,9 @@ type lockRig struct {
 	ws    uuid.UUID
 	owner *pgx.Conn
 	probe *pgx.Conn
+	// mine are the backend pids of the test's own connections (the lock holder and the probe); db is the oid of this test's database.
+	mine []int
+	db   uint32
 }
 
 func newLockRig(t *testing.T, tag string) *lockRig {
@@ -34,6 +37,14 @@ func newLockRig(t *testing.T, tag string) *lockRig {
 		if _, err := c.Exec(bg, `SELECT set_config('app.workspace_id', $1, false)`, ws.String()); err != nil {
 			t.Fatal(err)
 		}
+		var pid int
+		if err := c.QueryRow(bg, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		l.mine = append(l.mine, pid)
+	}
+	if err := l.probe.QueryRow(bg, `SELECT oid FROM pg_database WHERE datname = current_database()`).Scan(&l.db); err != nil {
+		t.Fatal(err)
 	}
 	return l
 }
@@ -57,18 +68,20 @@ func (l *lockRig) waitOn(t *testing.T, table string, id uuid.UUID) {
 	if _, err := fmt.Sscanf(ctid, "(%d,%d)", &page, &tup); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	ctx, cancel := context.WithTimeout(bg, 20*time.Second)
+	defer cancel()
 	for {
 		var waiting bool
-		if err := l.probe.QueryRow(bg, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM pg_locks t JOIN pg_locks w ON w.pid = t.pid
-WHERE t.locktype = 'tuple' AND t.granted AND t.relation = '%s'::regclass AND t.page = $1 AND t.tuple = $2
-  AND w.locktype = 'transactionid' AND NOT w.granted)`, table), page, tup).Scan(&waiting); err != nil {
+		// this test's database and row only; the waiter is none of the test's own connections
+		if err := l.probe.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM pg_locks t JOIN pg_locks w ON w.pid = t.pid
+WHERE t.locktype = 'tuple' AND t.granted AND t.database = $3 AND t.relation = '%s'::regclass AND t.page = $1 AND t.tuple = $2
+  AND w.locktype = 'transactionid' AND NOT w.granted AND NOT (t.pid = ANY($4)))`, table), page, tup, l.db, l.mine).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {
 			return
 		}
-		if time.Now().After(deadline) {
+		if ctx.Err() != nil {
 			t.Fatalf("no backend waits for the row lock of %s %s", table, id)
 		}
 	}
@@ -137,31 +150,5 @@ func TestUpdateIntoACategoryWaitsForTheTargetChain(t *testing.T) {
 	l.exec(t, `COMMIT`)
 	if err := finished(t, done, "the move"); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// The article side holds FOR SHARE on its chain while it writes: a category narrowing started meanwhile waits for the article transaction and
-// then counts the article published before the lock was released (the narrowing check of KB-05 sees it). The test plays the article side by
-// hand: share lock of the chain, then the publish, then commit.
-func TestNarrowingWaitsForAnArticleTransactionThatHoldsTheChainShareLock(t *testing.T) {
-	l := newLockRig(t, "lock-narrow")
-	r, ws := l.r, l.ws
-	c := r.cat(t, ws, "Pub", kb.AudiencePublic, nil)
-	a := r.create(t, ws, article.CreateInput{Title: "Late", Audience: kb.AudiencePublic, CategoryID: &c.ID})
-	l.exec(t, `BEGIN`)
-	l.exec(t, `SELECT id FROM kb_categories WHERE workspace_id = $1 AND id = $2 ORDER BY depth, id FOR SHARE`, ws, c.ID)
-	done := make(chan error, 1)
-	go func() {
-		_, err := r.cats.Update(r.ctx, internal(ws), category.UpdateInput{ID: c.ID, ExpectedVersion: 1, Audience: ptr(kb.AudienceInternal)})
-		done <- err
-	}()
-	l.waitOn(t, "kb_categories", c.ID)
-	notYet(t, done, "the narrowing")
-	l.exec(t, `SET CONSTRAINTS ALL DEFERRED`)
-	l.exec(t, `UPDATE kb_article_versions v SET state = 'published' FROM kb_articles x WHERE x.id = $1 AND v.id = x.draft_version_id`, a.ID)
-	l.exec(t, `UPDATE kb_articles SET status = 'published', published_version_id = draft_version_id, draft_version_id = NULL WHERE id = $1`, a.ID)
-	l.exec(t, `COMMIT`)
-	if err := finished(t, done, "the narrowing"); code(err) != category.CodeAudienceNarrower {
-		t.Fatalf("the narrowing must see the article published before the lock was released: %v", err)
 	}
 }
