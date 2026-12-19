@@ -65,13 +65,14 @@ func TestServiceOnTheRealStoreAndEventUnit(t *testing.T) {
 			t.Fatalf("outbox %v, want %v", types, want)
 		}
 	}
-	// workspace and project versions: written and audited, no outbox event (the catalogue orders by team)
+	// workspace and project versions stage the same events (ordering E)
 	for _, in := range []releases.CreateInput{{ScopeType: releases.ScopeWorkspace, Name: "w"}, {ScopeType: releases.ScopeProject, ProjectID: &r.p1, Name: "p"}} {
 		in := in
 		run(func(ctx context.Context, tx db.Tx) error { _, err := svc.Create(ctx, tx, in); return err })
 	}
-	if got := outboxTypes(t, r); len(got) != len(want) {
-		t.Fatalf("non-team versions staged events: %v", got)
+	got := outboxTypes(t, r)
+	if len(got) != len(want)+2 || got[len(want)] != "release.created" || got[len(want)+1] != "release.created" {
+		t.Fatalf("workspace and project versions: outbox %v", got)
 	}
 	if n := auditCount(t, r, "release.created"); n != 3 {
 		t.Fatalf("release.created audit rows %d, want 3 (team, workspace, project)", n)

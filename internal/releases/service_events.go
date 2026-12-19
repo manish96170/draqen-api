@@ -35,12 +35,16 @@ func base(typ string, v Version, body map[string]any) events.Event {
 	}
 }
 
-// scopeOf routes by team: the catalogue orders release events per team (ordering T), so only team versions carry a scope today.
+// scopeOf carries the routing hints of the version: its team and its project, when it has them (the ordering key is the release id, not the scope).
 func scopeOf(v Version) events.Scope {
-	if v.TeamID == nil {
-		return events.Scope{}
+	var sc events.Scope
+	if v.TeamID != nil {
+		sc.TeamID = *v.TeamID
 	}
-	return events.Scope{TeamID: *v.TeamID}
+	if v.ProjectID != nil {
+		sc.ProjectID = *v.ProjectID
+	}
+	return sc
 }
 
 func evCreated(v Version) []events.Event {
@@ -73,21 +77,11 @@ func evUpdated(before, after Version, changed []string, released bool, at time.T
 	return out
 }
 
-// stage emits evs on the unit of tx. The catalogue orders every release.* event per team (ordering T) and the platform refuses such an event
-// without Scope.TeamID, so a workspace or project version cannot stage its events yet (OPEN, PR body: the catalogue must name another ordering
-// scope for these types). Its audit rows are still written, one per action, so the change is traceable.
-func (s *Versions) stage(ctx context.Context, tx db.Tx, v Version, evs []events.Event) error {
+// stage emits evs on the unit of tx, for every scope: the catalogue orders release.* events by the release itself (ordering E), so a workspace,
+// team or project version stages the same events.
+func (s *Versions) stage(ctx context.Context, tx db.Tx, evs []events.Event) error {
 	for _, e := range evs {
-		if v.TeamID != nil {
-			if err := s.Events.Emit(ctx, tx, e); err != nil {
-				return err
-			}
-			continue
-		}
-		if e.Audit == nil {
-			continue
-		}
-		if err := s.Events.AuditOnly(ctx, tx, *e.Audit); err != nil {
+		if err := s.Events.Emit(ctx, tx, e); err != nil {
 			return err
 		}
 	}

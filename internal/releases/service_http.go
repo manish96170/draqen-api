@@ -112,6 +112,8 @@ func mapErr(err error) error {
 		return featureErr("synced_readonly", http.StatusConflict, "The state of a synced version follows its source.")
 	case errors.Is(err, ErrScopeTarget):
 		return apperr.Validation(apperr.FieldError{Path: "team_id", Code: "not_found", Message: "The team or project does not exist."})
+	case errors.Is(err, ErrNoCursorKey):
+		return apperr.New(apperr.CodeServiceUnavailable, "")
 	case errors.Is(err, ErrBadCursor), errors.Is(err, ErrBadQuery):
 		return apperr.Validation(apperr.FieldError{Path: "after", Code: "invalid", Message: "The page parameters are invalid."})
 	}

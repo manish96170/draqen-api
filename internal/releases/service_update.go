@@ -88,7 +88,7 @@ func (s *Versions) Update(ctx context.Context, tx db.Tx, id uuid.UUID, in Update
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Version: next}, s.stage(ctx, tx, next, evUpdated(cur, next, changed, sc.Released, clock.From(ctx).Now()))
+	return Result{Version: next}, s.stage(ctx, tx, evUpdated(cur, next, changed, sc.Released, clock.From(ctx).Now()))
 }
 
 // Delete soft-deletes a version and drops its links (RULE-27); a published release blocks it.
@@ -105,5 +105,5 @@ func (s *Versions) Delete(ctx context.Context, tx db.Tx, id uuid.UUID) error {
 		return err
 	}
 	cur.Version++
-	return s.stage(ctx, tx, cur, evDeleted(cur))
+	return s.stage(ctx, tx, evDeleted(cur))
 }

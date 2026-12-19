@@ -34,3 +34,6 @@ func ForgedCursorForTest(tok, key string, id uuid.UUID) string {
 	p, _ := json.Marshal(cursor{K: key, I: id})
 	return base64.RawURLEncoding.EncodeToString(append(p, b[len(b)-sha256.Size:]...))
 }
+
+// WithStoreForTest returns m with a test store built from the cursor key Register resolved (explicit or derived).
+func WithStoreForTest(m Module, f func(key []byte) Store) Module { m.storeFor = f; return m }

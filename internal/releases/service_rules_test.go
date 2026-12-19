@@ -66,16 +66,36 @@ func TestPrivateTeamVersionIsHidden(t *testing.T) {
 	}
 }
 
-// Workspace and project versions are written and audited like team versions; their events wait for a catalogue ordering scope
-// (TestCatalogueOrdersReleaseEventsByTeam).
-func TestNonTeamVersionsAreWritten(t *testing.T) {
+// Workspace and project versions stage the same events as team versions (ordering E), with their routing hints in Scope.
+func TestEveryScopeStagesItsEvents(t *testing.T) {
 	e := newEnv()
-	for _, in := range []releases.CreateInput{{ScopeType: releases.ScopeWorkspace, Name: "ws"}, {ScopeType: releases.ScopeProject, ProjectID: &projX, Name: "pj"}} {
-		if r, err := e.svc.Create(e.ctx, e.tx, in); err != nil || r.Version.ID == uuid.Nil {
-			t.Fatalf("%s: %v", in.ScopeType, err)
+	cases := []struct {
+		in         releases.CreateInput
+		team, proj bool
+	}{
+		{releases.CreateInput{ScopeType: releases.ScopeWorkspace, Name: "ws"}, false, false},
+		{releases.CreateInput{ScopeType: releases.ScopeTeam, TeamID: &teamA, Name: "tm"}, true, false},
+		{releases.CreateInput{ScopeType: releases.ScopeProject, ProjectID: &projX, Name: "pj"}, false, true},
+	}
+	for _, c := range cases {
+		e.ev.Evs = nil
+		r, err := e.svc.Create(e.ctx, e.tx, c.in)
+		if err != nil || len(e.ev.Evs) != 1 || e.ev.Evs[0].Type != "release.created" {
+			t.Fatalf("%s create: %v %v", c.in.ScopeType, err, e.ev.types())
 		}
-		if len(e.ev.Evs) != 0 || e.ev.Audits[len(e.ev.Audits)-1] != "release.created" {
-			t.Fatalf("%s: events %v audits %v", in.ScopeType, e.ev.types(), e.ev.Audits)
+		sc := e.ev.Evs[0].Scope
+		if (sc.TeamID != uuid.Nil) != c.team || (sc.ProjectID != uuid.Nil) != c.proj || e.ev.Evs[0].Entity.ID != r.Version.ID {
+			t.Fatalf("%s: scope %+v", c.in.ScopeType, sc)
+		}
+		e.ev.Evs = nil
+		to := releases.StateReleased
+		if _, err := e.svc.Update(e.ctx, e.tx, r.Version.ID, releases.UpdateInput{State: &to, Name: ptr(c.in.Name + "2")}); err != nil ||
+			!reflect.DeepEqual(e.ev.types(), []string{"release.updated", "release.state_changed", "release.released"}) {
+			t.Fatalf("%s update: %v %v", c.in.ScopeType, err, e.ev.types())
+		}
+		e.ev.Evs = nil
+		if err := e.svc.Delete(e.ctx, e.tx, r.Version.ID); err != nil || !reflect.DeepEqual(e.ev.types(), []string{"release.deleted"}) {
+			t.Fatalf("%s delete: %v %v", c.in.ScopeType, err, e.ev.types())
 		}
 	}
 }

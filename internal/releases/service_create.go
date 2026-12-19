@@ -59,7 +59,7 @@ func (s *Versions) Create(ctx context.Context, tx db.Tx, in CreateInput) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Version: v}, s.stage(ctx, tx, v, evCreated(v))
+	return Result{Version: v}, s.stage(ctx, tx, evCreated(v))
 }
 
 func orScopeTarget(err error) error {
