@@ -17,6 +17,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/kb/article"
 	"github.com/manish96170/draqen-api/internal/kb/category"
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/cursorkey"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -60,6 +61,12 @@ type rig struct {
 // newRig opens a database and seeds each workspace (one internal author, three customers, two tiers).
 func newRig(t *testing.T, workspaces ...uuid.UUID) *rig {
 	t.Helper()
+	return newRigAuth(t, nil, workspaces...)
+}
+
+// newRigAuth is newRig with a given authorizer (the real engine of the authorization tests); nil is the permissive stub.
+func newRigAuth(t *testing.T, az authz.Authorizer, workspaces ...uuid.UUID) *rig {
+	t.Helper()
 	tdb := testkit.NewDB(t)
 	h, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: tdb.DSN(), PoolMax: 12, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
@@ -67,6 +74,9 @@ func newRig(t *testing.T, workspaces ...uuid.UUID) *rig {
 	}
 	t.Cleanup(h.Close)
 	r := &rig{tdb: tdb, h: h, auth: &testkit.Authorizer{}}
+	if az == nil {
+		az = r.auth
+	}
 	r.ctx = events.WithDeps(bg, events.Deps{Catalogue: catalogue})
 	if r.ring, err = cursorkey.New([]byte(strings.Repeat("k", 32))); err != nil {
 		t.Fatal(err)
@@ -76,10 +86,10 @@ func newRig(t *testing.T, workspaces ...uuid.UUID) *rig {
 		binary.BigEndian.PutUint64(b[:], uint64(r.seq.Add(1)))
 		return uuid.NewSHA1(uuid.NameSpaceOID, append([]byte("kb06/id/"+t.Name()), b[:]...))
 	}
-	if r.svc, err = article.New(h, r.auth, article.PgStore{}, next, r.ring); err != nil {
+	if r.svc, err = article.New(h, az, article.PgStore{}, next, r.ring); err != nil {
 		t.Fatal(err)
 	}
-	if r.cats, err = category.New(h, r.auth, category.PgStore{}, next); err != nil {
+	if r.cats, err = category.New(h, az, category.PgStore{}, next); err != nil {
 		t.Fatal(err)
 	}
 	for _, ws := range workspaces {

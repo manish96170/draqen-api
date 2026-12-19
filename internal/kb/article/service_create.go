@@ -9,7 +9,6 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -28,7 +27,7 @@ func (s *Service) Create(ctx context.Context, actor reqctx.Actor, in CreateInput
 		return out, err
 	}
 	err = s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) (err error) {
-		if err = s.authz.Require(ctx, actor, AtomAuthor, authz.Scope{}, false); err != nil {
+		if err = s.authz.Require(ctx, actor, AtomAuthor, selfScope(actor), false); err != nil {
 			return err
 		}
 		out, err = s.create(ctx, tx, actor, ws, in, body)

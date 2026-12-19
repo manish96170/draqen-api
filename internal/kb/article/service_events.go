@@ -5,7 +5,6 @@ package article
 import (
 	"context"
 
-	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
 )
@@ -30,14 +29,24 @@ type pending struct {
 	changed       []string
 }
 
-// payload never carries the title or slug of an internal article (RULE-30): ids, state and version only.
-func payload(a Article) map[string]any {
+// payload never carries what identifies an article by its content (RULE-30, P1-7): ids, state and version only; the title, slug and path
+// are added only when customers could read the article before or after the change (published, readable audience and chain). The category is an id.
+func payload(a Article, readable bool) map[string]any {
 	p := map[string]any{"id": a.ID, "audience": string(a.Audience), "status": string(a.Status), "version": a.Version, "category_id": a.CategoryID,
 		"language": a.Language, "translation_group_id": a.TranslationGroupID}
-	if a.Audience != kb.AudienceInternal {
+	if readable {
 		p["slug"], p["title"], p["path"] = a.Slug, a.Title, a.Path
 	}
 	return p
+}
+
+// entityKey is the entity.key of an envelope: the path of an article customers can read, the article id for an internal one (a path derives
+// from the title and the category names, which may be secret).
+func entityKey(a Article, readable bool) string {
+	if !readable {
+		return a.ID.String()
+	}
+	return a.Path
 }
 
 // emitAll stages the events. events.Audience has no all-customers or tier form, only id lists, so the events carry Audience{Internal: true}
@@ -54,9 +63,10 @@ func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
 
 func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 	a := p.a
+	readable := p.before || p.after
 	v := a.Version
-	ent := events.EntityRef{Type: EntityType, ID: a.ID, Key: a.Path, Version: &v}
-	body := map[string]any{"v": 1, "article": payload(a), "customer_visible_before": p.before, "customer_visible_after": p.after}
+	ent := events.EntityRef{Type: EntityType, ID: a.ID, Key: entityKey(a, readable), Version: &v}
+	body := map[string]any{"v": 1, "article": payload(a, readable), "customer_visible_before": p.before, "customer_visible_after": p.after}
 	if len(p.changed) > 0 {
 		body["changed"] = p.changed
 	}

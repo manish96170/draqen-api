@@ -60,21 +60,18 @@ func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx con
 	return ErrBusy
 }
 
-// Each authorization check names its atoms as constants (authzlint atom-const): one small function per atom set.
+// Each authorization check names its atoms as constants (authzlint atom-const). kb.author is own_only: the engine needs the creator of the
+// resource, so every check passes a scope (selfScope for a create and for the list, scopeOf for an article that exists).
 
-// canAuthorOrPublish is the update check (kb.author with own_only, or kb.publish).
-func (s *Service) canAuthorOrPublish(ctx context.Context, actor reqctx.Actor, sc authz.Scope) (bool, error) {
-	if d, err := s.authz.Can(ctx, actor, AtomAuthor, sc); err != nil || d.Allow {
-		return d.Allow, err
-	}
-	d, err := s.authz.Can(ctx, actor, AtomPublish, authz.Scope{})
-	return d.Allow, err
+// selfScope is the resource of an article the actor would create: the actor is its creator.
+func selfScope(actor reqctx.Actor) authz.Scope {
+	return authz.Scope{Attrs: authz.Attrs{CreatorID: actor.UserID}}
 }
 
-// canAuthoring is an internal author's check: kb.author, kb.review or kb.publish.
-func (s *Service) canAuthoring(ctx context.Context, actor reqctx.Actor) (bool, error) {
+// canAuthoring is an internal author's check on a resource: kb.author (own_only), kb.review or kb.publish.
+func (s *Service) canAuthoring(ctx context.Context, actor reqctx.Actor, sc authz.Scope) (bool, error) {
 	for _, f := range []func() (authz.Decision, error){
-		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomAuthor, authz.Scope{}) },
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomAuthor, sc) },
 		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomReview, authz.Scope{}) },
 		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomPublish, authz.Scope{}) },
 	} {
@@ -85,7 +82,16 @@ func (s *Service) canAuthoring(ctx context.Context, actor reqctx.Actor) (bool, e
 	return false, nil
 }
 
-// canRead is the reader check: kb.read, kb.read.internal, or an author atom (get), plus kb.publish for the list.
+// canDraft is the draft view of getKbArticle: kb.author on this article (own_only) or kb.review. kb.publish alone is not enough.
+func (s *Service) canDraft(ctx context.Context, actor reqctx.Actor, sc authz.Scope) (bool, error) {
+	if d, err := s.authz.Can(ctx, actor, AtomAuthor, sc); err != nil || d.Allow {
+		return d.Allow, err
+	}
+	d, err := s.authz.Can(ctx, actor, AtomReview, authz.Scope{})
+	return d.Allow, err
+}
+
+// canRead is the reader check: kb.read, kb.read.internal, or an authoring atom.
 func (s *Service) canRead(ctx context.Context, actor reqctx.Actor) (bool, error) {
 	for _, f := range []func() (authz.Decision, error){
 		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomRead, authz.Scope{}) },
@@ -95,7 +101,7 @@ func (s *Service) canRead(ctx context.Context, actor reqctx.Actor) (bool, error)
 			return d.Allow, err
 		}
 	}
-	return s.canAuthoring(ctx, actor)
+	return s.canAuthoring(ctx, actor, selfScope(actor))
 }
 
 func forbidden() error { return apperr.Forbidden(authz.Decision{}) }

@@ -1,9 +1,11 @@
 package kb
 
 import (
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -14,33 +16,40 @@ var ReservedCategorySlugs = []string{"search", "sitemap.xml", "robots.txt", "_as
 // DefaultSlug is the slug of a title that has no Latin letter or digit.
 const DefaultSlug = "untitled"
 
-var fold = map[rune]string{'ß': "ss", 'æ': "ae", 'œ': "oe", 'ø': "o", 'đ': "d", 'ð': "d", 'þ': "th", 'ł': "l", 'ħ': "h", 'ı': "i"}
+var fold = map[rune]string{'æ': "ae", 'œ': "oe", 'ø': "o", 'đ': "d", 'ð': "d", 'þ': "th", 'ł': "l", 'ħ': "h", 'ı': "i"}
 
-// Slugify makes the `[a-z0-9-]` slug of a title (RULE-1): accents are removed (NFKD), a few Latin letters are folded (ß, æ, ø ...),
-// every other run of characters becomes one hyphen, the result is trimmed at MaxSlugLen on a hyphen boundary when it can be.
-// Letters of non-Latin scripts are dropped: there is no transliteration yet (RULE-1 asks for it; the dependency is an OWNER decision),
-// so a title without any Latin letter or digit gives DefaultSlug until the owner decides. Slugify is pure and idempotent.
+// keep reports whether r may appear in a slug: a Unicode letter or digit, or a combining mark (a mark belongs to the letter before it: the
+// vowel signs and the virama of Indic scripts and the diacritics of NFC-resistant sequences).
+func keep(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
+
+// NormalizeSlug is the NFC form of s: every uniqueness and redirect comparison of a slug or a path uses it (B85-SLUGSCRIPT1).
+func NormalizeSlug(s string) string { return norm.NFC.String(s) }
+
+// Slugify makes the slug of a title (RULE-1, owner decision B85-SLUGSCRIPT1, Dec 19 2026): the title is lower-cased and NFC-normalised,
+// Unicode letters and digits are KEPT in their own script (Arabic, Chinese, Japanese, Cyrillic ... and accents), every run of other characters
+// (spaces included) becomes one hyphen, hyphens at the ends are trimmed and the result is cut at MaxSlugLen CHARACTERS on a hyphen boundary
+// when it can be. A title without any letter or digit gives DefaultSlug. The æ, ø, ł ... ligatures fold to Latin pairs (as before). Slugify
+// is pure and idempotent. The length unit (characters) is the contract's maxLength; the unit for native scripts is an owner item.
 func Slugify(title string) string {
 	var b strings.Builder
 	dash := true
-	for _, r := range norm.NFKD.String(strings.ToLower(title)) {
+	for _, r := range NormalizeSlug(strings.ToLower(title)) {
 		if f, ok := fold[r]; ok {
 			b.WriteString(f)
 			dash = false
 			continue
 		}
 		switch {
-		case r < 128 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9'):
+		case keep(r) && !(dash && unicode.IsMark(r)):
 			b.WriteRune(r)
 			dash = false
-		case unicode.Is(unicode.Mn, r):
 		case !dash:
 			b.WriteByte('-')
 			dash = true
 		}
 	}
-	s := trimDashes(b.String())
-	if len(s) > MaxSlugLen {
+	s := NormalizeSlug(trimDashes(b.String()))
+	if utf8.RuneCountInString(s) > MaxSlugLen {
 		s = cutAtDash(s, MaxSlugLen)
 	}
 	if s == "" {
@@ -51,30 +60,55 @@ func Slugify(title string) string {
 
 func trimDashes(s string) string { return strings.Trim(s, "-") }
 
+// cutAtDash cuts s to at most n characters (runes, never inside a character), preferring a hyphen boundary in the second half.
 func cutAtDash(s string, n int) string {
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return trimDashes(s)
 	}
-	cut := s[:n]
-	if s[n] != '-' {
-		if i := strings.LastIndexByte(cut, '-'); i >= n/2 {
+	cut := r[:n]
+	if r[n] != '-' {
+		if i := lastDash(cut); i >= n/2 {
 			cut = cut[:i]
 		}
 	}
-	return trimDashes(cut)
+	return trimDashes(string(cut))
 }
 
-// ValidSlug reports whether s is a stored slug: `[a-z0-9-]`, 1..MaxSlugLen, no leading, trailing or double hyphen.
+func lastDash(r []rune) int {
+	for i := len(r) - 1; i >= 0; i-- {
+		if r[i] == '-' {
+			return i
+		}
+	}
+	return -1
+}
+
+// ValidSlug reports whether s is a stored slug: NFC, lower case, Unicode letters, digits, marks and hyphens, 1..MaxSlugLen characters, no
+// leading, trailing or double hyphen.
 func ValidSlug(s string) bool {
-	if s == "" || len(s) > MaxSlugLen || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") {
+	if s == "" || utf8.RuneCountInString(s) > MaxSlugLen || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") || !utf8.ValidString(s) {
+		return false
+	}
+	if !norm.NFC.IsNormalString(s) || s != strings.ToLower(s) {
 		return false
 	}
 	for _, r := range s {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+		if r != '-' && !keep(r) {
 			return false
 		}
 	}
 	return true
+}
+
+// PathEscapeSlug URL-encodes a slug or a category/slug path for the wire (B85): each segment is percent-encoded, the separators stay. The
+// stored value stays the native text; handlers and redirect targets call this.
+func PathEscapeSlug(p string) string {
+	segs := strings.Split(p, "/")
+	for i, s := range segs {
+		segs[i] = strings.ReplaceAll(url.PathEscape(s), "+", "%2B")
+	}
+	return strings.Join(segs, "/")
 }
 
 // IsReservedCategorySlug reports whether slug is reserved at depth 1 (RULE-14); deeper levels may use these words.

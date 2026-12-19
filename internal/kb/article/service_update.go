@@ -80,19 +80,31 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if old.DeletedAt != nil {
 		return old, kb.NotFound("article")
 	}
-	if ok, err := s.canAuthorOrPublish(ctx, actor, scopeOf(actor, old)); err != nil || !ok {
-		if err == nil {
-			err = forbidden()
-		}
+	if err = s.checkEditRights(ctx, actor, old, in, body != nil); err != nil {
 		return old, err
 	}
 	if in.ExpectedVersion != old.Version {
-		return old, kb.VersionConflict(old)
-	}
-	if in.Audience != nil && *in.Audience != old.Audience && old.Status == kb.StatusPublished {
-		if err = s.authz.Require(ctx, actor, AtomPublish, authz.Scope{}, false); err != nil {
-			return old, err
-		}
+		return old, s.conflict(ctx, tx, actor, old)
 	}
 	return s.apply(ctx, tx, actor, old, in, body)
+}
+
+// checkEditRights is the permission matrix of updateKbArticle: kb.author (own_only: the creator or owner) for content, title, tags, owner,
+// slug and category; kb.publish ALONE only for the audience of a PUBLISHED article. kb.publish never grants editing the content.
+func (s *Service) checkEditRights(ctx context.Context, actor reqctx.Actor, old Article, in UpdateInput, hasBody bool) error {
+	audienceOnly := in.Audience != nil && *in.Audience != old.Audience && old.Status == kb.StatusPublished
+	other := hasBody || in.Title != nil || in.Summary.Set || in.Category.Set || in.Slug != nil || in.Tags.Set || in.Owner.Set || in.ReviewDue.Set ||
+		(in.Audience != nil && !audienceOnly)
+	if other {
+		if err := s.authz.Require(ctx, actor, AtomAuthor, scopeOf(actor, old), false); err != nil {
+			return err
+		}
+	}
+	if audienceOnly {
+		return s.authz.Require(ctx, actor, AtomPublish, authz.Scope{}, false)
+	}
+	if !other {
+		return s.authz.Require(ctx, actor, AtomAuthor, scopeOf(actor, old), false)
+	}
+	return nil
 }

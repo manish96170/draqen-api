@@ -29,11 +29,11 @@ func TestDeleteUnpublishesAndRestoreReturnsADraft(t *testing.T) {
 	if err := r.svc.Delete(r.ctx, internal(ws), article.DeleteInput{ID: a.ID, ExpectedVersion: 2}); code(err) != "not_found" {
 		t.Fatalf("second delete: %v", err)
 	}
-	out, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID})
+	out, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: 2})
 	if err != nil || out.Status != kb.StatusDraft || out.DeletedAt != nil || out.Slug != a.Slug {
 		t.Fatalf("restore: %+v %v", out, err)
 	}
-	if _, err = r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID}); code(err) != "not_found" {
+	if _, err = r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: 2}); code(err) != "not_found" {
 		t.Fatalf("restoring a live article: %v", err)
 	}
 }
@@ -46,7 +46,7 @@ func TestRestoreOfAnArchivedArticleReturnsArchived(t *testing.T) {
 	if err := r.svc.Delete(r.ctx, internal(ws), article.DeleteInput{ID: a.ID, ExpectedVersion: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID}); err != nil || out.Status != kb.StatusArchived {
+	if out, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: 2}); err != nil || out.Status != kb.StatusArchived {
 		t.Fatalf("restore archived: %+v %v", out, err)
 	}
 }
@@ -59,10 +59,10 @@ func TestRestoreWithATakenSlugIs409AndANewSlugWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.create(t, ws, article.CreateInput{Title: "Same", Slug: "same"})
-	if _, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID}); code(err) != kb.CodeSlugTaken {
+	if _, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: 2}); code(err) != kb.CodeSlugTaken {
 		t.Fatalf("taken slug: %v", err)
 	}
-	out, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, Slug: "same-again"})
+	out, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, Slug: "same-again", ExpectedVersion: 2})
 	if err != nil || out.Slug != "same-again" {
 		t.Fatalf("new slug: %+v %v", out, err)
 	}
@@ -83,7 +83,7 @@ func TestDeleteAndRestoreNeedKbDeleteAndTheTrashWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.owner(t, uid("delperm2"), `UPDATE kb_articles SET deleted_at = now() - interval '91 days' WHERE id = '`+b.ID.String()+`'`)
-	if _, err := other.svc.Restore(other.ctx, internal(uid("delperm2")), article.RestoreInput{ID: b.ID}); code(err) != "not_found" {
+	if _, err := other.svc.Restore(other.ctx, internal(uid("delperm2")), article.RestoreInput{ID: b.ID, ExpectedVersion: 2}); code(err) != "not_found" {
 		t.Fatalf("restore after 90 days: %v", err)
 	}
 }

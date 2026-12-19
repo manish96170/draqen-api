@@ -38,23 +38,42 @@ func (s *Service) Get(ctx context.Context, actor reqctx.Actor, q GetQuery) (out 
 		if out, err = s.store.Get(ctx, tx, ws, w.v, draft, q.ID); err != nil {
 			return err
 		}
-		return s.resolve(ctx, tx, w, q.Language, &out)
+		if draft {
+			if ok, err := s.canDraft(ctx, actor, scopeOf(actor, out)); err != nil || !ok {
+				return kb.NotFound("article")
+			}
+		}
+		if err = s.resolve(ctx, tx, w, &out, draft); err != nil {
+			return err
+		}
+		if !draft {
+			out = Project(w.v, out)
+		}
+		return nil
 	})
 	return out, err
 }
 
-// resolve fills translations and, for an explicit language, serves the first preferred language that has a visible sibling (RULE-27).
-func (s *Service) resolve(ctx context.Context, tx db.Querier, w viewer, language string, a *Article) error {
+// resolve fills the translations (published, visible siblings only) and applies RULE-27: the article served is the sibling in the FIRST language
+// of the viewer's ordered preferences [explicit language, user language, workspace default] that has a published, visible version; when none
+// of them has one, the requested article itself. The draft view is never resolved to another language.
+func (s *Service) resolve(ctx context.Context, tx db.Querier, w viewer, a *Article, draft bool) error {
 	sibs, err := s.store.Siblings(ctx, tx, a.WorkspaceID, w.v, a.TranslationGroupID)
 	if err != nil {
 		return err
 	}
 	a.Translations = sibs
-	if language == "" || language == a.Language {
+	if draft {
 		return nil
 	}
-	for _, sib := range sibs {
-		if sib.Language == language {
+	for _, lang := range w.v.Languages {
+		if lang == a.Language {
+			return nil
+		}
+		for _, sib := range sibs {
+			if sib.Language != lang {
+				continue
+			}
 			sub, err := s.store.Get(ctx, tx, a.WorkspaceID, w.v, false, sib.ArticleID)
 			if err != nil {
 				return err
