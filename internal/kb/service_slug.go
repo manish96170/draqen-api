@@ -39,7 +39,7 @@ func Slugify(title string) string {
 			continue
 		}
 		switch {
-		case keep(r) && !(dash && unicode.IsMark(r)):
+		case keep(r) && (!dash || !unicode.IsMark(r)):
 			b.WriteRune(r)
 			dash = false
 		case !dash:
