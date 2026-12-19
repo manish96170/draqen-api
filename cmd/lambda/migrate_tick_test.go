@@ -36,7 +36,9 @@ func TestScheduledOwnerJobRefusesOtherTicksAndBadEventsWithoutTouchingTheDatabas
 	var out bytes.Buffer
 	in := migrateInputs("x", &out)
 	for _, ev := range []customResourceEvent{tickEvent("tick-outbox", "2026-12-10T02:00:00Z"), tickEvent("tick-partitions-create", "yesterday"), tickEvent("tick-partitions-create", ""),
-		{Tick: "tick-partitions-create", Due: "2026-12-10T02:00:00Z", RequestType: "Create"}} {
+		{Tick: "tick-partitions-create", Due: "2026-12-10T02:00:00Z", RequestType: "Create"},
+		{Ticks: []string{"tick-partitions-create"}, Due: "2026-12-10T02:00:00Z"},
+		{Tick: "tick-partitions-create", Ticks: []string{"tick-partitions-create"}, Due: "2026-12-10T02:00:00Z"}} {
 		if _, err := handleTick(context.Background(), in, run, ev); err == nil {
 			t.Errorf("%+v was served", ev)
 		}

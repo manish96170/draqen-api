@@ -39,6 +39,9 @@ type Settings struct {
 	EndpointURL   string
 	MigrateOnBoot bool
 	FeatureFlags  map[string]json.RawMessage
+
+	CursorKeyRef      string   // CURSOR_KEY_REF: secret store reference of the current root key of sealed cursors (a reference, never a value)
+	CursorKeyPrevRefs []string // CURSOR_KEY_PREVIOUS_REFS: comma separated references of earlier root keys that still verify
 }
 
 // Load reads the process env; the profile comes from DB_PROFILE (the db package's own variable).
@@ -115,6 +118,7 @@ func (s *Settings) parseMisc(get func(string) string, ce *ConfigError) {
 		}
 		s.MigrateOnBoot = b
 	}
+	s.parseCursorRefs(get, ce)
 	if v := get("FEATURE_FLAGS_JSON"); v != "" {
 		if err := json.Unmarshal([]byte(v), &s.FeatureFlags); err != nil {
 			ce.bad("FEATURE_FLAGS_JSON must be a JSON object")

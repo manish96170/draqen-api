@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// planning-cycles-releases.yaml (F11-19) merges with the real shared components: 33 operations, 27 owned by module planning-cycles-releases and the 6
-// version operations built by F11-11 by module planning-versions (planning-versions.yaml, no designed marker).
+// planning-cycles-releases.yaml (F11-19) merges with the real shared components: 33 operations, 22 owned by module planning-cycles-releases, the 5
+// cycle operations built by F11-02 by module planning-cycles (planning-cycles.yaml) and the 6 version operations built by F11-11 by module
+// planning-versions (planning-versions.yaml); the two built fragments carry no designed marker.
 func TestPlanningCyclesReleasesFragment(t *testing.T) {
 	out, err := Render("../../../contract")
 	if err != nil {
@@ -29,13 +30,16 @@ func TestPlanningCyclesReleasesFragment(t *testing.T) {
 			t.Fatalf("operationId %s twice (%s, %s)", o.ID, prev, o.Module)
 		}
 		seen[o.ID] = o.Module
-		if o.Module == "planning-cycles-releases" || o.Module == "planning-versions" {
+		if o.Module == "planning-cycles-releases" || o.Module == "planning-cycles" || o.Module == "planning-versions" {
 			count++
 		}
 	}
-	for _, id := range []string{"listCycles", "completeCycle", "putCycleCapacity", "listVersions", "getPlanningVersion", "createRelease", "publishReleaseNotes"} {
+	for _, id := range []string{"listCycles", "getCycle", "createCycle", "completeCycle", "putCycleCapacity", "listVersions", "getPlanningVersion", "createRelease", "publishReleaseNotes"} {
 		want := "planning-cycles-releases"
-		if id == "listVersions" || id == "getPlanningVersion" {
+		switch id {
+		case "listCycles", "getCycle", "createCycle":
+			want = "planning-cycles"
+		case "listVersions", "getPlanningVersion":
 			want = "planning-versions"
 		}
 		if seen[id] != want {

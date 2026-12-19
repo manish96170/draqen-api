@@ -15,5 +15,11 @@ Guidance:
 - Restrict access to the server logs and to log shipping destinations.
 - Rotate the secret (change the reference value and rerun) on any suspicion that a log was exposed. Every run sets a fresh salt.
 
+## Console role draqen_instance
+`deploy/sql/draqen_roles.sql` creates `draqen_instance` (LOGIN, NOINHERIT, no membership, no BYPASSRLS) for the instance console. It cannot read tenant tables; its only grant is SELECT on `instance_health_state` (billing migration `20261218020100`, skipped where the role is absent). Like the other login roles it is created without a password and is listed in `LoginRoles` and the CDK `LOGIN_ROLES`, so the bootstrap expects a secret reference for it. The password and the bootstrap order are open owner decisions of F27-I02.
+
 ## Not covered (open owner decisions)
 `DB_AUTH=iam` (`rds_iam` grant) is refused with `iam-unsupported`; `ALTER DATABASE ... SET draqen.migration_roles` and the single `GRANT draqen_definer` for a non-standard owner stay manual (see the header of `deploy/sql/draqen_roles.sql`).
+
+## In the migrate Lambda (F27-I19)
+The direct invoke `{"action":"roles"}` runs the same bootstrap. The principal DSN comes from `DB_BOOTSTRAP_DSN` or the SSM parameter named by `DB_BOOTSTRAP_DSN_SSM`; the role secrets from `DRAQEN_ROLE_SECRET_REFS` with `ssm:/name` references (read through the function's own role, only for the actions that need them). A failure answers with a code (`config`, `roles_failed`) and fixed text, never a DSN or a secret. `DB_AUTH=iam` is still refused.

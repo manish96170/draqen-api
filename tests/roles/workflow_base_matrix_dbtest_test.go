@@ -26,7 +26,7 @@ func init() {
 		for _, c := range never[t] {
 			matrix = append(matrix, want{"draqen_app", t, "UPDATE", c, false})
 		}
-		for _, r := range []string{"draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_definer", "draqen_rollup"} {
+		for _, r := range []string{"draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_definer", "draqen_rollup", "draqen_instance"} {
 			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
 				matrix = append(matrix, want{role: r, rel: t, priv: priv})
 			}

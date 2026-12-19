@@ -5,13 +5,15 @@ import (
 	"testing"
 )
 
-// planningFragment is the designed fragment; planningVersionsFragment holds the six version operations built by F11-11 (no designed marker).
+// planningFragment is the designed fragment; planningVersionsFragment holds the six version operations built by F11-11 and planningCyclesFragment the
+// cycle operations built by F11-02 (no designed marker).
 const (
 	planningFragment         = "planning-cycles-releases.yaml"
 	planningVersionsFragment = "planning-versions.yaml"
+	planningCyclesFragment   = "planning-cycles.yaml"
 )
 
-var planningFragments = []string{planningFragment, planningVersionsFragment}
+var planningFragments = []string{planningFragment, planningVersionsFragment, planningCyclesFragment}
 
 func TestPlanningRedefinesNoSharedComponent(t *testing.T) {
 	for _, file := range planningFragments {
@@ -34,6 +36,9 @@ func TestPlanningRedefinesNoSharedComponent(t *testing.T) {
 	}
 	if load(t, planningVersionsFragment)["x-draqen-stability"] != nil {
 		t.Error("planning-versions.yaml has handlers: it carries no designed marker")
+	}
+	if load(t, planningCyclesFragment)["x-draqen-stability"] != nil {
+		t.Error("planning-cycles.yaml has handlers: it carries no designed marker")
 	}
 }
 

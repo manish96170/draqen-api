@@ -1,0 +1,90 @@
+[
+  {
+    "name": "tick-sla",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-rule-delays",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-rule-schedules",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-snooze",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-expiry-security",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-expiry-content",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-webhook-retries",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-health",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-integrations-imap",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-reports",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-views",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-sync",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-integrations-health",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-synthetic",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-digest",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-cycles",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-audit-anchor",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-retention",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-daily",
+    "source": "events.md section 6 (tick table)"
+  },
+  {
+    "name": "tick-10m",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-daily-0330",
+    "source": "F27 6.4 schedule table (docs repository)"
+  },
+  {
+    "name": "tick-weekly",
+    "source": "F27 6.4 schedule table (docs repository)"
+  }
+]

@@ -15,8 +15,9 @@ type customResourceEvent struct {
 	PhysicalResourceID string          `json:"PhysicalResourceId"`
 	Properties         json.RawMessage `json:"ResourceProperties"`
 	// Tick and Due are the EventBridge Scheduler payload of the scheduled owner job (adapters.TickEvent); a custom-resource event has neither.
-	Tick string `json:"tick"`
-	Due  string `json:"due"`
+	Tick  string   `json:"tick"`
+	Ticks []string `json:"ticks"` // a list is refused: the migrate profile serves exactly one tick
+	Due   string   `json:"due"`
 }
 
 type customResourceResult struct {

@@ -48,6 +48,7 @@ export function parseEnvironments(file: Raw, defaults: Raw, env: Env, source: st
     if ('name' in entry) { problems.push(`${name}.name: unknown key (the name is the map key)`); continue; }
     const merged = mergeConfig(defaults, entry, { name });
     merged.accountId ??= accountFromEnv(name, env);
+    if (merged.migrateAssetDir === undefined && env.DRAQEN_MIGRATE_ASSET_DIR) merged.migrateAssetDir = env.DRAQEN_MIGRATE_ASSET_DIR;
     const r = checkConfig(merged);
     if (r.ok) configs.push(r.data);
     else problems.push(...r.issues.map((i) => `${name}.${i}`));

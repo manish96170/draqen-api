@@ -7,7 +7,7 @@ import "testing"
 // F06-01: the module rolls forward over a populated database: rows exist in teams, issue types and config tables before the workflow files run; the keys added NOT VALID
 // validate, no row is touched, and the new tables work afterwards.
 func TestWorkflowRollsForwardOnPopulatedDatabase(t *testing.T) {
-	e := setupFS(t, copyWithout(t, "2026121008"))
+	e := setupFS(t, copyWithout(t, "2026121008", "20261212090000_", "20261213120000_fk_")) // the cycles, sla and email keys on statuses need the workflow tables
 	su := e.conn(t, "postgres", "draqen")
 	w, u := wsA.String(), "md5('"+wsA.String()+"u1')::uuid"
 	for _, s := range []string{
@@ -20,8 +20,8 @@ func TestWorkflowRollsForwardOnPopulatedDatabase(t *testing.T) {
 		suExec(t, su, s)
 	}
 	e.mig = nil
-	if n := e.migrateUp(t); n != 4 {
-		t.Errorf("%d migrations applied, want the 4 of module workflow", n)
+	if n := e.migrateUp(t); n != 8 {
+		t.Errorf("%d migrations applied, want the 5 of module workflow (archive guard of F06-06 included) and the cycles, sla and email keys on statuses", n)
 	}
 	if got := column(t, e, `SELECT count(*)::text FROM teams WHERE workspace_id = $1`, wsA); got[0] != "1" {
 		t.Errorf("teams after the roll forward: %s", got[0])

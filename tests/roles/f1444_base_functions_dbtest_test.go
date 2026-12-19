@@ -80,7 +80,7 @@ func TestF14BaseResolversAndCallers(t *testing.T) {
 	_, err = sys.Exec(ctx, `SELECT * FROM desk.claim_due_csat(1001)`)
 	expectRefused(t, "claim limit", err, "22023")
 	for _, fn := range []string{"sla.claim_due_sla(1)", "desk.claim_due_csat(1)", "desk.resolve_csat_token('\\x00'::bytea)", "email.resolve_inbound_address('a@b.c')", "email.resolve_email_provider_message('ses', 'x')"} {
-		for _, role := range []string{"draqen_app", "draqen_worker", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_authn"} {
+		for _, role := range []string{"draqen_app", "draqen_worker", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_authn"} {
 			c := e.conn(t, role, "draqen")
 			_, err := c.Exec(ctx, `SELECT * FROM `+fn)
 			expectRefused(t, role+" calls "+fn, err, "42501")

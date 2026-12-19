@@ -1,7 +1,11 @@
 import { DraqenConfig } from '../config/schema';
 
-// Empty placeholders; later F27 units add resources to these stacks (security-stack, data-stack, compute-stack ...).
-export const STACK_PARTS = ['security', 'data', 'compute'] as const;
+// security, data and compute are empty placeholders; later F27 units add resources to them. messaging is real (F27-I08).
+export const STACK_PARTS = ['security', 'data', 'messaging', 'compute'] as const;
+// The network stack exists only when the environment has a VPC (networkMode is not none): dbAccess neon creates none.
+export const NETWORK_PART = 'network';
+// The migrate stack exists only with a database in the account (dbAccess rds and rds-proxy); neon has no migrate function yet (F27-I70).
+export const MIGRATE_PART = 'migrate';
 
 const PREFIX = 'dq';
 
@@ -10,6 +14,12 @@ export function resourceName(c: Pick<DraqenConfig, 'name'>, purpose: string): st
   return `${PREFIX}-${c.name}-${purpose}`;
 }
 
-export function stackNames(c: Pick<DraqenConfig, 'name' | 'stackLayout'>): string[] {
-  return c.stackLayout === 'single' ? [resourceName(c, 'all')] : STACK_PARTS.map((p) => resourceName(c, p));
+// The shared prefix of one environment, e.g. dq-dev (the EventBridge Scheduler group name).
+export const envPrefix = (c: Pick<DraqenConfig, 'name'>): string => `${PREFIX}-${c.name}`;
+
+export function stackNames(c: Pick<DraqenConfig, 'name' | 'stackLayout' | 'networkMode' | 'dbAccess'>): string[] {
+  if (c.stackLayout === 'single') return [resourceName(c, 'all')];
+  const parts: string[] = c.networkMode === 'none' ? [...STACK_PARTS] : [NETWORK_PART, ...STACK_PARTS];
+  if (c.dbAccess !== 'neon' && c.networkMode !== 'none') parts.push(MIGRATE_PART);
+  return parts.map((p) => resourceName(c, p));
 }

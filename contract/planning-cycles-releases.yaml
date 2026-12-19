@@ -12,162 +12,6 @@ tags:
 - {name: versions}
 - {name: releases}
 paths:
-  /cycles:
-    get:
-      tags: [cycles]
-      operationId: listCycles
-      summary: List cycles (keyset by starts_at desc, id desc)
-      x-permissions: [cycle.read]
-      x-entitlement: core
-      x-cost: {base: 0, per_item: 1, item_param: first}
-      parameters:
-      - name: team_id
-        in: query
-        required: true
-        schema: {type: string, format: uuid}
-      - name: state
-        in: query
-        schema:
-          type: array
-          items: {$ref: '#/components/schemas/CycleState'}
-          maxItems: 4
-        style: form
-        explode: false
-      - name: include_deleted
-        in: query
-        schema: {type: boolean, default: false}
-      - {$ref: common.yaml#/components/parameters/First}
-      - {$ref: common.yaml#/components/parameters/After}
-      - {$ref: common.yaml#/components/parameters/Count}
-      - name: order
-        in: query
-        schema:
-          type: string
-          enum: [starts_at_desc, starts_at_asc]
-          default: starts_at_desc
-        description: 'batch 33 (F11-34): starts_at_asc with state=upcoming and first=1 gives the next cycle (End of next cycle, Next cycle reminder preset)'
-      - name: fields
-        in: query
-        schema:
-          type: string
-          enum: [full, picker]
-        description: 'batch 33: picker returns {id, number, name, starts_at, ends_at, state} only (menu cycle picker; same visibility)'
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CyclePage'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
-    post:
-      tags: [cycles]
-      operationId: createCycle
-      summary: Create a cycle manually (must not overlap another cycle incl. cooldown)
-      description: 'Conflicts: cycle_overlap (overlaps another cycle including its cooldown) or cycles_disabled.'
-      x-permissions: [cycle.manage]
-      x-entitlement: core
-      x-audit: log
-      x-cost: {base: 5}
-      x-idempotent: true
-      parameters:
-      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/CycleCreate'}
-      responses:
-        '201':
-          description: Created
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CycleResult'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '409': {$ref: common.yaml#/components/responses/Conflict}
-        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
-  /cycles/{id}:
-    get:
-      tags: [cycles]
-      operationId: getCycle
-      summary: Get a cycle
-      x-permissions: [cycle.read]
-      x-entitlement: core
-      x-cost: {base: 1}
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: {$ref: common.yaml#/components/schemas/Id}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/Cycle'}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '404': {$ref: common.yaml#/components/responses/NotFound}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
-    patch:
-      tags: [cycles]
-      operationId: updateCycle
-      summary: Edit name, description, dates (dates only while upcoming or current), capacity unit (upcoming only)
-      x-permissions: [cycle.manage]
-      x-entitlement: core
-      x-audit: log
-      x-cost: {base: 3}
-      x-idempotent: true
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: {$ref: common.yaml#/components/schemas/Id}
-      - {$ref: common.yaml#/components/parameters/IdempotencyKey}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/CyclePatch'}
-      responses:
-        '200':
-          description: OK
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/CycleResult'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '404': {$ref: common.yaml#/components/responses/NotFound}
-        '409': {$ref: common.yaml#/components/responses/Conflict}
-        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
-    delete:
-      tags: [cycles]
-      operationId: deleteCycle
-      summary: Soft delete; only cycles that never started and hold no issues
-      description: 'Conflicts: cycle_started or cycle_has_issues.'
-      x-permissions: [cycle.manage]
-      x-entitlement: core
-      x-audit: log
-      x-cost: {base: 3}
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: {$ref: common.yaml#/components/schemas/Id}
-      responses:
-        '204': {description: Deleted}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '404': {$ref: common.yaml#/components/responses/NotFound}
-        '409': {$ref: common.yaml#/components/responses/Conflict}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
   /cycles/{id}/complete-preview:
     get:
       tags: [cycles]
@@ -849,108 +693,9 @@ paths:
         '429': {$ref: common.yaml#/components/responses/RateLimited}
 components:
   schemas:
-    CycleState:
-      type: string
-      enum: [upcoming, current, cooldown, completed]
-    CycleCapacityUnit:
-      type: string
-      enum: [points, hours, issues]
     CycleRolloverAction:
       type: string
       enum: [rollover, backlog, keep]
-    Cycle:
-      type: object
-      required: [id, team_id, number, starts_at, ends_at, cooldown_ends_at, state, capacity_unit, version, created_at, updated_at]
-      properties:
-        id: {type: string, format: uuid}
-        team_id: {type: string, format: uuid}
-        number: {type: integer, minimum: 0}
-        name:
-          type: [string, 'null']
-          maxLength: 120
-        description:
-          type: [string, 'null']
-          maxLength: 4000
-        starts_at: {type: string, format: date-time}
-        ends_at: {type: string, format: date-time}
-        cooldown_ends_at: {type: string, format: date-time}
-        completed_at:
-          type: [string, 'null']
-          format: date-time
-        state: {$ref: '#/components/schemas/CycleState'}
-        auto_created: {type: boolean}
-        review_document_id:
-          type: [string, 'null']
-          format: uuid
-        capacity_unit: {$ref: '#/components/schemas/CycleCapacityUnit'}
-        counters:
-          type: object
-          properties:
-            scope_count: {type: integer, minimum: 0}
-            started_count: {type: integer, minimum: 0}
-            completed_count: {type: integer, minimum: 0}
-            canceled_count: {type: integer, minimum: 0}
-            scope_estimate: {type: number, minimum: 0}
-            completed_estimate: {type: number, minimum: 0}
-            scope_added_count: {type: integer, minimum: 0}
-            scope_removed_count: {type: integer, minimum: 0}
-            capacity_total: {type: number, minimum: 0}
-            hidden_count: {type: integer, description: restricted issues not visible to the viewer (S1); 0 when show_hidden_counts is false, minimum: 0}
-        completion:
-          type: [object, 'null']
-          properties:
-            undo_until: {type: string, format: date-time}
-            undone_at:
-              type: [string, 'null']
-              format: date-time
-            summary: {$ref: '#/components/schemas/CycleCompletionSummary'}
-        version: {type: integer, minimum: 0}
-        created_at: {type: string, format: date-time}
-        updated_at: {type: string, format: date-time}
-        archived_at:
-          type: [string, 'null']
-          format: date-time
-    CycleResult:
-      type: object
-      required: [success, cycle, last_sync_id]
-      properties:
-        success: {type: boolean}
-        cycle: {$ref: '#/components/schemas/Cycle'}
-        last_sync_id: {type: integer, format: int64, minimum: 0}
-    CyclePage:
-      type: object
-      required: [nodes, page_info]
-      properties:
-        nodes:
-          type: array
-          items: {$ref: '#/components/schemas/Cycle'}
-          maxItems: 250
-        page_info: {$ref: common.yaml#/components/schemas/PageInfo}
-        total_count: {type: integer, minimum: 0}
-    CycleCreate:
-      type: object
-      required: [team_id, starts_at, ends_at]
-      properties:
-        team_id: {type: string, format: uuid}
-        name: {type: string, maxLength: 120}
-        description: {type: string, maxLength: 4000}
-        starts_at: {type: string, format: date-time}
-        ends_at: {type: string, format: date-time}
-        cooldown_ends_at: {type: string, format: date-time, description: defaults to ends_at + team cooldown_days}
-    CyclePatch:
-      type: object
-      properties:
-        expected_version: {type: integer, minimum: 0}
-        name:
-          type: [string, 'null']
-          maxLength: 120
-        description:
-          type: [string, 'null']
-          maxLength: 4000
-        starts_at: {type: string, format: date-time}
-        ends_at: {type: string, format: date-time}
-        cooldown_ends_at: {type: string, format: date-time}
-        capacity_unit: {$ref: '#/components/schemas/CycleCapacityUnit'}
     CycleCompletionSummary:
       type: object
       required: [v, completed, rolled_over, moved_to_backlog, kept, scope_added, scope_removed, velocity]
@@ -1022,7 +767,7 @@ components:
       type: object
       required: [cycle]
       properties:
-        cycle: {$ref: '#/components/schemas/Cycle'}
+        cycle: {$ref: 'planning-cycles.yaml#/components/schemas/Cycle'}
         summary: {$ref: '#/components/schemas/CycleCompletionSummary'}
         undo_until: {type: string, format: date-time}
         review_document_id:
@@ -1043,7 +788,7 @@ components:
       type: object
       required: [cycle, restored, skipped]
       properties:
-        cycle: {$ref: '#/components/schemas/Cycle'}
+        cycle: {$ref: 'planning-cycles.yaml#/components/schemas/Cycle'}
         restored: {type: integer, minimum: 0}
         skipped:
           type: array
@@ -1107,7 +852,7 @@ components:
       type: object
       required: [unit, cycles, avg_last_3]
       properties:
-        unit: {$ref: '#/components/schemas/CycleCapacityUnit'}
+        unit: {$ref: 'planning-cycles.yaml#/components/schemas/CycleCapacityUnit'}
         avg_last_3: {type: number, minimum: 0}
         cycles:
           type: array
@@ -1153,7 +898,7 @@ components:
         completed: {type: number, minimum: 0}
         over_capacity: {type: boolean}
         auto_copied: {type: boolean}
-        unit: {$ref: '#/components/schemas/CycleCapacityUnit'}
+        unit: {$ref: 'planning-cycles.yaml#/components/schemas/CycleCapacityUnit'}
     CycleCapacityStatusList:
       type: object
       required: [rows, capacity_total, planned_total]

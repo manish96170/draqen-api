@@ -97,6 +97,9 @@ func leaders(q db.DB) int {
 	return max(1, int(p.Probe(ctx).PoolMax)/2)
 }
 
+// Has reports whether a tick of this name is registered.
+func (s *Scheduler) Has(name string) bool { _, ok := s.ticks[name]; return ok }
+
 // Handle is the Lambda scheduler entry. An unknown name, a zero due time, a due time more than one cadence ahead of the clock or older than
 // the replay horizon is an error (never a silent skip); a slot that ran, or whose leader is another instance, returns nil.
 func (s *Scheduler) Handle(ctx context.Context, name string, due time.Time) error {

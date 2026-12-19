@@ -1,0 +1,54 @@
+# Owner feature: F06 (F06-06). Operations of F06 section 4.5 that have a production happy path today, split out of workflow.yaml because that fragment
+# is marked x-draqen-stability: designed as a whole and the routes generator reads the marker per file. Schemas and the other operations stay in
+# workflow.yaml (referenced as workflow.yaml#/components/...); the merge rewrites the references. Merge module name is the file name; x-module:
+# workflow keeps the generated routes in module workflow. The id path parameter is declared per operation because /workflows/{id} is shared with
+# patchWorkflowDraft, which stays in workflow.yaml (it needs the config engine with the workflow domain, not wired in boot).
+openapi: 3.1.0
+info: {title: Draqen workflow lifecycle (F06), version: 1.0.0}
+servers: [{url: /v1}]
+tags: [{name: workflows}, {name: gates}]
+paths:
+  /workflows/{id}:
+    get:
+      tags: [workflows]
+      operationId: getWorkflow
+      x-permissions: [workflow.read]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {name: include, in: query, schema: {type: string, enum: [draft]}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+  /workflows/{id}/status-mapping:
+    get:
+      tags: [workflows]
+      operationId: proposeStatusMapping
+      x-permissions: [workflow.read]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {name: to, in: query, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b92, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [pairs], properties: {pairs: {type: array, items: {$ref: 'workflow.yaml#/components/schemas/StatusPair'}}}}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+  /gate-types:
+    get:
+      tags: [gates]
+      operationId: listGateTypes
+      x-permissions: [gate.read]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: gates
+      x-cost: { base: 1 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: 'workflow.yaml#/components/schemas/GateType'}}}}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
