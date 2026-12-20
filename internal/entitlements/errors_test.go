@@ -13,7 +13,7 @@ import (
 
 func denial(t *testing.T, mut func(*pe.Snapshot), key string) *entitlements.EntitlementError {
 	t.Helper()
-	s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(); sn.Plan = seedMatrix().Values["free"]; mut(sn) })
+	s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(t); sn.Plan = seedMatrix(t).Values["free"]; mut(sn) })
 	var ee *entitlements.EntitlementError
 	if !errors.As(s.Require(context.Background(), ws, key), &ee) {
 		t.Fatalf("%s must be denied", key)
@@ -80,7 +80,7 @@ func TestAppErrorShape(t *testing.T) {
 }
 
 func TestLimitDenialShape(t *testing.T) {
-	s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(); sn.Plan = seedMatrix().Values["free"] })
+	s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(t); sn.Plan = seedMatrix(t).Values["free"] })
 	var ee *entitlements.EntitlementError
 	if !errors.As(s.RequireLimit(context.Background(), ws, "issues.max", 250, 1), &ee) {
 		t.Fatal("issue 251 must be denied")
@@ -98,7 +98,7 @@ func TestOverrideBlocksUpgrade(t *testing.T) {
 		t.Fatalf("boolean override denial = %#v", ee)
 	}
 	s, _, _ := newSvc(t, func(sn *pe.Snapshot) {
-		sn.Features, sn.Plan = allFeatures(), seedMatrix().Values["free"]
+		sn.Features, sn.Plan = allFeatures(t), seedMatrix(t).Values["free"]
 		sn.Overrides = []pe.Override{{Key: "teams.max", Value: raw("1")}}
 	})
 	var le *entitlements.EntitlementError
@@ -116,14 +116,14 @@ func TestLicenceLayerNeedsLicensableKey(t *testing.T) {
 		return func(sn *pe.Snapshot) { sn.License = map[string]json.RawMessage{k: raw("true")} }
 	}
 	s, _, _ := newSvc(t, func(sn *pe.Snapshot) {
-		sn.Features, sn.Plan = allFeatures(), seedMatrix().Values["free"]
+		sn.Features, sn.Plan = allFeatures(t), seedMatrix(t).Values["free"]
 		lic("loops")(sn)
 	})
 	if s.Has(context.Background(), ws, "loops") {
 		t.Fatal("a licence value for a non-licensable key must be ignored")
 	}
 	s, _, _ = newSvc(t, func(sn *pe.Snapshot) {
-		sn.Features, sn.Plan = allFeatures(), seedMatrix().Values["free"]
+		sn.Features, sn.Plan = allFeatures(t), seedMatrix(t).Values["free"]
 		lic("docs.collab")(sn)
 	})
 	if !s.Has(context.Background(), ws, "docs.collab") {
@@ -132,5 +132,30 @@ func TestLicenceLayerNeedsLicensableKey(t *testing.T) {
 	eff, _ := s.Effective(context.Background(), ws)
 	if eff["loops"].Source == "licence" {
 		t.Fatal("source must not be licence for a non-licensable key")
+	}
+}
+
+func TestRenderedStatusThroughPolicy(t *testing.T) {
+	override := denial(t, func(sn *pe.Snapshot) { sn.Overrides = []pe.Override{{Key: "sla", Value: raw("false")}} }, "sla")
+	licence := denial(t, func(sn *pe.Snapshot) {
+		sn.PlanKey, sn.License = "plus", map[string]json.RawMessage{"docs.collab": raw("true"), "sla": raw("false")}
+	}, "sla")
+	plain := denial(t, func(*pe.Snapshot) {}, "sla")
+	for _, c := range []struct {
+		name string
+		e    *entitlements.EntitlementError
+		cfg  int
+		want int
+	}{
+		{"plan denial, 402", plain, 402, 402}, {"override, 402", override, 402, 403}, {"licence, 402", licence, 402, 403},
+		{"plan denial, 403", plain, 403, 403}, {"override, 403", override, 403, 403}, {"licence, 403", licence, 403, 403},
+	} {
+		got, _ := apperr.Policy{EntitlementStatus: c.cfg}.Render(c.e.AppError(c.cfg), "req", "en")
+		if got != c.want {
+			t.Errorf("%s: rendered %d, want %d", c.name, got, c.want)
+		}
+	}
+	if licence.BlockedBy != "licence" {
+		t.Fatalf("licence denial BlockedBy = %q", licence.BlockedBy)
 	}
 }

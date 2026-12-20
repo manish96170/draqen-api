@@ -130,3 +130,31 @@ func TestNewParamsAndUnknownCode(t *testing.T) {
 		t.Fatal("nil error renders as 500")
 	}
 }
+
+func TestPolicyKeepsBlockedEntitlementStatus(t *testing.T) {
+	plain := EntitlementRequired("sla")
+	blocked := func(by string) *Error {
+		e := EntitlementRequired("sla")
+		e.Status = 403
+		e.Extensions["blocked_by"] = by
+		return e
+	}
+	cases := []struct {
+		name      string
+		e         *Error
+		cfg, want int
+	}{
+		{"upgradable, configured 402", plain, 402, 402},
+		{"override-blocked, configured 402", blocked("override"), 402, 403},
+		{"licence-blocked, configured 402", blocked("licence"), 402, 403},
+		{"upgradable, configured 403", plain, 403, 403},
+		{"override-blocked, configured 403", blocked("override"), 403, 403},
+		{"licence-blocked, configured 403", blocked("licence"), 403, 403},
+		{"upgradable, zero policy", plain, 0, 403},
+	}
+	for _, c := range cases {
+		if got, _ := (Policy{EntitlementStatus: c.cfg}).Render(c.e, "req", "en"); got != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, got, c.want)
+		}
+	}
+}

@@ -10,10 +10,10 @@ import (
 	pe "github.com/manish96170/draqen-api/internal/platform/entitlements"
 )
 
-func allFeatures() []pe.Feature { return seedFeatures() }
+func allFeatures(t *testing.T) []pe.Feature { t.Helper(); return seedFeatures(t) }
 
 func TestSeedFixtureIsComplete(t *testing.T) {
-	fs, m := seedFeatures(), seedMatrix()
+	fs, m := seedFeatures(t), seedMatrix(t)
 	if len(fs) < 100 {
 		t.Fatalf("parsed %d registry rows", len(fs))
 	}
@@ -48,7 +48,7 @@ func TestRequiredPlanTwentyDistinctKeys(t *testing.T) {
 		t.Fatalf("%d distinct keys", len(seen))
 	}
 	for _, c := range cases {
-		s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(); sn.Plan = seedMatrix().Values["free"] })
+		s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(t); sn.Plan = seedMatrix(t).Values["free"] })
 		var err error
 		if c.add == 0 {
 			err = s.Require(context.Background(), ws, c.key)
@@ -70,7 +70,7 @@ func TestRequiredPlanTwentyDistinctKeys(t *testing.T) {
 func TestNullSeededLimitsNeverDeny(t *testing.T) {
 	for _, plan := range planOrder {
 		s, _, _ := newSvc(t, func(sn *pe.Snapshot) {
-			sn.PlanKey, sn.Features, sn.Plan = plan, allFeatures(), seedMatrix().Values[plan]
+			sn.PlanKey, sn.Features, sn.Plan = plan, allFeatures(t), seedMatrix(t).Values[plan]
 			sn.Features = append(sn.Features,
 				pe.Feature{Key: "seats.max", Kind: "limit", Default: raw("0")},
 				pe.Feature{Key: "billing_events.max", Kind: "limit", Default: raw("0")},
@@ -91,14 +91,14 @@ func TestNullSeededLimitsNeverDeny(t *testing.T) {
 }
 
 func TestRequiredPlanSkipsNonPublicAndMatrixError(t *testing.T) {
-	s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures() })
+	s, _, _ := newSvc(t, func(sn *pe.Snapshot) { sn.Features = allFeatures(t) })
 	var ee *entitlements.EntitlementError
 	_ = errors.As(s.Require(context.Background(), ws, "loops"), &ee)
 	if ee == nil || ee.RequiredPlan != "enterprise" || !ee.Upgradable {
 		t.Fatalf("loops = %#v", ee)
 	}
 	m := &fakeMatrix{err: errDown}
-	s2, _ := entitlements.New(entitlements.Deps{Source: &fakeSource{snap: pe.Snapshot{PlanKey: "free", Features: allFeatures()}}, Matrix: m, Clock: clock.Fake(t0)})
+	s2, _ := entitlements.New(entitlements.Deps{Source: &fakeSource{snap: pe.Snapshot{PlanKey: "free", Features: allFeatures(t)}}, Matrix: m, Clock: clock.Fake(t0)})
 	if err := s2.Require(context.Background(), ws, "loops"); !errors.Is(err, entitlements.ErrUnavailable) {
 		t.Fatalf("an unreadable matrix must fail closed with ErrUnavailable: %v", err)
 	}

@@ -58,7 +58,7 @@ func newSvc(t *testing.T, mut func(*pe.Snapshot)) (*entitlements.Service, *fakeS
 		mut(&src.snap)
 	}
 	cnt := &counter{n: map[string]float64{}}
-	s, err := entitlements.New(entitlements.Deps{Source: src, Matrix: &fakeMatrix{m: seedMatrix()}, Clock: clock.Fake(t0), Metrics: cnt})
+	s, err := entitlements.New(entitlements.Deps{Source: src, Matrix: &fakeMatrix{m: seedMatrix(t)}, Clock: clock.Fake(t0), Metrics: cnt})
 	if err != nil {
 		t.Fatal(err)
 	}
