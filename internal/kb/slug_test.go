@@ -12,14 +12,14 @@ func TestSlugify(t *testing.T) {
 	tests := []struct{ in, want string }{
 		{"Hello, World!", "hello-world"},
 		{"  Reset   your password  ", "reset-your-password"},
-		{"Café Crème", "cafe-creme"},
-		{"Straße & Ölpreis", "strasse-olpreis"},
-		{"a---b__c", "a-b-c"},
-		{"v2.0 release notes", "v2-0-release-notes"},
-		{"日本語", kb.DefaultSlug},
+		{"Café Crème", "café-crème"}, // B85: letters keep their accents (native script), NFC
+		{"Straße & Ölpreis", "straße-ölpreis"},
+		{"a---b__c", "a-bc"},                        // B85: other characters are dropped (underscore), hyphens and spaces separate
+		{"v2.0 release notes", "v20-release-notes"}, // B85: "." is dropped, not turned into a hyphen
+		{"日本語", "日本語"},                              // B85: the native script is kept
 		{"", kb.DefaultSlug},
 		{"---", kb.DefaultSlug},
-		{"Заметки 2024", "2024"},
+		{"Заметки 2024", "заметки-2024"},
 	}
 	for _, tc := range tests {
 		if got := kb.Slugify(tc.in); got != tc.want {

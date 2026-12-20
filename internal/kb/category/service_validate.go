@@ -53,8 +53,8 @@ func ValidateCreate(in CreateInput) (CreateInput, error) {
 		f.add("audience", "invalid", "Unknown audience.")
 	}
 	if in.Slug == "" {
-		in.Slug = kb.Slugify(in.Name)
-	} else if !kb.ValidSlug(in.Slug) || len(in.Slug) > MaxExplicitSlugLen {
+		in.Slug = GeneratedSlug(in.Name)
+	} else if !ValidExplicitSlug(in.Slug) {
 		f.add("slug", "invalid", "Use lower case letters, digits and single hyphens, at most 60 characters.")
 	}
 	if utf8.RuneCountInString(in.Language) > 35 {
@@ -72,7 +72,7 @@ func ValidateUpdate(in UpdateInput) error {
 	if in.Name != nil {
 		f.text("name", strings.TrimSpace(*in.Name), 1, kb.MaxNameLen)
 	}
-	if in.Slug != nil && (!kb.ValidSlug(*in.Slug) || len(*in.Slug) > MaxExplicitSlugLen) {
+	if in.Slug != nil && !ValidExplicitSlug(*in.Slug) {
 		f.add("slug", "invalid", "Use lower case letters, digits and single hyphens, at most 60 characters.")
 	}
 	if in.Description.Set {
@@ -85,4 +85,21 @@ func ValidateUpdate(in UpdateInput) error {
 		f.add("audience", "invalid", "Unknown audience.")
 	}
 	return f.err()
+}
+
+// ValidExplicitSlug is the ONE definition of a category slug, for explicit and generated slugs alike: a valid slug (kb.ValidSlug) of at most
+// MaxExplicitSlugLen CHARACTERS (the unit of the contract's maxLength: 60). The column is unbounded text, so no byte limit applies.
+func ValidExplicitSlug(s string) bool {
+	return kb.ValidSlug(s) && utf8.RuneCountInString(s) <= MaxExplicitSlugLen
+}
+
+// GeneratedSlug is the slug of a name: kb.Slugify cut at MaxExplicitSlugLen characters on a rune boundary (never inside a character), so a
+// generated slug is always accepted when it is sent back as an explicit one.
+func GeneratedSlug(name string) string {
+	s := kb.Slugify(name)
+	if utf8.RuneCountInString(s) <= MaxExplicitSlugLen {
+		return s
+	}
+	r := []rune(s)[:MaxExplicitSlugLen]
+	return kb.Slugify(string(r))
 }

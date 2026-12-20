@@ -100,7 +100,7 @@ func (s *Service) place(ctx context.Context, tx db.Tx, c *kb.Category, parentPat
 	if err != nil {
 		return err
 	}
-	free, ok := kb.NextFreePath(base, func(p string) bool { return seen[p] }, MaxSuffix)
+	free, ok := kb.NextFreePathCap(base, func(p string) bool { return seen[p] }, MaxSuffix, MaxExplicitSlugLen)
 	if !ok {
 		return kb.SlugTaken(slug)
 	}
@@ -113,10 +113,13 @@ func (s *Service) place(ctx context.Context, tx db.Tx, c *kb.Category, parentPat
 }
 
 // candidates are the exact paths NextFreePath can ask about (the suffix shortens a long last segment), so the lookup sees every one.
-func candidates(base string) []string {
+func candidates(base string) []string { return PathCandidates(base) }
+
+// PathCandidates are the candidate paths of a base within the category cap.
+func PathCandidates(base string) []string {
 	out := []string{base}
 	for n := 2; n <= MaxSuffix+1; n++ {
-		if p, ok := kb.WithPathSuffix(base, n); ok {
+		if p, ok := kb.WithPathSuffixCap(base, n, MaxExplicitSlugLen); ok {
 			out = append(out, p)
 		}
 	}
@@ -145,4 +148,9 @@ func slugTaken(err error, slug string) error {
 		return kb.SlugTaken(slug)
 	}
 	return err
+}
+
+// NextFreeCategoryPath is the free path of a base under the category cap (60 characters on the last segment); taken answers for a full path.
+func NextFreeCategoryPath(base string, taken func(string) bool) (string, bool) {
+	return kb.NextFreePathCap(base, taken, MaxSuffix, MaxExplicitSlugLen)
 }

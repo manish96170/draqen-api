@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 )
@@ -14,33 +15,33 @@ var ReservedCategorySlugs = []string{"search", "sitemap.xml", "robots.txt", "_as
 // DefaultSlug is the slug of a title that has no Latin letter or digit.
 const DefaultSlug = "untitled"
 
-var fold = map[rune]string{'ß': "ss", 'æ': "ae", 'œ': "oe", 'ø': "o", 'đ': "d", 'ð': "d", 'þ': "th", 'ł': "l", 'ħ': "h", 'ı': "i"}
+// keep reports whether r may appear in a slug: a Unicode letter or digit, or a combining mark (a mark belongs to the letter before it: the
+// vowel signs and the virama of Indic scripts and the diacritics of NFC-resistant sequences).
+func keep(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
 
-// Slugify makes the `[a-z0-9-]` slug of a title (RULE-1): accents are removed (NFKD), a few Latin letters are folded (ß, æ, ø ...),
-// every other run of characters becomes one hyphen, the result is trimmed at MaxSlugLen on a hyphen boundary when it can be.
-// Letters of non-Latin scripts are dropped: there is no transliteration yet (RULE-1 asks for it; the dependency is an OWNER decision),
-// so a title without any Latin letter or digit gives DefaultSlug until the owner decides. Slugify is pure and idempotent.
+// NormalizeSlug is the NFC form of s: every uniqueness and redirect comparison of a slug or a path uses it (B85-SLUGSCRIPT1).
+func NormalizeSlug(s string) string { return norm.NFC.String(s) }
+
+// Slugify makes the slug of a title (RULE-1, owner decision B85-SLUGSCRIPT1, Dec 19 2026): the title is lower-cased and NFC-normalised,
+// Unicode letters and digits are KEPT in their own script (Arabic, Chinese, Japanese, Cyrillic ... and accents) with NO transliteration, every
+// run of spaces or hyphens becomes one hyphen, EVERY OTHER character is dropped without a hyphen ("a!b" is "ab", a zero-width character inside a
+// word leaves no break), hyphens at the ends are trimmed and the result is cut at MaxSlugLen CHARACTERS on a hyphen boundary when it can be. A
+// title without any letter or digit gives DefaultSlug. Slugify is pure and idempotent. The length unit (characters) is the contract's maxLength; the unit for native scripts is an owner item.
 func Slugify(title string) string {
 	var b strings.Builder
 	dash := true
-	for _, r := range norm.NFKD.String(strings.ToLower(title)) {
-		if f, ok := fold[r]; ok {
-			b.WriteString(f)
-			dash = false
-			continue
-		}
+	for _, r := range NormalizeSlug(strings.ToLower(title)) {
 		switch {
-		case r < 128 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9'):
+		case keep(r) && (!dash || !unicode.IsMark(r)):
 			b.WriteRune(r)
 			dash = false
-		case unicode.Is(unicode.Mn, r):
-		case !dash:
+		case (unicode.IsSpace(r) || r == '-') && !dash:
 			b.WriteByte('-')
 			dash = true
 		}
 	}
-	s := trimDashes(b.String())
-	if len(s) > MaxSlugLen {
+	s := NormalizeSlug(trimDashes(b.String()))
+	if utf8.RuneCountInString(s) > MaxSlugLen {
 		s = cutAtDash(s, MaxSlugLen)
 	}
 	if s == "" {
@@ -51,28 +52,45 @@ func Slugify(title string) string {
 
 func trimDashes(s string) string { return strings.Trim(s, "-") }
 
+// cutAtDash cuts s to at most n characters (runes, never inside a character), preferring a hyphen boundary in the second half.
 func cutAtDash(s string, n int) string {
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return trimDashes(s)
 	}
-	cut := s[:n]
-	if s[n] != '-' {
-		if i := strings.LastIndexByte(cut, '-'); i >= n/2 {
+	cut := r[:n]
+	if r[n] != '-' {
+		if i := lastDash(cut); i >= n/2 {
 			cut = cut[:i]
 		}
 	}
-	return trimDashes(cut)
+	return trimDashes(string(cut))
 }
 
-// ValidSlug reports whether s is a stored slug: `[a-z0-9-]`, 1..MaxSlugLen, no leading, trailing or double hyphen.
+func lastDash(r []rune) int {
+	for i := len(r) - 1; i >= 0; i-- {
+		if r[i] == '-' {
+			return i
+		}
+	}
+	return -1
+}
+
+// ValidSlug reports whether s is a stored slug: NFC, lower case, Unicode letters, digits, marks and hyphens, 1..MaxSlugLen characters, no
+// leading, trailing or double hyphen, and no combining mark at the start or after a hyphen (a mark belongs to the letter before it).
 func ValidSlug(s string) bool {
-	if s == "" || len(s) > MaxSlugLen || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") {
+	if s == "" || utf8.RuneCountInString(s) > MaxSlugLen || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") || !utf8.ValidString(s) {
 		return false
 	}
+	if !norm.NFC.IsNormalString(s) || s != strings.ToLower(s) {
+		return false
+	}
+	prev := '-'
 	for _, r := range s {
-		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+		if r != '-' && !keep(r) || unicode.IsMark(r) && prev == '-' {
 			return false
 		}
+		prev = r
 	}
 	return true
 }
@@ -93,7 +111,11 @@ func IsReservedCategorySlug(slug string, depth int) bool {
 
 // WithSuffix is base with the numeric suffix n appended (`-2`, `-3` ...); n < 2 returns base. base is shortened so that the result
 // stays within MaxSlugLen. ok is false when base is not a valid slug.
-func WithSuffix(base string, n int) (string, bool) {
+func WithSuffix(base string, n int) (string, bool) { return WithSuffixCap(base, n, MaxSlugLen) }
+
+// WithSuffixCap is WithSuffix for a slug type with its own cap (characters): the BASE is cut on a rune boundary so that base and suffix never
+// exceed max (the category cap is 60, the article cap MaxSlugLen).
+func WithSuffixCap(base string, n, max int) (string, bool) {
 	if !ValidSlug(base) {
 		return "", false
 	}
@@ -101,7 +123,7 @@ func WithSuffix(base string, n int) (string, bool) {
 		return base, true
 	}
 	suf := "-" + strconv.Itoa(n)
-	out := cutAtDash(base, MaxSlugLen-len(suf)) + suf
+	out := cutAtDash(base, max-len(suf)) + suf
 	return out, ValidSlug(out)
 }
 
@@ -131,12 +153,15 @@ func NextFreeSlug(base string, taken func(string) bool, limit int) (slug string,
 
 // WithPathSuffix appends the numeric suffix n to the last segment of a category path (`a/b` -> `a/b-2`); n < 2 returns path.
 // ok is false when path is not a valid category path.
-func WithPathSuffix(path string, n int) (string, bool) {
+func WithPathSuffix(path string, n int) (string, bool) { return WithPathSuffixCap(path, n, MaxSlugLen) }
+
+// WithPathSuffixCap is WithPathSuffix with the cap of the last segment (characters).
+func WithPathSuffixCap(path string, n, max int) (string, bool) {
 	if !ValidPath(path) {
 		return "", false
 	}
 	i := strings.LastIndexByte(path, '/')
-	last, ok := WithSuffix(path[i+1:], n)
+	last, ok := WithSuffixCap(path[i+1:], n, max)
 	return path[:i+1] + last, ok
 }
 
@@ -144,10 +169,15 @@ func WithPathSuffix(path string, n int) (string, bool) {
 // to the last segment in the same transaction, without refusing and without manual cleanup. taken is asked for full paths. The new
 // last segment is the slug to store with the category. ok is false for an invalid path.
 func NextFreePath(path string, taken func(string) bool, limit int) (free string, ok bool) {
+	return NextFreePathCap(path, taken, limit, MaxSlugLen)
+}
+
+// NextFreePathCap is NextFreePath with the cap of the last segment (characters).
+func NextFreePathCap(path string, taken func(string) bool, limit, max int) (free string, ok bool) {
 	if !ValidPath(path) {
 		return "", false
 	}
-	return nextFree(path, taken, limit, WithPathSuffix)
+	return nextFree(path, taken, limit, func(p string, n int) (string, bool) { return WithPathSuffixCap(p, n, max) })
 }
 
 func nextFree(base string, taken func(string) bool, limit int, with func(string, int) (string, bool)) (string, bool) {

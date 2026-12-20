@@ -46,7 +46,7 @@ func TestSuffixKeepsCapAndPathDepth(t *testing.T) {
 	if _, ok := kb.NextFreePath("a", func(string) bool { return true }, 3); ok {
 		t.Fatal("probe limit")
 	}
-	if kb.Slugify("Привет") != kb.DefaultSlug {
-		t.Fatal("non-Latin titles are dropped until the owner decides on transliteration")
+	if kb.Slugify("Привет") != "привет" {
+		t.Fatal("B85: non-Latin titles keep their script")
 	}
 }
