@@ -3,6 +3,8 @@ package customers
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"strings"
 )
 
@@ -42,10 +44,16 @@ func sameJSON(a, b json.RawMessage) bool {
 
 // decodeExact decodes with numbers kept as their text (json.Number), so large integers never collide through float64; 1 and 1.0 stay different (a harmless extra write).
 func decodeExact(raw json.RawMessage) (any, bool) {
+	if !json.Valid(raw) {
+		return nil, false
+	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	var v any
-	if d.Decode(&v) != nil || d.More() {
+	if d.Decode(&v) != nil {
+		return nil, false
+	}
+	if _, err := d.Token(); !errors.Is(err, io.EOF) { // anything after the value (a stray delimiter, a second value) cannot be proved equal
 		return nil, false
 	}
 	return v, true

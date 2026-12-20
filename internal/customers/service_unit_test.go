@@ -133,6 +133,12 @@ func TestSameDescription(t *testing.T) {
 		"nested same":  {rt("", `{"a":{"b":[1,2,{"c":3}]},"d":null}`), rt("", `{"d":null,"a":{"b":[1,2,{"c":3}]}}`), true},
 		"array order":  {rt("", `[1,2]`), rt("", `[2,1]`), false},
 		"empty vs nil": {rt("", ""), nil, true},
+		"trailing ]":   {rt("", `{"x":1}]`), rt("", `{"x":1}`), false},
+		"trailing }":   {rt("", `{"x":1}}`), rt("", `{"x":1}`), false},
+		"two values":   {rt("", `{"x":1} {"x":1}`), rt("", `{"x":1}`), false},
+		"trailing ,":   {rt("", `{"x":1},`), rt("", `{"x":1}`), false},
+		"array ]]":     {rt("", `[1,2]]`), rt("", `[1,2]`), false},
+		"whitespace":   {rt("", "{\"x\":1} \n\t"), rt("", `{"x":1}`), true},
 		"invalid":      {rt("", `{bad`), rt("", `{bad`), false},
 		"json differs": {rt("", `{"a":1}`), rt("", `{"a":2}`), false},
 	} {
