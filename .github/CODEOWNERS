@@ -108,6 +108,7 @@
 /db/migrations/billing/ @manish96170
 /internal/instance/ @manish96170   # F25, lane A
 /db/migrations/instance/ @manish96170
+/internal/entitlements/ @manish96170   # F25, lane A
 /internal/usage/ @manish96170   # F25, lane A
 /db/migrations/usage/ @manish96170
 /internal/licensing/ @manish96170   # F25, lane A

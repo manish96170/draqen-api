@@ -225,7 +225,7 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/GateFailed' }
     EntitlementRequired:
-      description: "Plan does not include the feature (entitlement_required, extensions.feature). Status 403 by default, 402 only through instance config api.entitlement_status; the code never changes"
+      description: "Plan does not include the feature (entitlement_required, extensions.feature). Status 403 by default, 402 only through instance config api.entitlement_status; the code never changes. extensions.blocked_by (override or licence) is present when a higher-precedence layer decided the denial: no plan change can fix it and the status stays 403 whatever the instance config says"
       headers:
         X-Request-Id: { $ref: '#/components/headers/X-Request-Id' }
         X-Draqen-Api-Version: { $ref: '#/components/headers/X-Draqen-Api-Version' }
