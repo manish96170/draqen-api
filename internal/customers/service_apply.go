@@ -26,7 +26,7 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old C
 		return View{}, err
 	}
 	if len(changed) == 0 {
-		return s.view(ctx, tx, actor, old, nil)
+		return s.respond(ctx, tx, actor, old)
 	}
 	if slices.Contains(changed, "arr_cents") || slices.Contains(changed, "currency") {
 		if err = s.rebase(ctx, tx, &c); err != nil {
@@ -37,8 +37,9 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old C
 	if err != nil {
 		return View{}, err
 	}
-	if err = emitAll(ctx, tx, updateEvents(old, out, changed)); err != nil {
+	v, err := s.respond(ctx, tx, actor, out) // every read before the first emit (lock order: audit.write is step 6)
+	if err != nil {
 		return View{}, err
 	}
-	return s.view(ctx, tx, actor, out, nil)
+	return v, emitAll(ctx, tx, updateEvents(old, out, changed))
 }

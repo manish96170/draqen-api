@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/manish96170/draqen-api/internal/customers"
 )
 
@@ -39,6 +41,45 @@ func TestListP95At10kRows(t *testing.T) {
 	slices.Sort(took)
 	p95 := took[len(took)*95/100]
 	t.Logf("list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (acceptance 150 ms, asserted at 450 ms)", took[len(took)/2], p95, took[len(took)-1])
+	if p95 > 450*time.Millisecond {
+		t.Fatalf("p95 %v", p95)
+	}
+}
+
+// F14 11.5: any sort, three filters (status + tier + owner), a cursor about row 5000 of the 10,000: p95 over 50 calls through the real service.
+func TestFilteredDeepListP95At10kRows(t *testing.T) {
+	r := newRig(t, "p95f", people)
+	r.seedList(t, 10000)
+	owner, t1 := r.user("sales"), r.tier(1)
+	r.owner(t, `UPDATE customers SET tier_id = '`+t1.String()+`', owner_id = '`+owner.String()+`'; ANALYZE customers`)
+	a := r.actor("admin")
+	f := customers.Filter{Statuses: []string{customers.StatusActive, customers.StatusProspect}, TierIDs: []uuid.UUID{t1}, OwnerIDs: []uuid.UUID{owner}}
+	var took []time.Duration
+	for i := 0; i < 50; i++ {
+		q := customers.ListQuery{First: 50, OrderBy: []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"}[i%6], Filter: f}
+		q.OrderDir = []string{"asc", "desc"}[(i/6)%2]
+		deep := q
+		deep.First = 250
+		for hop := 0; hop < 20; hop++ {
+			p, err := r.svc.List(r.ctx, a, deep)
+			if err != nil || p.PageInfo.EndCursor == nil {
+				t.Fatalf("%+v: %v", q, err)
+			}
+			if !p.PageInfo.HasNextPage {
+				break
+			}
+			deep.After = *p.PageInfo.EndCursor
+		}
+		q.After = deep.After
+		start := time.Now()
+		if _, err := r.svc.List(r.ctx, a, q); err != nil {
+			t.Fatalf("%+v: %v", q, err)
+		}
+		took = append(took, time.Since(start))
+	}
+	slices.Sort(took)
+	p95 := took[len(took)*95/100]
+	t.Logf("filtered deep list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (budget 150 ms, asserted at 450 ms)", took[len(took)/2], p95, took[len(took)-1])
 	if p95 > 450*time.Millisecond {
 		t.Fatalf("p95 %v", p95)
 	}

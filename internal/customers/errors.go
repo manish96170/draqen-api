@@ -25,6 +25,7 @@ const (
 	CodeArchived          = "customer_archived"
 	CodeMerged            = "customer_merged"
 	CodeCursorInvalid     = "cursor_invalid"
+	CodeCursorStale       = "cursor_stale"
 	KeyNameTaken          = "customers.error.name_taken"
 	KeyVersionConflict    = "customers.error.version_conflict"
 	KeyNotFound           = "customers.error.not_found"
@@ -88,6 +89,13 @@ func FinancialEditRequired(paths ...string) *apperr.Error {
 func FinancialReadRequired(path string) *apperr.Error {
 	e := apperr.New(apperr.CodeForbidden, KeyFinancialForbidden)
 	e.Fields = []apperr.FieldError{{Path: path, Code: CodeFinancialRead, MessageKey: KeyFinancialForbidden, Message: "Needs customer.financial.read."}}
+	return e
+}
+
+// CursorStale is the 422 of a cursor whose last row no longer exists or is no longer visible to the actor: the client restarts from the first page.
+func CursorStale() *apperr.Error {
+	e := fieldErr("after", CodeCursorStale, "The cursor points at a customer that is gone; start again.")
+	e.MessageKey, e.Fields[0].MessageKey = "error.cursor_stale", "error.cursor_stale"
 	return e
 }
 

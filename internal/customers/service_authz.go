@@ -44,7 +44,14 @@ func (s *Service) mayEditAny(ctx context.Context, actor reqctx.Actor) error {
 
 // requireEdit hides (404) a customer the actor may not edit: an actor with a customer-scoped customer.edit cannot tell another customer from a missing one.
 func (s *Service) requireEdit(ctx context.Context, actor reqctx.Actor, id uuid.UUID) error {
-	return s.authz.Require(ctx, actor, AtomEdit, rowScope(id), true)
+	d, err := s.authz.Can(ctx, actor, AtomEdit, rowScope(id))
+	if err != nil {
+		return err
+	}
+	if !d.Allow {
+		return NotFound() // the SAME error value as a missing row (repo), so the two cannot be told apart
+	}
+	return nil
 }
 
 // requireFinancialEdit is RULE-3: writing arr_cents, currency or contract_* needs customer.financial.edit (403 with the field paths).

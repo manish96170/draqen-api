@@ -42,8 +42,8 @@ type Store interface {
 	GetForUpdate(ctx context.Context, q db.Querier, ws uuid.UUID, ref string) (Customer, error)
 	Update(ctx context.Context, q db.Querier, c Customer) (Customer, error)
 	List(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in ListSpec) ([]Customer, []Cursor, error)
-	// Count is the total_count of the same filter (visibility, archived, filters; no cursor).
-	Count(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in ListSpec) (int, error)
+	// Count is the bounded total_count of the same filter (visibility, archived, filters; no cursor); capped is true past CountCap.
+	Count(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in ListSpec) (n int, capped bool, err error)
 }
 
 // ListSpec is a validated ListQuery with its order, cursor position and page size.

@@ -56,8 +56,10 @@ func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
 	return nil
 }
 
+// auditOf is the `log` audit row of F14 6.4 and x-audit of createCustomer and updateCustomer: create, edit (the rollup) and a contract change each write
+// one, in the transaction of the write. audit.write admits only the category (data) as metadata, so no field name and no value is in the row.
 func auditOf(typ string, ent events.EntityRef) *events.AuditRow {
-	if typ != evContractUpdated {
+	if typ != evCreated && typ != evUpdated && typ != evContractUpdated {
 		return nil
 	}
 	return &events.AuditRow{Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data"}}

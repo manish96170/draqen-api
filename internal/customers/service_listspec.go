@@ -53,9 +53,9 @@ func orderOf(by, dir string) (Order, bool) {
 	return o, true
 }
 
+// cursorBody is the whole sealed payload: the id of the last row. The sort value is NEVER in the cursor (a cursor is signed, not encrypted, and
+// shows up in URLs and logs); the store reads it from that row inside the page's transaction, under RLS and the actor's visibility.
 type cursorBody struct {
-	V string    `json:"v"`
-	N bool      `json:"n,omitempty"`
 	I uuid.UUID `json:"i"`
 }
 
@@ -70,7 +70,7 @@ func bindOf(actor string, ws uuid.UUID, q ListQuery) []byte {
 }
 
 func sealBody(c Cursor) []byte {
-	b, _ := json.Marshal(cursorBody{V: c.Val, N: c.Null, I: c.ID})
+	b, _ := json.Marshal(cursorBody{I: c.ID})
 	return b
 }
 

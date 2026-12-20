@@ -2,13 +2,17 @@ package customers
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// actorKey is the actor part of a cursor binding: the user and the member type.
-func actorKey(a reqctx.Actor) string { return a.UserID.String() + "/" + string(a.MemberType) }
+// actorKey is the principal part of a cursor binding: every field that tells principals apart (user, member and actor type, actor id, credential kind and
+// id, on-behalf-of, view-as) and the permission class that changes the result (financial read).
+func actorKey(a reqctx.Actor, financial bool) string {
+	return fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%s|%t", a.UserID, a.MemberType, a.ActorType, a.ActorID, a.Credential.Kind, a.Credential.ID, a.OnBehalfOf, a.ViewAsID, financial)
+}
 
 // List is listCustomers: a keyset page over the six sorts, in the order of order_by and order_dir with the id as tie-break. The page is read through
 // the visibility composer (customer.read with its scopes); merged-away rows are never listed (RULE-8), archived ones only with include_archived
@@ -35,7 +39,7 @@ func (s *Service) List(ctx context.Context, actor reqctx.Actor, q ListQuery) (pa
 		if spec.Order.Financial && !all {
 			return FinancialReadRequired("order_by")
 		}
-		bind := bindOf(actorKey(actor), ws, spec.Query)
+		bind := bindOf(actorKey(actor, all), ws, spec.Query)
 		if spec.After, err = s.open(q.After, bind); err != nil {
 			return err
 		}
@@ -63,11 +67,11 @@ func (s *Service) read(ctx context.Context, tx db.Querier, actor reqctx.Actor, s
 		p.Nodes = append(p.Nodes, v)
 	}
 	if spec.Query.Count {
-		n, err := s.store.Count(ctx, tx, s.vis, actor, spec)
+		n, capped, err := s.store.Count(ctx, tx, s.vis, actor, spec)
 		if err != nil {
 			return Page{}, err
 		}
-		p.TotalCount = &n
+		p.TotalCount, p.TotalCountCapped = &n, capped
 	}
 	return p, nil
 }

@@ -2,9 +2,12 @@ package customers
 
 import (
 	"context"
+	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
@@ -21,6 +24,11 @@ func (PgStore) List(ctx context.Context, q db.Querier, vis visibility.Composer, 
 	}
 	if comp.DenyAll {
 		return nil, nil, forbidden()
+	}
+	if in.After != nil {
+		if err = resolveCursor(ctx, q, comp.Where, in.Order, in.After); err != nil {
+			return nil, nil, err
+		}
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string { return listSQL(b, comp.Where, in) }), 1)
 	rows, err := q.Query(ctx, stmt, args...)
@@ -49,21 +57,52 @@ func listSQL(b *sqlb.Builder, vis sqlb.Fragment, in ListSpec) string {
 	return "SELECT " + cols + ", (" + o.Expr + ")::text FROM customers c WHERE " + strings.Join(where, " AND ") + " ORDER BY " + orderBy(o) + " LIMIT " + b.Arg(in.Limit)
 }
 
-// Count is the total of the same filter without the cursor.
-func (PgStore) Count(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in ListSpec) (int, error) {
+// resolveCursor fills the sort value of the cursor row (the cursor carries only its id) from the row itself, inside the page's transaction, under RLS
+// and the composed visibility predicate. A row that is gone or no longer visible is a stale cursor; a row that changed since is read as it is now.
+func resolveCursor(ctx context.Context, q db.Querier, vis sqlb.Fragment, o Order, c *Cursor) error {
+	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
+		return "SELECT (" + o.Expr + ")::text FROM customers c WHERE " + vis.Write(b) + " AND c.id = " + b.Arg(c.ID)
+	}), 1)
+	var v *string
+	err := q.QueryRow(ctx, stmt, args...).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CursorStale()
+	}
+	if err != nil {
+		return err
+	}
+	c.Null = v == nil
+	if v != nil {
+		c.Val = *v
+	}
+	return nil
+}
+
+// CountCap is the bound of total_count (RULE-72): the count stops at CountCap + 1 rows and says so.
+const CountCap = 100000
+
+// Count is the total of the same filter without the cursor, bounded: at most CountCap rows are counted; capped is true when there are more.
+func (PgStore) Count(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in ListSpec) (int, bool, error) {
 	comp, err := vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: AtomRead, Entity: "customer", Alias: "c", Mode: visibility.Count})
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if comp.DenyAll {
-		return 0, forbidden()
+		return 0, false, forbidden()
 	}
 	in.After = nil
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return "SELECT count(*) FROM customers c WHERE " + strings.Join(append([]string{comp.Where.Write(b)}, listFilters(b, in)...), " AND ")
+		return "SELECT count(*) FROM (SELECT 1 FROM customers c WHERE " + strings.Join(append([]string{comp.Where.Write(b)}, listFilters(b, in)...), " AND ") +
+			" LIMIT " + strconv.Itoa(CountCap+1) + ") s"
 	}), 1)
 	var n int
-	return n, q.QueryRow(ctx, stmt, args...).Scan(&n)
+	if err = q.QueryRow(ctx, stmt, args...).Scan(&n); err != nil {
+		return 0, false, err
+	}
+	if n > CountCap {
+		return CountCap, true, nil
+	}
+	return n, false, nil
 }
 
 func listFilters(b *sqlb.Builder, in ListSpec) []string {
