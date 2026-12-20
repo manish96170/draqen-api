@@ -49,7 +49,7 @@ func (e *EntitlementError) AppError(configured int) *apperr.Error {
 	}
 	if e.BlockedBy != "" {
 		ae.Extensions["blocked_by"] = e.BlockedBy // documentation only; WithFixedStatus is what keeps the 403
-		ae.WithFixedStatus()
+		_ = ae.WithFixedStatus()
 	}
 	if e.Limit != nil {
 		ae.Extensions["limit"] = *e.Limit
