@@ -127,6 +127,13 @@ func TestSameDescription(t *testing.T) {
 		"text differs": {rt("a", ""), rt("b", ""), false},
 		"set":          {nil, rt("a", ""), false},
 		"clear":        {rt("a", ""), nil, false},
+		"big ints":     {rt("", `{"n":9007199254740992}`), rt("", `{"n":9007199254740993}`), false},
+		"one vs 1.0":   {rt("", `{"n":1}`), rt("", `{"n":1.0}`), false},
+		"big decimals": {rt("", `{"n":0.1000000000000000000001}`), rt("", `{"n":0.1000000000000000000002}`), false},
+		"nested same":  {rt("", `{"a":{"b":[1,2,{"c":3}]},"d":null}`), rt("", `{"d":null,"a":{"b":[1,2,{"c":3}]}}`), true},
+		"array order":  {rt("", `[1,2]`), rt("", `[2,1]`), false},
+		"empty vs nil": {rt("", ""), nil, true},
+		"invalid":      {rt("", `{bad`), rt("", `{bad`), false},
 		"json differs": {rt("", `{"a":1}`), rt("", `{"a":2}`), false},
 	} {
 		if sameDescription(c.a, c.b) != c.same {

@@ -30,11 +30,23 @@ func sameJSON(a, b json.RawMessage) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
 	}
-	var x, y any
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
-		return bytes.Equal(a, b)
+	x, ok1 := decodeExact(a)
+	y, ok2 := decodeExact(b)
+	if !ok1 || !ok2 {
+		return false // when in doubt, changed
 	}
 	xa, _ := json.Marshal(x)
 	ya, _ := json.Marshal(y)
 	return bytes.Equal(xa, ya)
+}
+
+// decodeExact decodes with numbers kept as their text (json.Number), so large integers never collide through float64; 1 and 1.0 stay different (a harmless extra write).
+func decodeExact(raw json.RawMessage) (any, bool) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber()
+	var v any
+	if d.Decode(&v) != nil || d.More() {
+		return nil, false
+	}
+	return v, true
 }

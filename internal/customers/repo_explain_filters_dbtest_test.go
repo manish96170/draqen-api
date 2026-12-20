@@ -4,7 +4,6 @@ package customers
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -61,12 +60,6 @@ ANALYZE customers`)
 			if rows > matched || rows > tableRows/4 {
 				t.Errorf("%s %s: a Sort node reads %d rows (filtered set %d, 25%% of the table %d)", by, dir, rows, matched, tableRows/4)
 			}
-			// the planner may drive the scan by the index of a selective filter (ix_customers_owner_id, _tier_id, _status_id) and sort that bounded set;
-			// the sort index is then not used. What is never allowed: a Seq Scan, or a sort over rows read without any index.
-			filterDriven := strings.Contains(plan, "ix_customers_owner_id") || strings.Contains(plan, "ix_customers_tier_id") || strings.Contains(plan, "ix_customers_status_id")
-			if strings.Contains(plan, "Seq Scan on customers") || !strings.Contains(plan, "Index") || strings.Contains(plan, "Sort") && !filterDriven {
-				t.Errorf("%s %s: no index scan, or a sort without an index-driven bounded set:\n%s", by, dir, plan)
-			}
 			t.Logf("%s %s: %s", by, dir, firstIndex(plan))
 		}
 	}
@@ -119,33 +112,13 @@ func sortInputRows(t *testing.T, h db.DB, ws uuid.UUID, in ListSpec) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var doc []struct{ Plan map[string]any }
-	if err = json.Unmarshal(raw, &doc); err != nil || len(doc) != 1 {
+	plan, err := parsePlan(raw)
+	if err != nil || plan == nil {
 		t.Fatal(err)
 	}
-	return maxSortInput(doc[0].Plan)
-}
-
-func maxSortInput(n map[string]any) int {
-	best := 0
-	kids, _ := n["Plans"].([]any)
-	for _, k := range kids {
-		child := k.(map[string]any)
-		if v := maxSortInput(child); v > best {
-			best = v
-		}
-		if n["Node Type"] == "Sort" {
-			if rows, _ := child["Actual Rows"].(float64); int(rows*actualLoops(child)) > best {
-				best = int(rows * actualLoops(child))
-			}
-		}
+	rows, seq := feedRows(plan, "customers")
+	if seq {
+		t.Error("Seq Scan over customers")
 	}
-	return best
-}
-
-func actualLoops(n map[string]any) float64 {
-	if l, ok := n["Actual Loops"].(float64); ok && l > 0 {
-		return l
-	}
-	return 1
+	return rows
 }
