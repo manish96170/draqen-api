@@ -21,7 +21,7 @@ func (s *Service) Get(ctx context.Context, actor reqctx.Actor, q GetQuery) (out 
 	}
 	ctx = reqctx.WithActor(ctx, actor)
 	err = s.db.Read(ctx, func(ctx context.Context, tx db.Querier) error {
-		if ok, err := s.canGet(ctx, actor, selfScope(actor)); err != nil || !ok {
+		if ok, err := s.mayGet(ctx, actor); err != nil || !ok {
 			if err == nil {
 				err = forbidden()
 			}

@@ -56,14 +56,6 @@ func (r *rig) envelopes(t *testing.T, ws uuid.UUID, typ string) (out []envelope)
 	return out
 }
 
-func seedCustomer(t *testing.T, r *rig, ws uuid.UUID, tag string) uuid.UUID {
-	t.Helper()
-	id := uuid.NewSHA1(uuid.NameSpaceOID, []byte("cust"+tag))
-	r.tdb.OwnerExec(t, `SELECT set_config('app.workspace_id', '`+ws.String()+`', false);
-INSERT INTO customers (id, workspace_id, name, slug) VALUES ('`+id.String()+`', '`+ws.String()+`', '`+tag+`', '`+tag+`');`)
-	return id
-}
-
 func TestEventsStateTheEffectiveAudienceAndNeverListCustomers(t *testing.T) {
 	ws := wsID("evaud")
 	r := newRig(t, ws)

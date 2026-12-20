@@ -33,11 +33,11 @@ type Draft struct {
 
 // TranslationRef is a published, visible sibling of an article (RULE-27).
 type TranslationRef struct {
-	ArticleID uuid.UUID
-	Language  string
-	Status    string
-	Title     string
-	Path      string
+	ArticleID uuid.UUID `json:"article_id"`
+	Language  string    `json:"language"`
+	Status    string    `json:"status"`
+	Title     string    `json:"title"`
+	Path      string    `json:"path"`
 }
 
 // Article is an article head with its working draft. Body is the published content (empty before the first publish); Draft is the working

@@ -94,8 +94,8 @@ type RestoreInput struct {
 
 // Body is rich text: the canonical envelope {schema, doc} and its plain text.
 type Body struct {
-	JSON json.RawMessage
-	Text string
+	JSON json.RawMessage `json:"json"`
+	Text string          `json:"text"`
 }
 
 // ChainNode is one category of an ancestor chain, root first; the last node is the category itself.

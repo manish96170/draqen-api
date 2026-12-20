@@ -26,7 +26,7 @@ type readerJSON struct {
 	Tags               []string         `json:"tags"`
 	PublishedAt        *time.Time       `json:"published_at"`
 	UpdatedAt          time.Time        `json:"updated_at"`
-	Body               json.RawMessage  `json:"body"`
+	Body               Body             `json:"body"`
 	ResolvedLanguage   string           `json:"resolved_language"`
 	Translations       []TranslationRef `json:"translations"`
 	TranslationGroupID uuid.UUID        `json:"translation_group_id"`
@@ -37,7 +37,6 @@ type staffJSON struct {
 	readerJSON
 	Version            int        `json:"version"`
 	OwnerID            *uuid.UUID `json:"owner_id"`
-	CreatedByID        *uuid.UUID `json:"created_by_id"`
 	ReviewDueAt        *time.Time `json:"review_due_at"`
 	ScheduledPublishAt *time.Time `json:"scheduled_publish_at,omitempty"`
 	ViewCount          int64      `json:"view_count"`
@@ -52,7 +51,7 @@ func (a Article) reader() readerJSON {
 		tags = []string{}
 	}
 	return readerJSON{ID: a.ID, Title: a.Title, Summary: a.Summary, Slug: a.Slug, Path: a.Path, Language: a.Language, Audience: string(a.Audience),
-		Status: string(a.Status), CategoryID: a.CategoryID, Tags: tags, PublishedAt: a.PublishedAt, UpdatedAt: a.UpdatedAt, Body: a.Body.JSON,
+		Status: string(a.Status), CategoryID: a.CategoryID, Tags: tags, PublishedAt: a.PublishedAt, UpdatedAt: a.UpdatedAt, Body: a.Body,
 		ResolvedLanguage: a.ResolvedLanguage, Translations: a.Translations, TranslationGroupID: a.TranslationGroupID, ETag: a.ETag}
 }
 
@@ -61,7 +60,7 @@ func (a Article) MarshalJSON() ([]byte, error) {
 	if a.readerView {
 		return json.Marshal(a.reader())
 	}
-	return json.Marshal(staffJSON{readerJSON: a.reader(), Version: a.Version, OwnerID: a.OwnerID, CreatedByID: a.CreatedByID, ReviewDueAt: a.ReviewDueAt,
+	return json.Marshal(staffJSON{readerJSON: a.reader(), Version: a.Version, OwnerID: a.OwnerID, ReviewDueAt: a.ReviewDueAt,
 		ScheduledPublishAt: a.ScheduledPublishAt, ViewCount: a.ViewCount, HelpfulYes: a.HelpfulYes, HelpfulNo: a.HelpfulNo, Draft: a.Draft})
 }
 
@@ -82,12 +81,9 @@ type summaryReaderJSON struct {
 
 type summaryStaffJSON struct {
 	summaryReaderJSON
-	Version     int        `json:"version"`
-	OwnerID     *uuid.UUID `json:"owner_id"`
-	ReviewDueAt *time.Time `json:"review_due_at"`
-	ViewCount   int64      `json:"view_count"`
-	HelpfulYes  int        `json:"helpful_yes"`
-	HelpfulNo   int        `json:"helpful_no"`
+	ViewCount  int64 `json:"view_count"`
+	HelpfulYes int   `json:"helpful_yes"`
+	HelpfulNo  int   `json:"helpful_no"`
 }
 
 // MarshalJSON of a list row: a reader row has no version, owner, review date or counts (it is built without them).
@@ -101,5 +97,27 @@ func (s Summary) MarshalJSON() ([]byte, error) {
 	if s.readerRow {
 		return json.Marshal(r)
 	}
-	return json.Marshal(summaryStaffJSON{r, s.Version, s.OwnerID, s.ReviewDueAt, s.ViewCount, s.HelpfulYes, s.HelpfulNo})
+	return json.Marshal(summaryStaffJSON{r, s.ViewCount, s.HelpfulYes, s.HelpfulNo})
+}
+
+type draftJSON struct {
+	VersionID         uuid.UUID  `json:"version_id"`
+	VersionNo         int        `json:"version_no"`
+	State             string     `json:"state"`
+	ReviewState       *string    `json:"review_state"`
+	ReviewComment     *string    `json:"review_comment"`
+	ReviewerID        *uuid.UUID `json:"reviewer_id"`
+	AuthorID          *uuid.UUID `json:"author_id"`
+	Title             string     `json:"title"`
+	Summary           *string    `json:"summary"`
+	Body              Body       `json:"body"`
+	MachineTranslated bool       `json:"machine_translated"`
+	ReviewedHuman     bool       `json:"reviewed_human"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
+// MarshalJSON of the working draft: the KbDraft schema of the contract (the version row's created_at is its last write: the draft is edited in place).
+func (d Draft) MarshalJSON() ([]byte, error) {
+	return json.Marshal(draftJSON{d.VersionID, d.VersionNo, d.State, d.ReviewState, d.ReviewComment, d.ReviewerID, d.AuthorID, d.Title, d.Summary, d.Body,
+		d.MachineTranslated, d.ReviewedHuman, d.CreatedAt})
 }

@@ -24,3 +24,26 @@ func TestGeneratedSlugIsAlwaysAValidExplicitSlug(t *testing.T) {
 		t.Error("the cap is 60 characters, not bytes")
 	}
 }
+
+// R3-P1-1: collision suffixing keeps the category cap: a 60-character base colliding gets -2 and -3, each at most 60 characters, and each is
+// accepted when resubmitted as an explicit slug (also for a CJK slug at the cap).
+func TestCollisionSuffixesStayWithinTheCategoryCap(t *testing.T) {
+	for _, base := range []string{strings.Repeat("a", category.MaxExplicitSlugLen), strings.Repeat("字", category.MaxExplicitSlugLen), strings.Repeat("слово-", 9) + "слов"} {
+		taken := map[string]bool{}
+		for i, want := range []string{base, "-2", "-3"} {
+			got, ok := category.NextFreeCategoryPath(base, func(p string) bool { return taken[p] })
+			if !ok || utf8.RuneCountInString(got) > category.MaxExplicitSlugLen || !category.ValidExplicitSlug(got) {
+				t.Fatalf("%q round %d: %q (%d chars) ok=%v", base, i, got, utf8.RuneCountInString(got), ok)
+			}
+			if i > 0 && !strings.HasSuffix(got, want) {
+				t.Fatalf("round %d: %q does not end with %q", i, got, want)
+			}
+			taken[got] = true
+		}
+		for _, c := range category.PathCandidates(base) {
+			if utf8.RuneCountInString(c) > category.MaxExplicitSlugLen {
+				t.Fatalf("candidate %q has %d characters", c, utf8.RuneCountInString(c))
+			}
+		}
+	}
+}

@@ -91,6 +91,13 @@ func (s *Service) canDraft(ctx context.Context, actor reqctx.Actor, sc authz.Sco
 	return d.Allow, err
 }
 
+// mayGet is THE check of "may this actor get an article", used by getKbArticle and by the body of a 409 so the two can never differ: canGet
+// with the scope of a read, which is the actor as creator (kb.read.internal, which kb.author implies, lets an author read any article; own_only
+// restricts editing and the draft view, not reading).
+func (s *Service) mayGet(ctx context.Context, actor reqctx.Actor) (bool, error) {
+	return s.canGet(ctx, actor, selfScope(actor))
+}
+
 // canGet is the permission of getKbArticle, exactly the x-permissions of the contract (mode any): kb.read, kb.read.internal, kb.author (own_only
 // on this article) or kb.review. kb.publish alone is NOT enough. Get and the body of a 409 use this one function.
 func (s *Service) canGet(ctx context.Context, actor reqctx.Actor, sc authz.Scope) (bool, error) {

@@ -111,7 +111,11 @@ func IsReservedCategorySlug(slug string, depth int) bool {
 
 // WithSuffix is base with the numeric suffix n appended (`-2`, `-3` ...); n < 2 returns base. base is shortened so that the result
 // stays within MaxSlugLen. ok is false when base is not a valid slug.
-func WithSuffix(base string, n int) (string, bool) {
+func WithSuffix(base string, n int) (string, bool) { return WithSuffixCap(base, n, MaxSlugLen) }
+
+// WithSuffixCap is WithSuffix for a slug type with its own cap (characters): the BASE is cut on a rune boundary so that base and suffix never
+// exceed max (the category cap is 60, the article cap MaxSlugLen).
+func WithSuffixCap(base string, n, max int) (string, bool) {
 	if !ValidSlug(base) {
 		return "", false
 	}
@@ -119,7 +123,7 @@ func WithSuffix(base string, n int) (string, bool) {
 		return base, true
 	}
 	suf := "-" + strconv.Itoa(n)
-	out := cutAtDash(base, MaxSlugLen-len(suf)) + suf
+	out := cutAtDash(base, max-len(suf)) + suf
 	return out, ValidSlug(out)
 }
 
@@ -149,12 +153,15 @@ func NextFreeSlug(base string, taken func(string) bool, limit int) (slug string,
 
 // WithPathSuffix appends the numeric suffix n to the last segment of a category path (`a/b` -> `a/b-2`); n < 2 returns path.
 // ok is false when path is not a valid category path.
-func WithPathSuffix(path string, n int) (string, bool) {
+func WithPathSuffix(path string, n int) (string, bool) { return WithPathSuffixCap(path, n, MaxSlugLen) }
+
+// WithPathSuffixCap is WithPathSuffix with the cap of the last segment (characters).
+func WithPathSuffixCap(path string, n, max int) (string, bool) {
 	if !ValidPath(path) {
 		return "", false
 	}
 	i := strings.LastIndexByte(path, '/')
-	last, ok := WithSuffix(path[i+1:], n)
+	last, ok := WithSuffixCap(path[i+1:], n, max)
 	return path[:i+1] + last, ok
 }
 
@@ -162,10 +169,15 @@ func WithPathSuffix(path string, n int) (string, bool) {
 // to the last segment in the same transaction, without refusing and without manual cleanup. taken is asked for full paths. The new
 // last segment is the slug to store with the category. ok is false for an invalid path.
 func NextFreePath(path string, taken func(string) bool, limit int) (free string, ok bool) {
+	return NextFreePathCap(path, taken, limit, MaxSlugLen)
+}
+
+// NextFreePathCap is NextFreePath with the cap of the last segment (characters).
+func NextFreePathCap(path string, taken func(string) bool, limit, max int) (free string, ok bool) {
 	if !ValidPath(path) {
 		return "", false
 	}
-	return nextFree(path, taken, limit, WithPathSuffix)
+	return nextFree(path, taken, limit, func(p string, n int) (string, bool) { return WithPathSuffixCap(p, n, max) })
 }
 
 func nextFree(base string, taken func(string) bool, limit int, with func(string, int) (string, bool)) (string, bool) {

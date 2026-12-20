@@ -17,7 +17,7 @@ import (
 // reviewer of this article gets the authoring view, a reader the projection of what they may see; an actor who fails the SAME canGet check as
 // getKbArticle (a kb.delete-only holder) gets a plain conflict, so the 409 never discloses an article the actor could not get.
 func (s *Service) conflict(ctx context.Context, tx db.Tx, actor reqctx.Actor, a Article) error {
-	if ok, err := s.canGet(ctx, actor, scopeOf(actor, a)); err != nil {
+	if ok, err := s.mayGet(ctx, actor); err != nil {
 		return err
 	} else if !ok {
 		return kb.VersionConflict(nil)

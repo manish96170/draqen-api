@@ -109,3 +109,18 @@ func TestValidSlugRejectsALoneOrLeadingCombiningMark(t *testing.T) {
 		}
 	}
 }
+
+// R3-P1-1: the suffix helpers take the cap: base+suffix never exceeds it and never splits a character.
+func TestWithSuffixCapTruncatesTheBaseOnRuneBoundaries(t *testing.T) {
+	for _, base := range []string{strings.Repeat("a", 60), strings.Repeat("字", 60)} {
+		for _, n := range []int{2, 3, 10, 1000} {
+			got, ok := kb.WithSuffixCap(base, n, 60)
+			if !ok || utf8.RuneCountInString(got) > 60 || !utf8.ValidString(got) || !strings.HasSuffix(got, "-"+strconv.Itoa(n)) || !kb.ValidSlug(got) {
+				t.Fatalf("%q n=%d: %q", base, n, got)
+			}
+		}
+	}
+	if got, _ := kb.WithSuffixCap(strings.Repeat("a", 60), 2, 80); got != strings.Repeat("a", 60)+"-2" {
+		t.Fatalf("a cap of 80 leaves a 60 character base whole: %q", got)
+	}
+}
