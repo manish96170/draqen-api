@@ -38,7 +38,7 @@ func (p Policy) Render(e *Error, requestID string, lang string) (status int, bod
 	if status == 0 {
 		status = New(e.Code, "").Status
 	}
-	if e.Code == CodeEntitlementRequired && (p.EntitlementStatus == 402 || p.EntitlementStatus == 403) {
+	if e.Code == CodeEntitlementRequired && !e.fixedStatus && (p.EntitlementStatus == 402 || p.EntitlementStatus == 403) {
 		status = p.EntitlementStatus
 	}
 	pj := problemJSON{Type: "https://draqen.dev/errors/" + string(e.Code), Code: e.Code, Message: e.Message, Status: status, RequestID: requestID}

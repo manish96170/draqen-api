@@ -130,3 +130,34 @@ func TestNewParamsAndUnknownCode(t *testing.T) {
 		t.Fatal("nil error renders as 500")
 	}
 }
+
+func TestPolicyKeepsFixedEntitlementStatusOnly(t *testing.T) {
+	ext := func(v any) *Error {
+		e := EntitlementRequired("sla")
+		e.Extensions["blocked_by"] = v
+		return e
+	}
+	fixed := func() *Error { return EntitlementBlocked("sla", BlockedByOverride) }
+	cases := []struct {
+		name      string
+		e         *Error
+		cfg, want int
+	}{
+		{"plain, configured 402", EntitlementRequired("sla"), 402, 402},
+		{"blocked_by string extension is not a marker", ext("override"), 402, 402},
+		{"blocked_by arbitrary value is not a marker", ext("anything"), 402, 402},
+		{"blocked_by non-string is not a marker", ext(42), 402, 402},
+		{"fixed, configured 402", fixed(), 402, 403},
+		{"licence layer, configured 402", EntitlementBlocked("sla", BlockedByLicence), 402, 403},
+		{"unknown layer is upgradable", EntitlementBlocked("sla", "plan"), 402, 402},
+		{"empty layer is upgradable", EntitlementBlocked("sla", ""), 402, 402},
+		{"fixed, configured 403", fixed(), 403, 403},
+		{"plain, configured 403", EntitlementRequired("sla"), 403, 403},
+		{"plain, zero policy", EntitlementRequired("sla"), 0, 403},
+	}
+	for _, c := range cases {
+		if got, _ := (Policy{EntitlementStatus: c.cfg}).Render(c.e, "req", "en"); got != c.want {
+			t.Errorf("%s: status %d, want %d", c.name, got, c.want)
+		}
+	}
+}
