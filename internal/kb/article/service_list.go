@@ -35,7 +35,7 @@ func (s *Service) List(ctx context.Context, actor reqctx.Actor, q ListQuery) (pa
 	}
 	ctx = reqctx.WithActor(ctx, actor)
 	err = s.db.Read(ctx, func(ctx context.Context, tx db.Querier) error {
-		if ok, err := s.canRead(ctx, actor); err != nil || !ok {
+		if ok, err := s.canList(ctx, actor); err != nil || !ok {
 			if err == nil {
 				err = forbidden()
 			}
@@ -48,13 +48,13 @@ func (s *Service) List(ctx context.Context, actor reqctx.Actor, q ListQuery) (pa
 		if err = restrictFilters(w, spec.Query); err != nil {
 			return err
 		}
-		if hiddenTag(w, spec.Query.Tag) {
-			page = Page{}
-			return nil
-		}
 		bind := bindOf(ws, w, spec)
 		if spec.After, err = s.open(q.After, bind); err != nil {
 			return err
+		}
+		if hiddenTag(w, spec.Query.Tag) {
+			page = Page{}
+			return nil
 		}
 		rows, sorts, err := s.store.List(ctx, tx, ws, w.v, w.author, spec)
 		if err != nil {

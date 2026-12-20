@@ -143,9 +143,9 @@ func updateEvents(old, out Article, changed []string, before, after []ChainNode)
 	if len(changed) == 0 {
 		return nil
 	}
-	evs := []pending{{typ: evUpdated, a: out, before: b, after: a, changed: changed}}
+	evs := []pending{{typ: evUpdated, a: out, before: b, after: a, changed: changed, oldPath: old.Path}}
 	if b && !a {
-		evs = append(evs, pending{typ: evUnpublished, a: out, before: b, after: a})
+		evs = append(evs, pending{typ: evUnpublished, a: out, before: b, after: a, oldPath: old.Path})
 	}
 	return evs
 }

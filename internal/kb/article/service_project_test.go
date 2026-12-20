@@ -1,7 +1,8 @@
 package article
 
 import (
-	"reflect"
+	"bytes"
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -23,43 +24,60 @@ func full() Article {
 	return a
 }
 
-// nonZero lists the exported fields of an Article (embedded kb.Article included) that are not the zero value.
-func nonZero(a Article) []string {
-	var out []string
-	var walk func(v reflect.Value)
-	walk = func(v reflect.Value) {
-		for i := 0; i < v.NumField(); i++ {
-			f := v.Type().Field(i)
-			if f.Anonymous {
-				walk(v.Field(i))
-			} else if f.IsExported() && !v.Field(i).IsZero() {
-				out = append(out, f.Name)
-			}
-		}
+func keys(t *testing.T, v any) []string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
 	}
-	walk(reflect.ValueOf(a))
+	var m map[string]json.RawMessage
+	if err = json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
 	return out
 }
 
-// P1-1: the exact set of fields per viewer kind.
-func TestProjectExposesExactlyTheReaderFieldsToCustomersAndThePublic(t *testing.T) {
+// R2-P1-3: the SERIALIZED reader view has exactly the reader keys: nothing internal is present, not even as a zero value (no version, owner,
+// counts, review dates, draft, workspace id), for the get body and for the body of a 409 (extensions.current).
+func TestReaderJSONHasExactlyTheReaderKeys(t *testing.T) {
 	cust := uuid.New()
+	want := []string{"audience", "body", "category_id", "etag", "id", "language", "path", "published_at", "resolved_language", "slug", "status", "summary",
+		"tags", "title", "translation_group_id", "translations", "updated_at"}
 	for name, v := range map[string]visibility.Viewer{
-		"anonymous":                         visibility.Anonymous("en"),
-		"customer":                          {MemberType: "customer", CustomerID: &cust},
-		"guest":                             {MemberType: "guest"},
+		"anonymous": visibility.Anonymous("en"), "customer": {MemberType: "customer", CustomerID: &cust}, "guest": {MemberType: "guest"},
 		"internal without kb.read.internal": {MemberType: "internal"},
 	} {
-		got := nonZero(Project(v, full()))
-		want := slices.Clone(ReaderFields)
-		slices.Sort(got)
-		slices.Sort(want)
-		if !slices.Equal(got, want) {
-			t.Errorf("%s: fields %v, want exactly %v", name, got, want)
+		if got := keys(t, Project(v, full())); !slices.Equal(got, want) {
+			t.Errorf("%s: keys %v, want exactly %v", name, got, want)
 		}
-		if tags := Project(v, full()).Tags; !slices.Equal(tags, []string{"a"}) {
-			t.Errorf("%s: tags %v, internal labels must be stripped", name, tags)
+		conflict := kb.VersionConflict(Project(v, full()))
+		if got := keys(t, conflict.Extensions["current"]); !slices.Equal(got, want) {
+			t.Errorf("%s: the 409 body has keys %v, want exactly %v", name, got, want)
 		}
+		if b, _ := json.Marshal(Project(v, full())); bytes.Contains(b, []byte("_internal")) {
+			t.Errorf("%s: an internal tag was serialized", name)
+		}
+	}
+}
+
+func TestStaffJSONCarriesTheAuthoringKeysButNoDraftForAReader(t *testing.T) {
+	v := visibility.Viewer{MemberType: "internal", CanReadInternal: true}
+	got := keys(t, Project(v, full()))
+	for _, must := range []string{"version", "owner_id", "view_count", "review_due_at"} {
+		if !slices.Contains(got, must) {
+			t.Errorf("an internal reader's view misses %q: %v", must, got)
+		}
+	}
+	if slices.Contains(got, "draft") || slices.Contains(got, "scheduled_publish_at") {
+		t.Errorf("draft or schedule in a reader view: %v", got)
+	}
+	if k := keys(t, Summary{Title: "x", readerRow: true}); slices.Contains(k, "version") || slices.Contains(k, "view_count") || slices.Contains(k, "workspace_id") {
+		t.Errorf("a reader summary carries internal keys: %v", k)
 	}
 }
 
@@ -68,8 +86,5 @@ func TestProjectKeepsTheHeadForAnInternalReaderButNeverTheDraft(t *testing.T) {
 	a := Project(v, full())
 	if a.Draft != nil || a.DraftVersionID != nil || a.ScheduledPublishAt != nil {
 		t.Fatalf("an internal reader must not receive the draft or the schedule: %+v", a)
-	}
-	if a.OwnerID == nil || a.Version != 7 || !slices.Contains(a.Tags, "_internal") {
-		t.Fatal("an internal reader keeps owner, version and internal tags")
 	}
 }

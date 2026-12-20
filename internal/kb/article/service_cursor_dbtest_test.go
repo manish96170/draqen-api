@@ -109,3 +109,25 @@ func TestCursorOfOneActorIsRejectedForAnother(t *testing.T) {
 		}
 	}
 }
+
+// R2-P2-7: the cursor is validated first, always: an internal tag filter of a reader (empty page) does not skip it.
+func TestCursorIsValidatedEvenWhenTheTagFilterIsHidden(t *testing.T) {
+	ws := uid("cursorhidden")
+	r := newRig(t, ws)
+	for i := 0; i < 3; i++ {
+		r.create(t, ws, article.CreateInput{Title: fmt.Sprintf("T%d", i)})
+	}
+	c := customer(ws, 1)
+	good, err := r.svc.List(r.ctx, internal(ws), article.ListQuery{First: 1})
+	if err != nil || good.EndCursor == "" {
+		t.Fatal(err)
+	}
+	for name, after := range map[string]string{"malformed": "abc", "tampered": good.EndCursor + "x", "foreign actor": good.EndCursor} {
+		if _, err := r.svc.List(r.ctx, c, article.ListQuery{Tag: "_secret", After: after}); code(err) != "cursor_invalid" {
+			t.Errorf("%s with a hidden tag: %v", name, err)
+		}
+	}
+	if p, err := r.svc.List(r.ctx, c, article.ListQuery{Tag: "_secret"}); err != nil || len(p.Nodes) != 0 {
+		t.Fatalf("without a cursor the hidden tag is an empty page: %v", err)
+	}
+}

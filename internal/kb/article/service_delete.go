@@ -50,9 +50,9 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 		if a.Status != kb.StatusArchived {
 			a.Status = kb.StatusDraft
 		}
-		evs := []pending{{typ: evDeleted, a: a, before: wasLive}}
+		evs := []pending{{typ: evDeleted, a: a, before: wasLive, oldPath: a.Path}}
 		if published {
-			evs = append([]pending{{typ: evUnpublished, a: a, before: wasLive}}, evs...)
+			evs = append([]pending{{typ: evUnpublished, a: a, before: wasLive, oldPath: a.Path}}, evs...)
 		}
 		return emitAll(ctx, tx, evs)
 	})

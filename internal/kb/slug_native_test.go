@@ -88,3 +88,24 @@ func TestValidSlugRejectsUppercaseAndSymbols(t *testing.T) {
 		}
 	}
 }
+
+// B85-SLUGSCRIPT1 (R2-P2-5): letters and digits are kept as they are (no transliteration), spaces and hyphens separate, EVERY other character is
+// dropped without leaving a hyphen (zero-width characters inside a word included).
+func TestSlugifyDropsOtherCharactersAndNeverTransliterates(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"a!b", "ab"}, {"foo\u200bbar", "foobar"}, {"foo\u200d bar", "foo-bar"}, {"v2.0 release", "v20-release"}, {"snake_case name", "snakecase-name"},
+		{"Ærø på Łódź", "ærø-på-łódź"}, {"ıstanbul đồng", "ıstanbul-đồng"}, {"Straße", "straße"}, {"a - b", "a-b"}, {"a\tb\nc", "a-b-c"},
+	} {
+		if got := kb.Slugify(tc.in); got != tc.want {
+			t.Errorf("Slugify(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestValidSlugRejectsALoneOrLeadingCombiningMark(t *testing.T) {
+	for s, want := range map[string]bool{"\u0301": false, "\u0301abc": false, "abc-\u0301def": false, "e\u0301": false /* NFD, not NFC */, "é": true, "हिन्दी": true} {
+		if kb.ValidSlug(s) != want {
+			t.Errorf("ValidSlug(%q) != %v", s, want)
+		}
+	}
+}

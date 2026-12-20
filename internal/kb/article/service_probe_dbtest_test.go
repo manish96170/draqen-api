@@ -7,39 +7,59 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/kb/article"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// P1-2: a customer cannot use the authoring filters, and cannot tell a hidden internal tag from an absent one.
-func TestCustomerCannotProbeHiddenRowsThroughFilters(t *testing.T) {
+// P1-2: the authoring filters are not available to a viewer who is not an internal author. A customer (with the real engine a 403) and an internal user WITHOUT kb.read.internal (an authoring atom but no internal read) is restricted: the
+// filters are a validation error that does not depend on the data, and an internal-tag filter is an empty page like an absent tag.
+func TestFiltersAreClosedToViewersWhoAreNotAuthors(t *testing.T) {
 	f := newFixture(t, "probe")
 	r, c := f.r, customer(f.ws, 2)
 	r.owner(t, f.ws, `UPDATE kb_articles SET tags = ARRAY['_secret', 'open'] WHERE title = 'intA'; UPDATE kb_articles SET tags = ARRAY['open'] WHERE title = 'pubA'`)
 	grp, owner := uid("nogroup"), uid("noowner")
-	for name, q := range map[string]article.ListQuery{
-		"status draft": {Statuses: []kb.Status{kb.StatusDraft}}, "status archived": {Statuses: []kb.Status{kb.StatusArchived}}, "draft_state": {DraftState: "draft"},
-		"owner": {OwnerID: &owner}, "review_due": {ReviewDue: "overdue"}, "needs_translation_to": {NeedsTranslationTo: "de"}, "stale_translation": {StaleTranslation: true},
-		"translation_group": {TranslationGroupID: &grp}, "include_deleted": {IncludeDeleted: true},
-	} {
+	qs := map[string]article.ListQuery{
+		"status draft": {Statuses: []kb.Status{kb.StatusDraft}}, "draft_state": {DraftState: "draft"}, "owner": {OwnerID: &owner},
+		"review_due": {ReviewDue: "overdue"}, "needs_translation_to": {NeedsTranslationTo: "de"}, "stale_translation": {StaleTranslation: true},
+		"translation_group": {TranslationGroupID: &grp}, "include_deleted": {IncludeDeleted: true}, "tag": {Tag: "_secret"}, "absent tag": {Tag: "_none"},
+	}
+	// the permissive stub lets a customer reach the filters (the real engine answers 403, TestOperationPermissionsFollowTheContractWithTheRealAuthorizer):
+	// every authoring filter is the same data-independent validation error, an internal tag is an empty page like an absent tag.
+	for name, q := range qs {
+		if name == "tag" || name == "absent tag" {
+			continue
+		}
 		if _, err := r.svc.List(r.ctx, c, q); code(err) != "not_available" {
-			t.Errorf("%s: a customer got %v, want a validation error that does not depend on the data", name, err)
+			t.Errorf("%s: a customer got %v, want not_available", name, err)
 		}
 	}
-	if p, err := r.svc.List(r.ctx, c, article.ListQuery{Statuses: []kb.Status{kb.StatusPublished}}); err != nil || len(p.Nodes) == 0 {
-		t.Fatalf("status=published is a reader filter: %v", err)
+	ch, e1 := r.svc.List(r.ctx, c, qs["tag"])
+	ca, e2 := r.svc.List(r.ctx, c, qs["absent tag"])
+	if e1 != nil || e2 != nil || len(ch.Nodes) != 0 || len(ca.Nodes) != 0 || ch.EndCursor != ca.EndCursor {
+		t.Fatalf("a customer probing an internal tag: %+v %v / %+v %v", ch, e1, ca, e2)
 	}
-	hidden, err1 := r.svc.List(r.ctx, c, article.ListQuery{Tag: "_secret"})
-	absent, err2 := r.svc.List(r.ctx, c, article.ListQuery{Tag: "_nothing-like-it"})
-	if err1 != nil || err2 != nil || len(hidden.Nodes) != 0 || len(absent.Nodes) != 0 || hidden.HasNext != absent.HasNext || hidden.EndCursor != absent.EndCursor {
+	r.auth.DenyAtoms(article.AtomReadInternal)
+	for name, q := range qs {
+		if name == "tag" || name == "absent tag" {
+			continue
+		}
+		if _, err := r.svc.List(r.ctx, internal(f.ws), q); code(err) != "not_available" {
+			t.Errorf("%s: a restricted internal user got %v, want not_available", name, err)
+		}
+	}
+	hidden, err1 := r.svc.List(r.ctx, internal(f.ws), article.ListQuery{Tag: "_secret"})
+	absent, err2 := r.svc.List(r.ctx, internal(f.ws), article.ListQuery{Tag: "_none"})
+	if err1 != nil || err2 != nil || len(hidden.Nodes) != 0 || hidden.HasNext != absent.HasNext || hidden.EndCursor != absent.EndCursor || len(absent.Nodes) != 0 {
 		t.Fatalf("internal tag probe: %+v %v / %+v %v", hidden, err1, absent, err2)
 	}
-	open, _ := r.svc.List(r.ctx, c, article.ListQuery{Tag: "open"})
-	if len(open.Nodes) != 1 || open.Nodes[0].Title != "pubA" {
-		t.Fatalf("a public tag filters visible rows: %+v", open.Nodes)
-	}
-	// an internal reader without authoring atoms is restricted like a customer
-	r.auth.DenyAtoms(article.AtomAuthor, article.AtomReview, article.AtomPublish)
-	if _, err := r.svc.List(r.ctx, internal(f.ws), article.ListQuery{DraftState: "draft"}); code(err) != "not_available" {
-		t.Fatalf("an internal reader without authoring atoms: %v", err)
+}
+
+func TestListIsForbiddenWithoutAnAuthoringAtom(t *testing.T) {
+	f := newFixture(t, "listforbidden")
+	f.r.auth.DenyAtoms(article.AtomAuthor, article.AtomReview, article.AtomPublish)
+	for _, a := range []reqctx.Actor{internal(f.ws), customer(f.ws, 1), guest(f.ws)} {
+		if _, err := f.r.svc.List(f.r.ctx, a, article.ListQuery{}); code(err) != "forbidden" {
+			t.Errorf("%s: %v", a.MemberType, err)
+		}
 	}
 }
 

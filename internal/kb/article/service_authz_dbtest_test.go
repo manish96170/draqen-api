@@ -97,3 +97,48 @@ func TestStaleDeleteGivesTheCurrentArticleToAReader(t *testing.T) {
 		t.Fatalf("an author who deletes gets the current article on a stale version: %+v", ae)
 	}
 }
+
+// R2-P1-2: the operation permissions are the x-permissions of the contract (mode any): getKbArticle kb.read | kb.read.internal | kb.author (own) |
+// kb.review; listKbArticles kb.author | kb.review | kb.publish. Real authorizer, each atom alone.
+func TestOperationPermissionsFollowTheContractWithTheRealAuthorizer(t *testing.T) {
+	ps := map[string][]authz.Cell{"author1": cellsAuthor, "author2": cellsAuthor, "readonly": {cell(article.AtomRead)}, "pub": {cell(article.AtomPublish)},
+		"reviewer": {cell("kb.review")}, "internalread": {cell(article.AtomReadInternal)}, "catmgr": cellsCatMgr}
+	r, ws := realRig(t, "opperm", ps)
+	cat, err := r.cats.Create(r.ctx, as(ws, "catmgr"), catInput("Open", kb.AudiencePublic))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := r.svc.Create(r.ctx, as(ws, "author1"), article.CreateInput{Title: "Live", Audience: kb.AudiencePublic, CategoryID: &cat.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.publish(t, ws, a.ID)
+	for _, tc := range []struct {
+		who       string
+		get, list bool
+	}{{"readonly", true, false}, {"pub", false, true}, {"author1", true, true}, {"author2", true, true}, {"reviewer", true, true}, {"internalread", true, false}} {
+		_, gerr := r.svc.Get(r.ctx, as(ws, tc.who), article.GetQuery{ID: a.ID})
+		_, lerr := r.svc.List(r.ctx, as(ws, tc.who), article.ListQuery{})
+		if (gerr == nil) != tc.get || (gerr != nil && code(gerr) != "forbidden") {
+			t.Errorf("%s: get allowed=%v, got %v", tc.who, tc.get, gerr)
+		}
+		if (lerr == nil) != tc.list || (lerr != nil && code(lerr) != "forbidden") {
+			t.Errorf("%s: list allowed=%v, got %v", tc.who, tc.list, lerr)
+		}
+	}
+}
+
+// R2-P1-1: a kb.delete-only actor gets a plain conflict on a stale delete of a PUBLISHED article it could not get.
+func TestStaleDeleteOfAPublishedArticleDoesNotDiscloseItToADeleteOnlyActor(t *testing.T) {
+	r, ws := realRig(t, "realconflict3", personas())
+	cat, _ := r.cats.Create(r.ctx, as(ws, "catmgr"), catInput("Open", kb.AudiencePublic))
+	a, _ := r.svc.Create(r.ctx, as(ws, "author1"), article.CreateInput{Title: "Public page", Audience: kb.AudiencePublic, CategoryID: &cat.ID})
+	r.publish(t, ws, a.ID)
+	if _, err := r.svc.Get(r.ctx, as(ws, "del"), article.GetQuery{ID: a.ID}); code(err) != "forbidden" {
+		t.Fatalf("fixture: a kb.delete-only actor must not be able to get: %v", err)
+	}
+	ae := asAppErr(r.svc.Delete(r.ctx, as(ws, "del"), article.DeleteInput{ID: a.ID, ExpectedVersion: 9}))
+	if ae == nil || ae.Code != "conflict" || ae.Extensions["current"] != nil {
+		t.Fatalf("a stale delete must be a plain conflict: %+v", ae)
+	}
+}

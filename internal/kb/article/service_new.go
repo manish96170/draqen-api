@@ -91,16 +91,25 @@ func (s *Service) canDraft(ctx context.Context, actor reqctx.Actor, sc authz.Sco
 	return d.Allow, err
 }
 
-// canRead is the reader check: kb.read, kb.read.internal, or an authoring atom.
-func (s *Service) canRead(ctx context.Context, actor reqctx.Actor) (bool, error) {
+// canGet is the permission of getKbArticle, exactly the x-permissions of the contract (mode any): kb.read, kb.read.internal, kb.author (own_only
+// on this article) or kb.review. kb.publish alone is NOT enough. Get and the body of a 409 use this one function.
+func (s *Service) canGet(ctx context.Context, actor reqctx.Actor, sc authz.Scope) (bool, error) {
 	for _, f := range []func() (authz.Decision, error){
 		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomRead, authz.Scope{}) },
 		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomReadInternal, authz.Scope{}) },
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomAuthor, sc) },
+		func() (authz.Decision, error) { return s.authz.Can(ctx, actor, AtomReview, authz.Scope{}) },
 	} {
 		if d, err := f(); err != nil || d.Allow {
 			return d.Allow, err
 		}
 	}
+	return false, nil
+}
+
+// canList is the permission of listKbArticles, exactly its x-permissions (mode any): kb.author, kb.review or kb.publish. kb.read alone is
+// not enough (readers use search and home).
+func (s *Service) canList(ctx context.Context, actor reqctx.Actor) (bool, error) {
 	return s.canAuthoring(ctx, actor, selfScope(actor))
 }
 

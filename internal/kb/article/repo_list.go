@@ -34,7 +34,8 @@ func (PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, v visibilit
 		s.Audience, s.Status = kb.Audience(aud), kb.Status(st)
 		s.Path = pathOf(s.Path, s.Slug)
 		if !author {
-			s.Tags, s.OwnerID, s.ReviewDueAt, s.ViewCount, s.HelpfulYes, s.HelpfulNo = readerTags(v, s.Tags), nil, nil, 0, 0, 0
+			s.Tags, s.OwnerID, s.ReviewDueAt, s.ViewCount, s.HelpfulYes, s.HelpfulNo, s.Version = readerTags(v, s.Tags), nil, nil, 0, 0, 0, 0
+			s.readerRow = true
 		}
 		out = append(out, s)
 		sorts = append(sorts, sort)

@@ -27,15 +27,20 @@ type pending struct {
 	a             Article
 	before, after bool
 	changed       []string
+	oldPath       string // the path the article had before the change; named in the envelope only when customers could read it then
 }
 
 // payload never carries what identifies an article by its content (RULE-30, P1-7): ids, state and version only; the title, slug and path
-// are added only when customers could read the article before or after the change (published, readable audience and chain). The category is an id.
-func payload(a Article, readable bool) map[string]any {
+// are added only when customers can read the article AFTER the change (never the new path of a newly hidden article); previous_path names the
+// path that stops being readable, only when customers could read the article BEFORE. The category is an id.
+func payload(a Article, readable bool, before bool, oldPath string) map[string]any {
 	p := map[string]any{"id": a.ID, "audience": string(a.Audience), "status": string(a.Status), "version": a.Version, "category_id": a.CategoryID,
 		"language": a.Language, "translation_group_id": a.TranslationGroupID}
 	if readable {
 		p["slug"], p["title"], p["path"] = a.Slug, a.Title, a.Path
+	}
+	if before && oldPath != "" && oldPath != a.Path {
+		p["previous_path"] = oldPath
 	}
 	return p
 }
@@ -63,10 +68,10 @@ func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
 
 func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 	a := p.a
-	readable := p.before || p.after
+	readable := p.after
 	v := a.Version
 	ent := events.EntityRef{Type: EntityType, ID: a.ID, Key: entityKey(a, readable), Version: &v}
-	body := map[string]any{"v": 1, "article": payload(a, readable), "customer_visible_before": p.before, "customer_visible_after": p.after}
+	body := map[string]any{"v": 1, "article": payload(a, readable, p.before, p.oldPath), "customer_visible_before": p.before, "customer_visible_after": p.after}
 	if len(p.changed) > 0 {
 		body["changed"] = p.changed
 	}

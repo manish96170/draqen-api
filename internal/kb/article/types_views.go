@@ -60,6 +60,7 @@ type Article struct {
 	Draft                    *Draft
 	ResolvedLanguage         string
 	Translations             []TranslationRef
+	readerView               bool // set by Project for a viewer who cannot read internal content: the JSON has the reader keys only
 }
 
 // Summary is one row of the list (KbArticleSummary).
@@ -81,6 +82,7 @@ type Summary struct {
 	ViewCount       int64
 	HelpfulYes      int
 	HelpfulNo       int
+	readerRow       bool // a list row of a viewer who is not an author: no version, owner, review date or counts
 }
 
 // Page is one keyset page; EndCursor is empty when the page has no rows.

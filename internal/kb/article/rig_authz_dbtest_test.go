@@ -31,6 +31,7 @@ type persona struct {
 type loader struct {
 	ws    uuid.UUID
 	roles map[uuid.UUID][]authz.Cell
+	rmt   map[uuid.UUID]string
 	users map[uuid.UUID]persona
 }
 
@@ -41,11 +42,7 @@ func cell(atom string, conds ...authz.Cond) authz.Cell {
 func (l *loader) Workspace(_ context.Context, _ db.Querier, ws uuid.UUID) (*authz.WorkspaceSnapshot, error) {
 	s := &authz.WorkspaceSnapshot{WorkspaceID: ws, Status: "active"}
 	for id, cells := range l.roles {
-		mt := "internal"
-		if len(cells) > 0 && cells[0].Atom == "kb.read" && len(cells) == 1 {
-			mt = "customer"
-		}
-		s.Roles = append(s.Roles, authz.Role{ID: id, MemberType: mt, Cells: cells})
+		s.Roles = append(s.Roles, authz.Role{ID: id, MemberType: l.rmt[id], Cells: cells})
 	}
 	return s, nil
 }
@@ -66,7 +63,7 @@ func (l *loader) Epochs(context.Context, db.Querier, uuid.UUID, uuid.UUID) (reqc
 
 // realAuth builds the engine; the personas are named by the tag of the user id and listed in atoms.
 func realAuth(ws uuid.UUID, users map[string][]authz.Cell) (authz.Authorizer, *loader) {
-	l := &loader{ws: ws, roles: map[uuid.UUID][]authz.Cell{}, users: map[uuid.UUID]persona{}}
+	l := &loader{ws: ws, roles: map[uuid.UUID][]authz.Cell{}, rmt: map[uuid.UUID]string{}, users: map[uuid.UUID]persona{}}
 	for tag, cells := range users {
 		u := uid("p/" + tag + "/" + ws.String())
 		role := uuid.NewSHA1(uuid.NameSpaceOID, []byte("role/"+u.String()))
@@ -75,6 +72,7 @@ func realAuth(ws uuid.UUID, users map[string][]authz.Cell) (authz.Authorizer, *l
 		if strings.HasPrefix(tag, "cust") {
 			mt = "customer"
 		}
+		l.rmt[role] = mt
 		l.users[u] = persona{user: u, role: cells, mtype: mt}
 	}
 	return authz.New(authz.Deps{Snapshots: l, Entitlements: &testkit.Entitlements{Keys: map[string]bool{"kb": true}}, Settings: &testkit.Settings{},

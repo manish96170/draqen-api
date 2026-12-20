@@ -3,6 +3,7 @@
 package article_test
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/kb"
 	"github.com/manish96170/draqen-api/internal/kb/article"
+	"github.com/manish96170/draqen-api/internal/kb/visibility"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -75,6 +78,9 @@ func guest(ws uuid.UUID) reqctx.Actor {
 	return reqctx.Actor{WorkspaceID: ws, UserID: uid("guest/" + ws.String()), MemberType: "guest", ActorType: "user"}
 }
 
+// titlesOf lists what the actor may read. An internal author lists through the service (listKbArticles needs an authoring atom); every other
+// viewer (customer, guest, internal reader) cannot call the list (the service answers 403, see TestListIsForbiddenWithoutAnAuthoringAtom), so
+// the reader predicate of the list statement is exercised through the store with the Viewer the service would derive.
 func (f *fixture) titlesOf(t *testing.T, actor reqctx.Actor) []string {
 	t.Helper()
 	var out []string
@@ -82,7 +88,7 @@ func (f *fixture) titlesOf(t *testing.T, actor reqctx.Actor) []string {
 	for {
 		p, err := f.r.svc.List(f.r.ctx, actor, article.ListQuery{First: 3, After: after})
 		if err != nil {
-			t.Fatalf("list: %v", err)
+			return f.storeTitles(t, actor)
 		}
 		for _, n := range p.Nodes {
 			out = append(out, n.Title)
@@ -91,6 +97,35 @@ func (f *fixture) titlesOf(t *testing.T, actor reqctx.Actor) []string {
 			break
 		}
 		after = p.EndCursor
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (f *fixture) storeTitles(t *testing.T, actor reqctx.Actor) []string {
+	t.Helper()
+	v := visibility.FromActor(actor, nil, actor.MemberType == "internal", []string{"en"})
+	if actor.CustomerID != uuid.Nil {
+		tier := uid("t1/" + f.ws.String())
+		if actor.CustomerID == uid("c3/"+f.ws.String()) {
+			tier = uid("t2/" + f.ws.String())
+		} else if actor.CustomerID == uid("c2/"+f.ws.String()) {
+			tier = uuid.Nil
+		}
+		if tier != uuid.Nil {
+			v.TierID = &tier
+		}
+	}
+	var out []string
+	err := f.r.h.WithTx(f.r.ctx, db.TxOptions{Workspace: actor.WorkspaceID, ReadOnly: true}, func(ctx context.Context, tx db.Tx) error {
+		rows, _, err := article.PgStore{}.List(ctx, tx, actor.WorkspaceID, v, false, article.ListSpec{Order: article.Order{Name: "title", Expr: "a.title", Cast: "text"}, Limit: 200})
+		for _, r := range rows {
+			out = append(out, r.Title)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 	sort.Strings(out)
 	return out

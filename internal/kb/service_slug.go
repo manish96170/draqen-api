@@ -15,8 +15,6 @@ var ReservedCategorySlugs = []string{"search", "sitemap.xml", "robots.txt", "_as
 // DefaultSlug is the slug of a title that has no Latin letter or digit.
 const DefaultSlug = "untitled"
 
-var fold = map[rune]string{'æ': "ae", 'œ': "oe", 'ø': "o", 'đ': "d", 'ð': "d", 'þ': "th", 'ł': "l", 'ħ': "h", 'ı': "i"}
-
 // keep reports whether r may appear in a slug: a Unicode letter or digit, or a combining mark (a mark belongs to the letter before it: the
 // vowel signs and the virama of Indic scripts and the diacritics of NFC-resistant sequences).
 func keep(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
@@ -25,24 +23,19 @@ func keep(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || uni
 func NormalizeSlug(s string) string { return norm.NFC.String(s) }
 
 // Slugify makes the slug of a title (RULE-1, owner decision B85-SLUGSCRIPT1, Dec 19 2026): the title is lower-cased and NFC-normalised,
-// Unicode letters and digits are KEPT in their own script (Arabic, Chinese, Japanese, Cyrillic ... and accents), every run of other characters
-// (spaces included) becomes one hyphen, hyphens at the ends are trimmed and the result is cut at MaxSlugLen CHARACTERS on a hyphen boundary
-// when it can be. A title without any letter or digit gives DefaultSlug. The æ, ø, ł ... ligatures fold to Latin pairs (as before). Slugify
-// is pure and idempotent. The length unit (characters) is the contract's maxLength; the unit for native scripts is an owner item.
+// Unicode letters and digits are KEPT in their own script (Arabic, Chinese, Japanese, Cyrillic ... and accents) with NO transliteration, every
+// run of spaces or hyphens becomes one hyphen, EVERY OTHER character is dropped without a hyphen ("a!b" is "ab", a zero-width character inside a
+// word leaves no break), hyphens at the ends are trimmed and the result is cut at MaxSlugLen CHARACTERS on a hyphen boundary when it can be. A
+// title without any letter or digit gives DefaultSlug. Slugify is pure and idempotent. The length unit (characters) is the contract's maxLength; the unit for native scripts is an owner item.
 func Slugify(title string) string {
 	var b strings.Builder
 	dash := true
 	for _, r := range NormalizeSlug(strings.ToLower(title)) {
-		if f, ok := fold[r]; ok {
-			b.WriteString(f)
-			dash = false
-			continue
-		}
 		switch {
 		case keep(r) && (!dash || !unicode.IsMark(r)):
 			b.WriteRune(r)
 			dash = false
-		case !dash:
+		case (unicode.IsSpace(r) || r == '-') && !dash:
 			b.WriteByte('-')
 			dash = true
 		}
@@ -84,7 +77,7 @@ func lastDash(r []rune) int {
 }
 
 // ValidSlug reports whether s is a stored slug: NFC, lower case, Unicode letters, digits, marks and hyphens, 1..MaxSlugLen characters, no
-// leading, trailing or double hyphen.
+// leading, trailing or double hyphen, and no combining mark at the start or after a hyphen (a mark belongs to the letter before it).
 func ValidSlug(s string) bool {
 	if s == "" || utf8.RuneCountInString(s) > MaxSlugLen || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") || !utf8.ValidString(s) {
 		return false
@@ -92,10 +85,12 @@ func ValidSlug(s string) bool {
 	if !norm.NFC.IsNormalString(s) || s != strings.ToLower(s) {
 		return false
 	}
+	prev := '-'
 	for _, r := range s {
-		if r != '-' && !keep(r) {
+		if r != '-' && !keep(r) || unicode.IsMark(r) && prev == '-' {
 			return false
 		}
+		prev = r
 	}
 	return true
 }
