@@ -110,3 +110,27 @@ func TestStrippedViewHasNoFinancialKeyEvenWhenPopulated(t *testing.T) {
 		t.Error("Financial()")
 	}
 }
+
+// R3-4: a description equal to the stored one (null to null, empty to null, same text, trimmed-equal, same JSON in another key order) is no change.
+func TestSameDescription(t *testing.T) {
+	rt := func(text, js string) *RichText { return &RichText{Text: text, JSON: []byte(js)} }
+	for name, c := range map[string]struct {
+		a, b *RichText
+		same bool
+	}{
+		"nil nil":      {nil, nil, true},
+		"nil empty":    {nil, &RichText{}, true},
+		"nil null":     {nil, rt("", "null"), true},
+		"same":         {rt("a", `{"x":1}`), rt("a", `{"x":1}`), true},
+		"trimmed":      {rt("a", ""), rt("  a \n", ""), true},
+		"json order":   {rt("", `{"a":1,"b":2}`), rt("", `{"b":2, "a":1}`), true},
+		"text differs": {rt("a", ""), rt("b", ""), false},
+		"set":          {nil, rt("a", ""), false},
+		"clear":        {rt("a", ""), nil, false},
+		"json differs": {rt("", `{"a":1}`), rt("", `{"a":2}`), false},
+	} {
+		if sameDescription(c.a, c.b) != c.same {
+			t.Errorf("%s", name)
+		}
+	}
+}

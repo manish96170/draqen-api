@@ -42,6 +42,14 @@ ANALYZE customers`)
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
+	var matched int
+	oc := tdb.OwnerConn(t)
+	if _, err := oc.Exec(context.Background(), `SELECT set_config('app.workspace_id', $1, false)`, ws.String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := oc.QueryRow(context.Background(), `SELECT count(*) FROM customers WHERE workspace_id = $1 AND status IN ('active','prospect') AND tier_id = $2 AND owner_id = $3`, ws, tier, owner).Scan(&matched); err != nil {
+		t.Fatal(err)
+	}
 	f := Filter{Statuses: []string{StatusActive, StatusProspect}, TierIDs: []uuid.UUID{tier}, OwnerIDs: []uuid.UUID{owner}}
 	for _, by := range []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"} {
 		for _, dir := range []string{"asc", "desc"} {
@@ -50,8 +58,8 @@ ANALYZE customers`)
 			plan := explainList(t, h, ws, spec)
 			rows := sortInputRows(t, h, ws, spec)
 			t.Logf("%s %s: max actual rows into a Sort node: %d", by, dir, rows)
-			if rows > sortInputBound {
-				t.Errorf("%s %s: a Sort node reads %d rows (bound %d)", by, dir, rows, sortInputBound)
+			if rows > matched || rows > tableRows/4 {
+				t.Errorf("%s %s: a Sort node reads %d rows (filtered set %d, 25%% of the table %d)", by, dir, rows, matched, tableRows/4)
 			}
 			// the planner may drive the scan by the index of a selective filter (ix_customers_owner_id, _tier_id, _status_id) and sort that bounded set;
 			// the sort index is then not used. What is never allowed: a Seq Scan, or a sort over rows read without any index.
@@ -94,7 +102,8 @@ func deepCursor(by, dir string) *Cursor {
 }
 
 // sortInputBound is the most rows any Sort node may read for the 10,000-row dataset (the first page is 50).
-const sortInputBound = 2000 // the three filters keep roughly 1 in 12 rows (about 800 of 10,000)
+// The bound is DERIVED from the data (dataset-specific): a Sort may read no more than the rows the three filters match, and never more than 25% of the table.
+const tableRows = 10000
 
 // sortInputRows runs EXPLAIN (ANALYZE, FORMAT JSON) of the list statement and returns the largest actual row count read by a Sort node (0: no Sort).
 func sortInputRows(t *testing.T, h db.DB, ws uuid.UUID, in ListSpec) int {

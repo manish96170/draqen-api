@@ -38,6 +38,8 @@ type Store interface {
 	Insert(ctx context.Context, q db.Querier, c Customer) (Customer, bool, error)
 	// Get reads one customer (uuid or slug) through the visibility composer; a row the actor cannot see is NotFound, the same as a missing one.
 	Get(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ref string) (Customer, error)
+	// Lookup reads a live customer by uuid or slug of the workspace WITHOUT a lock and without a visibility check: the caller decides scope and permission.
+	Lookup(ctx context.Context, q db.Querier, ws uuid.UUID, ref string) (Customer, error)
 	// GetForUpdate locks and reads a live customer by uuid or slug of the workspace, merged-away ones included; no visibility check (the caller authorizes the row).
 	GetForUpdate(ctx context.Context, q db.Querier, ws uuid.UUID, ref string) (Customer, error)
 	Update(ctx context.Context, q db.Querier, c Customer) (Customer, error)

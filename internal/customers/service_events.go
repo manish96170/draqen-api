@@ -47,7 +47,7 @@ func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
 			Audience:       events.Audience{Internal: true},
 			Scope:          events.Scope{CustomerID: p.c.ID},
 			IdempotencyKey: events.IKVersion(p.c.ID, p.c.Version),
-			Audit:          auditOf(p.typ, ent),
+			Audit:          auditOf(p.typ, ent, p.body),
 			Change:         &events.ChangeSpec{EntityType: EntityType, Action: p.act, Channels: []string{"ws"}}})
 		if err != nil {
 			return err
@@ -57,10 +57,14 @@ func emitAll(ctx context.Context, tx db.Tx, evs []pending) error {
 }
 
 // auditOf is the `log` audit row of F14 6.4 and x-audit of createCustomer and updateCustomer: create, edit (the rollup) and a contract change each write
-// one, in the transaction of the write. audit.write admits only the category (data) as metadata, so no field name and no value is in the row.
-func auditOf(typ string, ent events.EntityRef) *events.AuditRow {
+// one, in the transaction of the write. audit.write admits only an id or enum as metadata: a contract change names its changed fields in `reason` (colon-joined) and never a value.
+func auditOf(typ string, ent events.EntityRef, body map[string]any) *events.AuditRow {
 	if typ != evCreated && typ != evUpdated && typ != evContractUpdated {
 		return nil
 	}
-	return &events.AuditRow{Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data"}}
+	d := map[string]any{"category": "data"}
+	if f, ok := body["audit_reason"].(string); ok {
+		d["reason"] = f
+	}
+	return &events.AuditRow{Outcome: "success", Level: "log", Target: ent, Details: d}
 }

@@ -34,14 +34,12 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err := s.mayEditAny(ctx, actor); err != nil {
 		return View{}, err
 	}
-	// Visibility and edit scope are decided on a NON-locking read: a row the actor cannot see or edit (or that does not exist) never takes or waits for
-	// a lock, so timing tells nothing; an actor GET would refuse is refused (403) before anything is written.
-	seen, err := s.store.Get(ctx, tx, s.vis, actor, in.Ref)
+	seen, err := s.authorize(ctx, tx, actor, ws, in.Ref)
 	if err != nil {
 		return View{}, err
 	}
-	if err = s.requireEdit(ctx, actor, seen.ID); err != nil {
-		return View{}, err
+	if s.afterRead != nil {
+		s.afterRead()
 	}
 	if in.Name != nil || in.Slug != nil {
 		if err = s.store.LockCreate(ctx, tx, ws); err != nil {
@@ -51,6 +49,14 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	old, err := s.store.GetForUpdate(ctx, tx, ws, seen.ID.String())
 	if err != nil {
 		return View{}, err
+	}
+	// The decision is taken again on the locked row: a row deleted, or a slug handed to another customer, since the first read is the same 404.
+	again, err := s.authorize(ctx, tx, actor, ws, in.Ref)
+	if err != nil {
+		return View{}, err
+	}
+	if again.ID != old.ID {
+		return View{}, NotFound()
 	}
 	if err = s.requireFinancialEdit(ctx, actor, old.ID, financialPatchPaths(in)); err != nil {
 		return View{}, err
@@ -73,4 +79,18 @@ func (s *Service) conflict(ctx context.Context, tx db.Tx, actor reqctx.Actor, re
 		return err
 	}
 	return VersionConflict(v)
+}
+
+// authorize is the decision of an edit on the customer named by ref, in this order: (1) the row exists and is in the actor's edit scope, else the one
+// not-found error for every actor; (2) the actor may GET it (composed read), else 403 or the same 404. It takes no lock, so a row the actor cannot
+// edit never makes it wait. The caller without any customer.edit grant was refused before (mayEditAny), independent of existence.
+func (s *Service) authorize(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string) (Customer, error) {
+	row, err := s.store.Lookup(ctx, tx, ws, ref)
+	if err != nil {
+		return row, err
+	}
+	if err = s.requireEdit(ctx, actor, row.ID); err != nil {
+		return row, err
+	}
+	return s.store.Get(ctx, tx, s.vis, actor, row.ID.String())
 }

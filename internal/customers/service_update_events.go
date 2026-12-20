@@ -1,6 +1,9 @@
 package customers
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // updateEvents are the events of one patch: the rollup customer.updated (names of the changed fields, one per transaction), plus the specific
 // ones: tier, owner, SLA pins and contract (no values, F14 5.1).
@@ -18,9 +21,18 @@ func updateEvents(old, c Customer, changed []string) []pending {
 	}
 	for _, n := range changed {
 		if slices.Contains([]string{"contract_plan", "contract_start", "contract_end", "arr_cents", "currency"}, n) {
-			evs = append(evs, pending{typ: evContractUpdated, c: c, body: map[string]any{"contract_changed": true}, act: "update"})
+			evs = append(evs, pending{typ: evContractUpdated, c: c, body: map[string]any{"contract_changed": true, "audit_reason": strings.Join(contractNames(changed), ":")}, act: "update"})
 			break
 		}
 	}
 	return evs
+}
+
+func contractNames(changed []string) (out []string) {
+	for _, n := range changed {
+		if slices.Contains([]string{"contract_plan", "contract_start", "contract_end", "arr_cents", "currency"}, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }

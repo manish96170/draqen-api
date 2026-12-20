@@ -17,6 +17,7 @@ const (
 	sqlCountCounted = `SELECT count(*) FROM customers c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.merged_into_customer_id IS NULL AND c.archived_at IS NULL`
 	sqlNameTaken    = `SELECT EXISTS (SELECT 1 FROM customers c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.merged_into_customer_id IS NULL AND lower(c.name) = lower($2) AND c.id <> $3)`
 	sqlSlugsTaken   = `SELECT c.slug FROM customers c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.slug = ANY($2::text[]) AND c.id <> $3`
+	sqlLookup       = `SELECT ` + cols + ` FROM customers c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND (($2::uuid IS NOT NULL AND c.id = $2) OR ($2::uuid IS NULL AND c.slug = $3))`
 	sqlGetLock      = `SELECT ` + cols + ` FROM customers c WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND (($2::uuid IS NOT NULL AND c.id = $2) OR ($2::uuid IS NULL AND c.slug = $3)) FOR UPDATE OF c`
 )
 

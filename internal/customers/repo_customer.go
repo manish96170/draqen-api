@@ -81,6 +81,18 @@ func (PgStore) Insert(ctx context.Context, q db.Querier, c Customer) (Customer, 
 	return out, err == nil, err
 }
 
+func (PgStore) Lookup(ctx context.Context, q db.Querier, ws uuid.UUID, ref string) (Customer, error) {
+	var id *uuid.UUID
+	if u, err := uuid.Parse(ref); err == nil {
+		id = &u
+	}
+	c, err := scanRow(q.QueryRow(ctx, sqlLookup, ws, id, ref))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return c, NotFound()
+	}
+	return c, err
+}
+
 func (PgStore) GetForUpdate(ctx context.Context, q db.Querier, ws uuid.UUID, ref string) (Customer, error) {
 	var id *uuid.UUID
 	if u, err := uuid.Parse(ref); err == nil {

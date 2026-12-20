@@ -41,8 +41,5 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old C
 	if err != nil {
 		return View{}, err
 	}
-	if err = auditContract(ctx, tx, old, out, changed); err != nil {
-		return View{}, err
-	}
 	return v, emitAll(ctx, tx, updateEvents(old, out, changed))
 }

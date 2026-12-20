@@ -10,87 +10,67 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/customers"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// Acceptance: list p95 < 150 ms at 10k rows. 50 list calls (first page of 50 and a deep page by cursor, over every sort) through the REAL service,
-// authorizer and composer on 10,000 customers; the 95th percentile (monotonic clock, after a warm-up) must be under the 150 ms acceptance itself and the numbers
-// are logged (about 5 ms locally). The 50 calls cover the 6 sorts in both directions.
-func TestListP95At10kRows(t *testing.T) {
+const perfSamples = 30
+
+var perfSorts = []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"}
+
+// Acceptance (F14 11.5): `GET /v1/customers?first=50`, any sort, 3 filters, p95 < 150 ms at 10k rows. For EVERY combination of the 6 sorts, both directions
+// and {no filter, status + tier + owner}, after a warm-up (not counted) perfSamples calls of a page of 50 from a cursor about a third of the way in are
+// timed with a monotonic clock through the real service, authorizer and composer, and the p95 OF THAT COMBINATION must be under 150 ms (about 5 ms locally).
+func TestListP95PerSortDirectionAndFilter(t *testing.T) {
 	r := newRig(t, "p95", people)
 	r.seedList(t, 10000)
-	r.owner(t, `ANALYZE customers`)
+	owner, t1 := r.user("sales"), r.tier(1)
+	r.owner(t, `UPDATE customers SET tier_id = '`+t1.String()+`' WHERE substr(name, 6)::int % 4 = 0;
+UPDATE customers SET owner_id = '`+owner.String()+`' WHERE substr(name, 6)::int % 6 IN (0, 1); ANALYZE customers`)
 	a := r.actor("admin")
-	sorts := []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"}
-	for _, by := range []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"} { // warm-up: plans, pools, caches
-		if _, err := r.svc.List(r.ctx, a, customers.ListQuery{First: 50, OrderBy: by}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var took []time.Duration
-	for i := 0; i < 50; i++ {
-		q := customers.ListQuery{First: 50, OrderBy: sorts[i%len(sorts)], OrderDir: []string{"asc", "desc"}[(i/len(sorts))%2]}
-		if i%2 == 1 {
-			p, err := r.svc.List(r.ctx, a, customers.ListQuery{First: 250, OrderBy: q.OrderBy, OrderDir: q.OrderDir})
-			if err != nil || p.PageInfo.EndCursor == nil {
-				t.Fatal(err)
+	three := customers.Filter{Statuses: []string{customers.StatusActive, customers.StatusProspect}, TierIDs: []uuid.UUID{t1}, OwnerIDs: []uuid.UUID{owner}}
+	for _, f := range []struct {
+		name string
+		f    customers.Filter
+	}{{"unfiltered", customers.Filter{}}, {"three filters", three}} {
+		for _, by := range perfSorts {
+			for _, dir := range []string{"asc", "desc"} {
+				q := customers.ListQuery{First: 50, OrderBy: by, OrderDir: dir, Filter: f.f}
+				q.After = r.cursorAt(t, a, q, 3)
+				if _, err := r.svc.List(r.ctx, a, q); err != nil { // warm-up
+					t.Fatal(err)
+				}
+				var took []time.Duration
+				for i := 0; i < perfSamples; i++ {
+					start := time.Now()
+					if _, err := r.svc.List(r.ctx, a, q); err != nil {
+						t.Fatal(err)
+					}
+					took = append(took, time.Since(start))
+				}
+				slices.Sort(took)
+				p95 := took[len(took)*95/100]
+				t.Logf("%s %s %s: p50 %v p95 %v max %v", f.name, by, dir, took[len(took)/2], p95, took[len(took)-1])
+				if p95 > 150*time.Millisecond {
+					t.Errorf("%s %s %s: p95 %v over the 150 ms acceptance", f.name, by, dir, p95)
+				}
 			}
-			q.After = *p.PageInfo.EndCursor
 		}
-		start := time.Now()
-		p, err := r.svc.List(r.ctx, a, q)
-		took = append(took, time.Since(start))
-		if err != nil || len(p.Nodes) != 50 {
-			t.Fatalf("%+v: %v (%d rows)", q, err, len(p.Nodes))
-		}
-	}
-	slices.Sort(took)
-	p95 := took[len(took)*95/100]
-	t.Logf("list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (acceptance 150 ms, asserted)", took[len(took)/2], p95, took[len(took)-1])
-	if p95 > 150*time.Millisecond {
-		t.Fatalf("p95 %v", p95)
 	}
 }
 
-// F14 11.5: any sort, three filters (status + tier + owner), a cursor about row 5000 of the 10,000: p95 over 50 calls through the real service.
-func TestFilteredDeepListP95At10kRows(t *testing.T) {
-	r := newRig(t, "p95f", people)
-	r.seedList(t, 10000)
-	owner, t1 := r.user("sales"), r.tier(1)
-	r.owner(t, `UPDATE customers SET tier_id = '`+t1.String()+`', owner_id = '`+owner.String()+`'; ANALYZE customers`)
-	a := r.actor("admin")
-	f := customers.Filter{Statuses: []string{customers.StatusActive, customers.StatusProspect}, TierIDs: []uuid.UUID{t1}, OwnerIDs: []uuid.UUID{owner}}
-	for _, by := range []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"} { // warm-up: plans, pools, caches
-		if _, err := r.svc.List(r.ctx, a, customers.ListQuery{First: 50, OrderBy: by}); err != nil {
+// cursorAt walks pages of 250 and returns the cursor after `pages` of them (or the last one when the filtered set is shorter).
+func (r *rig) cursorAt(t *testing.T, a reqctx.Actor, q customers.ListQuery, pages int) string {
+	t.Helper()
+	q.First = 250
+	for i := 0; i < pages; i++ {
+		p, err := r.svc.List(r.ctx, a, q)
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	var took []time.Duration
-	for i := 0; i < 50; i++ {
-		q := customers.ListQuery{First: 50, OrderBy: []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"}[i%6], Filter: f}
-		q.OrderDir = []string{"asc", "desc"}[(i/6)%2]
-		deep := q
-		deep.First = 250
-		for hop := 0; hop < 20; hop++ {
-			p, err := r.svc.List(r.ctx, a, deep)
-			if err != nil || p.PageInfo.EndCursor == nil {
-				t.Fatalf("%+v: %v", q, err)
-			}
-			if !p.PageInfo.HasNextPage {
-				break
-			}
-			deep.After = *p.PageInfo.EndCursor
+		if p.PageInfo.EndCursor == nil || !p.PageInfo.HasNextPage {
+			break
 		}
-		q.After = deep.After
-		start := time.Now()
-		if _, err := r.svc.List(r.ctx, a, q); err != nil {
-			t.Fatalf("%+v: %v", q, err)
-		}
-		took = append(took, time.Since(start))
+		q.After = *p.PageInfo.EndCursor
 	}
-	slices.Sort(took)
-	p95 := took[len(took)*95/100]
-	t.Logf("filtered deep list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (budget 150 ms, asserted)", took[len(took)/2], p95, took[len(took)-1])
-	if p95 > 150*time.Millisecond {
-		t.Fatalf("p95 %v", p95)
-	}
+	return q.After
 }

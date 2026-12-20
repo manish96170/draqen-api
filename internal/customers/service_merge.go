@@ -26,8 +26,8 @@ func (s *Service) merge(ctx context.Context, tx db.Tx, c *Customer, in UpdateInp
 	if err := s.mergeRefs(ctx, tx, c, in, mark); err != nil {
 		return nil, err
 	}
+	mark("description", in.Description.Set && !sameDescription(c.Description, in.Description.Val))
 	c.Description = orKeep(in.Description, c.Description)
-	mark("description", in.Description.Set)
 	mark("website_url", in.WebsiteURL.Set && differs(c.WebsiteURL, in.WebsiteURL.Val))
 	c.WebsiteURL = orKeep(in.WebsiteURL, c.WebsiteURL)
 	mark("logo_file_id", in.LogoFileID.Set && differs(c.LogoFileID, in.LogoFileID.Val))

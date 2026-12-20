@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/customers"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
@@ -46,27 +47,30 @@ func TestOutOfScopePatchNeverWaitsForTheRowLock(t *testing.T) {
 type failingGet struct {
 	customers.PgStore
 	calls int
+	err   error
 }
 
 func (f *failingGet) Get(ctx context.Context, q db.Querier, v visibility.Composer, a reqctx.Actor, ref string) (customers.Customer, error) {
-	if f.calls++; f.calls >= 2 {
-		return customers.Customer{}, errBoom
+	if f.calls++; f.calls >= 3 {
+		return customers.Customer{}, f.err
 	}
 	return f.PgStore.Get(ctx, q, v, a, ref)
 }
 
-var errBoom = errors.New("boom: connection reset")
+// errBoom is a realistic driver error: a connection failure (SQLSTATE 08006), not a typed 403/404.
+var errBoom error = &pgconn.PgError{Code: "08006", Message: "connection failure"}
 
 func TestConflictDoesNotMaskInfrastructureErrors(t *testing.T) {
 	r := newRig(t, "boom", people)
 	c := r.create(t, "admin", customers.CreateInput{Name: "Acme"})
 	az, ld := realAuth(r.ws, people)
-	svc, err := customers.New(r.h, az, r.visFor(az, ld), r.entFor(), &failingGet{}, uuid.New, customers.Options{})
+	svc, err := customers.New(r.h, az, r.visFor(az, ld), r.entFor(), &failingGet{err: errBoom}, uuid.New, customers.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = svc.Update(r.ctx, r.actor("admin"), customers.UpdateInput{Ref: c.Slug(), ExpectedVersion: ptr(7), Name: ptr("X")})
-	if !errors.Is(err, errBoom) {
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "08006" {
 		t.Fatalf("want the infrastructure error, got %v", err)
 	}
 }
@@ -89,5 +93,22 @@ func TestStaleCursorBodiesAreIdentical(t *testing.T) {
 	_, gone := r.svc.List(r.ctx, r.actor("admin"), q)
 	if code(invisible) != customers.CodeCursorStale || problem(t, invisible) != problem(t, gone) {
 		t.Fatalf("bodies differ:\n%v\n%v", invisible, gone)
+	}
+}
+
+// R3-5: a cancelled context in the conflict-read path propagates as a context error, never as a 409.
+func TestConflictPropagatesACancelledContext(t *testing.T) {
+	r := newRig(t, "cancel", people)
+	c := r.create(t, "admin", customers.CreateInput{Name: "Acme"})
+	az, ld := realAuth(r.ws, people)
+	ctx, cancel := context.WithCancel(r.ctx)
+	svc, err := customers.New(r.h, az, r.visFor(az, ld), r.entFor(), &failingGet{err: context.Canceled}, uuid.New, customers.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = cancel
+	_, err = svc.Update(ctx, r.actor("admin"), customers.UpdateInput{Ref: c.Slug(), ExpectedVersion: ptr(7), Name: ptr("X")})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("want context.Canceled, got %v", err)
 	}
 }

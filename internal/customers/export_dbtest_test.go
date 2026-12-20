@@ -13,3 +13,6 @@ func BindForTest(a reqctx.Actor, ws uuid.UUID, q ListQuery, financial bool) []by
 	s, _ := specOf(q)
 	return bindOf(actorKey(a, financial), ws, s.Query)
 }
+
+// SetAfterRead installs the seam between the scope read and the lock of an update.
+func (s *Service) SetAfterRead(f func()) { s.afterRead = f }

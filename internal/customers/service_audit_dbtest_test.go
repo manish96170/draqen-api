@@ -51,36 +51,39 @@ func TestCountIsBounded(t *testing.T) {
 	}
 }
 
-// R2-4: a contract, ARR or currency change writes its before and after to the audit PAYLOAD (not to audit_log metadata); the event payload has no value;
-// an ordinary edit writes no payload values; a no-op patch writes nothing.
-func TestContractChangeAuditCarriesBeforeAndAfterOnlyInThePayload(t *testing.T) {
+// R3-3: no financial VALUE is stored where the app role can read it. A contract, ARR or currency change records the changed field names (audit reason),
+// never a value, in audit_log and in audit_payloads; the event carries no value; an ordinary edit carries no reason; a no-op patch writes nothing.
+func TestContractChangeAuditNamesFieldsAndStoresNoValue(t *testing.T) {
 	r := newRig(t, "auditpay", people)
 	c := r.create(t, "admin", customers.CreateInput{Name: "Payload", ARRCents: ptr(int64(424242)), Currency: ptr("USD")})
 	a := r.actor("admin")
 	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), Status: ptr(customers.StatusChurned)}); err != nil {
 		t.Fatal(err)
 	}
-	pay := func() int {
-		return r.ownerInt(t, `SELECT count(*) FROM audit_log l JOIN audit_payloads p ON p.id = l.id AND p.workspace_id = l.workspace_id AND p.created_at = l.created_at
-WHERE l.workspace_id = $1 AND l.action = 'customer.contract_values' AND p.before IS NOT NULL AND p.after IS NOT NULL`, r.ws)
+	reason := func() int {
+		return r.ownerInt(t, `SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'customer.contract_updated' AND metadata->>'reason' = 'arr_cents'`, r.ws)
 	}
-	if pay() != 0 {
-		t.Fatal("an ordinary edit wrote a before/after payload")
+	if reason() != 0 {
+		t.Fatal("an ordinary edit wrote a contract audit row")
 	}
-	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(535353)))}); err != nil || pay() != 1 {
-		t.Fatalf("contract edit: %v %d", err, pay())
+	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(535353)))}); err != nil || reason() != 1 {
+		t.Fatalf("contract edit: %v %d", err, reason())
 	}
-	if n := r.ownerInt(t, `SELECT count(*) FROM audit_payloads WHERE workspace_id = $1 AND (before->>'arr_cents') = '424242' AND (after->>'arr_cents') = '535353'`, r.ws); n != 1 {
-		t.Fatalf("before/after do not match: %d", n)
-	}
-	if n := r.ownerInt(t, `SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND (metadata::text LIKE '%424242%' OR metadata::text LIKE '%535353%')`, r.ws); n != 0 {
-		t.Fatalf("%d audit_log rows carry a value", n)
+	for _, q := range []string{`SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND metadata::text ~ '(424242|535353)'`,
+		`SELECT count(*) FROM audit_payloads WHERE workspace_id = $1 AND (coalesce(before::text, '') || coalesce(after::text, '')) ~ '(424242|535353)'`} {
+		if n := r.ownerInt(t, q, r.ws); n != 0 {
+			t.Fatalf("%d rows carry a financial value: %s", n, q)
+		}
 	}
 	_, raws := r.envelopes(t, "customer.contract_updated")
 	if len(raws) != 1 || contains(raws[0], "424242") || contains(raws[0], "535353") {
 		t.Fatalf("the event payload must carry no value: %v", raws)
 	}
-	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(535353)))}); err != nil || pay() != 1 {
-		t.Fatalf("no-op patch: %v %d", err, pay())
+	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(535353)))}); err != nil || reason() != 1 {
+		t.Fatalf("no-op patch: %v %d", err, reason())
+	}
+	_, err := r.svc.Update(r.ctx, r.actor("sales"), customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(777777)))})
+	if err == nil || contains(err.Error(), "777777") || contains(err.Error(), "535353") {
+		t.Fatalf("the refusal must not carry a value: %v", err)
 	}
 }

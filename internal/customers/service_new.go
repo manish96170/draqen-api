@@ -32,6 +32,8 @@ type Service struct {
 	store Store
 	newID func() uuid.UUID
 	opt   Options
+	// afterRead runs between the scope read and the row lock of an update (a test seam; nil in production).
+	afterRead func()
 }
 
 // New builds the service; newID makes ids (ids.New in production, a counter in tests).
