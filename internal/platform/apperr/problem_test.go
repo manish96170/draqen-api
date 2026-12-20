@@ -137,7 +137,7 @@ func TestPolicyKeepsFixedEntitlementStatusOnly(t *testing.T) {
 		e.Extensions["blocked_by"] = v
 		return e
 	}
-	fixed := func() *Error { e := EntitlementRequired("sla"); e.Status = 403; return e.WithFixedStatus() }
+	fixed := func() *Error { return EntitlementBlocked("sla", BlockedByOverride) }
 	cases := []struct {
 		name      string
 		e         *Error
@@ -148,6 +148,9 @@ func TestPolicyKeepsFixedEntitlementStatusOnly(t *testing.T) {
 		{"blocked_by arbitrary value is not a marker", ext("anything"), 402, 402},
 		{"blocked_by non-string is not a marker", ext(42), 402, 402},
 		{"fixed, configured 402", fixed(), 402, 403},
+		{"licence layer, configured 402", EntitlementBlocked("sla", BlockedByLicence), 402, 403},
+		{"unknown layer is upgradable", EntitlementBlocked("sla", "plan"), 402, 402},
+		{"empty layer is upgradable", EntitlementBlocked("sla", ""), 402, 402},
 		{"fixed, configured 403", fixed(), 403, 403},
 		{"plain, configured 403", EntitlementRequired("sla"), 403, 403},
 		{"plain, zero policy", EntitlementRequired("sla"), 0, 403},

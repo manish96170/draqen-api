@@ -70,10 +70,3 @@ func (p Policy) Render(e *Error, requestID string, lang string) (status int, bod
 func Problem(e *Error, requestID string, lang string) (status int, body []byte) {
 	return Policy{}.Render(e, requestID, lang)
 }
-
-// WithFixedStatus marks e so Policy.Render keeps e.Status instead of the configured api.entitlement_status. The entitlements package sets it on
-// a denial no plan change can fix (an override or the licence decided it), where the explicit 403 must survive an instance configured to 402.
-func (e *Error) WithFixedStatus() *Error {
-	e.fixedStatus = true
-	return e
-}

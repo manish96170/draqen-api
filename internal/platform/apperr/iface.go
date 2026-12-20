@@ -57,6 +57,6 @@ type Error struct {
 	Cause      error          // never serialised
 
 	// fixedStatus keeps Status when Policy.Render would substitute the configured entitlement status. Unexported on purpose: the public
-	// Extensions map never decides rendering; only WithFixedStatus sets it.
+	// Extensions map never decides rendering; only EntitlementBlocked sets it.
 	fixedStatus bool
 }

@@ -38,7 +38,7 @@ func (e *EntitlementError) Status(configured int) int {
 
 // AppError renders the denial as entitlement_required with extensions {feature, required_plan, current_plan, kind, limit?, used?}.
 func (e *EntitlementError) AppError(configured int) *apperr.Error {
-	ae := apperr.EntitlementRequired(e.Feature)
+	ae := apperr.EntitlementBlocked(e.Feature, apperr.BlockedLayer(e.BlockedBy))
 	ae.Status = e.Status(configured)
 	ae.MessageKey = "entitlement.required." + e.Feature
 	ae.Extensions["kind"], ae.Extensions["current_plan"] = e.Kind, e.CurrentPlan
@@ -46,10 +46,6 @@ func (e *EntitlementError) AppError(configured int) *apperr.Error {
 		ae.Extensions["required_plan"] = e.RequiredPlan
 	} else {
 		ae.Extensions["required_plan"] = nil
-	}
-	if e.BlockedBy != "" {
-		ae.Extensions["blocked_by"] = e.BlockedBy // documentation only; WithFixedStatus is what keeps the 403
-		_ = ae.WithFixedStatus()
 	}
 	if e.Limit != nil {
 		ae.Extensions["limit"] = *e.Limit
