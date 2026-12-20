@@ -50,9 +50,13 @@ func (a Article) reader() readerJSON {
 	if tags == nil {
 		tags = []string{}
 	}
+	translations := a.Translations
+	if translations == nil {
+		translations = []TranslationRef{} // the contract types `translations` as an array: never null
+	}
 	return readerJSON{ID: a.ID, Title: a.Title, Summary: a.Summary, Slug: a.Slug, Path: a.Path, Language: a.Language, Audience: string(a.Audience),
 		Status: string(a.Status), CategoryID: a.CategoryID, Tags: tags, PublishedAt: a.PublishedAt, UpdatedAt: a.UpdatedAt, Body: a.Body,
-		ResolvedLanguage: a.ResolvedLanguage, Translations: a.Translations, TranslationGroupID: a.TranslationGroupID, ETag: a.ETag}
+		ResolvedLanguage: a.ResolvedLanguage, Translations: translations, TranslationGroupID: a.TranslationGroupID, ETag: a.ETag}
 }
 
 // MarshalJSON picks the shape: the reader view has only the reader keys.
