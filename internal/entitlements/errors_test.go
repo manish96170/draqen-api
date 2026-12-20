@@ -90,3 +90,47 @@ func TestLimitDenialShape(t *testing.T) {
 		t.Fatalf("extensions = %#v", ae.Extensions)
 	}
 }
+
+func TestOverrideBlocksUpgrade(t *testing.T) {
+	off := func(sn *pe.Snapshot) { sn.Overrides = []pe.Override{{Key: "sla", Value: raw("false")}} }
+	ee := denial(t, off, "sla")
+	if ee.BlockedBy != "override" || ee.Upgradable || ee.Status(402) != 403 || ee.AppError(402).Extensions["blocked_by"] != "override" {
+		t.Fatalf("boolean override denial = %#v", ee)
+	}
+	s, _, _ := newSvc(t, func(sn *pe.Snapshot) {
+		sn.Features, sn.Plan = allFeatures(), seedMatrix().Values["free"]
+		sn.Overrides = []pe.Override{{Key: "teams.max", Value: raw("1")}}
+	})
+	var le *entitlements.EntitlementError
+	if !errors.As(s.RequireLimit(context.Background(), ws, "teams.max", 1, 1), &le) || le.BlockedBy != "override" || le.Status(402) != 403 {
+		t.Fatalf("lower-limit override denial = %#v", le)
+	}
+	plain := denial(t, func(*pe.Snapshot) {}, "sla")
+	if plain.BlockedBy != "" || !plain.Upgradable || plain.Status(402) != 402 {
+		t.Fatalf("no override stays upgradable: %#v", plain)
+	}
+}
+
+func TestLicenceLayerNeedsLicensableKey(t *testing.T) {
+	lic := func(k string) func(*pe.Snapshot) {
+		return func(sn *pe.Snapshot) { sn.License = map[string]json.RawMessage{k: raw("true")} }
+	}
+	s, _, _ := newSvc(t, func(sn *pe.Snapshot) {
+		sn.Features, sn.Plan = allFeatures(), seedMatrix().Values["free"]
+		lic("loops")(sn)
+	})
+	if s.Has(context.Background(), ws, "loops") {
+		t.Fatal("a licence value for a non-licensable key must be ignored")
+	}
+	s, _, _ = newSvc(t, func(sn *pe.Snapshot) {
+		sn.Features, sn.Plan = allFeatures(), seedMatrix().Values["free"]
+		lic("docs.collab")(sn)
+	})
+	if !s.Has(context.Background(), ws, "docs.collab") {
+		t.Fatal("a licence value for a licensable key applies")
+	}
+	eff, _ := s.Effective(context.Background(), ws)
+	if eff["loops"].Source == "licence" {
+		t.Fatal("source must not be licence for a non-licensable key")
+	}
+}

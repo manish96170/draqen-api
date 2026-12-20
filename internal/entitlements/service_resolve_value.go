@@ -18,10 +18,15 @@ type layers struct {
 	licence, addons, plan map[string]json.RawMessage
 }
 
-func newLayers(s pe.Snapshot) *layers {
+func newLayers(s pe.Snapshot, licensable map[string]bool) *layers {
 	ix := buildIndex(s.Features)
 	l := &layers{ix: ix, noPlan: s.PlanKey == "", over: map[string][]pe.Override{}}
 	l.licence, l.addons, l.plan = ix.normalise(s.License), ix.normalise(s.Addons), ix.normalise(s.Plan)
+	for k := range l.licence {
+		if !licensable[k] {
+			delete(l.licence, k)
+		}
+	}
 	for _, o := range s.Overrides {
 		if k, ok := ix.canonical(o.Key); ok {
 			l.over[k] = append(l.over[k], o)

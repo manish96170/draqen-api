@@ -47,6 +47,8 @@ type Plan struct {
 
 // Matrix is the plan matrix: Values[plan_key][feature_key] is the plan_entitlements value (canonical feature keys).
 type Matrix struct {
-	Plans  []Plan
-	Values map[string]map[string]json.RawMessage
+	// Licensable holds the canonical keys whose feature_registry.licensable is true (F25 RULE-44): a licence value for any other key is ignored.
+	Licensable map[string]bool
+	Plans      []Plan
+	Values     map[string]map[string]json.RawMessage
 }

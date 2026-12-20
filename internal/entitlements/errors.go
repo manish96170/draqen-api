@@ -22,6 +22,8 @@ type EntitlementError struct {
 	Limit, Used                        *int64
 	Kind                               string
 	Upgradable                         bool
+	// BlockedBy names the higher-precedence layer that decided the denial ("override" or "licence"); an upgrade cannot overcome it.
+	BlockedBy string
 }
 
 func (e *EntitlementError) Error() string { return "entitlements: entitlement required: " + e.Feature }
@@ -44,6 +46,9 @@ func (e *EntitlementError) AppError(configured int) *apperr.Error {
 		ae.Extensions["required_plan"] = e.RequiredPlan
 	} else {
 		ae.Extensions["required_plan"] = nil
+	}
+	if e.BlockedBy != "" {
+		ae.Extensions["blocked_by"] = e.BlockedBy
 	}
 	if e.Limit != nil {
 		ae.Extensions["limit"] = *e.Limit

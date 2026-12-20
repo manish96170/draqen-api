@@ -50,14 +50,14 @@ func (s *Service) deny(ctx context.Context, ld loaded, key, kind string, need in
 		return e
 	}
 	e.Feature = k
-	m, err := s.d.Matrix.Matrix(ctx)
-	if err != nil {
-		return e
+	m := ld.m
+	if src := ld.l.value(k, s.d.Clock.Now()).Source; src == SourceOverride || src == SourceLicence {
+		e.BlockedBy = src
 	}
 	e.RequiredPlan = requiredPlan(m, ld.l.ix, k, need)
 	_, licenceHas := ld.l.licence[k]
 	licenceLacks := ld.snap.License != nil && !licenceHas
-	e.Upgradable = e.RequiredPlan != "" && !licenceLacks && ld.snap.PlanKey != "internal" && rank(m, e.RequiredPlan) > rank(m, ld.snap.PlanKey)
+	e.Upgradable = e.RequiredPlan != "" && e.BlockedBy == "" && !licenceLacks && ld.snap.PlanKey != "internal" && rank(m, e.RequiredPlan) > rank(m, ld.snap.PlanKey)
 	return e
 }
 

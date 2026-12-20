@@ -2,38 +2,56 @@ package entitlements_test
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
+	"strings"
 
 	"github.com/manish96170/draqen-api/internal/entitlements"
+	pe "github.com/manish96170/draqen-api/internal/platform/entitlements"
 )
 
-// seedMatrix is the plan matrix of the platform seed (20260101000310) for the keys the tests use, plus the non-public plan internal.
+const seedFile = "../../db/migrations/platform/20260101000310_platform_seeds.sql"
+
+var planOrder = []string{"free", "pro", "plus", "enterprise", "internal"}
+
+func readSeed() string {
+	b, err := os.ReadFile(seedFile)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
+}
+
+// seedMatrix is parsed from the platform seed migration (plan_entitlements rows), so the fixture cannot drift from the real matrix.
+// Licensable holds docs.collab (platform 20261215020200) and the keys the unit tests use to exercise the licence layer.
 func seedMatrix() entitlements.Matrix {
 	m := entitlements.Matrix{
 		Plans: []entitlements.Plan{
-			{Key: "internal", Rank: 5, Public: false}, {Key: "enterprise", Rank: 4, Public: true}, {Key: "free", Rank: 1, Public: true},
+			{Key: "internal", Rank: 5}, {Key: "enterprise", Rank: 4, Public: true}, {Key: "free", Rank: 1, Public: true},
 			{Key: "plus", Rank: 3, Public: true}, {Key: "pro", Rank: 2, Public: true},
 		},
-		Values: map[string]map[string]json.RawMessage{"free": {}, "pro": {}, "plus": {}, "enterprise": {}, "internal": {}},
+		Values:     map[string]map[string]json.RawMessage{},
+		Licensable: map[string]bool{"docs.collab": true, "rules": true, "sla": true, "teams.max": true},
 	}
-	for key, v := range seedRows {
-		for i, p := range []string{"free", "pro", "plus", "enterprise", "internal"} {
-			m.Values[p][key] = raw(v[i])
-		}
+	for _, p := range planOrder {
+		m.Values[p] = map[string]json.RawMessage{}
+	}
+	re := regexp.MustCompile(`(?m)^\s+\('(free|pro|plus|enterprise|internal)', '([^']+)', '(.*)'\)`)
+	for _, r := range re.FindAllStringSubmatch(readSeed(), -1) {
+		m.Values[r[1]][r[2]] = json.RawMessage(r[3])
 	}
 	return m
 }
 
-var seedRows = map[string][5]string{
-	"core": {"true", "true", "true", "true", "true"}, "admin_roles": {"true", "true", "true", "true", "true"},
-	"rules": {"true", "true", "true", "true", "true"}, "gates": {"true", "true", "true", "true", "true"},
-	"members_all_admin": {"true", "false", "false", "false", "false"},
-	"private_teams":     {"false", "false", "true", "true", "true"}, "team_owners": {"false", "false", "true", "true", "true"},
-	"custom_roles": {"false", "false", "true", "true", "true"}, "groups": {"false", "false", "true", "true", "true"},
-	"guest_access": {"false", "false", "true", "true", "true"}, "security_levels": {"false", "false", "true", "true", "true"},
-	"customers": {"false", "false", "true", "true", "true"}, "service_desk": {"false", "false", "true", "true", "true"},
-	"sla": {"false", "false", "true", "true", "true"}, "loops": {"false", "false", "false", "true", "true"},
-	"docs.collab": {"false", "false", "false", "true", "true"},
-	"teams.max":   {"2", "5", "null", "null", "null"}, "issues.max": {"250", "null", "null", "null", "null"},
-	"sub_teams.max_depth": {"0", "0", "1", "5", "5"}, "upload.max_bytes": {"10485760", "26214400", "26214400", "26214400", "104857600"},
-	"test.unbounded": {"null", "null", "null", "null", "null"},
+// seedFeatures is the feature_registry seed: key, kind and default value of every row.
+func seedFeatures() []pe.Feature {
+	s := readSeed()
+	i := strings.Index(s, "INSERT INTO feature_registry")
+	j := strings.Index(s[i:], "ON CONFLICT")
+	re := regexp.MustCompile(`(?m)^\s+\('([^']+)', '(boolean|limit|enum|quota)', (?:NULL|'[^']*'), '(?:[^']|'')*', '((?:[^']|'')*)',`)
+	var out []pe.Feature
+	for _, r := range re.FindAllStringSubmatch(s[i:i+j], -1) {
+		out = append(out, pe.Feature{Key: r[1], Kind: r[2], Default: json.RawMessage(strings.ReplaceAll(r[3], "''", "'"))})
+	}
+	return out
 }

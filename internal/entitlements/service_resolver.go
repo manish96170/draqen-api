@@ -45,6 +45,7 @@ func isNil(v any) bool {
 type loaded struct {
 	snap pe.Snapshot
 	l    *layers
+	m    Matrix
 }
 
 func (s *Service) load(ctx context.Context, ws uuid.UUID) (loaded, error) {
@@ -55,7 +56,11 @@ func (s *Service) load(ctx context.Context, ws uuid.UUID) (loaded, error) {
 	if err != nil {
 		return loaded{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
-	return loaded{snap: snap, l: newLayers(snap)}, nil
+	m, err := s.d.Matrix.Matrix(ctx)
+	if err != nil {
+		return loaded{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	return loaded{snap: snap, l: newLayers(snap, m.Licensable), m: m}, nil
 }
 
 // lookup returns the resolved value of key when it is known and of one of the kinds; ok is false for an unknown key or a kind mismatch.
