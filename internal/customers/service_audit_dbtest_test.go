@@ -50,3 +50,37 @@ func TestCountIsBounded(t *testing.T) {
 		t.Fatalf("flag not serialized: %v", k)
 	}
 }
+
+// R2-4: a contract, ARR or currency change writes its before and after to the audit PAYLOAD (not to audit_log metadata); the event payload has no value;
+// an ordinary edit writes no payload values; a no-op patch writes nothing.
+func TestContractChangeAuditCarriesBeforeAndAfterOnlyInThePayload(t *testing.T) {
+	r := newRig(t, "auditpay", people)
+	c := r.create(t, "admin", customers.CreateInput{Name: "Payload", ARRCents: ptr(int64(424242)), Currency: ptr("USD")})
+	a := r.actor("admin")
+	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), Status: ptr(customers.StatusChurned)}); err != nil {
+		t.Fatal(err)
+	}
+	pay := func() int {
+		return r.ownerInt(t, `SELECT count(*) FROM audit_log l JOIN audit_payloads p ON p.id = l.id AND p.workspace_id = l.workspace_id AND p.created_at = l.created_at
+WHERE l.workspace_id = $1 AND l.action = 'customer.contract_values' AND p.before IS NOT NULL AND p.after IS NOT NULL`, r.ws)
+	}
+	if pay() != 0 {
+		t.Fatal("an ordinary edit wrote a before/after payload")
+	}
+	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(535353)))}); err != nil || pay() != 1 {
+		t.Fatalf("contract edit: %v %d", err, pay())
+	}
+	if n := r.ownerInt(t, `SELECT count(*) FROM audit_payloads WHERE workspace_id = $1 AND (before->>'arr_cents') = '424242' AND (after->>'arr_cents') = '535353'`, r.ws); n != 1 {
+		t.Fatalf("before/after do not match: %d", n)
+	}
+	if n := r.ownerInt(t, `SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND (metadata::text LIKE '%424242%' OR metadata::text LIKE '%535353%')`, r.ws); n != 0 {
+		t.Fatalf("%d audit_log rows carry a value", n)
+	}
+	_, raws := r.envelopes(t, "customer.contract_updated")
+	if len(raws) != 1 || contains(raws[0], "424242") || contains(raws[0], "535353") {
+		t.Fatalf("the event payload must carry no value: %v", raws)
+	}
+	if _, err := r.svc.Update(r.ctx, a, customers.UpdateInput{Ref: c.Slug(), ARRCents: customers.Some(ptr(int64(535353)))}); err != nil || pay() != 1 {
+		t.Fatalf("no-op patch: %v %d", err, pay())
+	}
+}

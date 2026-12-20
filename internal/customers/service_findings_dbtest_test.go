@@ -4,7 +4,6 @@ package customers_test
 
 import (
 	"encoding/json"
-	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -15,46 +14,36 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-func sortedKeys(t *testing.T, v any) []string {
-	var out []string
-	for k := range keys(t, v) {
-		out = append(out, k)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// P1-1: every write response goes through the read decision of GET. An actor that GET refuses gets {id, version} only, on create, on a changing patch and
-// on a no-op patch; an actor that may read gets the full view, financial keys only with customer.financial.read.
-func TestWriteResponsesFollowTheGetReadDecision(t *testing.T) {
+// Round 2 (reviewer recommendation): an actor GET would refuse is refused with 403 BEFORE any mutation, on create, on a changing patch and on a no-op
+// patch: nothing is written, no event, no audit row. An actor that may read gets the full view, financial keys only with customer.financial.read.
+func TestWriteIsRefusedBeforeMutationWhenTheActorCannotGet(t *testing.T) {
 	pe := map[string][]authz.Cell{"admin": people["admin"], "editonly": {cEdit, cNew}, "editread": {cRead, cEdit}, "editfin": {cRead, cEdit, cFinR}}
 	r := newRig(t, "wresp2", pe)
 	c := r.create(t, "admin", fin())
-	ack := []string{"id", "version"}
-	cr := r.create(t, "editonly", customers.CreateInput{Name: "By Editor"})
-	if !cr.Acknowledged() || !slices.Equal(sortedKeys(t, cr), ack) {
-		t.Fatalf("create response of an actor that cannot GET: %v", sortedKeys(t, cr))
+	events := func() int {
+		return r.ownerInt(t, `SELECT (SELECT count(*) FROM outbox WHERE workspace_id = $1) + (SELECT count(*) FROM audit_log WHERE workspace_id = $1)`, r.ws)
+	}
+	before, rows := events(), r.ownerInt(t, `SELECT count(*) FROM customers`)
+	if _, err := r.svc.Create(r.ctx, r.actor("editonly"), customers.CreateInput{Name: "By Editor"}); code(err) != string(apperr.CodeForbidden) {
+		t.Fatalf("create: %v", err)
 	}
 	for name, in := range map[string]customers.UpdateInput{
 		"changing": {Ref: c.Slug(), WebsiteURL: customers.Some(ptr("https://e.example.test"))},
 		"no-op":    {Ref: c.Slug(), Name: ptr("Rich")},
 	} {
-		v, err := r.svc.Update(r.ctx, r.actor("editonly"), in)
-		if err != nil || !slices.Equal(sortedKeys(t, v), ack) {
-			t.Fatalf("%s: %v %v", name, err, sortedKeys(t, v))
-		}
-		raw, _ := json.Marshal(v)
-		if contains(string(raw), "Rich") || contains(string(raw), "123456") {
-			t.Fatalf("%s leaks: %s", name, raw)
+		if _, err := r.svc.Update(r.ctx, r.actor("editonly"), in); code(err) != string(apperr.CodeForbidden) {
+			t.Fatalf("%s: %v", name, err)
 		}
 	}
+	if events() != before || r.ownerInt(t, `SELECT count(*) FROM customers`) != rows || r.ownerInt(t, `SELECT version FROM customers WHERE slug = 'rich'`) != 1 {
+		t.Fatal("a refused write changed the row or emitted an event or audit row")
+	}
 	v, err := r.svc.Update(r.ctx, r.actor("editread"), customers.UpdateInput{Ref: c.Slug(), Name: ptr("Rich")})
-	if err != nil || v.Acknowledged() || v.Financial() {
+	if err != nil || v.Financial() {
 		t.Fatalf("edit+read: %v", err)
 	}
 	noFinancial(t, "edit+read no-op", v)
-	v, err = r.svc.Update(r.ctx, r.actor("editfin"), customers.UpdateInput{Ref: c.Slug(), Name: ptr("Rich")})
-	if err != nil || !v.Financial() {
+	if v, err = r.svc.Update(r.ctx, r.actor("editfin"), customers.UpdateInput{Ref: c.Slug(), Name: ptr("Rich")}); err != nil || !v.Financial() {
 		t.Fatalf("edit+read+financial: %v", err)
 	}
 }

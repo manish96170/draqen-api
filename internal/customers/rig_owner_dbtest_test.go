@@ -11,6 +11,11 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/customers"
+	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/entitlements"
+	"github.com/manish96170/draqen-api/internal/platform/testkit"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
 // owner runs statements as the schema owner with the workspace GUC set; :WS: is replaced by the workspace id (literal statements built from uuids only).
@@ -47,4 +52,19 @@ func deadline(t *testing.T, r *rig) context.Context {
 	ctx, cancel := context.WithTimeout(r.ctx, 30*time.Second)
 	t.Cleanup(cancel)
 	return ctx
+}
+
+func newLockRig2(t *testing.T, tag string, pe map[string][]authz.Cell) *lockRig {
+	t.Helper()
+	l := newLockRigWith(t, newRig(t, tag, pe))
+	return l
+}
+
+func (r *rig) visFor(az authz.Authorizer, ld *loader) visibility.Composer {
+	return visibility.NewComposerWith(az, visibility.Options{Clock: clock.System(), Snapshots: ld}, visibility.NewL1Teams(ld, nil), visibility.NewL1cOrg(nil),
+		visibility.NewL2MemberType(nil, nil, nil), visibility.NewL3Permission(nil))
+}
+
+func (r *rig) entFor() entitlements.Service {
+	return &testkit.Entitlements{Keys: map[string]bool{"customers": true}}
 }

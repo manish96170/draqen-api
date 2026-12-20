@@ -93,8 +93,8 @@ func TestConflictBodyFollowsTheReadDecision(t *testing.T) {
 	if string(want) != string(cur) {
 		t.Fatalf("the 409 body differs from GET:\n409: %s\nGET: %s", cur, want)
 	}
-	_, err = r.svc.Update(r.ctx, r.actor("editonly"), stale)
-	if cur, ok = conflictBody(t, err); ok {
-		t.Fatalf("a customer.edit-only actor cannot GET, so its 409 must carry no object: %s", cur)
+	// a customer.edit-only actor cannot GET: it is refused (403) before the version is compared, so no 409 body can disclose the row
+	if _, err = r.svc.Update(r.ctx, r.actor("editonly"), stale); code(err) != string(apperr.CodeForbidden) {
+		t.Fatalf("edit-only actor: %v", err)
 	}
 }

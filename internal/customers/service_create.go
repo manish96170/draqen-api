@@ -47,6 +47,9 @@ func (s *Service) create(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err := s.authz.Require(ctx, actor, AtomCreate, rowScope(uuid.Nil), false); err != nil {
 		return View{}, err
 	}
+	if err := s.mayRead(ctx, actor); err != nil {
+		return View{}, err
+	}
 	if err := s.requireFinancialEdit(ctx, actor, uuid.Nil, financialPaths(in)); err != nil {
 		return View{}, err
 	}

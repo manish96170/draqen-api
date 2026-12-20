@@ -59,7 +59,6 @@ type finJSON struct {
 type View struct {
 	base baseJSON
 	fin  *finJSON
-	ack  bool
 }
 
 // ID, Version, Name and Slug read the view without serializing it.
@@ -71,19 +70,7 @@ func (v View) Slug() string  { return v.base.Slug }
 // Financial reports whether the view carries the financial keys.
 func (v View) Financial() bool { return v.fin != nil }
 
-// Ack is the response of a write to an actor who may not read the customer (GET would refuse it): the id and the new version only.
-func Ack(c Customer) View { return View{base: baseJSON{ID: c.ID, Version: c.Version}, ack: true} }
-
-// Acknowledged reports whether the view is the minimal acknowledgement of a write.
-func (v View) Acknowledged() bool { return v.ack }
-
 func (v View) MarshalJSON() ([]byte, error) {
-	if v.ack {
-		return json.Marshal(struct {
-			ID      uuid.UUID `json:"id"`
-			Version int       `json:"version"`
-		}{v.base.ID, v.base.Version})
-	}
 	if v.fin == nil {
 		return json.Marshal(v.base)
 	}

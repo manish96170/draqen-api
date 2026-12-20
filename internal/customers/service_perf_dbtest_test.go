@@ -13,14 +13,19 @@ import (
 )
 
 // Acceptance: list p95 < 150 ms at 10k rows. 50 list calls (first page of 50 and a deep page by cursor, over every sort) through the REAL service,
-// authorizer and composer on 10,000 customers; the 95th percentile must be under 3 x 150 ms (the margin keeps a busy CI host from flaking) and the numbers
-// are logged. The plan shape (TestListUsesTheNamedIndexOfEachSort) is the strict check.
+// authorizer and composer on 10,000 customers; the 95th percentile (monotonic clock, after a warm-up) must be under the 150 ms acceptance itself and the numbers
+// are logged (about 5 ms locally). The 50 calls cover the 6 sorts in both directions.
 func TestListP95At10kRows(t *testing.T) {
 	r := newRig(t, "p95", people)
 	r.seedList(t, 10000)
 	r.owner(t, `ANALYZE customers`)
 	a := r.actor("admin")
 	sorts := []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"}
+	for _, by := range []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"} { // warm-up: plans, pools, caches
+		if _, err := r.svc.List(r.ctx, a, customers.ListQuery{First: 50, OrderBy: by}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var took []time.Duration
 	for i := 0; i < 50; i++ {
 		q := customers.ListQuery{First: 50, OrderBy: sorts[i%len(sorts)], OrderDir: []string{"asc", "desc"}[(i/len(sorts))%2]}
@@ -40,8 +45,8 @@ func TestListP95At10kRows(t *testing.T) {
 	}
 	slices.Sort(took)
 	p95 := took[len(took)*95/100]
-	t.Logf("list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (acceptance 150 ms, asserted at 450 ms)", took[len(took)/2], p95, took[len(took)-1])
-	if p95 > 450*time.Millisecond {
+	t.Logf("list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (acceptance 150 ms, asserted)", took[len(took)/2], p95, took[len(took)-1])
+	if p95 > 150*time.Millisecond {
 		t.Fatalf("p95 %v", p95)
 	}
 }
@@ -54,6 +59,11 @@ func TestFilteredDeepListP95At10kRows(t *testing.T) {
 	r.owner(t, `UPDATE customers SET tier_id = '`+t1.String()+`', owner_id = '`+owner.String()+`'; ANALYZE customers`)
 	a := r.actor("admin")
 	f := customers.Filter{Statuses: []string{customers.StatusActive, customers.StatusProspect}, TierIDs: []uuid.UUID{t1}, OwnerIDs: []uuid.UUID{owner}}
+	for _, by := range []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"} { // warm-up: plans, pools, caches
+		if _, err := r.svc.List(r.ctx, a, customers.ListQuery{First: 50, OrderBy: by}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var took []time.Duration
 	for i := 0; i < 50; i++ {
 		q := customers.ListQuery{First: 50, OrderBy: []string{"name", "arr_base_cents", "last_activity_at", "open_issue_count", "health_score", "created_at"}[i%6], Filter: f}
@@ -79,8 +89,8 @@ func TestFilteredDeepListP95At10kRows(t *testing.T) {
 	}
 	slices.Sort(took)
 	p95 := took[len(took)*95/100]
-	t.Logf("filtered deep list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (budget 150 ms, asserted at 450 ms)", took[len(took)/2], p95, took[len(took)-1])
-	if p95 > 450*time.Millisecond {
+	t.Logf("filtered deep list over 10k rows, 50 calls: p50 %v, p95 %v, max %v (budget 150 ms, asserted)", took[len(took)/2], p95, took[len(took)-1])
+	if p95 > 150*time.Millisecond {
 		t.Fatalf("p95 %v", p95)
 	}
 }

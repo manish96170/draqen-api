@@ -2,9 +2,11 @@ package customers
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -32,16 +34,22 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err := s.mayEditAny(ctx, actor); err != nil {
 		return View{}, err
 	}
-	if in.Name != nil || in.Slug != nil {
-		if err := s.store.LockCreate(ctx, tx, ws); err != nil {
-			return View{}, err
-		}
-	}
-	old, err := s.store.GetForUpdate(ctx, tx, ws, in.Ref)
+	// Visibility and edit scope are decided on a NON-locking read: a row the actor cannot see or edit (or that does not exist) never takes or waits for
+	// a lock, so timing tells nothing; an actor GET would refuse is refused (403) before anything is written.
+	seen, err := s.store.Get(ctx, tx, s.vis, actor, in.Ref)
 	if err != nil {
 		return View{}, err
 	}
-	if err = s.requireEdit(ctx, actor, old.ID); err != nil {
+	if err = s.requireEdit(ctx, actor, seen.ID); err != nil {
+		return View{}, err
+	}
+	if in.Name != nil || in.Slug != nil {
+		if err = s.store.LockCreate(ctx, tx, ws); err != nil {
+			return View{}, err
+		}
+	}
+	old, err := s.store.GetForUpdate(ctx, tx, ws, seen.ID.String())
+	if err != nil {
 		return View{}, err
 	}
 	if err = s.requireFinancialEdit(ctx, actor, old.ID, financialPatchPaths(in)); err != nil {
@@ -54,11 +62,15 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 }
 
 // conflict is the 409 of a stale expected_version. It carries the current customer only when the actor may read it, by the SAME function as
-// getCustomer (readView): a denied or invisible read gives a plain conflict, so the 409 never discloses a customer GET would refuse.
+// getCustomer (readView): a denied or invisible read (typed 403/404 only; every other error propagates) gives a plain conflict, so the 409 never discloses a customer GET would refuse.
 func (s *Service) conflict(ctx context.Context, tx db.Tx, actor reqctx.Actor, ref string) error {
 	v, err := s.readView(ctx, tx, actor, ref)
-	if err != nil {
+	var ae *apperr.Error
+	if errors.As(err, &ae) && (ae.Code == apperr.CodeForbidden || ae.Code == apperr.CodeNotFound) {
 		return VersionConflict(nil)
+	}
+	if err != nil {
+		return err
 	}
 	return VersionConflict(v)
 }

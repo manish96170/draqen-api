@@ -27,7 +27,10 @@ type lockRig struct {
 }
 
 func newLockRig(t *testing.T, tag string) *lockRig {
-	r := newRig(t, tag, people)
+	return newLockRigWith(t, newRig(t, tag, people))
+}
+
+func newLockRigWith(t *testing.T, r *rig) *lockRig {
 	l := &lockRig{r: r, holder: r.tdb.OwnerConn(t), probe: r.tdb.OwnerConn(t)}
 	for _, c := range []*pgx.Conn{l.holder, l.probe} {
 		if _, err := c.Exec(bg, `SELECT set_config('app.workspace_id', $1, false)`, r.ws.String()); err != nil {
