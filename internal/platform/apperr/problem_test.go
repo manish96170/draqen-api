@@ -131,26 +131,26 @@ func TestNewParamsAndUnknownCode(t *testing.T) {
 	}
 }
 
-func TestPolicyKeepsBlockedEntitlementStatus(t *testing.T) {
-	plain := EntitlementRequired("sla")
-	blocked := func(by string) *Error {
+func TestPolicyKeepsFixedEntitlementStatusOnly(t *testing.T) {
+	ext := func(v any) *Error {
 		e := EntitlementRequired("sla")
-		e.Status = 403
-		e.Extensions["blocked_by"] = by
+		e.Extensions["blocked_by"] = v
 		return e
 	}
+	fixed := func() *Error { e := EntitlementRequired("sla"); e.Status = 403; return e.WithFixedStatus() }
 	cases := []struct {
 		name      string
 		e         *Error
 		cfg, want int
 	}{
-		{"upgradable, configured 402", plain, 402, 402},
-		{"override-blocked, configured 402", blocked("override"), 402, 403},
-		{"licence-blocked, configured 402", blocked("licence"), 402, 403},
-		{"upgradable, configured 403", plain, 403, 403},
-		{"override-blocked, configured 403", blocked("override"), 403, 403},
-		{"licence-blocked, configured 403", blocked("licence"), 403, 403},
-		{"upgradable, zero policy", plain, 0, 403},
+		{"plain, configured 402", EntitlementRequired("sla"), 402, 402},
+		{"blocked_by string extension is not a marker", ext("override"), 402, 402},
+		{"blocked_by arbitrary value is not a marker", ext("anything"), 402, 402},
+		{"blocked_by non-string is not a marker", ext(42), 402, 402},
+		{"fixed, configured 402", fixed(), 402, 403},
+		{"fixed, configured 403", fixed(), 403, 403},
+		{"plain, configured 403", EntitlementRequired("sla"), 403, 403},
+		{"plain, zero policy", EntitlementRequired("sla"), 0, 403},
 	}
 	for _, c := range cases {
 		if got, _ := (Policy{EntitlementStatus: c.cfg}).Render(c.e, "req", "en"); got != c.want {

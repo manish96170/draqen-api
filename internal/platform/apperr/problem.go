@@ -38,7 +38,7 @@ func (p Policy) Render(e *Error, requestID string, lang string) (status int, bod
 	if status == 0 {
 		status = New(e.Code, "").Status
 	}
-	if e.Code == CodeEntitlementRequired && !statusFixed(e) && (p.EntitlementStatus == 402 || p.EntitlementStatus == 403) {
+	if e.Code == CodeEntitlementRequired && !e.fixedStatus && (p.EntitlementStatus == 402 || p.EntitlementStatus == 403) {
 		status = p.EntitlementStatus
 	}
 	pj := problemJSON{Type: "https://draqen.dev/errors/" + string(e.Code), Code: e.Code, Message: e.Message, Status: status, RequestID: requestID}
@@ -71,9 +71,9 @@ func Problem(e *Error, requestID string, lang string) (status int, body []byte) 
 	return Policy{}.Render(e, requestID, lang)
 }
 
-// statusFixed reports an entitlement_required whose denial no upgrade can fix: extensions.blocked_by names the higher-precedence layer
-// (override or licence), so the explicit 403 stays whatever api.entitlement_status says.
-func statusFixed(e *Error) bool {
-	v, ok := e.Extensions["blocked_by"]
-	return ok && v != nil && v != ""
+// WithFixedStatus marks e so Policy.Render keeps e.Status instead of the configured api.entitlement_status. The entitlements package sets it on
+// a denial no plan change can fix (an override or the licence decided it), where the explicit 403 must survive an instance configured to 402.
+func (e *Error) WithFixedStatus() *Error {
+	e.fixedStatus = true
+	return e
 }

@@ -55,4 +55,8 @@ type Error struct {
 	Extensions map[string]any // gate, feature, why, current, retry_after_s ...
 	Retry      time.Duration  // sets Retry-After
 	Cause      error          // never serialised
+
+	// fixedStatus keeps Status when Policy.Render would substitute the configured entitlement status. Unexported on purpose: the public
+	// Extensions map never decides rendering; only WithFixedStatus sets it.
+	fixedStatus bool
 }
