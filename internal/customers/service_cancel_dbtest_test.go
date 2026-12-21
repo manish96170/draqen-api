@@ -82,8 +82,8 @@ func TestCancellationDuringTheLockWait(t *testing.T) {
 	cancel()
 	wg.Wait()
 	l.exec(t, `ROLLBACK`)
-	if !errors.Is(err, context.Canceled) || isApp(err) {
-		t.Fatalf("want context.Canceled and no application problem, got %v", err)
+	if !errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || isApp(err) {
+		t.Fatalf("want context.Canceled only (not DeadlineExceeded) and no application problem, got %v", err)
 	}
 	if after := r.snap(t, c.ID()); after != before {
 		t.Fatalf("state changed\n%s\n%s", before, after)
