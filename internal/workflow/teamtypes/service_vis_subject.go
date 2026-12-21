@@ -44,7 +44,7 @@ func checkSubject(i int, h HiddenFor) error {
 		return field(path+".subject_type", "invalid_enum", "Unknown subject type.")
 	}
 	if !ok {
-		return field(path, "invalid_subject", "Exactly the id that the subject type names must be set.")
+		return field(path, "workflow.invalid_subject", "Exactly the id that the subject type names must be set.")
 	}
 	return nil
 }

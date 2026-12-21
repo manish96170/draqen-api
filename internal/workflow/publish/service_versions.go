@@ -25,7 +25,7 @@ func (s *Service) ListVersions(ctx context.Context, q db.Querier, actor reqctx.A
 		return VersionPage{}, err
 	}
 	if first < 1 || first > MaxPage || before < 0 {
-		return VersionPage{}, apperr.Validation(apperr.FieldError{Path: "/first", Code: "workflow.page_invalid", Message: "validation.workflow.page_invalid"})
+		return VersionPage{}, apperr.Validation(apperr.FieldError{Path: "/first", Code: "invalid", Message: "first is 1 to 100 and before is not negative."})
 	}
 	if err := s.exists(ctx, q, ws, wf); err != nil {
 		return VersionPage{}, err

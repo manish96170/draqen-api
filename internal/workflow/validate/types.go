@@ -21,15 +21,11 @@ const (
 	CodeUnmappedIssues     = "workflow.unmapped_issues"
 	CodeDeletedReferenced  = "workflow.deleted_status_referenced"
 	CodeACLEmptyAllow      = "workflow.acl_empty_allow_list"
-	// Structural and warning codes added by this unit; none is a 03 3.32 code, all are OPEN items of the PR.
+	// Structural and warning codes (lane C DECISIONS, table of Dec 15 2026, approved Dec 20 2026).
 	CodeOneDefault        = "workflow.multiple_default_status"
 	CodeDefaultCategory   = "workflow.default_status_category"
 	CodeEndpointUnknown   = "workflow.transition_endpoint_unknown"
 	CodeACLSubjectMissing = "workflow.acl_subject_missing"
-	CodeGateTransition    = "workflow.gate_transition_unknown"
-	// A fact the check needs was not supplied: absence is an error, never zero (fail closed). Params: fact.
-	CodeFactsMissing        = "workflow.validation_facts_missing"
-	CodeRemovedFactsMissing = "workflow.removed_status_facts_missing"
 )
 
 // Gate codes come from gates.Registry.ValidateConfig (RULE-27).
@@ -60,6 +56,9 @@ type Result struct {
 	Errors   []Item         `json:"errors"`
 	Warnings []Item         `json:"warnings"`
 	Stats    map[string]int `json:"stats"`
+	// Fault is an internal condition the user cannot fix (a gate that does not belong to its transition, a fact that was not supplied). It has no
+	// code and no i18n key: OK is false (fail closed) and the caller answers the generic internal error.
+	Fault error `json:"-"`
 }
 
 // TeamUse is a team whose issue types use the workflow, with its transition mode.

@@ -63,14 +63,12 @@ func mapErr(err error) error {
 	case errors.Is(err, ErrHasIssues):
 		return featureErr("cycle_has_issues", http.StatusConflict, "The cycle holds issues and cannot be deleted.")
 	case errors.Is(err, ErrTeamTarget):
-		return apperr.Validation(apperr.FieldError{Path: "team_id", Code: "not_found", Message: "The team does not exist."})
+		return apperr.Validation(apperr.FieldError{Path: "team_id", Code: "unknown_reference", Message: "The team does not exist."})
 	case errors.Is(err, ErrNumberTaken):
 		return apperr.Conflict(nil)
 	case errors.Is(err, ErrBadCursor), errors.Is(err, ErrBadQuery):
 		return apperr.Validation(apperr.FieldError{Path: "after", Code: "invalid", Message: "The page parameters are invalid."})
-	case errors.Is(err, ErrPolicyUnavailable):
-		return featureErr("cycles_policy_unavailable", http.StatusServiceUnavailable, "The cycle settings of the team are not available.")
-	case errors.Is(err, ErrNoCursorKey):
+	case errors.Is(err, ErrPolicyUnavailable), errors.Is(err, ErrNoCursorKey):
 		return apperr.New(apperr.CodeServiceUnavailable, "")
 	}
 	return err

@@ -52,7 +52,7 @@ func (s *Service) Restore(ctx context.Context, tx db.Tx, in RestoreInput) (confi
 func (s *Service) checkRevivable(ctx context.Context, tx db.Tx, ws, wf uuid.UUID, raw []byte) error {
 	snap, err := draft.Decode(raw)
 	if err != nil {
-		return apperr.Validation(apperr.FieldError{Path: "/document", Code: CodeDocInvalid, Message: "validation." + CodeDocInvalid})
+		return errInternal("restore", err)
 	}
 	live, _, err := s.domain.live(ctx, tx, ws, wf)
 	if err != nil {

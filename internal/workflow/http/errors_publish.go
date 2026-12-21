@@ -6,7 +6,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/workflow/publish"
 )
 
-// outcomeError turns the non-error outcomes of a publish into the problems of the contract: a moved base is 409 draft_conflicted, a rejected
+// outcomeError turns the non-error outcomes of a publish into the problems of the contract: a moved base is the generic 409 conflict with extensions.current, a rejected
 // document is 422 with the validation errors.
 func outcomeError(r publish.PublishResult) error {
 	switch r.Outcome {

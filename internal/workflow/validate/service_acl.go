@@ -43,9 +43,9 @@ func missing(s draft.Subject, f Facts) bool {
 func unknownFact(c *collector, s draft.Subject, f Facts, path string) bool {
 	switch {
 	case s.SubjectType == "role" && f.RoleExists == nil:
-		c.err(CodeFactsMissing, path, map[string]any{"fact": "role_exists"})
+		c.internal("fact role_exists not supplied (%s)", path)
 	case s.SubjectType == "group" && f.GroupExists == nil:
-		c.err(CodeFactsMissing, path, map[string]any{"fact": "group_exists"})
+		c.internal("fact group_exists not supplied (%s)", path)
 	default:
 		return false
 	}

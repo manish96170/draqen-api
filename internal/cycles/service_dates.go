@@ -36,7 +36,7 @@ func cleanText(path string, max int, v *string, trim bool) (*string, error) {
 		s = strings.TrimSpace(s)
 	}
 	if utf8.RuneCountInString(s) > max {
-		return nil, &FieldError{Path: path, Code: "length", Message: path + " is too long."}
+		return nil, &FieldError{Path: path, Code: "too_long", Message: path + " is too long."}
 	}
 	if s == "" {
 		return nil, nil

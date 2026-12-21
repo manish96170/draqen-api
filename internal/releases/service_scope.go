@@ -25,21 +25,21 @@ func ValidateScope(s ScopeType, team, project *uuid.UUID) *FieldError {
 	switch s {
 	case ScopeWorkspace:
 		if team != nil || project != nil {
-			return bad("scope_type", "scope_ids_unexpected", "A workspace version names no team and no project.")
+			return bad("scope_type", "releases.scope_ids_unexpected", "A workspace version names no team and no project.")
 		}
 	case ScopeTeam:
 		if team == nil {
 			return bad("team_id", "required", "A team version needs team_id.")
 		}
 		if project != nil {
-			return bad("project_id", "unexpected", "A team version names no project.")
+			return bad("project_id", "releases.unexpected", "A team version names no project.")
 		}
 	case ScopeProject:
 		if project == nil {
 			return bad("project_id", "required", "A project version needs project_id.")
 		}
 		if team != nil {
-			return bad("team_id", "unexpected", "A project version names no team.")
+			return bad("team_id", "releases.unexpected", "A project version names no team.")
 		}
 	default:
 		return bad("scope_type", "invalid", "scope_type must be workspace, team or project.")
@@ -65,14 +65,14 @@ func ScopeContains(v Version, issueTeam uuid.UUID, issueProject *uuid.UUID) bool
 func CleanName(name string) (string, *FieldError) {
 	n := strings.TrimSpace(name)
 	if c := utf8.RuneCountInString(n); c < 1 || c > maxName {
-		return "", bad("name", "length", "name must be 1 to 80 characters.")
+		return "", bad("name", "too_long", "name must be 1 to 80 characters.")
 	}
 	return n, nil
 }
 
 func checkDescription(d *string) *FieldError {
 	if d != nil && utf8.RuneCountInString(*d) > maxDescription {
-		return bad("description", "length", "description is at most 4000 characters.")
+		return bad("description", "too_long", "description is at most 4000 characters.")
 	}
 	return nil
 }

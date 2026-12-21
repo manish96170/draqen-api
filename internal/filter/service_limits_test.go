@@ -45,7 +45,7 @@ func TestLimits(t *testing.T) {
 		{"long plain string ok", `{"title":{"eq":"` + strings.Repeat("a", 5000) + `"}}`, ""},
 		{"search 500 ok", `{"search":{"contains":"` + strings.Repeat("a", MaxSearchLen) + `"}}`, ""},
 		{"search 500 multibyte chars ok", `{"search":{"contains":"` + strings.Repeat("é", MaxSearchLen) + `"}}`, ""},
-		{"search 501", `{"search":{"contains":"` + strings.Repeat("a", MaxSearchLen+1) + `"}}`, CodeStringTooLong},
+		{"search 501", `{"search":{"contains":"` + strings.Repeat("a", MaxSearchLen+1) + `"}}`, CodeTooLong},
 		{"distinct join paths overflow", `{"and":[{"project":{"lead":{"id":{"eq":"a"}}}},{"parent":{"project":{"lead":{"id":{"eq":"a"}}}}}]}`, CodeTooManyJoins},
 		{"same path reused is one join", `{"and":[{"state":{"name":{"eq":"a"}}},{"state":{"type":{"eq":"started"}}},{"or":[{"state":{"name":{"eq":"b"}}}]},{"team":{"key":{"eq":"a"}}},{"project":{"name":{"eq":"a"}}}]}`, ""},
 		{"relation depth 5", `{"parent":{"parent":{"parent":{"parent":{"parent":{"id":{"eq":"x"}}}}}}}`, CodeTooDeep},

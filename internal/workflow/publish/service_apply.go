@@ -27,7 +27,7 @@ func (d *Domain) Apply(ctx context.Context, tx db.Tx, u *events.Unit, ws uuid.UU
 func (d *Domain) apply(ctx context.Context, tx db.Tx, u events.Emitter, ws uuid.UUID, s config.Subject, raw json.RawMessage) (config.Applied, error) {
 	next, err := draft.Decode(raw)
 	if err != nil {
-		return config.Applied{}, apperr.Validation(apperr.FieldError{Path: "/document", Code: CodeDocInvalid, Message: "validation." + CodeDocInvalid})
+		return config.Applied{}, errInternal("apply", err)
 	}
 	if err := d.Store.Lock(ctx, tx, ws, s.ID); err != nil {
 		return config.Applied{}, err

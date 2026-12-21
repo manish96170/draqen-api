@@ -89,7 +89,7 @@ func TestValidateTable(t *testing.T) {
 		{"enum value", internal, EntityIssue, `{"channel":{"eq":"fax"}}`, CodeBadValue},
 		{"priority range", internal, EntityIssue, `{"priority":{"eq":9}}`, CodeBadValue},
 		{"empty or", internal, EntityIssue, `{"or":[]}`, CodeEmptyOr},
-		{"and not array", internal, EntityIssue, `{"and":{}}`, CodeBadShape},
+		{"and not array", internal, EntityIssue, `{"and":{}}`, CodeInvalid},
 		{"financial denied", cust, EntityCustomer, `{"arr_cents":{"gt":1}}`, CodeFieldForbidden},
 		{"financial ok", internal, EntityCustomer, `{"arr_cents":{"gt":1}}`, ""},
 		{"security level without atom", internal, EntityIssue, `{"security_level":{"id":{"eq":"x"}}}`, CodeFieldForbidden},

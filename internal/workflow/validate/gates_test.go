@@ -33,3 +33,13 @@ func TestPlannedRemovalIsFine(t *testing.T) {
 		t.Fatalf("%v", codes(r.Errors))
 	}
 }
+
+func TestGateOfAnotherTransitionIsInternalNotACode(t *testing.T) {
+	in := validate.Input{Draft: good(), Facts: strictFacts()}
+	addGate(&in, "comment_required", `{"visibility":"external","min_length":5,"must_be_new_in_this_change":true}`)
+	in.Draft.Transitions[0].Gates[0].TransitionID = id(99)
+	r := validate.Run(in)
+	if r.OK || r.Fault == nil || len(r.Errors) != 0 {
+		t.Fatalf("want an internal fault and no public code: ok=%v fault=%v errors=%v", r.OK, r.Fault, codes(r.Errors))
+	}
+}

@@ -8,7 +8,7 @@ func checkGates(c *collector, d draft.Doc, f Facts) {
 		for j, g := range t.Gates {
 			p := "/transitions/" + itoa(i) + "/gates/" + itoa(j)
 			if g.TransitionID != t.ID {
-				c.err(CodeGateTransition, p+"/transition_id", nil)
+				c.internal("gate %s of transition %s names transition %s", g.ID, t.ID, g.TransitionID)
 			}
 			code := CodeGateUnknownType
 			if f.Gates != nil {

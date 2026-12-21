@@ -44,7 +44,7 @@ func listQuery(r *router.Request) (ListQuery, error) {
 	}
 	in.Q, in.IncludeArchived, in.First, in.After = r.Query.Get("q"), r.Query.Get("include_archived") == "true", *pg.First, pg.After
 	if len(in.Q) > 100 {
-		return in, apperr.Validation(apperr.FieldError{Path: "q", Code: "length", Message: "q is at most 100 characters."})
+		return in, apperr.Validation(apperr.FieldError{Path: "q", Code: "too_long", Message: "q is at most 100 characters."})
 	}
 	return in, nil
 }

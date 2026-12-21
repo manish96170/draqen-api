@@ -123,10 +123,6 @@ func aclGateCases() []vcase {
 			addGate(i, "pr_merged", `{"link_kinds":["pr"],"min_merged_links":1}`)
 			i.Facts.HasEntitlement = func(string) bool { return false }
 		}},
-		{"gate wrong transition", validate.CodeGateTransition, false, func(i *validate.Input) {
-			addGate(i, "comment_required", `{"visibility":"external","min_length":5,"must_be_new_in_this_change":true}`)
-			i.Draft.Transitions[0].Gates[0].TransitionID = id(99)
-		}},
 		{"unmapped issues", validate.CodeUnmappedIssues, false, func(i *validate.Input) {
 			l := good()
 			l.Statuses = append(l.Statuses, st(5, "started", false))

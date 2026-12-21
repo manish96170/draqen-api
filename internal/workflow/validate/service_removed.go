@@ -27,7 +27,7 @@ func checkRemoved(c *collector, in Input) {
 		n, okI := in.Facts.IssueCount[s.ID]
 		m, okR := in.Facts.References[s.ID]
 		if !okI || !okR {
-			c.err(CodeRemovedFactsMissing, p, map[string]any{"status_id": s.ID.String()})
+			c.internal("issue or reference count of removed status %s not supplied", s.ID)
 			continue
 		}
 		if n > 0 {

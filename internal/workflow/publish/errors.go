@@ -1,13 +1,26 @@
 package publish
 
-import "errors"
+import (
+	"errors"
+	"log/slog"
+
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+)
 
 // Codes of validation_failed fields added by this unit (OPEN items of the PR: none is a 03 3.32 code).
 const (
 	CodeRestoreDeleted = "workflow.restore_deleted_status"
-	CodeDocInvalid     = "workflow.document_invalid"
 	CodeArchived       = "workflow.archived"
 )
+
+// errInternal is the generic internal error for a condition the user cannot fix (RULE 1 of the table of lane C): no code, no i18n key. The
+// detail goes to the log and the cause; the problem body stays generic.
+func errInternal(op string, cause error) error {
+	slog.Error("workflow publish: internal condition, failing closed", "op", op, "err", cause)
+	e := apperr.New(apperr.CodeInternal, "")
+	e.Cause = cause
+	return e
+}
 
 var (
 	// ErrBadDeps: a constructor was given a nil required port.

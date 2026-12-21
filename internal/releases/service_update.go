@@ -16,7 +16,7 @@ func (s *Versions) buildChange(ctx context.Context, tx db.Tx, cur Version, in Up
 	var sc StateChange
 	var changed []string
 	if in.MoveUnresolvedTo.Set && in.MoveUnresolvedTo.Val != nil {
-		return c, sc, nil, bad("move_unresolved_to", "not_supported", "Moving unresolved issues is not available on this endpoint yet.")
+		return c, sc, nil, bad("move_unresolved_to", "releases.not_supported", "Moving unresolved issues is not available on this endpoint yet.")
 	}
 	if in.Name != nil {
 		n, fe := CleanName(*in.Name)

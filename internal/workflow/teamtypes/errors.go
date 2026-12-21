@@ -14,12 +14,10 @@ import (
 const (
 	// CodeUnmappedIssues is the catalogue name (03 3.32). It rides in fields[].code and extensions.code: Problem.code admits only [a-z0-9_]
 	// (router normalise) and a conflict without extensions.current loses its body (D-07), so the problem itself carries ProblemUnmapped.
-	CodeUnmappedIssues  = "workflow.unmapped_issues"
-	ProblemUnmapped     = apperr.Code("workflow_unmapped_issues")
-	CodeRebindRunning   = "rebind_in_progress"
-	CodeOneRebind       = "workflow.one_rebind_per_request"
-	CodeWorkflowUnknown = "workflow.not_found"
-	CodeTypeUnknown     = "issue_type.not_found"
+	CodeUnmappedIssues = "workflow.unmapped_issues"
+	ProblemUnmapped    = apperr.Code("workflow_unmapped_issues")
+	CodeRebindRunning  = "rebind_in_progress"
+	CodeOneRebind      = "workflow.one_rebind_per_request"
 )
 
 // ErrBadDeps: a constructor was given a nil required port.
