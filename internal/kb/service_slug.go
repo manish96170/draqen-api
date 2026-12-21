@@ -86,7 +86,7 @@ func clusterBoundary(r []rune, i int) bool {
 	if i >= len(r) {
 		return true
 	}
-	if isExtender(r[i]) {
+	if isExtender(r[i]) || hangulJoins(r[i-1], r[i]) {
 		return false
 	}
 	j := i - 1
@@ -94,6 +94,46 @@ func clusterBoundary(r []rune, i int) bool {
 		j--
 	}
 	return !isVirama(r[j]) && !isJoiner(r[j])
+}
+
+// hangulJoins reports whether a and b are one Hangul syllable block (UAX #29 GB6-GB8): L x (L|V|LV|LVT), (LV|V) x (V|T), (LVT|T) x T.
+func hangulJoins(a, b rune) bool {
+	ca, cb := hangulClass(a), hangulClass(b)
+	switch {
+	case ca == hangulL:
+		return cb == hangulL || cb == hangulV || cb == hangulLV || cb == hangulLVT
+	case ca == hangulLV || ca == hangulV:
+		return cb == hangulV || cb == hangulT
+	case ca == hangulLVT || ca == hangulT:
+		return cb == hangulT
+	}
+	return false
+}
+
+const (
+	hangulNone = iota
+	hangulL
+	hangulV
+	hangulT
+	hangulLV
+	hangulLVT
+)
+
+func hangulClass(r rune) int {
+	switch {
+	case r >= 0x1100 && r <= 0x115F, r >= 0xA960 && r <= 0xA97C:
+		return hangulL
+	case r >= 0x1160 && r <= 0x11A7, r >= 0xD7B0 && r <= 0xD7C6:
+		return hangulV
+	case r >= 0x11A8 && r <= 0x11FF, r >= 0xD7CB && r <= 0xD7FB:
+		return hangulT
+	case r >= 0xAC00 && r <= 0xD7A3:
+		if (r-0xAC00)%28 == 0 {
+			return hangulLV
+		}
+		return hangulLVT
+	}
+	return hangulNone
 }
 
 func isVirama(r rune) bool { return norm.NFC.PropertiesString(string(r)).CCC() == 9 }
