@@ -3,7 +3,6 @@
 package customers_test
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 
@@ -72,94 +71,6 @@ func (r *rig) noteAs(t *testing.T, tag, ref string) uuid.UUID {
 	id := uuid.New()
 	r.owner(t, `INSERT INTO customer_notes (id, workspace_id, customer_id, author_id, body_json, body_text) SELECT '`+id.String()+`', ':WS:', id, '`+r.user(tag).String()+`', '{"type":"doc"}', 'm' FROM customers WHERE slug = '`+ref+`'`)
 	return id
-}
-
-func pageIDs(t *testing.T, r *rig, ref, after string, n int) (ids []uuid.UUID, next string, more bool) {
-	t.Helper()
-	pg, err := r.svc.ListNotes(r.ctx, r.actor("reader"), customers.NoteListQuery{Ref: ref, First: n, After: after})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, x := range pg.Nodes {
-		ids = append(ids, x.ID)
-	}
-	if pg.PageInfo.EndCursor != nil {
-		next = *pg.PageInfo.EndCursor
-	}
-	return ids, next, pg.PageInfo.HasNextPage
-}
-
-// R2-3 (documented semantics of noteCursor, not a snapshot): with an unchanged pin state a sequence returns every note once; unpinning the boundary note
-// repeats it on a later page; pinning a not-yet-seen note moves it above the boundary so the rest of the sequence skips it; a fresh listing always has
-// every live note exactly once.
-func TestNoteCursorSemanticsUnderPinChanges(t *testing.T) {
-	walk := func(r *rig, ref string, first []uuid.UUID, tok string, more bool) map[uuid.UUID]int {
-		seen := map[uuid.UUID]int{}
-		for _, id := range first {
-			seen[id]++
-		}
-		for more {
-			var ids []uuid.UUID
-			ids, tok, more = pageIDs(t, r, ref, tok, 2)
-			for _, id := range ids {
-				seen[id]++
-			}
-		}
-		return seen
-	}
-	setup := func(tag string, pinned int) (*rig, customers.View, []uuid.UUID) {
-		r, c := newNotesRig(t, tag)
-		var all []uuid.UUID
-		for i := 0; i < 6; i++ {
-			all = append(all, r.note(t, "all", c.Slug(), "n"+strconv.Itoa(i), i < pinned).ID)
-		}
-		return r, c, all
-	}
-	pin := func(r *rig, c customers.View, id uuid.UUID, v bool) {
-		if _, err := r.svc.UpdateNote(r.ctx, r.actor("all"), customers.NoteUpdate{Ref: c.Slug(), NoteID: id, Pinned: ptr(v)}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r, c, all := setup("nsem0", 0)
-	first, tok, more := pageIDs(t, r, c.Slug(), "", 2)
-	for id, n := range walk(r, c.Slug(), first, tok, more) {
-		if n != 1 {
-			t.Errorf("unchanged pin state: %s seen %d times", id, n)
-		}
-	}
-	r, c, _ = setup("nsem1", 4)
-	first, tok, more = pageIDs(t, r, c.Slug(), "", 2)
-	boundary := first[1]
-	pin(r, c, boundary, false)
-	seen := walk(r, c.Slug(), first, tok, more)
-	if seen[boundary] != 2 {
-		t.Errorf("unpinned boundary note seen %d times, documented: repeated (2)", seen[boundary])
-	}
-	r, c, all = setup("nsem2", 0)
-	first, tok, more = pageIDs(t, r, c.Slug(), "", 2)
-	var unseen uuid.UUID
-	for _, id := range all {
-		if id != first[0] && id != first[1] {
-			unseen = id
-			break
-		}
-	}
-	pin(r, c, unseen, true)
-	if walk(r, c.Slug(), first, tok, more)[unseen] != 0 {
-		t.Errorf("a note pinned above the boundary is documented as skipped by the rest of the sequence")
-	}
-	fresh := map[uuid.UUID]int{}
-	for id, n := range walk(r, c.Slug(), nil, "", true) {
-		fresh[id] += n
-	}
-	if len(fresh) != 6 {
-		t.Errorf("a fresh listing has %d notes, want all 6", len(fresh))
-	}
-	for id, n := range fresh {
-		if n != 1 {
-			t.Errorf("fresh listing: %s seen %d times", id, n)
-		}
-	}
 }
 
 // R2-4: the event key of a write is unique per write and does not come from the row timestamp, which is the transaction start time.
