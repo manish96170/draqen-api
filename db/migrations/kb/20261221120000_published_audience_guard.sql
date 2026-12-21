@@ -15,9 +15,12 @@
 -- raises 40001 instead of locking a second pass, so a transaction never waits for an ancestor after it holds a leaf. Under the service protocol the chain is share-locked first, a share-locked row cannot be
 -- reparented, so the re-lock is a no-op and nothing waits. Either the publisher locks the chain first (the narrowing waits for its commit and then sees the published article) or the narrowing holds the
 -- category first (the publisher waits and then reads the narrowed chain and is refused): exactly one consistent outcome.
+-- Isolation: both guards raise 40001 outside READ COMMITTED (db.Tx defaults to it; a snapshot would count with the state before the lock wait). Languages: the schema lets a parent have another language
+-- than its child (the services forbid it), so the category trigger takes the advisory locks of every language on the chain of the category, sorted. search_path ends with pg_temp, so a temp table
+-- cannot shadow kb_articles or kb_categories.
 -- SECURITY INVOKER: the app role reads both tables under RLS in the same workspace. Grants: EXECUTE on the four helper functions for draqen_app (the triggers call them as the invoker); none on the trigger functions.
 -- +goose Up
-CREATE FUNCTION kb_audience_allowed(p_article text, p_category text) RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public AS $f$
+CREATE FUNCTION kb_audience_allowed(p_article text, p_category text) RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public, pg_temp AS $f$
   SELECT CASE p_category
     WHEN 'public' THEN p_article IN ('public', 'customers', 'internal')
     WHEN 'customers' THEN p_article IN ('customers', 'internal')
@@ -25,7 +28,7 @@ CREATE FUNCTION kb_audience_allowed(p_article text, p_category text) RETURNS boo
     ELSE false END
 $f$;
 
-CREATE FUNCTION kb_category_chain(p_ws uuid, p_cat uuid) RETURNS TABLE (id uuid, audience text, hidden boolean, depth smallint) LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $f$
+CREATE FUNCTION kb_category_chain(p_ws uuid, p_cat uuid) RETURNS TABLE (id uuid, audience text, hidden boolean, depth smallint) LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $f$
   WITH RECURSIVE up AS (
     SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL) AS hidden, k.depth, 1 AS lvl
     FROM kb_categories k WHERE k.workspace_id = p_ws AND k.id = p_cat
@@ -35,13 +38,13 @@ CREATE FUNCTION kb_category_chain(p_ws uuid, p_cat uuid) RETURNS TABLE (id uuid,
   SELECT DISTINCT up.id, up.audience, up.hidden, up.depth FROM up
 $f$;
 
-CREATE FUNCTION kb_chain_audience(p_ws uuid, p_cat uuid) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, public AS $f$
+CREATE FUNCTION kb_chain_audience(p_ws uuid, p_cat uuid) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $f$
   SELECT CASE WHEN count(*) = 0 OR bool_or(c.hidden OR c.audience = 'internal') THEN 'internal'
     WHEN bool_or(c.audience = 'customers') THEN 'customers' ELSE 'public' END
   FROM kb_category_chain(p_ws, p_cat) c
 $f$;
 
-CREATE FUNCTION kb_lock_category_chain(p_ws uuid, p_cat uuid) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
+CREATE FUNCTION kb_lock_category_chain(p_ws uuid, p_cat uuid) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
 DECLARE
   before_ids uuid[];
   after_ids uuid[];
@@ -58,10 +61,13 @@ BEGIN
 END
 $f$;
 
-CREATE FUNCTION kb_guard_published_article() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
+CREATE FUNCTION kb_guard_published_article() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
 DECLARE
   eff text := 'internal';
 BEGIN
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'kb audience guard needs READ COMMITTED: a snapshot cannot see the concurrent change it waits for' USING ERRCODE = '40001';
+  END IF;
   IF NEW.category_id IS NOT NULL THEN
     PERFORM kb_lock_category_chain(NEW.workspace_id, NEW.category_id);
     eff := kb_chain_audience(NEW.workspace_id, NEW.category_id);
@@ -74,11 +80,17 @@ BEGIN
 END
 $f$;
 
-CREATE FUNCTION kb_guard_category_audience() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
+CREATE FUNCTION kb_guard_category_audience() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
 DECLARE
   n bigint;
+  lang text;
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('kbcat:' || NEW.workspace_id::text || ':' || NEW.language, 0));
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'kb audience guard needs READ COMMITTED: a snapshot cannot see the concurrent change it waits for' USING ERRCODE = '40001';
+  END IF;
+  FOR lang IN SELECT DISTINCT k.language FROM kb_categories k WHERE k.workspace_id = NEW.workspace_id AND (k.id = NEW.id OR k.id IN (SELECT ch.id FROM kb_category_chain(NEW.workspace_id, NEW.id) ch)) ORDER BY 1 LOOP
+    PERFORM pg_advisory_xact_lock(hashtextextended('kbcat:' || NEW.workspace_id::text || ':' || lang, 0));
+  END LOOP;
   SELECT count(*) INTO n FROM kb_articles a
   WHERE a.workspace_id = NEW.workspace_id AND a.status = 'published' AND a.deleted_at IS NULL AND a.audience <> 'internal'
     AND a.category_id IN (WITH RECURSIVE down AS (
