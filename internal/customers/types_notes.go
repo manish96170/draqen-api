@@ -18,7 +18,7 @@ const (
 	MaxPinnedNotes = 5
 	// NoteMaxBytes bounds one note document (the contract RichText text limit).
 	NoteMaxBytes = 200000
-	// MaxLinkedProjects bounds listCustomerProjects, which has no cursor in the contract.
+	// MaxLinkedProjects is the most live linked projects of a customer, enforced at link time; the list has no cursor and returns every live link.
 	MaxLinkedProjects = 500
 )
 

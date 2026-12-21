@@ -76,18 +76,20 @@ func (s *Service) LinkProject(ctx context.Context, actor reqctx.Actor, in LinkIn
 		if err != nil {
 			return err
 		}
-		if n, err := s.store.LinkCount(ctx, tx, ws, c.ID); err != nil || n >= MaxLinkedProjects {
-			if err == nil {
-				err = LinkLimit()
-			}
-			return err
-		}
 		at, ok, err := s.store.LinkInsert(ctx, tx, ws, s.newID(), c.ID, p.ProjectID, actor.UserID)
 		if err != nil {
 			return err
 		}
 		if !ok {
-			return ProjectAlreadyLinked()
+			return ProjectAlreadyLinked() // an existing link is 409 even at the limit
+		}
+		// The limit is checked after the insert, under the customer lock: the error rolls the insert back. Any future project restore must check the
+		// customer's live link count the same way (project_link_limit), because a restored project brings its link back.
+		if n, err := s.store.LinkCount(ctx, tx, ws, c.ID); err != nil || n > MaxLinkedProjects {
+			if err == nil {
+				err = LinkLimit()
+			}
+			return err
 		}
 		p.LinkedAt, out = at, p
 		return emitLink(ctx, tx, evProjectLinked, "create", c, p.ProjectID)

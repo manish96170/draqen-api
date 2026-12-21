@@ -63,7 +63,7 @@ func (PgStore) LinkList(ctx context.Context, q db.Querier, vis visibility.Compos
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		return "SELECT p.id, p.name, p.slug, cp.created_at FROM customer_projects cp JOIN projects p ON p.workspace_id = cp.workspace_id AND p.id = cp.project_id" +
 			" WHERE cp.workspace_id = " + b.Arg(ws) + " AND cp.customer_id = " + b.Arg(customer) + " AND p.deleted_at IS NULL AND " + comp.Where.Write(b) +
-			" ORDER BY cp.created_at DESC, cp.id DESC LIMIT " + b.Arg(MaxLinkedProjects)
+			" ORDER BY cp.created_at DESC, cp.id DESC"
 	}), 1)
 	rows, err := q.Query(ctx, stmt, args...)
 	if err != nil {

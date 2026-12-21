@@ -50,3 +50,20 @@ INSERT INTO customer_projects (workspace_id, customer_id, project_id) SELECT ':W
 		t.Fatalf("stale links to deleted projects blocked a new link: %v", err)
 	}
 }
+
+// R5: at the limit, relinking an existing link is the documented 409, not the limit error.
+func TestRelinkAtTheLimitIsAlreadyLinked(t *testing.T) {
+	r, c := newNotesRig(t, "relink500")
+	r.owner(t, `INSERT INTO projects (id, workspace_id, name, slug, status_id, sort_key) SELECT md5(':WS:' || 'rp' || g)::uuid, ':WS:', 'R' || g, 'rp-' || g, gen_random_uuid(), 'k' || g FROM generate_series(1, 500) g;
+INSERT INTO customer_projects (workspace_id, customer_id, project_id) SELECT ':WS:', '`+c.ID().String()+`', id FROM projects`)
+	existing := uid("none")
+	r.owner(t, `SELECT 1`)
+	l, err := r.svc.ListProjects(r.ctx, r.actor("all"), c.Slug())
+	if err != nil || len(l.Nodes) == 0 {
+		t.Fatal(err, len(l.Nodes))
+	}
+	existing = l.Nodes[0].ProjectID
+	if _, err = r.svc.LinkProject(r.ctx, r.actor("all"), customers.LinkInput{Ref: c.Slug(), ProjectID: existing}); code(err) != customers.CodeProjectLinked {
+		t.Fatalf("want project_already_linked, got %v", err)
+	}
+}
