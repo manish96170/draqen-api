@@ -1,6 +1,10 @@
 package filter
 
-import "testing"
+import (
+	"sort"
+	"strings"
+	"testing"
+)
 
 // withMembers lists member objects of one key; combos of any two or three of them, and and/or/not-style compositions, are enumerated.
 var withMembers = []map[string]any{
@@ -31,7 +35,8 @@ func TestQLWithCombinationsRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	n := 0
+	total, n := 0, 0
+	rejected := map[string]int{}
 	for _, key := range []string{"assignee", "state", "labels"} {
 		for _, o := range objs {
 			one := AST{key: o}
@@ -39,7 +44,12 @@ func TestQLWithCombinationsRoundTrip(t *testing.T) {
 				{"or": []any{map[string]any(one), map[string]any{"title": map[string]any{"eq": "t"}}}},
 				{"or": []any{map[string]any{"and": []any{map[string]any(one), map[string]any{key: map[string]any{"none": map[string]any{"name": map[string]any{"eq": "z"}}}}}}, map[string]any{"has_sla": map[string]any{"eq": true}}}}}
 			for _, a := range docs {
+				total++
 				if _, probs := Validate(Ctx{MemberType: "internal"}, EntityIssue, a); len(probs) > 0 {
+					if key != "state" || !hasQuantifier(a) {
+						t.Fatalf("%s: rejected outside the state-quantifier class: %v", Canonical(a), probs)
+					}
+					rejected[key+" "+strings.Join(sortedCodes(probs), "+")]++
 					continue
 				}
 				n++
@@ -54,5 +64,37 @@ func TestQLWithCombinationsRoundTrip(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d combinations", n)
+	checkAccounting(t, total, n, rejected)
+}
+
+func sortedCodes(ps []Problem) []string {
+	m := map[string]bool{}
+	for _, p := range ps {
+		m[p.Code] = true
+	}
+	var out []string
+	for c := range m {
+		out = append(out, c)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// hasQuantifier reports a some, every or none key anywhere in the document.
+func hasQuantifier(v any) bool {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			if quantifiers[k] || hasQuantifier(x) {
+				return true
+			}
+		}
+	case []any:
+		for _, x := range t {
+			if hasQuantifier(x) {
+				return true
+			}
+		}
+	}
+	return false
 }
