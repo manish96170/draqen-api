@@ -27,7 +27,10 @@ func NormalizeSlug(s string) string { return norm.NFC.String(s) }
 // run of spaces or hyphens becomes one hyphen, EVERY OTHER character is dropped without a hyphen ("a!b" is "ab", a zero-width character inside a
 // word leaves no break), hyphens at the ends are trimmed and the result is cut at MaxSlugLen CHARACTERS on a hyphen boundary when it can be. A
 // title without any letter or digit gives DefaultSlug. Slugify is pure and idempotent. The length unit (characters) is the contract's maxLength; the unit for native scripts is an owner item.
-func Slugify(title string) string {
+func Slugify(title string) string { return SlugifyCap(title, MaxSlugLen) }
+
+// SlugifyCap is Slugify with its own cap in code points (the category cap is 60); see TruncateSlug for how the cut is made.
+func SlugifyCap(title string, max int) string {
 	var b strings.Builder
 	dash := true
 	for _, r := range NormalizeSlug(strings.ToLower(title)) {
@@ -41,9 +44,7 @@ func Slugify(title string) string {
 		}
 	}
 	s := NormalizeSlug(trimDashes(b.String()))
-	if utf8.RuneCountInString(s) > MaxSlugLen {
-		s = cutAtDash(s, MaxSlugLen)
-	}
+	s = TruncateSlug(s, max)
 	if s == "" {
 		return DefaultSlug
 	}
@@ -52,19 +53,42 @@ func Slugify(title string) string {
 
 func trimDashes(s string) string { return strings.Trim(s, "-") }
 
-// cutAtDash cuts s to at most n characters (runes, never inside a character), preferring a hyphen boundary in the second half.
-func cutAtDash(s string, n int) string {
+// TruncateSlug cuts the NFC slug s to at most max code points without a new dependency and without splitting a grapheme: it cuts at the last
+// hyphen before the limit (a hyphen is never inside a grapheme); a single word longer than the limit is cut at a code point, and the
+// combining marks (Mn, Mc, Me) and joiners left at the end are dropped, together with the base letter when the next code point is a mark that
+// would be left without it. The URL-encoded length is not capped. The result has no trailing hyphen.
+func TruncateSlug(s string, max int) string {
 	r := []rune(s)
-	if len(r) <= n {
+	if max < 1 || len(r) <= max {
 		return trimDashes(s)
 	}
-	cut := r[:n]
-	if r[n] != '-' {
-		if i := lastDash(cut); i >= n/2 {
-			cut = cut[:i]
-		}
+	if r[max] == '-' {
+		return trimDashes(string(r[:max]))
 	}
-	return trimDashes(string(cut))
+	if i := lastDash(r[:max]); i > 0 {
+		return trimDashes(string(r[:i]))
+	}
+	end := max
+	if isExtender(r[end]) {
+		end--
+	}
+	end = dropExtenders(r, end)
+	if end == 0 {
+		end = dropExtenders(r, max)
+	}
+	return trimDashes(string(r[:end]))
+}
+
+func dropExtenders(r []rune, end int) int {
+	for end > 0 && isExtender(r[end-1]) {
+		end--
+	}
+	return end
+}
+
+// isExtender reports a code point that cannot end a slug or start one: a combining mark or a zero-width joiner.
+func isExtender(r rune) bool {
+	return unicode.IsMark(r) || r == '\u200d' || r == '\u200c'
 }
 
 func lastDash(r []rune) int {
@@ -123,7 +147,7 @@ func WithSuffixCap(base string, n, max int) (string, bool) {
 		return base, true
 	}
 	suf := "-" + strconv.Itoa(n)
-	out := cutAtDash(base, max-len(suf)) + suf
+	out := TruncateSlug(base, max-len(suf)) + suf
 	return out, ValidSlug(out)
 }
 

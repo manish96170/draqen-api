@@ -93,13 +93,6 @@ func ValidExplicitSlug(s string) bool {
 	return kb.ValidSlug(s) && utf8.RuneCountInString(s) <= MaxExplicitSlugLen
 }
 
-// GeneratedSlug is the slug of a name: kb.Slugify cut at MaxExplicitSlugLen characters on a rune boundary (never inside a character), so a
+// GeneratedSlug is the slug of a name: kb.SlugifyCap at MaxExplicitSlugLen code points (grapheme-safe), so a
 // generated slug is always accepted when it is sent back as an explicit one.
-func GeneratedSlug(name string) string {
-	s := kb.Slugify(name)
-	if utf8.RuneCountInString(s) <= MaxExplicitSlugLen {
-		return s
-	}
-	r := []rune(s)[:MaxExplicitSlugLen]
-	return kb.Slugify(string(r))
-}
+func GeneratedSlug(name string) string { return kb.SlugifyCap(name, MaxExplicitSlugLen) }

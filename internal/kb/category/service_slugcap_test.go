@@ -3,6 +3,7 @@ package category_test
 import (
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/manish96170/draqen-api/internal/kb/category"
@@ -44,6 +45,25 @@ func TestCollisionSuffixesStayWithinTheCategoryCap(t *testing.T) {
 			if utf8.RuneCountInString(c) > category.MaxExplicitSlugLen {
 				t.Fatalf("candidate %q has %d characters", c, utf8.RuneCountInString(c))
 			}
+		}
+	}
+}
+
+func TestGeneratedSlugTruncatesGraphemeSafelyAtSixty(t *testing.T) {
+	for _, name := range []string{strings.Repeat("क्षि", 40), strings.Repeat("हिन्दी भाषा ", 15), strings.Repeat("ก็", 80), strings.Repeat("كلمة المرور ", 12)} {
+		g := category.GeneratedSlug(name)
+		r := []rune(g)
+		if len(r) == 0 || len(r) > 60 || g[len(g)-1] == '-' || !category.ValidExplicitSlug(g) {
+			t.Errorf("%q: %q", name, g)
+		}
+	}
+}
+
+func TestGeneratedSlugCutInsideAWordEndsOnABaseLetter(t *testing.T) {
+	for _, name := range []string{strings.Repeat("क्षि", 40), strings.Repeat("ก็", 80)} {
+		g := []rune(category.GeneratedSlug(name))
+		if len(g) > 60 || unicode.IsMark(g[len(g)-1]) {
+			t.Errorf("%q: %q", name, string(g))
 		}
 	}
 }

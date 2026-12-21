@@ -1,0 +1,163 @@
+package kb_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/manish96170/draqen-api/internal/kb"
+	"golang.org/x/text/unicode/norm"
+)
+
+func endsClean(s string) bool {
+	if s == "" || strings.HasSuffix(s, "-") {
+		return false
+	}
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return !unicode.IsMark(r) && r != '\u200d' && r != '\u200c'
+}
+
+// wholeWordEnd: the last word of got is a complete word of full (a word may legitimately end in a vowel sign); otherwise the cut is inside a
+// word and must not end in a mark.
+func wholeWordEnd(got, full string) bool {
+	last := got[strings.LastIndexByte(got, '-')+1:]
+	for _, w := range strings.Split(full, "-") {
+		if w == last {
+			return true
+		}
+	}
+	return false
+}
+
+func checkTruncated(t *testing.T, name, got string, max int) {
+	t.Helper()
+	if got == "" || strings.HasSuffix(got, "-") || utf8.RuneCountInString(got) > max || !utf8.ValidString(got) || !norm.NFC.IsNormalString(got) || !kb.ValidSlug(got) {
+		t.Errorf("%s: %q (%d code points, cap %d) is empty, ends in a hyphen or mark, or is invalid", name, got, utf8.RuneCountInString(got), max)
+	}
+}
+
+func TestSlugTruncationScripts(t *testing.T) {
+	words := map[string]string{
+		"devanagari": "हिन्दी भाषा में लेख प्रकाशित करने की पूरी मार्गदर्शिका क्षेत्रीय संस्करण",
+		"arabic":     "كيفية إعادة تعيين كلمة المرور الخاصة بحسابك في المنصة الجديدة خطوة بخطوة",
+		"thai":       "วิธีการรีเซ็ตรหัสผ่านของคุณในระบบใหม่ทีละขั้นตอนอย่างละเอียด",
+		"cjk mix":    "如何重置密码 ひらがなカタカナ 한국어 설정 guide 帮助中心 常见问题 账户 安全 设置 更新 订阅 付款 发票",
+	}
+	for name, title := range words {
+		for _, max := range []int{kb.MaxSlugLen, 60, 20, 7} {
+			got := kb.SlugifyCap(title, max)
+			checkTruncated(t, name, got, max)
+			if !wholeWordEnd(got, kb.SlugifyCap(title, 1000)) && !endsClean(got) {
+				t.Errorf("%s: cut inside a word ends in a mark: %q", name, got)
+			}
+			if max >= 60 && len(strings.Split(strings.Trim(title, " "), " ")) > 1 {
+				if i := strings.LastIndexByte(got, '-'); i < 0 && utf8.RuneCountInString(kb.SlugifyCap(title, 1000)) > max {
+					t.Errorf("%s: multi-word title cut at %d without using a hyphen: %q", name, max, got)
+				}
+			}
+		}
+	}
+}
+
+func TestSlugTruncationCutsAtTheLastHyphen(t *testing.T) {
+	s := strings.Repeat("a", 30) + "-" + strings.Repeat("b", 30) + "-" + strings.Repeat("c", 30)
+	if got := kb.TruncateSlug(s, 80); got != strings.Repeat("a", 30)+"-"+strings.Repeat("b", 30) {
+		t.Errorf("got %q", got)
+	}
+	short := "ab-" + strings.Repeat("c", 100)
+	if got := kb.TruncateSlug(short, 80); got != "ab" {
+		t.Errorf("a hyphen in the first half is still the cut: %q", got)
+	}
+}
+
+func TestSlugTruncationExactLimitAndTrailingHyphen(t *testing.T) {
+	exact := strings.Repeat("字", 79) + "字"
+	if got := kb.TruncateSlug(exact, 80); got != exact || kb.TruncateSlug(exact+"-x", 80) != exact {
+		t.Errorf("exact limit must be kept (also when a hyphen follows)")
+	}
+	s := strings.Repeat("a", 10) + "-" + strings.Repeat("b", 9) + "-" + "cc"
+	if got := kb.TruncateSlug(s, 20); got != strings.Repeat("a", 10)+"-"+strings.Repeat("b", 9) {
+		t.Errorf("hyphen right after the cut: %q", got)
+	}
+	if got := kb.TruncateSlug(strings.Repeat("a", 5)+"-"+strings.Repeat("b", 20), 6); got != "aaaaa" {
+		t.Errorf("hyphen at the last kept position is trimmed: %q", got)
+	}
+}
+
+func TestSlugTruncationOneLongWordDropsTrailingMarks(t *testing.T) {
+	// ka + 40 x (consonant + virama + vowel sign) forms a long word: no cut may end in a mark, a virama, or split a conjunct.
+	word := strings.Repeat("क्षि", 40)
+	for max := 1; max <= 60; max++ {
+		got := kb.TruncateSlug(word, max)
+		if !endsClean(got) || utf8.RuneCountInString(got) > max || !kb.ValidSlug(got) {
+			t.Fatalf("max %d: %q", max, got)
+		}
+		if strings.HasSuffix(got, "\u094d") {
+			t.Fatalf("max %d ends in a virama", max)
+		}
+	}
+	thai := strings.Repeat("ก็", 50) // ก + MAITAIKHU (Mn)
+	for max := 1; max <= 40; max++ {
+		if got := kb.TruncateSlug(thai, max); !endsClean(got) {
+			t.Fatalf("thai max %d: %q", max, got)
+		}
+	}
+	// the next rune is a mark: the base before it is not left without its mark
+	if got := kb.TruncateSlug("abcde\u0301\u0301fgh", 5); got != "abcd" {
+		t.Errorf("cluster split: %q", got)
+	}
+	if got := kb.TruncateSlug("é"+strings.Repeat("x", 100), 3); got != "éxx" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestSlugTruncationCountsCodePointsOnNFC(t *testing.T) {
+	nfd := norm.NFD.String(strings.Repeat("é", 100))
+	nfc := norm.NFC.String(nfd)
+	if got := kb.SlugifyCap(nfd, 80); got != strings.Repeat("é", 80) || got != kb.SlugifyCap(nfc, 80) {
+		t.Errorf("NFD and NFC titles must give the same %d-character slug, got %q", 80, got)
+	}
+	// URL-encoded length is not capped: 60 CJK code points are 180 bytes.
+	if got := kb.SlugifyCap(strings.Repeat("字", 100), 60); utf8.RuneCountInString(got) != 60 || len(got) != 180 {
+		t.Errorf("code points, not bytes: %d", utf8.RuneCountInString(got))
+	}
+}
+
+func TestSlugSuffixAfterTruncationNeverSplitsACharacter(t *testing.T) {
+	bases := []string{
+		strings.Repeat("क्षि", 40), strings.Repeat("ก็", 40), strings.Repeat("字", 80), strings.Repeat("слово-", 20),
+		kb.Slugify(strings.Repeat("हिन्दी भाषा ", 20)),
+	}
+	for _, max := range []int{60, 80} {
+		for _, b := range bases {
+			base := kb.TruncateSlug(b, max)
+			for _, n := range []int{2, 9, 10, 99, 1000} {
+				got, ok := kb.WithSuffixCap(base, n, max)
+				suf := "-" + strconv.Itoa(n)
+				if !ok || !strings.HasSuffix(got, suf) || utf8.RuneCountInString(got) > max || !kb.ValidSlug(got) {
+					t.Fatalf("max %d n %d: %q ok=%v", max, n, got, ok)
+				}
+				stem := strings.TrimSuffix(got, suf)
+				if stem == "" || strings.HasSuffix(stem, "-") || !wholeWordEnd(stem, base) && !endsClean(stem) {
+					t.Fatalf("stem %q before the suffix ends in a mark or hyphen", stem)
+				}
+				if p, ok := kb.WithPathSuffixCap("parent/"+base, n, max); !ok || p != "parent/"+got {
+					t.Fatalf("path suffix %q != %q", p, got)
+				}
+			}
+		}
+	}
+}
+
+func TestSlugifyNeverEmptyAfterTruncation(t *testing.T) {
+	for _, in := range []string{"\u0301\u0301", "---", "!!!", "e\u0301" + strings.Repeat("\u0301", 100), "क्" + strings.Repeat("ष", 10)} {
+		for _, max := range []int{1, 2, 5} {
+			got := kb.SlugifyCap(in, max)
+			if got == "" || (got != kb.DefaultSlug && !endsClean(got)) {
+				t.Errorf("%q max %d: %q", in, max, got)
+			}
+		}
+	}
+}
