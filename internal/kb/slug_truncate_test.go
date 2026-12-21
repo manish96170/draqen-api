@@ -243,3 +243,17 @@ func TestArabicSuffixAfterTruncation(t *testing.T) {
 		}
 	}
 }
+
+func TestSlugTruncationKeepsAConjunctWithAMarkAfterTheVirama(t *testing.T) {
+	word := "अ" + strings.Repeat("क्\u0951ष", 15)
+	for max := 3; max <= 40; max++ {
+		got := kb.TruncateSlug(word, max)
+		r := []rune(got)
+		if len(r) == 0 || len(r) > max {
+			t.Fatalf("max %d: %q", max, got)
+		}
+		if len(r) > 1 && len(r) < utf8.RuneCountInString(word) && r[len(r)-1] != 'ष' {
+			t.Fatalf("max %d: %q splits a conjunct (ends in %q)", max, got, r[len(r)-1])
+		}
+	}
+}

@@ -55,7 +55,7 @@ func trimDashes(s string) string { return strings.Trim(s, "-") }
 
 // TruncateSlug cuts the NFC slug s to at most max code points without a new dependency and without splitting a grapheme: it cuts at the last
 // hyphen before the limit (a hyphen is never inside a grapheme); a single word longer than the limit is cut at the last cluster boundary
-// within the limit. A boundary is never before a combining mark or joiner and never right after a virama (any code point with combining class 9,
+// within the limit. A boundary is never before a combining mark or joiner and never right after a virama, even with combining marks between it and the cut (any code point with combining class 9,
 // so a Devanagari conjunct such as "क्षि" stays whole); when even the first cluster is longer than max (a tiny cap), the cut is the longest prefix that does not end in a virama or joiner.
 // The URL-encoded length is not capped. The result has no trailing hyphen.
 func TruncateSlug(s string, max int) string {
@@ -83,7 +83,17 @@ func TruncateSlug(s string, max int) string {
 
 // clusterBoundary reports whether a cut before r[i] (0 < i < len(r)) leaves whole clusters on both sides.
 func clusterBoundary(r []rune, i int) bool {
-	return i >= len(r) || !isExtender(r[i]) && !isVirama(r[i-1]) && !isJoiner(r[i-1])
+	if i >= len(r) {
+		return true
+	}
+	if isExtender(r[i]) {
+		return false
+	}
+	j := i - 1
+	for j > 0 && unicode.IsMark(r[j]) && !isVirama(r[j]) {
+		j--
+	}
+	return !isVirama(r[j]) && !isJoiner(r[j])
 }
 
 func isVirama(r rune) bool { return norm.NFC.PropertiesString(string(r)).CCC() == 9 }
