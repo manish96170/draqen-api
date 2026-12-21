@@ -55,7 +55,7 @@ func Unreachable(s *engine.Snapshot) []uuid.UUID {
 // the findings are reported once with the team ids as a parameter.
 func checkReach(c *collector, d draft.Doc, f Facts) {
 	if f.Teams == nil {
-		c.err(CodeFactsMissing, "/teams", map[string]any{"fact": "teams"})
+		c.internal("fact teams not supplied")
 		return
 	}
 	var strict []string

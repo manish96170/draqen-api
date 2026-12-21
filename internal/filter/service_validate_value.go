@@ -35,7 +35,7 @@ func (w *walker) comparator(fd Field, op string, v any, p string) {
 func (w *walker) list(fd Field, v any, p string) {
 	arr, ok := v.([]any)
 	if !ok {
-		w.add(p, CodeBadShape, "an array is expected")
+		w.add(p, CodeInvalid, "an array is expected")
 		return
 	}
 	limit := MaxInValues
@@ -78,7 +78,7 @@ func (w *walker) text(fd Field, v any, p string) {
 		return
 	}
 	if fd.Type == TFTS && utf8.RuneCountInString(s) > MaxSearchLen {
-		w.add(p, CodeStringTooLong, "longer than %d characters", MaxSearchLen)
+		w.add(p, CodeTooLong, "longer than %d characters", MaxSearchLen)
 	}
 }
 

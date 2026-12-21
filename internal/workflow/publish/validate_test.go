@@ -1,10 +1,12 @@
 package publish_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/config"
 	"github.com/manish96170/draqen-api/internal/workflow/draft"
 	"github.com/manish96170/draqen-api/internal/workflow/publish"
@@ -117,9 +119,10 @@ func TestValidateArchivedAndBadDoc(t *testing.T) {
 	if err != nil || !codes(v)[publish.CodeArchived] {
 		t.Fatalf("archived: %+v %v", v, err)
 	}
-	v, err = d.Validate(txCtx(), nil, ws, subject(), []byte(`{"v":9}`))
-	if err != nil || v.OK || !codes(v)[publish.CodeDocInvalid] {
-		t.Fatalf("bad doc: %+v %v", v, err)
+	_, err = d.Validate(txCtx(), nil, ws, subject(), []byte(`{"v":9}`))
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != apperr.CodeInternal || len(ae.Fields) != 0 {
+		t.Fatalf("a corrupt stored document is the generic internal error: %v", err)
 	}
 }
 

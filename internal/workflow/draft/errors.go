@@ -19,7 +19,6 @@ const (
 	CodeEdgeDuplicate      = "workflow.transition_duplicate"
 	CodeSystemKeyTaken     = "workflow.system_key_taken"
 	CodeNameInUse          = "workflow.status_name_in_use"
-	CodeOrderExhausted     = "workflow.sort_key_exhausted"
 )
 
 // OpError is the rejection of one op. Path is relative to the op (/args/...), the patch service prefixes /ops/<i>.

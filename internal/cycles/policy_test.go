@@ -67,7 +67,7 @@ func TestCreateWithoutPolicyAnswers503Problem(t *testing.T) {
 	s.e.pol.err = cycles.ErrPolicyUnavailable
 	body := `{"team_id":"` + teamA.String() + `","starts_at":"2026-03-01T00:00:00Z","ends_at":"2026-03-15T00:00:00Z"}`
 	r := s.Do(t, s.me, "POST", "/v1/cycles", body)
-	if r.Status != http.StatusServiceUnavailable || !contains(r.Body, "cycles_policy_unavailable") {
+	if r.Status != http.StatusServiceUnavailable || !contains(r.Body, "service_unavailable") {
 		t.Fatalf("%d %s", r.Status, r.Body)
 	}
 }

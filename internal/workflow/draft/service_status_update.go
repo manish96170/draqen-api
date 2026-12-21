@@ -28,6 +28,9 @@ func (d *Doc) statusUpdate(raw []byte) error {
 	if err := applyStatusFields(&s, a.NameI18n, a.Category, a.Color); err != nil {
 		return err
 	}
+	if j := d.statusByName(NameDefault(s.NameI18n)); j >= 0 && j != i {
+		return opErr(CodeNameInUse, "/args/name_i18n", "a status named %q already exists", NameDefault(s.NameI18n))
+	}
 	if err := clearable("/args/customer_label", a.CustomerLabel, &s.CustomerLabel); err != nil {
 		return err
 	}

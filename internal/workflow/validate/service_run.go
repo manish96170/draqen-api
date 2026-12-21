@@ -1,11 +1,20 @@
 package validate
 
 import (
+	"fmt"
 	"sort"
 )
 
 type collector struct {
 	errs, warns []Item
+	fault       error
+}
+
+// internal records a condition that is not a public code (RULE 1 of the table): the first one wins, the result fails closed.
+func (c *collector) internal(format string, a ...any) {
+	if c.fault == nil {
+		c.fault = fmt.Errorf("validate: "+format, a...)
+	}
 }
 
 func (c *collector) err(code, path string, params map[string]any) {
@@ -33,7 +42,7 @@ func Run(in Input) Result {
 	sortItems(c.errs)
 	sortItems(c.warns)
 	return Result{
-		OK: len(c.errs) == 0, Errors: nonNil(c.errs), Warnings: nonNil(c.warns),
+		OK: len(c.errs) == 0 && c.fault == nil, Fault: c.fault, Errors: nonNil(c.errs), Warnings: nonNil(c.warns),
 		Stats: map[string]int{"statuses": len(in.Draft.Statuses), "transitions": len(in.Draft.Transitions), "gates": gates},
 	}
 }

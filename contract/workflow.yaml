@@ -399,6 +399,7 @@ components:
         resolutions: {type: array, items: {type: object}}
     ValidationItem:
       type: object
+      description: 'One validation finding. code is an open string: a workflow.* code of the approved table (F06 4.2.1 op errors and 03 3.32 validation codes) or a generic field code. A condition the user cannot fix (corrupt stored document, missing validation fact, a gate that does not belong to its transition) has no code: the server answers the generic internal error.'
       required: [code, path]
       properties:
         code: {type: string}

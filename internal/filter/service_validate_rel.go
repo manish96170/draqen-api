@@ -5,7 +5,7 @@ package filter
 func (w *walker) field(sc scope, fd Field, v any, p string, depth, rel int) {
 	obj, ok := v.(map[string]any)
 	if !ok {
-		w.add(p, CodeBadShape, "the value of %q is a comparator object", fd.Key)
+		w.add(p, CodeInvalid, "the value of %q is a comparator object", fd.Key)
 		return
 	}
 	nested := map[string]any{}
@@ -33,7 +33,7 @@ func (w *walker) quantifier(sc scope, fd Field, q string, v any, p string, depth
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		w.add(p, CodeBadShape, "%s takes a filter object", q)
+		w.add(p, CodeInvalid, "%s takes a filter object", q)
 		return
 	}
 	w.nestedFilter(sc, fd, m, p, depth, rel, true)

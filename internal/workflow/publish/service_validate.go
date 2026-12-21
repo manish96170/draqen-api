@@ -17,7 +17,7 @@ import (
 func (d *Domain) Validate(ctx context.Context, q db.Querier, ws uuid.UUID, s config.Subject, raw json.RawMessage) (config.Validation, error) {
 	next, err := draft.Decode(raw)
 	if err != nil {
-		return config.Validation{Errors: []config.Issue{{Code: CodeDocInvalid, Path: "/document", Message: "validation." + CodeDocInvalid}}}, nil
+		return config.Validation{}, errInternal("validate", err)
 	}
 	live, info, err := d.live(ctx, q, ws, s.ID)
 	if err != nil {
@@ -27,7 +27,11 @@ func (d *Domain) Validate(ctx context.Context, q db.Querier, ws uuid.UUID, s con
 	if err != nil {
 		return config.Validation{}, err
 	}
-	res := validate.Run(validate.Input{Live: &live, Draft: next, Facts: facts}).ToConfig()
+	run := validate.Run(validate.Input{Live: &live, Draft: next, Facts: facts})
+	if run.Fault != nil {
+		return config.Validation{}, errInternal("validate", run.Fault)
+	}
+	res := run.ToConfig()
 	extra, err := d.rowChecks(ctx, q, ws, s.ID, info, live, next)
 	if err != nil {
 		return config.Validation{}, err

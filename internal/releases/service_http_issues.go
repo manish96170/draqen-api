@@ -45,7 +45,7 @@ func issuesQuery(r *router.Request, id uuid.UUID) (IssuesQuery, error) {
 		return in, apperr.Validation(apperr.FieldError{Path: "unresolved", Code: "invalid", Message: "unresolved is true or false."})
 	}
 	if r.Query.Get("filter") != "" {
-		return in, apperr.Validation(apperr.FieldError{Path: "filter", Code: "not_supported", Message: "The filter AST is not available on this endpoint yet."})
+		return in, apperr.Validation(apperr.FieldError{Path: "filter", Code: "releases.not_supported", Message: "The filter AST is not available on this endpoint yet."})
 	}
 	return in, nil
 }

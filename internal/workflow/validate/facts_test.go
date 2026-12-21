@@ -26,8 +26,8 @@ func TestAbsentRemovedFactsFailClosed(t *testing.T) {
 		"no issue count": removedInput(nil, zero),
 	} {
 		r := validate.Run(in)
-		if r.OK || !has(r.Errors, validate.CodeRemovedFactsMissing) {
-			t.Errorf("%s: %v", name, codes(r.Errors))
+		if r.OK || r.Fault == nil || len(r.Errors) != 0 {
+			t.Errorf("%s: want an internal fault and no public code, got %v", name, codes(r.Errors))
 		}
 	}
 	if r := validate.Run(removedInput(zero, zero)); !r.OK {
@@ -38,7 +38,7 @@ func TestAbsentRemovedFactsFailClosed(t *testing.T) {
 func TestAbsentOtherFactsFailClosed(t *testing.T) {
 	in := validate.Input{Draft: good(), Facts: strictFacts()}
 	in.Facts.Teams = nil
-	if r := validate.Run(in); !has(r.Errors, validate.CodeFactsMissing) {
+	if r := validate.Run(in); r.OK || r.Fault == nil || len(r.Errors) != 0 {
 		t.Fatal("teams")
 	}
 	in = validate.Input{Draft: good(), Facts: strictFacts()}
@@ -46,7 +46,7 @@ func TestAbsentOtherFactsFailClosed(t *testing.T) {
 	in.Draft.Transitions[0].AccessMode = "restricted"
 	in.Draft.Transitions[0].ACL = []draft.Subject{{SubjectType: "role", RoleID: &r, Effect: "allow"}, {SubjectType: "group", GroupID: &g, Effect: "allow"}}
 	res := validate.Run(in)
-	if !has(res.Errors, validate.CodeFactsMissing) || len(res.Errors) < 2 {
+	if res.OK || res.Fault == nil || has(res.Errors, "workflow.validation_facts_missing") {
 		t.Fatalf("role/group existence: %v", codes(res.Errors))
 	}
 	in = validate.Input{Draft: good(), Facts: strictFacts()}

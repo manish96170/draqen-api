@@ -70,7 +70,7 @@ func (s *Service) Publish(ctx context.Context, tx db.Tx, in PublishInput) (Publi
 		return PublishResult{}, err
 	}
 	if utf8.RuneCountInString(in.Comment) > MaxComment {
-		return PublishResult{}, apperr.Validation(apperr.FieldError{Path: "/comment", Code: "workflow.comment_too_long", Message: "validation.workflow.comment_too_long"})
+		return PublishResult{}, apperr.Validation(apperr.FieldError{Path: "/comment", Code: "too_long", Message: "comment is at most 500 characters."})
 	}
 	ws, err := s.workspace(ctx)
 	if err != nil {
