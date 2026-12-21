@@ -32,6 +32,9 @@ func (s *Service) create(ctx context.Context, tx db.Tx, ws uuid.UUID, in CreateI
 	var parentPath string
 	var parentDepth int
 	if in.ParentID != nil {
+		if err := kb.LockGuard(ctx, tx, ws); err != nil {
+			return c, err
+		}
 		lang, err := s.store.Peek(ctx, tx, ws, *in.ParentID)
 		if err != nil {
 			return c, err

@@ -77,11 +77,14 @@ WHERE t.locktype = 'tuple' AND t.granted AND t.relation = 'kb_categories'::regcl
 	}
 }
 
-func TestNarrowingSerialisesWithAPublishThatHoldsTheCategoryShareLock(t *testing.T) {
+// A conforming publisher takes the workspace guard lock first (kb.LockGuard) and then the category share lock; the narrowing service waits for the
+// guard lock, not for the row, and counts the article after the publisher committed (RULE-4).
+func TestNarrowingSerialisesWithAPublishThatHoldsTheWorkspaceGuardLock(t *testing.T) {
 	l := newLockRig(t, "race-publish")
 	r, ws := l.r, l.ws
 	c := r.create(t, ws, "Pub", nil)
 	l.exec(t, l.owner, `BEGIN`)
+	l.exec(t, l.owner, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "kbguard:"+ws.String())
 	l.share(t, c.ID)
 	done := make(chan error, 1)
 	in := kb.AudienceInternal
@@ -89,10 +92,10 @@ func TestNarrowingSerialisesWithAPublishThatHoldsTheCategoryShareLock(t *testing
 		_, err := r.svc.Update(r.ctx, actor(ws), category.UpdateInput{ID: c.ID, ExpectedVersion: 1, Audience: &in})
 		done <- err
 	}()
-	l.waitOnRow(t, c.ID)
+	l.waitAdvisory(t)
 	select {
 	case err := <-done:
-		t.Fatalf("the narrowing did not wait for the share lock: %v", err)
+		t.Fatalf("the narrowing did not wait for the guard lock: %v", err)
 	default:
 	}
 	l.exec(t, l.owner, articleSQL(ws, c.ID, "late", "public", "published"))
@@ -138,4 +141,32 @@ func TestMoveDoesNotDeadlockWithAPublisherLockingAncestorThenChild(t *testing.T)
 	if p, d := r.get(t, ws, child.ID); p != "tt/child" || d != 2 {
 		t.Fatalf("moved to %q %d", p, d)
 	}
+}
+
+// waitAdvisory blocks until a backend that is none of the test's own connections waits for an advisory lock of this test's database (bounded poll).
+func (l *lockRig) waitAdvisory(t *testing.T) {
+	t.Helper()
+	var db uint32
+	if err := l.probe.QueryRow(bg, `SELECT oid FROM pg_database WHERE datname = current_database()`).Scan(&db); err != nil {
+		t.Fatal(err)
+	}
+	var mine []int
+	for _, c := range []*pgx.Conn{l.owner, l.probe} {
+		var pid int
+		if err := c.QueryRow(bg, `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		mine = append(mine, pid)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		if err := l.probe.QueryRow(bg, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = $1 AND pid <> ALL($2)`, db, mine).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+	}
+	t.Fatal("no backend waits for an advisory lock")
 }

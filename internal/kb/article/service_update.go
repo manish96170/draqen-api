@@ -37,12 +37,17 @@ func (s *Service) Update(ctx context.Context, actor reqctx.Actor, in UpdateInput
 	return out, err
 }
 
-// lockSet takes the path lock of the language, then the category chains (the current category and the target one) share-locked root to
+// lockSet reads the peek without a lock, takes the workspace guard lock when guarded(peek) says the write changes a guarded value (category or audience differs, or a restore), then the path lock of the language, then the category chains (the current category and the target one) share-locked root to
 // leaf in one statement, then the article row: the order KB-05 expects. It returns errRetry when the category changed since the peek.
-func (s *Service) lockSet(ctx context.Context, tx db.Tx, ws, id uuid.UUID, target ...uuid.UUID) (Article, error) {
+func (s *Service) lockSet(ctx context.Context, tx db.Tx, ws, id uuid.UUID, guarded func(Peek) bool, target ...uuid.UUID) (Article, error) {
 	pk, err := s.store.PeekArticle(ctx, tx, ws, id)
 	if err != nil {
 		return Article{}, err
+	}
+	if guarded != nil && guarded(pk) {
+		if err = kb.LockGuard(ctx, tx, ws); err != nil {
+			return Article{}, err
+		}
 	}
 	if err = s.store.LockPaths(ctx, tx, ws, pk.Language); err != nil {
 		return Article{}, err
@@ -73,7 +78,7 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if in.Category.Set && in.Category.Val != nil {
 		target = append(target, *in.Category.Val)
 	}
-	old, err := s.lockSet(ctx, tx, ws, in.ID, target...)
+	old, err := s.lockSet(ctx, tx, ws, in.ID, changesGuarded(in), target...)
 	if err != nil {
 		return old, err
 	}
@@ -107,4 +112,12 @@ func (s *Service) checkEditRights(ctx context.Context, actor reqctx.Actor, old A
 		return s.authz.Require(ctx, actor, AtomAuthor, scopeOf(actor, old), false)
 	}
 	return nil
+}
+
+// changesGuarded is true when the update supplies a category or an audience that differs from the unlocked peek. The peek is not race-safe on its own: a
+// concurrent change after it is still caught by the guard trigger, which try-locks the workspace guard and answers 40001 (whole-transaction retry).
+func changesGuarded(in UpdateInput) func(Peek) bool {
+	return func(pk Peek) bool {
+		return in.Category.Set && !sameID(in.Category.Val, pk.CategoryID) || in.Audience != nil && *in.Audience != pk.Audience
+	}
 }

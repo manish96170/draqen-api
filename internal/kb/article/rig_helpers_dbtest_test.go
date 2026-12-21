@@ -51,10 +51,19 @@ func (r *rig) ownerInt(t *testing.T, ws uuid.UUID, sql string, args ...any) (n i
 	return n
 }
 
-// publish forces an article to the published state the way KB-07 will leave it (the publish service is not built yet).
+// publish forces an article to the published state the way KB-07 will leave it (the publish service is not built yet). The audience guard
+// trigger is switched off for the statement: the reader tests need articles wider than their category, as a bad writer would leave them.
 func (r *rig) publish(t *testing.T, ws, id uuid.UUID) {
 	t.Helper()
-	r.owner(t, ws, `SET CONSTRAINTS ALL DEFERRED;
+	r.owner(t, ws, `BEGIN; `+guardsOff+`
+SET CONSTRAINTS ALL DEFERRED;
 UPDATE kb_article_versions v SET state = 'published' FROM kb_articles a WHERE a.id = '`+id.String()+`' AND v.id = a.draft_version_id;
-UPDATE kb_articles SET status = 'published', published_version_id = draft_version_id, draft_version_id = NULL, published_at = now() WHERE id = '`+id.String()+`';`)
+UPDATE kb_articles SET status = 'published', published_version_id = draft_version_id, draft_version_id = NULL, published_at = now() WHERE id = '`+id.String()+`';
+SET CONSTRAINTS ALL IMMEDIATE; `+guardsOn+` COMMIT`)
 }
+
+// the guard triggers are switched off and on inside one transaction, so a failing statement rolls the switch back
+const (
+	guardsOff = `ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience_ins; ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience_upd; ALTER TABLE kb_categories DISABLE TRIGGER guard_published_audience;`
+	guardsOn  = `ALTER TABLE kb_articles ENABLE TRIGGER guard_published_audience_ins; ALTER TABLE kb_articles ENABLE TRIGGER guard_published_audience_upd; ALTER TABLE kb_categories ENABLE TRIGGER guard_published_audience;`
+)

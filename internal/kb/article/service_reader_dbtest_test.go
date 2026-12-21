@@ -49,7 +49,8 @@ func newFixture(t *testing.T, tag string) *fixture {
 	f.live("inReview", pub.ID, kb.AudiencePublic)
 	r.create(t, ws, article.CreateInput{Title: "draft", Audience: kb.AudiencePublic, CategoryID: &pub.ID})
 	r.create(t, ws, article.CreateInput{Title: "intNoCat"})
-	r.owner(t, ws, fmt.Sprintf(`UPDATE kb_categories SET archived_at = now() WHERE id = '%s';
+	r.owner(t, ws, fmt.Sprintf(`BEGIN; `+guardsOff+`
+UPDATE kb_categories SET archived_at = now() WHERE id = '%s';
 UPDATE kb_categories SET deleted_at = now() WHERE id = '%s';
 UPDATE kb_articles SET status = 'archived', archived_at = now() WHERE title = 'archived';
 UPDATE kb_articles SET status = 'in_review' WHERE title = 'inReview';
@@ -57,7 +58,8 @@ UPDATE kb_articles SET deleted_at = now() WHERE title = 'deleted';
 INSERT INTO kb_audience_scopes (id, workspace_id, target_type, target_id, scope_type, scope_id)
   SELECT gen_random_uuid(), ':WS:', 'article', id, 'customer', '%s' FROM kb_articles WHERE title = 'scopedA';
 INSERT INTO kb_audience_scopes (id, workspace_id, target_type, target_id, scope_type, scope_id)
-  SELECT gen_random_uuid(), ':WS:', 'article', id, 'tier', '%s' FROM kb_articles WHERE title = 'tierA';`,
+  SELECT gen_random_uuid(), ':WS:', 'article', id, 'tier', '%s' FROM kb_articles WHERE title = 'tierA';
+`+guardsOn+` COMMIT`,
 		arch.ID, del.ID, uid("c1/"+ws.String()), uid("t2/"+ws.String())))
 	return f
 }

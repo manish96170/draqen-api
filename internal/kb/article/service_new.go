@@ -54,7 +54,7 @@ func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx con
 	for try := 0; try < maxAttempts; try++ {
 		err = s.db.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error { return fn(ctx, tx, ws) })
 		if !errors.Is(err, errRetry) {
-			return err
+			return guardError(err)
 		}
 	}
 	return ErrBusy

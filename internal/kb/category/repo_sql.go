@@ -10,6 +10,7 @@ const catCols = `c.id, c.workspace_id, c.parent_id, c.translation_group_id, c.sl
 const (
 	sqlDefaultLanguage = `SELECT coalesce((SELECT r.default_language FROM workspace_regional r WHERE r.workspace_id = $1), 'en')`
 	sqlPeek            = `SELECT c.language FROM kb_categories c WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL`
+	sqlPeekAudience    = `SELECT c.audience FROM kb_categories c WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL`
 	sqlLock            = `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`
 	sqlGetLock         = `SELECT ` + catCols + ` FROM kb_categories c WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL FOR UPDATE OF c`
 )

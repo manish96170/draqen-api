@@ -33,6 +33,8 @@ type Store interface {
 	// that serialises every path writer, and GetForUpdate locks the row. This order avoids a lock cycle between the two.
 	Peek(ctx context.Context, q db.Querier, ws, id uuid.UUID) (string, error)
 	LockPaths(ctx context.Context, q db.Querier, ws uuid.UUID, language string) error
+	// PeekAudience reads the audience of a live category without a lock (the Update decides on it whether to take the workspace guard).
+	PeekAudience(ctx context.Context, q db.Querier, ws, id uuid.UUID) (kb.Audience, error)
 	GetForUpdate(ctx context.Context, q db.Querier, ws, id uuid.UUID) (kb.Category, error)
 	// PathsAmong returns which of the exact candidate paths are live for another category than self.
 	PathsAmong(ctx context.Context, q db.Querier, ws uuid.UUID, language string, cands []string, self uuid.UUID) (map[string]bool, error)

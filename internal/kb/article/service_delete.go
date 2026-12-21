@@ -21,7 +21,7 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 		return err
 	}
 	return s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-		a, err := s.lockSet(ctx, tx, ws, in.ID)
+		a, err := s.lockSet(ctx, tx, ws, in.ID, nil)
 		if err != nil {
 			return err
 		}
@@ -77,7 +77,7 @@ func (s *Service) Restore(ctx context.Context, actor reqctx.Actor, in RestoreInp
 }
 
 func (s *Service) restore(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, in RestoreInput) (Article, error) {
-	a, err := s.lockSet(ctx, tx, ws, in.ID)
+	a, err := s.lockSet(ctx, tx, ws, in.ID, func(Peek) bool { return true })
 	if err != nil {
 		return a, err
 	}

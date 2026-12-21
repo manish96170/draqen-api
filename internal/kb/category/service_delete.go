@@ -17,7 +17,7 @@ import (
 // with CategoryNotEmpty (RULE-15), an empty one is soft-deleted. The path is free again for a new category; no redirect is written.
 func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput) error {
 	return s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-		c, err := s.lock(ctx, tx, ws, in.ID, nil)
+		c, err := s.lock(ctx, tx, ws, in.ID, true, nil)
 		if err != nil {
 			return err
 		}

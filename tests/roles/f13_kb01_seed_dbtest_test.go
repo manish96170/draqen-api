@@ -12,7 +12,9 @@ func f13Seed(t *testing.T, e *env) {
 	t.Helper()
 	su := e.conn(t, "postgres", "draqen")
 	for _, ws := range []uuid.UUID{wsA, wsB} {
-		suLit(t, su, `INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) VALUES (md5($1 || 'kg')::uuid, $1, 'en', 'article'), (md5($1 || 'kg2')::uuid, $1, 'en', 'article');
+		// the fixture publishes articles wider than their category on purpose (the public views must hide them): the guard triggers are off inside one transaction
+		suLit(t, su, `BEGIN; ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience_ins; ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience_upd; ALTER TABLE kb_categories DISABLE TRIGGER guard_published_audience;
+		  INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) VALUES (md5($1 || 'kg')::uuid, $1, 'en', 'article'), (md5($1 || 'kg2')::uuid, $1, 'en', 'article');
 		  INSERT INTO kb_categories (id, workspace_id, slug, language, name, sort_key, path, audience) VALUES (md5($1 || 'kc')::uuid, $1, 'billing', 'en', 'Billing', 'a', 'billing', 'public'), (md5($1 || 'kc2')::uuid, $1, 'secret', 'en', 'Secret', 'b', 'secret', 'internal');
 		  INSERT INTO kb_articles (id, workspace_id, translation_group_id, language, slug, etag, category_id, audience, status, title, body_text) VALUES
 		   (md5($1 || 'ka')::uuid, $1, md5($1 || 'kg')::uuid, 'en', 'invoices', 'e', md5($1 || 'kc')::uuid, 'internal', 'draft', 'Invoices', 'x'),
@@ -39,6 +41,7 @@ func f13Seed(t *testing.T, e *env) {
 		  INSERT INTO kb_slug_redirects (workspace_id, language, old_path, target_type, target_id) VALUES
 		   ($1, 'en', 'old/invoices', 'article', md5($1 || 'ka')::uuid), ($1, 'en', 'old/hidden', 'article', md5($1 || 'ka2')::uuid),
 		   ($1, 'en', 'old-billing', 'category', md5($1 || 'kc')::uuid), ($1, 'en', 'old-secret', 'category', md5($1 || 'kc2')::uuid),
-		   ($1, 'en', 'old/dangling', 'article', gen_random_uuid()), ($1, 'de', 'old/invoices', 'article', md5($1 || 'ka')::uuid)`, ws)
+		   ($1, 'en', 'old/dangling', 'article', gen_random_uuid()), ($1, 'de', 'old/invoices', 'article', md5($1 || 'ka')::uuid);
+		  SET CONSTRAINTS ALL IMMEDIATE; ALTER TABLE kb_articles ENABLE TRIGGER guard_published_audience_ins; ALTER TABLE kb_articles ENABLE TRIGGER guard_published_audience_upd; ALTER TABLE kb_categories ENABLE TRIGGER guard_published_audience; COMMIT`, ws)
 	}
 }

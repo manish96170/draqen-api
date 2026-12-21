@@ -21,6 +21,8 @@ func fixtureIDs(p string) func(string) string { return func(s string) string { r
 // seedSQL creates workspace ws (names prefixed with p) with the whole fixture, and a second workspace that holds only public rows.
 func seedSQL(ws, other uuid.UUID) string {
 	var b strings.Builder
+	// the fixture holds articles wider than their category on purpose (the predicate must fail closed): the audience guard triggers are off
+	b.WriteString("BEGIN;ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience_ins; ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience_upd; ALTER TABLE kb_categories DISABLE TRIGGER guard_published_audience;\n")
 	for _, w := range []struct {
 		ws uuid.UUID
 		p  string
@@ -30,6 +32,7 @@ func seedSQL(ws, other uuid.UUID) string {
 			"ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;\n", w.ws)
 		seedWorkspace(&b, w.ws.String(), w.p)
 	}
+	b.WriteString("SET CONSTRAINTS ALL IMMEDIATE;\nALTER TABLE kb_articles ENABLE TRIGGER guard_published_audience_ins; ALTER TABLE kb_articles ENABLE TRIGGER guard_published_audience_upd; ALTER TABLE kb_categories ENABLE TRIGGER guard_published_audience;\nCOMMIT;\n")
 	return b.String()
 }
 
