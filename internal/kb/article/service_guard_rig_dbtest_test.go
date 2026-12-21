@@ -19,6 +19,7 @@ import (
 const (
 	articleGuard  = "ck_kb_articles_published_audience"
 	categoryGuard = "ck_kb_categories_published_audience"
+	languageGuard = "ck_kb_categories_parent_language"
 )
 
 func pubSQL(id uuid.UUID) string {

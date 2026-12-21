@@ -52,28 +52,18 @@ func TestGuardPublishUnderRepeatableReadIsASerialisationFailure(t *testing.T) {
 	serialisationFailure(t, l.try(pub, pubSQL(a.ID)))
 }
 
-// The category of a child can be in another language than its parent at the schema level (the service forbids it): the guard locks both languages.
-func TestGuardCrossLanguageReparentWaitsForTheNarrowingOfTheNewParent(t *testing.T) {
+// Every chain is single-language (the services enforce it): the database refuses a parent of another language, so one advisory lock per language is enough.
+func TestGuardRefusesAParentOfAnotherLanguage(t *testing.T) {
 	l, f := newGuardFixture(t, "guard-xlang")
 	child := l.r.cat(t, l.ws, "Child", kb.AudiencePublic, nil)
+	root := l.r.cat(t, l.ws, "Under", kb.AudiencePublic, &f.pub.ID)
 	if err := l.try(l.owner, `UPDATE kb_categories SET language = 'de' WHERE id = $1`, child.ID); err != nil {
 		t.Fatal(err)
 	}
-	l.published(t, kb.AudiencePublic, child)
-	narrow, move := l.conn(t), l.conn(t)
-	if err := l.try(narrow, `BEGIN; UPDATE kb_categories SET audience = 'customers' WHERE id = '`+f.pub.ID.String()+`'`); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		done <- l.try(move, `UPDATE kb_categories SET parent_id = $1 WHERE id = $2`, f.pub.ID, child.ID)
-	}()
-	l.waitForWaiters(t, 1)
-	notYet(t, done, "the reparent")
-	if err := l.try(narrow, `COMMIT`); err != nil {
-		t.Fatal(err)
-	}
-	refused(t, finished(t, done, "the reparent"), categoryGuard)
+	refused(t, l.try(l.owner, `UPDATE kb_categories SET parent_id = $1 WHERE id = $2`, f.pub.ID, child.ID), languageGuard)
+	refused(t, l.try(l.owner, `UPDATE kb_categories SET language = 'de' WHERE id = $1`, f.pub.ID), languageGuard)
+	refused(t, l.try(l.owner, `UPDATE kb_categories SET language = 'fr' WHERE id = $1`, root.ID), languageGuard)
+	refused(t, l.try(l.owner, `INSERT INTO kb_categories (id, workspace_id, parent_id, slug, language, name, sort_key, path, depth) SELECT gen_random_uuid(), workspace_id, id, 'x', 'it', 'X', 'z', 'pub/x', 2 FROM kb_categories WHERE id = $1`, f.pub.ID), languageGuard)
 }
 
 func TestGuardIgnoresTemporaryTablesThatShadowTheRealOnes(t *testing.T) {
