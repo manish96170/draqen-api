@@ -19,6 +19,8 @@
 --   (no service) that gets the lock keeps it to commit. It then validates by READ only (READ COMMITTED sees every committed change; the holder excludes every uncommitted one). So two guarded writers never
 --   overlap: one commits first, the other either waits at step 1 (service) or gets 40001 and is retried as a whole (raw), and then sees the committed result and is refused (23514) or passes.
 --   No wait cycle: the only blocking acquisition is step 1, taken before any other lock; nothing waits for step 1 while holding a row lock of this protocol except a raw writer, which uses try and fails.
+-- Trigger order: PostgreSQL fires triggers of the same kind and event in alphabetical order of their names, so aa_guard_workspace_immutable runs BEFORE every other guard trigger of a table: a workspace move
+-- is refused permanently (23514) before a guard can answer 40001 (retry) or another 23514 for the same statement.
 -- Isolation: both guards raise 40001 outside READ COMMITTED (a snapshot cannot see the change it excluded). search_path ends with pg_temp: a temp table cannot shadow kb_articles or kb_categories.
 -- Existing data: the migration scans and repairs nothing; the triggers fire on new writes only, so a database that already holds a published article wider than its category migrates cleanly and keeps it
 -- until that row or its category is written again (then the write is refused). Workspace-wide serialisation of category audience/move/delete and of publish or audience/category changes is the cost
@@ -124,8 +126,8 @@ BEGIN
   RAISE EXCEPTION 'ck_kb_workspace_immutable: the workspace of a % row never changes', TG_TABLE_NAME USING ERRCODE = '23514', CONSTRAINT = 'ck_kb_workspace_immutable';
 END
 $f$;
-CREATE TRIGGER guard_workspace_immutable AFTER UPDATE OF workspace_id ON kb_categories FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
-CREATE TRIGGER guard_workspace_immutable AFTER UPDATE OF workspace_id ON kb_articles FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
+CREATE TRIGGER aa_guard_workspace_immutable AFTER UPDATE OF workspace_id ON kb_categories FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
+CREATE TRIGGER aa_guard_workspace_immutable AFTER UPDATE OF workspace_id ON kb_articles FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
 
 REVOKE ALL ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_guard_enter(uuid),
   kb_guard_published_article(), kb_guard_category_audience(), kb_guard_category_language(), kb_guard_workspace_immutable() FROM PUBLIC;
