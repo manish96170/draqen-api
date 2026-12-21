@@ -22,9 +22,10 @@ const (
 // NoteEntityType is the change_log and outbox entity type of a note.
 const NoteEntityType = "customer_note"
 
-// emitNote stages one note event in the transaction of the write. The key is the note id and the microsecond of its last write (a note has no version
-// column), so a retried transaction cannot double-emit. The payload names the customer once and never lists customer ids.
-func emitNote(ctx context.Context, tx db.Tx, typ, action string, n NoteRow, at int64, mentions []uuid.UUID) error {
+// emitNote stages one note event and its `log` audit row (ids only, never the body) in the transaction of the write. The key is the note id and the stored
+// updated_at in microseconds of the row the write returned (a note has no version column and none is added: no migration), so a replay of the same write
+// has the same key and two writes never share one. The payload names the customer once and never lists customer ids.
+func emitNote(ctx context.Context, tx db.Tx, typ, action string, n NoteRow, mentions []uuid.UUID) error {
 	body := map[string]any{"v": 1, "customer_id": n.CustomerID}
 	if typ == evNoteDeleted {
 		body["note_id"] = n.ID
@@ -34,10 +35,12 @@ func emitNote(ctx context.Context, tx db.Tx, typ, action string, n NoteRow, at i
 	if typ == evNoteAdded {
 		body["mention_user_ids"] = nonNil(mentions)
 	}
-	return events.From(tx).Emit(ctx, events.Event{Type: typ, Entity: events.EntityRef{Type: NoteEntityType, ID: n.ID}, Payload: body, Visibility: "internal",
+	ent := events.EntityRef{Type: NoteEntityType, ID: n.ID}
+	audit := &events.AuditRow{Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data"}}
+	return events.From(tx).Emit(ctx, events.Event{Type: typ, Entity: ent, Payload: body, Visibility: "internal", Audit: audit,
 		Audience:       events.Audience{Internal: true},
 		Scope:          events.Scope{CustomerID: n.CustomerID},
-		IdempotencyKey: n.ID.String() + ":" + strconv.FormatInt(at, 10),
+		IdempotencyKey: n.ID.String() + ":" + strconv.FormatInt(n.UpdatedAt.UnixMicro(), 10),
 		Change:         &events.ChangeSpec{EntityType: NoteEntityType, Action: action, Channels: []string{"ws"}}})
 }
 

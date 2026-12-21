@@ -13,21 +13,14 @@ import (
 // the author's notes). A deleted or missing note is 404.
 func (s *Service) DeleteNote(ctx context.Context, actor reqctx.Actor, in NoteRef) error {
 	return s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-		c, err := s.lockedNoteCustomer(ctx, tx, actor, ws, in.Ref)
+		c, n, err := s.lockedNote(ctx, tx, actor, ws, in.Ref, &in.NoteID)
 		if err != nil {
-			return err
-		}
-		n, err := s.store.NoteGet(ctx, tx, ws, c.ID, in.NoteID, true)
-		if err != nil {
-			return err
-		}
-		if err = s.canManageNote(ctx, actor, c.ID, n.AuthorID); err != nil {
 			return err
 		}
 		gone, err := s.store.NoteDelete(ctx, tx, ws, c.ID, n.ID)
 		if err != nil {
 			return err
 		}
-		return emitNote(ctx, tx, evNoteDeleted, "remove", gone, gone.UpdatedAt.UnixMicro(), nil)
+		return emitNote(ctx, tx, evNoteDeleted, "remove", gone, nil)
 	})
 }

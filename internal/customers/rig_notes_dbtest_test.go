@@ -55,3 +55,15 @@ func (r *rig) project(t *testing.T, name string, extra string) uuid.UUID {
 	r.owner(t, `INSERT INTO projects (id, workspace_id, name, slug, status_id, sort_key`+colsOf(extra)+`) VALUES ('`+id.String()+`', ':WS:', '`+name+`', '`+customers.Slugify(name)+`-pj', gen_random_uuid(), '`+name+`'`+valsOf(extra)+`)`)
 	return id
 }
+
+func (r *rig) ownerStr(t *testing.T, sql string, args ...any) (s string) {
+	t.Helper()
+	cn := r.tdb.OwnerConn(t)
+	if _, err := cn.Exec(bg, `SELECT set_config('app.workspace_id', $1, false)`, r.ws.String()); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.QueryRow(bg, sql, args...).Scan(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}

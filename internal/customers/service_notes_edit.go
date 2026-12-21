@@ -21,15 +21,8 @@ func (s *Service) UpdateNote(ctx context.Context, actor reqctx.Actor, in NoteUpd
 		body = &b
 	}
 	err = s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-		c, err := s.lockedNoteCustomer(ctx, tx, actor, ws, in.Ref)
+		c, n, err := s.lockedNote(ctx, tx, actor, ws, in.Ref, &in.NoteID)
 		if err != nil {
-			return err
-		}
-		n, err := s.store.NoteGet(ctx, tx, ws, c.ID, in.NoteID, true)
-		if err != nil {
-			return err
-		}
-		if err = s.canManageNote(ctx, actor, c.ID, n.AuthorID); err != nil {
 			return err
 		}
 		edited := body != nil && (n.BodyText != body.text || !sameJSON(n.BodyJSON, body.json))
@@ -57,7 +50,7 @@ func (s *Service) UpdateNote(ctx context.Context, actor reqctx.Actor, in NoteUpd
 			return err
 		}
 		out = noteView(saved)
-		return emitNote(ctx, tx, evNoteUpdated, "update", saved, saved.UpdatedAt.UnixMicro(), nil)
+		return emitNote(ctx, tx, evNoteUpdated, "update", saved, nil)
 	})
 	return out, err
 }

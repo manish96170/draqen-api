@@ -80,3 +80,7 @@ func (PgStore) LinkList(ctx context.Context, q db.Querier, vis visibility.Compos
 	}
 	return out, rows.Err()
 }
+
+func (PgStore) LinkCount(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (int, error) {
+	return one(ctx, q, 0, sqlLinkCount, ws, customer)
+}

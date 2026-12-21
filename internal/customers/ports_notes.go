@@ -54,6 +54,7 @@ type ProjectStore interface {
 	ProjectVisible(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, id uuid.UUID) (ProjectLink, error)
 	// LinkInsert adds the link; inserted is false (no error) when it exists.
 	LinkInsert(ctx context.Context, q db.Querier, ws, id, customer, project uuid.UUID, by uuid.UUID) (at time.Time, inserted bool, err error)
+	LinkCount(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (int, error)
 	LinkDelete(ctx context.Context, q db.Querier, ws, customer, project uuid.UUID) (bool, error)
 	// LinkList reads the links of the customer whose project the actor can read, newest link first.
 	LinkList(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) ([]ProjectLink, error)

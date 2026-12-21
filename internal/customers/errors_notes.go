@@ -4,6 +4,7 @@ import "github.com/manish96170/draqen-api/internal/platform/apperr"
 
 // Problem codes of notes and project links.
 const (
+	CodeLinkLimit       = "project_link_limit"
 	CodePinnedLimit     = "pinned_limit"
 	CodeMentionNotStaff = "mention_not_internal"
 	CodeProjectLinked   = "project_already_linked"
@@ -41,3 +42,8 @@ func MentionNotStaff() *apperr.Error {
 
 // ProjectAlreadyLinked is the 409 of a link that exists.
 func ProjectAlreadyLinked() *apperr.Error { return conflictCode(CodeProjectLinked, KeyProjectLinked) }
+
+// LinkLimit is the 422 of a customer that already has the most linked projects.
+func LinkLimit() *apperr.Error {
+	return unprocessable("project_id", CodeLinkLimit, "customers.error.project_link_limit", "At most 500 linked projects.")
+}

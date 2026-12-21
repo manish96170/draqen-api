@@ -51,7 +51,7 @@ func (s *Service) lockedEditCustomer(ctx context.Context, tx db.Tx, actor reqctx
 	if err != nil {
 		return locked, err
 	}
-	again, err := s.authorize(ctx, tx, actor, ws, seen.ID.String())
+	again, err := s.authorize(ctx, tx, actor, ws, ref)
 	if err != nil {
 		return again, err
 	}
@@ -76,6 +76,12 @@ func (s *Service) LinkProject(ctx context.Context, actor reqctx.Actor, in LinkIn
 		if err != nil {
 			return err
 		}
+		if n, err := s.store.LinkCount(ctx, tx, ws, c.ID); err != nil || n >= MaxLinkedProjects {
+			if err == nil {
+				err = LinkLimit()
+			}
+			return err
+		}
 		at, ok, err := s.store.LinkInsert(ctx, tx, ws, s.newID(), c.ID, p.ProjectID, actor.UserID)
 		if err != nil {
 			return err
@@ -94,6 +100,9 @@ func (s *Service) UnlinkProject(ctx context.Context, actor reqctx.Actor, ref str
 	return s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
 		c, err := s.lockedEditCustomer(ctx, tx, actor, ws, ref)
 		if err != nil {
+			return err
+		}
+		if _, err = s.store.ProjectVisible(ctx, tx, s.vis, actor, project); err != nil {
 			return err
 		}
 		ok, err := s.store.LinkDelete(ctx, tx, ws, c.ID, project)

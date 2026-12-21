@@ -10,43 +10,65 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// authorizeNoteWrite is the decision of a note write on the customer named by ref: the actor needs some customer.note.manage grant (else 403 before any
-// row is read), the customer must be readable (the identical 404 for missing, deleted and out of scope; 403 without customer.read). It takes no lock.
-func (s *Service) authorizeNoteWrite(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string) (Customer, error) {
+// decideNote is the decision of a note write, in this order and without any lock: (1) some customer.note.manage grant at all (else 403 before any
+// row is read); (2) the customer named by ref exists and is readable (the identical 404 for missing, deleted and out of scope); (3) note.manage on that
+// customer, for a note write with its author (own_only), else 403; (4) the note, when named, exists on the customer (404). A refused actor never waits.
+func (s *Service) decideNote(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string, note *uuid.UUID) (Customer, *NoteRow, error) {
 	if err := s.mayManageNotes(ctx, actor); err != nil {
-		return Customer{}, err
+		return Customer{}, nil, err
 	}
 	row, err := s.store.Lookup(ctx, tx, ws, ref)
 	if err != nil {
-		return row, err
+		return row, nil, err
 	}
-	return s.store.Get(ctx, tx, s.vis, actor, row.ID.String())
+	c, err := s.store.Get(ctx, tx, s.vis, actor, row.ID.String())
+	if err != nil {
+		return c, nil, err
+	}
+	author := actor.UserID
+	var n *NoteRow
+	if note != nil {
+		got, err := s.store.NoteGet(ctx, tx, ws, c.ID, *note, false)
+		if err != nil {
+			return c, nil, err
+		}
+		n, author = &got, got.AuthorID
+	}
+	return c, n, s.canManageNote(ctx, actor, c.ID, author)
 }
 
-// lockedNoteCustomer authorizes, takes the customer row lock (it serializes the pinners of one customer) and decides again on the locked row.
-func (s *Service) lockedNoteCustomer(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string) (Customer, error) {
-	seen, err := s.authorizeNoteWrite(ctx, tx, actor, ws, ref)
+// lockedNote decides on a non-locking read, takes the customer row lock (it serializes the pinners of one customer), decides again with the REQUESTED
+// reference on the locked row (a slug that moved is the 404 of a missing customer) and, for a named note, locks and re-checks the note.
+func (s *Service) lockedNote(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string, note *uuid.UUID) (Customer, NoteRow, error) {
+	seen, _, err := s.decideNote(ctx, tx, actor, ws, ref, note)
 	if err != nil {
-		return seen, err
+		return seen, NoteRow{}, err
 	}
 	if s.afterRead != nil {
 		s.afterRead()
 	}
 	locked, err := s.store.GetForUpdate(ctx, tx, ws, seen.ID.String())
 	if err != nil {
-		return locked, err
+		return locked, NoteRow{}, err
 	}
-	again, err := s.authorizeNoteWrite(ctx, tx, actor, ws, seen.ID.String())
+	again, _, err := s.decideNote(ctx, tx, actor, ws, ref, nil)
 	if err != nil {
-		return again, err
+		return again, NoteRow{}, err
 	}
 	if again.ID != locked.ID {
-		return locked, NotFound()
+		return locked, NoteRow{}, NotFound()
 	}
 	if locked.MergedInto != nil {
-		return locked, Merged()
+		return locked, NoteRow{}, Merged()
 	}
-	return locked, nil
+	if note == nil {
+		return locked, NoteRow{}, nil
+	}
+	n, err := s.store.NoteGet(ctx, tx, ws, locked.ID, *note, true)
+	if err != nil {
+		return locked, n, err
+	}
+	return locked, n, s.canManageNote(ctx, actor, locked.ID, n.AuthorID)
 }
 
 // canManageNote is the grant on one note: customer.note.manage on the customer with the note's author as creator, so own_only matches the author only.

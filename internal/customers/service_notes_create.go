@@ -17,11 +17,8 @@ func (s *Service) CreateNote(ctx context.Context, actor reqctx.Actor, in NoteCre
 		return out, err
 	}
 	err = s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-		c, err := s.lockedNoteCustomer(ctx, tx, actor, ws, in.Ref)
+		c, _, err := s.lockedNote(ctx, tx, actor, ws, in.Ref, nil)
 		if err != nil {
-			return err
-		}
-		if err = s.canManageNote(ctx, actor, c.ID, actor.UserID); err != nil {
 			return err
 		}
 		if err = s.checkMentions(ctx, tx, ws, body.mentions); err != nil {
@@ -37,7 +34,7 @@ func (s *Service) CreateNote(ctx context.Context, actor reqctx.Actor, in NoteCre
 			return err
 		}
 		out = noteView(n)
-		return emitNote(ctx, tx, evNoteAdded, "create", n, n.CreatedAt.UnixMicro(), body.mentions)
+		return emitNote(ctx, tx, evNoteAdded, "create", n, body.mentions)
 	})
 	return out, err
 }

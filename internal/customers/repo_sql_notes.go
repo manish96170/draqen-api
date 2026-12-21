@@ -25,5 +25,6 @@ WHERE n.workspace_id = $1 AND n.customer_id = $2 AND n.id = $3 AND n.deleted_at 
 const (
 	sqlLinkIns = `INSERT INTO customer_projects (id, workspace_id, customer_id, project_id, linked_by_id) VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (workspace_id, customer_id, project_id) DO NOTHING RETURNING created_at`
-	sqlLinkDel = `DELETE FROM customer_projects WHERE workspace_id = $1 AND customer_id = $2 AND project_id = $3 RETURNING 1`
+	sqlLinkCount = `SELECT count(*) FROM customer_projects WHERE workspace_id = $1 AND customer_id = $2`
+	sqlLinkDel   = `DELETE FROM customer_projects WHERE workspace_id = $1 AND customer_id = $2 AND project_id = $3 RETURNING 1`
 )
