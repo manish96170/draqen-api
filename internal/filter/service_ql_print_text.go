@@ -4,6 +4,9 @@ import "strings"
 
 func (pr printer) cmpText(fd Field, op string, v any) (string, bool) {
 	name := fieldName(fd)
+	if verbatimOp(fd, op, v) {
+		return verbatimText(name, op, v)
+	}
 	switch op {
 	case "null":
 		b, ok := v.(bool)
@@ -66,6 +69,9 @@ func textOp(pr printer, fd Field, name, op, s string, v any) (string, bool) {
 	t, ok := textTerms[op]
 	if !ok {
 		return "", false
+	}
+	if fd.CIOnly && (op == "contains" || op == "notContains") {
+		t[1] = ".rcontains:"
 	}
 	return t[0] + name + t[1] + s, true
 }

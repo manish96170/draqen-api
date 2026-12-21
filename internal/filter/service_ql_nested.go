@@ -30,8 +30,7 @@ func (p *parser) nestedBody(sub qscope, open token, fd Field, mod string) *qnode
 	defer func() { p.depth-- }()
 	if p.peek().kind == tRParen {
 		cl := p.next()
-		p.diags = append(p.diags, qdiag(QLEmptyGroup, open.start, cl.end, "empty group").withHint("put a term between ( and )"))
-		return nil
+		return &qnode{kind: kNest, key: fd.Key, quant: mod, card: fd.Cardinality, start: open.start, end: cl.end}
 	}
 	inner := p.closeGroup(open, p.parseOr(sub))
 	if inner == nil {

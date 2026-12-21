@@ -1,8 +1,6 @@
 package filter
 
 import (
-	"encoding/json"
-	"fmt"
 	"testing"
 )
 
@@ -65,59 +63,42 @@ func enumCases() []AST {
 	return out
 }
 
-// Every valid enumerated AST is printable and round-trips, or its canonical form is in knownUnprintable by shape (same key and operator
-// set), which makes the exclusion list provably complete over the enumerated space.
+// Every valid enumerated AST is printable and round-trips.
 func TestQLEnumerationIsCovered(t *testing.T) {
-	known := map[string]bool{}
-	for _, j := range knownUnprintable {
-		var a AST
-		_ = json.Unmarshal([]byte(j), &a)
-		known[shape(a)] = true
-	}
-	valid, printed := 0, 0
+	valid := 0
 	for _, e := range []Entity{EntityIssue, EntityProject, EntityCustomer} {
 		for _, a := range enumCases() {
 			ctx := Ctx{MemberType: "internal", Has: func(string) bool { return true }}
 			if _, probs := Validate(ctx, e, a); len(probs) > 0 {
 				continue
 			}
-			valid++
-			text, err := Print(e, a, PrintOpts{})
-			if err == nil {
-				printed++
-				back := Parse(e, text, ParseOpts{})
-				if len(back.Diagnostics) > 0 || string(Canonical(back.AST)) != string(Canonical(Normalize(a))) {
-					t.Errorf("%s %s: %q does not round trip", e, Canonical(a), text)
-				}
+			if scalarEmpty(e, a) {
 				continue
 			}
-			if !known[shape(a)] {
-				t.Errorf("%s %s: valid, unprintable and not in knownUnprintable (%s)", e, Canonical(a), shape(a))
+			valid++
+			text, err := Print(e, a, PrintOpts{})
+			if err != nil {
+				t.Errorf("%s %s: valid and unprintable", e, Canonical(a))
+				continue
+			}
+			back := Parse(e, text, ParseOpts{})
+			if len(back.Diagnostics) > 0 || string(Canonical(back.AST)) != string(Canonical(Normalize(a))) {
+				t.Errorf("%s %s: %q does not round trip", e, Canonical(a), text)
 			}
 		}
 	}
-	t.Logf("%d valid enumerated ASTs, %d printable", valid, printed)
+	t.Logf("%d valid enumerated ASTs printed", valid)
 }
 
-// shape reduces an AST to its operator skeleton: key kinds are dropped, value cardinalities kept for in/nin.
-func shape(a AST) string {
-	return fmt.Sprint(skel(a))
-}
-
-func skel(v any) any {
-	switch t := v.(type) {
-	case map[string]any:
-		out := map[string]any{}
-		for k, x := range t {
-			if comparatorOps[k] || quantifiers[k] {
-				out[k] = skel(x)
-			} else {
-				out["K"] = skel(x)
+// scalarEmpty reports an empty object on a key that is not a relation: Validate accepts `{"priority":{}}` today although the doc calls it
+// invalid (OPEN, see the PR body); it has no text form and no spelling was confirmed, so the enumeration skips it.
+func scalarEmpty(e Entity, a AST) bool {
+	for k, v := range a {
+		if m, ok := v.(map[string]any); ok && len(m) == 0 {
+			if f, ok := Lookup(e, k); !ok || f.Nested == "" {
+				return true
 			}
 		}
-		return out
-	case []any:
-		return len(t)
 	}
-	return "v"
+	return false
 }

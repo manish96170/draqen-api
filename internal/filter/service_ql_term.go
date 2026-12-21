@@ -2,14 +2,17 @@ package filter
 
 import "strings"
 
-var modifiers = map[string]string{"contains": "contains", "icontains": "containsIgnoreCase", "starts": "startsWith", "ends": "endsWith", "eqi": "eqIgnoreCase"}
+var modifiers = map[string]string{"contains": "contains", "rcontains": "contains", "icontains": "containsIgnoreCase", "starts": "startsWith", "ends": "endsWith", "eqi": "eqIgnoreCase"}
+
+// verbatim modifiers write the comparator of the key itself, with no sugar (F07 8.4.5a); with writes several members of one key object.
+var verbatim = map[string]bool{"eq": true, "neq": true, "in": true, "nin": true}
+
+const withMod = "with"
 
 // term parses one field term, has/no/is term, mention or free text word.
 func (p *parser) term(sc qscope) *qnode {
 	t := p.next()
-	if p.terms++; p.terms > MaxQueryTerms {
-		p.stop = true
-		p.diags = append(p.diags, qdiag(QLTooComplex, t.start, len(p.src), "more than 50 terms", "max", "50"))
+	if p.tooMany(t) {
 		return nil
 	}
 	switch t.kind {
@@ -25,6 +28,16 @@ func (p *parser) term(sc qscope) *qnode {
 	}
 	p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, t.end, "unexpected "+t.s, "token", t.s))
 	return nil
+}
+
+// tooMany counts one term and reports the 50 term limit.
+func (p *parser) tooMany(t token) bool {
+	if p.terms++; p.terms > MaxQueryTerms {
+		p.stop = true
+		p.diags = append(p.diags, qdiag(QLTooComplex, t.start, len(p.src), "more than 50 terms", "max", "50"))
+		return true
+	}
+	return false
 }
 
 // free makes a free text node, or a name:v leaf on entities without the `search` key (projects, customers).
@@ -49,7 +62,7 @@ func (s qscope) resolve(name string) (fd Field, path, mod string, st int) {
 	if i := strings.LastIndex(name, "."); i > 0 {
 		last := strings.ToLower(name[i+1:])
 		_, isMod := modifiers[last]
-		if isMod || quantifiers[last] {
+		if isMod || quantifiers[last] || verbatim[last] || last == withMod {
 			base, mod = name[:i], last
 			if f, st := s.lookup(base); st != lkUnknown {
 				return f, "", mod, st
@@ -94,10 +107,18 @@ func (p *parser) fieldTerm(sc qscope, t token) *qnode {
 		p.skipValues(op)
 		return nil
 	}
-	if nx := p.peek(); op.s == ":" && nx.kind == tLParen && adj(op, nx) {
-		return p.nestedGroup(sc, t, fd, mod)
+	if verbatim[mod] {
+		return p.verbatimTerm(t, op, fd, path, mod)
 	}
-	if path == "" && quantifiers[mod] {
+	if nx := p.peek(); op.s == ":" && nx.kind == tLParen && adj(op, nx) {
+		if mod == withMod && path == "" {
+			return p.withGroup(sc, t, fd)
+		}
+		if mod != withMod {
+			return p.nestedGroup(sc, t, fd, mod)
+		}
+	}
+	if path == "" && (quantifiers[mod] || mod == withMod) {
 		p.diags = append(p.diags, qdiag(QLUnexpectedToken, t.start, op.end, "a quantifier needs a ( ... ) group").withHint(t.s+":( ... )"))
 		p.skipValues(op)
 		return nil

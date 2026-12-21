@@ -12,6 +12,7 @@ const (
 	kOr
 	kNest // a nested filter on a related entity: f:( ... ), f.some:( ... )
 	kFree // free text (FTS)
+	kWith // several members of one key object: f.with:( ... ); kids are kLeaf and kNest nodes of that key
 )
 
 type qnode struct {
@@ -24,8 +25,9 @@ type qnode struct {
 	card       string
 	ops        []string // operators of the compared field: a negation must stay inside them
 	text       string
-	neg        bool // kFree: the term is negated
-	start, end int  // byte span for diagnostics
+	neg        bool   // kFree: the term is negated
+	rest       *qnode // kWith: the terms on fields of the related entity
+	start, end int    // byte span for diagnostics
 }
 
 // mkList joins kids under kind, dropping nil kids; zero kids is nil and one kid is itself.
@@ -75,11 +77,29 @@ func build(n *qnode) AST {
 		}
 		return AST{"search": map[string]any{op: n.text}}
 	case kNest:
-		inner := map[string]any(build(n.kids[0]))
+		inner := map[string]any{}
+		if len(n.kids) > 0 {
+			inner = map[string]any(build(n.kids[0]))
+		}
 		if n.quant == "" {
 			return AST{n.key: inner}
 		}
 		return AST{n.key: map[string]any{n.quant: inner}}
+	case kWith:
+		obj := map[string]any{}
+		for _, k := range n.kids {
+			for _, v := range build(k) {
+				for ik, iv := range v.(map[string]any) {
+					obj[ik] = iv
+				}
+			}
+		}
+		if n.rest != nil {
+			for k, v := range build(n.rest) {
+				obj[k] = v
+			}
+		}
+		return AST{n.key: obj}
 	}
 	cmp := map[string]any{n.op: n.val}
 	if n.path == "" {

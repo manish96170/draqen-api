@@ -32,6 +32,9 @@ func (g negator) neg(n *qnode) *qnode {
 		return &c
 	case kNest:
 		return g.negNest(n)
+	case kWith:
+		*g.diags = append(*g.diags, qdiag(QLNegationUnsupported, n.start, n.end, "a with group cannot be negated").withHint("negate its members one by one"))
+		return nil
 	}
 	return g.negLeaf(n)
 }
@@ -41,21 +44,25 @@ func (g negator) neg(n *qnode) *qnode {
 func (g negator) negNest(n *qnode) *qnode {
 	c := *n
 	q := n.quant
-	if q == "" && n.card == "many" {
+	empty := len(n.kids) == 0
+	if q == "" && n.card == "many" && !empty {
 		q = "some"
 	}
-	switch q {
-	case "some":
+	switch {
+	case q == "some":
 		c.quant = "none"
-	case "none":
+	case q == "none":
 		c.quant = "some"
-	case "every":
+	case empty:
+		*g.diags = append(*g.diags, qdiag(QLNegationUnsupported, n.start, n.end, "this term cannot be negated").withHint("an empty group has no negation"))
+		return nil
+	case q == "every":
 		c.quant = "some"
 		c.kids = []*qnode{g.neg(n.kids[0])}
 	default:
 		c.kids = []*qnode{g.neg(n.kids[0])}
 	}
-	if c.kids[0] == nil {
+	if !empty && c.kids[0] == nil {
 		return nil
 	}
 	return &c

@@ -2,6 +2,7 @@ package filter
 
 import (
 	"math/rand"
+	"strings"
 	"testing"
 )
 
@@ -26,7 +27,7 @@ func TestQLPrintNeverChangesMeaning(t *testing.T) {
 }
 
 func TestQLRoundTripProperty(t *testing.T) {
-	valid := 0
+	valid, overs := 0, 0
 	const n = 6000
 	for seed := int64(1); seed <= n; seed++ {
 		g := qgen{rand.New(rand.NewSource(seed))}
@@ -37,6 +38,10 @@ func TestQLRoundTripProperty(t *testing.T) {
 		valid++
 		text, err := Print(EntityIssue, a, PrintOpts{})
 		if err != nil {
+			if overLimits(a) {
+				overs++
+				continue
+			}
 			t.Fatalf("seed %d: valid document is not printable: %s", seed, Canonical(Normalize(a)))
 		}
 		back := Parse(EntityIssue, text, ParseOpts{})
@@ -47,6 +52,9 @@ func TestQLRoundTripProperty(t *testing.T) {
 		if err != nil || again != text {
 			t.Fatalf("seed %d: P2 broken: %q then %q (%v)", seed, text, again, err)
 		}
+	}
+	if overs > valid/5 {
+		t.Fatalf("%d of %d documents are over the text limits: the generator is too big", overs, valid)
 	}
 	if valid < n/2 {
 		t.Fatalf("only %d of %d generated documents are valid", valid, n)
@@ -91,4 +99,24 @@ func TestQLPrintRefusesWhatCannotRoundTrip(t *testing.T) {
 	if _, err := Print("nope", AST{}, PrintOpts{}); err != ErrNotPrintable {
 		t.Errorf("unknown entity: %v", err)
 	}
+}
+
+// overLimits reports a valid document whose text does not fit F07 8.4.1 (8192 bytes, 50 terms, 6 levels): P1 does not cover it
+// (owner Option A, B89-GRAMP1SIZE1). The unlimited text is parsed back and only a limit diagnostic may remain.
+func overLimits(a AST) bool {
+	pr := printer{bare: false, e: EntityIssue}
+	ts, ok := pr.object(qscope{fields: Registry(EntityIssue), custom: true}, Normalize(a), 0)
+	if !ok {
+		return false
+	}
+	text := strings.Join(ts, " ")
+	if len(text) > MaxQueryLength {
+		return true
+	}
+	for _, d := range Parse(EntityIssue, text, ParseOpts{}).Diagnostics {
+		if d.Code == QLTooComplex || d.Code == QLTooDeep {
+			return true
+		}
+	}
+	return false
 }

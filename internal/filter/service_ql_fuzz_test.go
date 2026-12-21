@@ -14,6 +14,12 @@ func FuzzParse(f *testing.F) {
 	f.Add(`labels.some:(name:a OR name:b) -x`, uint8(1))
 	f.Add(`status:(category:started)`, uint8(1))
 	f.Add(`acme tier:gold`, uint8(2))
+	for _, c := range formCases {
+		f.Add(c.text, uint8(0))
+	}
+	for _, q := range []string{`a.with:(`, `assignee.with:(.in:( .nin:a,b)`, `assignee.with:(.some:(.some:(x)))`, `state.in:(a)`, `state.in:()()`, `assignee.with:(.null:maybe)`, `-assignee.with:(.eq:a .eq:b)`} {
+		f.Add(q, uint8(0))
+	}
 	f.Fuzz(func(t *testing.T, q string, which uint8) {
 		e := []Entity{EntityIssue, EntityProject, EntityCustomer}[int(which)%3]
 		r := parseRaw(e, q, ParseOpts{})

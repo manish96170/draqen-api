@@ -53,7 +53,7 @@ func (g qgen) word() string {
 }
 
 func (g qgen) field(f map[string]any, depth int) {
-	switch g.r.Intn(12) {
+	switch g.r.Intn(16) {
 	case 0:
 		f["priority"] = map[string]any{g.pick("lt", "lte", "gt", "gte", "neq", "eq"): float64(g.r.Intn(5))}
 	case 1:
@@ -79,6 +79,19 @@ func (g qgen) field(f map[string]any, depth int) {
 		f["search"] = map[string]any{g.pick("contains", "notContains"): g.word()}
 	case 10:
 		f["assignee"] = map[string]any{"null": g.r.Intn(2) == 0}
+	case 12:
+		f["priority"] = map[string]any{g.pick("in", "nin"): g.list(func(i int) any { return float64(i) })[:g.r.Intn(2)]}
+	case 13:
+		f["assignee"] = map[string]any{"eq": g.word(), g.pick("some", "none"): map[string]any{"name": map[string]any{"eq": g.word()}}}
+	case 14:
+		f["state"] = map[string]any{g.pick("eq", "neq", "in", "nin"): g.pick("x", "a,b")}
+		if o := f["state"].(map[string]any); o["in"] != nil || o["nin"] != nil {
+			for k := range o {
+				o[k] = []any{o[k], "y"}
+			}
+		}
+	case 15:
+		f["assignee"] = map[string]any{g.pick("some", "none", "every"): map[string]any{}}
 	default:
 		f["team"] = map[string]any{g.pick("eq", "neq"): g.pick("DQ", "WEB")}
 	}

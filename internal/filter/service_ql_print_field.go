@@ -13,12 +13,16 @@ func fieldName(fd Field) string {
 	return fd.Key
 }
 
-// field renders the value object of one registry key. Three shapes print: comparators only, one quantifier, or nested keys only.
+// field renders the value object of one registry key: comparators only, one quantifier, nested keys only, or (several kinds of
+// member) one `f.with:( ... )` term. An empty object on a relation key is `f:()`.
 func (pr printer) field(sc qscope, k string, v any, depth int) ([]string, bool) {
 	fd, st := sc.lookup(k)
 	obj, isObj := v.(map[string]any)
-	if st != lkFound || fd.Key != k || !isObj || len(obj) == 0 {
+	if st != lkFound || fd.Key != k || !isObj {
 		return nil, false
+	}
+	if len(obj) == 0 {
+		return pr.sub(sc, fd, "", obj, depth)
 	}
 	var cmps, quants, nested []string
 	for op := range obj {
@@ -32,6 +36,7 @@ func (pr printer) field(sc qscope, k string, v any, depth int) ([]string, bool) 
 		}
 	}
 	sort.Strings(cmps)
+	sort.Strings(quants)
 	switch {
 	case len(cmps) > 0 && len(quants)+len(nested) == 0:
 		return pr.comparators(fd, cmps, obj)
@@ -43,7 +48,7 @@ func (pr printer) field(sc qscope, k string, v any, depth int) ([]string, bool) 
 		}
 		return pr.sub(sc, fd, "", obj, depth)
 	}
-	return nil, false
+	return pr.with(sc, fd, cmps, quants, obj, depth)
 }
 
 func (pr printer) comparators(fd Field, ops []string, obj map[string]any) ([]string, bool) {
@@ -74,11 +79,11 @@ func (pr printer) quant(sc qscope, fd Field, q string, inner any, depth int) ([]
 
 func (pr printer) sub(sc qscope, fd Field, mod string, m map[string]any, depth int) ([]string, bool) {
 	ns, found := sc.nested(fd.Nested)
-	if !found || len(m) == 0 || depth+1 > MaxQueryNesting {
+	if !found || depth+1 > MaxQueryNesting {
 		return nil, false
 	}
 	ts, ok := pr.object(ns, m, depth+1)
-	if !ok || len(ts) == 0 {
+	if !ok || len(ts) == 0 && len(m) > 0 {
 		return nil, false
 	}
 	return []string{fieldName(fd) + mod + ":(" + strings.Join(ts, " ") + ")"}, true
@@ -119,6 +124,9 @@ func sugarValues(fd Field, path, op string, v any) ([]string, bool) {
 		raw = []any{v}
 	case "in", "nin":
 		raw = asList(v)
+		if len(raw) < 2 {
+			return nil, false
+		}
 	}
 	if len(raw) == 0 || (op == "eqIgnoreCase") != (path == "name") {
 		return nil, false

@@ -108,7 +108,7 @@ func joinIn(eq []qleaf) []qleaf {
 func comparator(op, mod string, tf Field, nameSugar bool) string {
 	switch {
 	case mod != "":
-		if c := modifiers[mod]; c == "contains" && tf.CIOnly {
+		if c := modifiers[mod]; c == "contains" && tf.CIOnly && mod != "rcontains" {
 			return "containsIgnoreCase"
 		} else {
 			return c
