@@ -52,12 +52,12 @@ func clusterBoundary(r []rune, i int) bool {
 // hangulJoins reports whether a and b are one Hangul syllable block (UAX #29 GB6-GB8): L x (L|V|LV|LVT), (LV|V) x (V|T), (LVT|T) x T.
 func hangulJoins(a, b rune) bool {
 	ca, cb := hangulClass(a), hangulClass(b)
-	switch {
-	case ca == hangulL:
+	switch ca {
+	case hangulL:
 		return cb == hangulL || cb == hangulV || cb == hangulLV || cb == hangulLVT
-	case ca == hangulLV || ca == hangulV:
+	case hangulLV, hangulV:
 		return cb == hangulV || cb == hangulT
-	case ca == hangulLVT || ca == hangulT:
+	case hangulLVT, hangulT:
 		return cb == hangulT
 	}
 	return false

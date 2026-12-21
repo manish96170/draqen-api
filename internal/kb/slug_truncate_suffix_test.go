@@ -71,7 +71,7 @@ func TestSlugTruncationNeverSplitsAConjunct(t *testing.T) {
 	if got := kb.TruncateSlug("क्षि", 3); got != "क्ष" {
 		t.Errorf("a first cluster longer than the cap falls back to a prefix: %q", got)
 	}
-	if got := kb.TruncateSlug("कष‍ब"+strings.Repeat("क", 5), 3); strings.HasSuffix(got, "\u200d") {
+	if got := kb.TruncateSlug("कष\u200dब"+strings.Repeat("क", 5), 3); strings.HasSuffix(got, "\u200d") {
 		t.Errorf("ZWJ at the end: %q", got)
 	}
 }
