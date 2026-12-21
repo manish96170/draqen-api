@@ -102,6 +102,8 @@ func (s *Service) UnlinkProject(ctx context.Context, actor reqctx.Actor, ref str
 		if err != nil {
 			return err
 		}
+		// OWNER: contract/customers.yaml lists only customer.edit for unlink. project.read is required here as well, with the identical 404 for an
+		// unreadable and a not-linked project, so an editor cannot probe or remove a link to a project they cannot read (the stricter, no-oracle choice).
 		if _, err = s.store.ProjectVisible(ctx, tx, s.vis, actor, project); err != nil {
 			return err
 		}

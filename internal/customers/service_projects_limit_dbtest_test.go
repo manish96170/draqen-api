@@ -40,3 +40,13 @@ INSERT INTO customer_projects (workspace_id, customer_id, project_id) SELECT ':W
 		t.Fatal(err, len(l.Nodes))
 	}
 }
+
+// R4: links to soft-deleted projects (hidden from the list, not unlinkable) do not count toward the limit.
+func TestSoftDeletedProjectsDoNotCountTowardTheLinkLimit(t *testing.T) {
+	r, c := newNotesRig(t, "linkdel")
+	r.owner(t, `INSERT INTO projects (id, workspace_id, name, slug, status_id, sort_key, deleted_at) SELECT md5(':WS:' || 'dp' || g)::uuid, ':WS:', 'D' || g, 'dp-' || g, gen_random_uuid(), 'k' || g, now() FROM generate_series(1, 500) g;
+INSERT INTO customer_projects (workspace_id, customer_id, project_id) SELECT ':WS:', '`+c.ID().String()+`', id FROM projects`)
+	if _, err := r.svc.LinkProject(r.ctx, r.actor("all"), customers.LinkInput{Ref: c.Slug(), ProjectID: r.project(t, "Live", "")}); err != nil {
+		t.Fatalf("stale links to deleted projects blocked a new link: %v", err)
+	}
+}
