@@ -46,12 +46,12 @@ func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx con
 		return err
 	}
 	ctx = reqctx.WithActor(ctx, actor)
-	return s.db.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
+	return guardError(s.db.WithTx(ctx, db.TxOptions{}, func(ctx context.Context, tx db.Tx) error {
 		if err := s.authz.Require(ctx, actor, AtomManage, authz.Scope{}, false); err != nil {
 			return err
 		}
 		return fn(ctx, tx, ws)
-	})
+	}))
 }
 
 // lock takes the path lock of the category's (workspace, language), then locks the affected set root to leaf in ONE statement (the ancestors

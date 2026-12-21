@@ -11,6 +11,8 @@ import (
 func f13Seed(t *testing.T, e *env) {
 	t.Helper()
 	su := e.conn(t, "postgres", "draqen")
+	// the fixture publishes articles wider than their category on purpose (the public views must hide them): the audience guard triggers are off
+	suLit(t, su, `ALTER TABLE kb_articles DISABLE TRIGGER guard_published_audience; ALTER TABLE kb_categories DISABLE TRIGGER guard_published_audience`, wsA)
 	for _, ws := range []uuid.UUID{wsA, wsB} {
 		suLit(t, su, `INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) VALUES (md5($1 || 'kg')::uuid, $1, 'en', 'article'), (md5($1 || 'kg2')::uuid, $1, 'en', 'article');
 		  INSERT INTO kb_categories (id, workspace_id, slug, language, name, sort_key, path, audience) VALUES (md5($1 || 'kc')::uuid, $1, 'billing', 'en', 'Billing', 'a', 'billing', 'public'), (md5($1 || 'kc2')::uuid, $1, 'secret', 'en', 'Secret', 'b', 'secret', 'internal');
