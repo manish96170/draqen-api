@@ -10,7 +10,7 @@
 -- resp. 'count=<n>'. The services map the first two to 422 kb.audience_exceeds_category.
 -- Triggers (all AFTER ... FOR EACH ROW, SECURITY INVOKER, EXECUTE only through the trigger): articles: INSERT, and UPDATE OF status, audience, category_id, deleted_at when one of them changed, only for a
 -- published row that is not deleted (a restore of a published article is checked; drafts, archived and deleted rows and every body, title or autosave edit are unconstrained and take no lock). Categories:
--- UPDATE OF audience, parent_id, archived_at, deleted_at when one changed (narrowing, reparenting, archiving, deleting), and the language rule on INSERT and UPDATE OF parent_id, language.
+-- UPDATE OF audience, parent_id, archived_at, deleted_at when one changed (narrowing, reparenting, archiving, deleting), and the language rule on INSERT and UPDATE OF parent_id, language (it takes the guard lock too, so a language change and a child insert never both commit).
 -- LOCK PROTOCOL, one rule for every writer of a RULE-4 relevant change: take the workspace guard lock FIRST, then anything else.
 --   1. transaction advisory lock hashtextextended('kbguard:' || workspace_id, 0): one per workspace, shared by category and article writers (the services take it through kb.LockGuard before their
 --      kbcat:<workspace>:<language> lock and before any row lock, only in the paths that can change a guarded value: category audience, move and delete; article update that sets category or audience).
@@ -98,6 +98,7 @@ $f$;
 
 CREATE FUNCTION kb_guard_category_language() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
 BEGIN
+  PERFORM kb_guard_enter(NEW.workspace_id);
   IF EXISTS (SELECT 1 FROM kb_categories k WHERE k.workspace_id = NEW.workspace_id AND ((k.id = NEW.parent_id AND k.language <> NEW.language) OR (k.parent_id = NEW.id AND k.language <> NEW.language))) THEN
     RAISE EXCEPTION 'ck_kb_categories_parent_language: a category and its parent use the same language' USING ERRCODE = '23514', CONSTRAINT = 'ck_kb_categories_parent_language';
   END IF;
