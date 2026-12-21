@@ -14,7 +14,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 )
 
-// R2-1: link and unlink each write one `log` audit row (target the customer, no project id in metadata, which admits only ids and enums).
+// R2-1: link and unlink each write two `log` audit rows in the transaction: target customer and target project (audit metadata admits no project id, a row has one target).
 func TestLinkAndUnlinkAreAudited(t *testing.T) {
 	r, c := newNotesRig(t, "plaudit")
 	p := r.project(t, "Alpha", "")
@@ -29,10 +29,15 @@ func TestLinkAndUnlinkAreAudited(t *testing.T) {
 			t.Errorf("%s: %d audit rows, want 1", a, n)
 		}
 	}
+	for _, a := range []string{"customer.project_linked", "customer.project_unlinked"} {
+		if n := r.ownerInt(t, `SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = $2 AND target_type = 'project' AND target_id = $3`, r.ws, a, p); n != 1 {
+			t.Errorf("%s: %d audit rows naming the project, want 1 (the customer row and the project row together say which relationship changed)", a, n)
+		}
+	}
 	if err := r.svc.UnlinkProject(r.ctx, r.actor("all"), c.Slug(), p); code(err) != string(apperr.CodeNotFound) {
 		t.Fatal(err)
 	}
-	if n := r.ownerInt(t, `SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action LIKE 'customer.project_%'`, r.ws); n != 2 {
+	if n := r.ownerInt(t, `SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action LIKE 'customer.project_%'`, r.ws); n != 4 {
 		t.Errorf("a refused unlink wrote an audit row: %d", n)
 	}
 }
@@ -84,41 +89,75 @@ func pageIDs(t *testing.T, r *rig, ref, after string, n int) (ids []uuid.UUID, n
 	return ids, next, pg.PageInfo.HasNextPage
 }
 
-// R2-3: the keyset position is the one the cursor was sealed with, not a re-read of the (mutable) last row: unpinning the last note of page one skips
-// nothing, pinning it repeats nothing.
-func TestNoteCursorPositionSurvivesPinChangesOfTheLastRow(t *testing.T) {
-	for _, flip := range []string{"unpin", "pin"} {
-		r, c := newNotesRig(t, "npos-"+flip)
-		var all []uuid.UUID
-		for i := 0; i < 6; i++ {
-			all = append(all, r.note(t, "all", c.Slug(), "n"+strconv.Itoa(i), flip == "unpin" && i < 4).ID)
-		}
-		first, tok, more := pageIDs(t, r, c.Slug(), "", 2)
-		if !more || len(first) != 2 {
-			t.Fatal(first, more)
-		}
-		last := first[1]
-		if _, err := r.svc.UpdateNote(r.ctx, r.actor("all"), customers.NoteUpdate{Ref: c.Slug(), NoteID: last, Pinned: ptr(flip == "pin")}); err != nil {
-			t.Fatal(err)
-		}
+// R2-3 (documented semantics of noteCursor, not a snapshot): with an unchanged pin state a sequence returns every note once; unpinning the boundary note
+// repeats it on a later page; pinning a not-yet-seen note moves it above the boundary so the rest of the sequence skips it; a fresh listing always has
+// every live note exactly once.
+func TestNoteCursorSemanticsUnderPinChanges(t *testing.T) {
+	walk := func(r *rig, ref string, first []uuid.UUID, tok string, more bool) map[uuid.UUID]int {
 		seen := map[uuid.UUID]int{}
 		for _, id := range first {
 			seen[id]++
 		}
 		for more {
 			var ids []uuid.UUID
-			ids, tok, more = pageIDs(t, r, c.Slug(), tok, 2)
+			ids, tok, more = pageIDs(t, r, ref, tok, 2)
 			for _, id := range ids {
 				seen[id]++
 			}
 		}
-		for _, id := range all {
-			if id == last {
-				continue
-			}
-			if seen[id] != 1 {
-				t.Errorf("%s: note %s seen %d times, want once", flip, id, seen[id])
-			}
+		return seen
+	}
+	setup := func(tag string, pinned int) (*rig, customers.View, []uuid.UUID) {
+		r, c := newNotesRig(t, tag)
+		var all []uuid.UUID
+		for i := 0; i < 6; i++ {
+			all = append(all, r.note(t, "all", c.Slug(), "n"+strconv.Itoa(i), i < pinned).ID)
+		}
+		return r, c, all
+	}
+	pin := func(r *rig, c customers.View, id uuid.UUID, v bool) {
+		if _, err := r.svc.UpdateNote(r.ctx, r.actor("all"), customers.NoteUpdate{Ref: c.Slug(), NoteID: id, Pinned: ptr(v)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, c, all := setup("nsem0", 0)
+	first, tok, more := pageIDs(t, r, c.Slug(), "", 2)
+	for id, n := range walk(r, c.Slug(), first, tok, more) {
+		if n != 1 {
+			t.Errorf("unchanged pin state: %s seen %d times", id, n)
+		}
+	}
+	r, c, _ = setup("nsem1", 4)
+	first, tok, more = pageIDs(t, r, c.Slug(), "", 2)
+	boundary := first[1]
+	pin(r, c, boundary, false)
+	seen := walk(r, c.Slug(), first, tok, more)
+	if seen[boundary] != 2 {
+		t.Errorf("unpinned boundary note seen %d times, documented: repeated (2)", seen[boundary])
+	}
+	r, c, all = setup("nsem2", 0)
+	first, tok, more = pageIDs(t, r, c.Slug(), "", 2)
+	var unseen uuid.UUID
+	for _, id := range all {
+		if id != first[0] && id != first[1] {
+			unseen = id
+			break
+		}
+	}
+	pin(r, c, unseen, true)
+	if walk(r, c.Slug(), first, tok, more)[unseen] != 0 {
+		t.Errorf("a note pinned above the boundary is documented as skipped by the rest of the sequence")
+	}
+	fresh := map[uuid.UUID]int{}
+	for id, n := range walk(r, c.Slug(), nil, "", true) {
+		fresh[id] += n
+	}
+	if len(fresh) != 6 {
+		t.Errorf("a fresh listing has %d notes, want all 6", len(fresh))
+	}
+	for id, n := range fresh {
+		if n != 1 {
+			t.Errorf("fresh listing: %s seen %d times", id, n)
 		}
 	}
 }

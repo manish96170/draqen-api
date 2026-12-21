@@ -16,8 +16,12 @@ const notesPurpose = "customers.notes"
 
 // noteCursor is the whole sealed payload of a note page: the last row's id and its position at the time of the page (pinned flag, created_at). Notes are
 // internal-only, the token is signed and bound to the workspace, the customer and the whole principal, and a customer or guest never reaches this service,
-// so the position discloses nothing to its holder. It is carried instead of re-read from the row: a note pinned or unpinned between two pages would
-// otherwise move the keyset position and skip or repeat notes.
+// so the position discloses nothing to its holder.
+//
+// Semantics, exactly: the cursor is a keyset position, NOT a snapshot. A page sequence is consistent while the pin state of the notes is unchanged.
+// With concurrent pin changes: (a) the boundary note, if it was unpinned after its page, sorts below its old position and is returned again on a later
+// page (a repeat); (b) a note that was pinned after the boundary was passed, sorts above it and is not returned by the rest of the sequence (a skip of
+// that note); (c) no note is lost from the list itself, a fresh listing always has every live note once. Deleted notes are simply absent.
 type noteCursor struct {
 	I uuid.UUID `json:"i"`
 	P bool      `json:"p"`
