@@ -80,7 +80,7 @@ func TestConflictBodyFollowsTheReadDecision(t *testing.T) {
 			t.Errorf("the 409 body of a non-financial reader has %q: %s", k, cur)
 		}
 	}
-	for _, leak := range []string{"123456", "enterprise"} {
+	for _, leak := range []string{"918273647", "enterprise"} {
 		if contains(string(cur), leak) {
 			t.Errorf("the 409 body leaks %q", leak)
 		}

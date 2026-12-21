@@ -69,13 +69,13 @@ func TestWriteResponsesAreStrippedLikeGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	noFinancial(t, "create response", c)
-	r.owner(t, `UPDATE customers SET arr_cents = 777, currency = 'USD', arr_base_cents = 777, contract_plan = 'topsecret' WHERE slug = 'plain'`)
+	r.owner(t, `UPDATE customers SET arr_cents = 918273645, currency = 'USD', arr_base_cents = 918273645, contract_plan = 'topsecret' WHERE slug = 'plain'`)
 	v, err := r.svc.Update(r.ctx, r.actor("sales"), customers.UpdateInput{Ref: "plain", Status: ptr(customers.StatusChurned)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	noFinancial(t, "patch response", v)
-	if raw := string(mustJSON(t, v)); contains(raw, "777") || contains(raw, "topsecret") {
+	if raw := string(mustJSON(t, v)); contains(raw, "918273645") || contains(raw, "topsecret") {
 		t.Fatalf("the patch response leaks a financial value: %s", raw)
 	}
 	a, err := r.svc.Update(r.ctx, r.actor("admin"), customers.UpdateInput{Ref: "plain", Status: ptr(customers.StatusActive)})

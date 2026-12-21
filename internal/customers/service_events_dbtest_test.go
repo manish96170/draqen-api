@@ -50,11 +50,11 @@ func (r *rig) envelopes(t *testing.T, typ string) (out []envelope, raws []string
 // Events carry the AUTHENTICATED actor (not a system actor), are staff-only and enumerate no customer id, and never carry a financial value.
 func TestCreateAndPatchEmitInternalEventsWithTheActor(t *testing.T) {
 	r := newRig(t, "events", people)
-	c := r.create(t, "admin", customers.CreateInput{Name: "Acme", ARRCents: ptr(int64(987654)), Currency: ptr("USD"), ContractPlan: ptr("secretplan")})
+	c := r.create(t, "admin", customers.CreateInput{Name: "Acme", ARRCents: ptr(int64(918273643)), Currency: ptr("USD"), ContractPlan: ptr("secretplan")})
 	owner := r.user("sales")
 	t2 := r.tier(2)
 	if _, err := r.svc.Update(r.ctx, r.actor("admin"), customers.UpdateInput{Ref: c.Slug(), Owner: customers.Some(&owner), Tier: customers.Some(&t2),
-		ARRCents: customers.Some(ptr(int64(555555))), ContractPlan: customers.Some(ptr("newsecret"))}); err != nil {
+		ARRCents: customers.Some(ptr(int64(918273644))), ContractPlan: customers.Some(ptr("newsecret"))}); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]int{"customer.created": 1, "customer.updated": 1, "customer.tier_changed": 1, "customer.owner_changed": 1, "customer.contract_updated": 1}
@@ -71,7 +71,7 @@ func TestCreateAndPatchEmitInternalEventsWithTheActor(t *testing.T) {
 		if e.Actor.ID != r.user("admin").String() || e.Actor.Type != "user" {
 			t.Errorf("%s: actor %+v, want the authenticated user", typ, e.Actor)
 		}
-		for _, leak := range []string{"987654", "555555", "secretplan", "newsecret", "contract_plan\":", "arr_cents\":"} {
+		for _, leak := range []string{"918273643", "918273644", "secretplan", "newsecret", "contract_plan\":", "arr_cents\":"} {
 			if strings.Contains(raws[0], leak) {
 				t.Errorf("%s: the envelope carries %q: %s", typ, leak, raws[0])
 			}
