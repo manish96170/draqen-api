@@ -51,7 +51,7 @@ func TestGuardRejectsAWorkspaceChange(t *testing.T) {
 	}{{`UPDATE kb_categories SET workspace_id = gen_random_uuid() WHERE id = $1`, f.pub.ID}, {`UPDATE kb_articles SET workspace_id = gen_random_uuid() WHERE id = $1`, a.ID}} {
 		err := l.try(l.owner, q.sql, q.id)
 		var pg *pgconn.PgError
-		if !errors.As(err, &pg) || !(pg.Code == "42501" || pg.Code == "23514" && pg.ConstraintName == "ck_kb_workspace_immutable") {
+		if !errors.As(err, &pg) || (pg.Code != "42501" && (pg.Code != "23514" || pg.ConstraintName != "ck_kb_workspace_immutable")) {
 			t.Fatalf("a workspace move must be refused, got %v", err)
 		}
 	}
