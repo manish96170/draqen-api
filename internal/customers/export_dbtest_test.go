@@ -16,3 +16,6 @@ func BindForTest(a reqctx.Actor, ws uuid.UUID, q ListQuery, financial bool) []by
 
 // SetAfterRead installs the seam between the scope read and the lock of an update.
 func (s *Service) SetAfterRead(f func()) { s.afterRead = f }
+
+// ActorKeyForTest is the principal part of the cursor binding of a non-financial list.
+func ActorKeyForTest(a reqctx.Actor) string { return actorKey(a, false) }

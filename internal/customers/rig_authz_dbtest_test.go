@@ -63,7 +63,7 @@ func realAuth(ws uuid.UUID, personas map[string][]authz.Cell) (authz.Authorizer,
 		l.roles[uuid.NewSHA1(uuid.NameSpaceOID, []byte("role/"+u.String()))] = cells
 		l.users[u] = tag
 	}
-	return authz.New(authz.Deps{Snapshots: l, Entitlements: &testkit.Entitlements{Keys: map[string]bool{"customers": true}}, Settings: &testkit.Settings{},
+	return authz.New(authz.Deps{Snapshots: l, Entitlements: &testkit.Entitlements{Keys: map[string]bool{"customers": true, "core": true}}, Settings: &testkit.Settings{},
 		Clock: clock.System(), Registry: permcat.Registry{}, Errors: authzerr.Renderer{}, Auditor: &testkit.AuditSink{}}), l
 }
 
