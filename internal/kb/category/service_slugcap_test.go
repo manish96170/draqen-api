@@ -3,7 +3,6 @@ package category_test
 import (
 	"strings"
 	"testing"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/manish96170/draqen-api/internal/kb/category"
@@ -59,10 +58,10 @@ func TestGeneratedSlugTruncatesGraphemeSafelyAtSixty(t *testing.T) {
 	}
 }
 
-func TestGeneratedSlugCutInsideAWordEndsOnABaseLetter(t *testing.T) {
+func TestGeneratedSlugCutInsideAWordEndsOnAWholeCluster(t *testing.T) {
 	for _, name := range []string{strings.Repeat("क्षि", 40), strings.Repeat("ก็", 80)} {
 		g := []rune(category.GeneratedSlug(name))
-		if len(g) > 60 || unicode.IsMark(g[len(g)-1]) {
+		if len(g) > 60 || g[len(g)-1] == '\u094d' {
 			t.Errorf("%q: %q", name, string(g))
 		}
 	}

@@ -46,7 +46,7 @@ func SlugifyCap(title string, max int) string {
 	s := NormalizeSlug(trimDashes(b.String()))
 	s = TruncateSlug(s, max)
 	if s == "" {
-		return DefaultSlug
+		return TruncateSlug(DefaultSlug, max)
 	}
 	return s
 }
@@ -54,9 +54,10 @@ func SlugifyCap(title string, max int) string {
 func trimDashes(s string) string { return strings.Trim(s, "-") }
 
 // TruncateSlug cuts the NFC slug s to at most max code points without a new dependency and without splitting a grapheme: it cuts at the last
-// hyphen before the limit (a hyphen is never inside a grapheme); a single word longer than the limit is cut at a code point, and the
-// combining marks (Mn, Mc, Me) and joiners left at the end are dropped, together with the base letter when the next code point is a mark that
-// would be left without it. The URL-encoded length is not capped. The result has no trailing hyphen.
+// hyphen before the limit (a hyphen is never inside a grapheme); a single word longer than the limit is cut at the last cluster boundary
+// within the limit. A boundary is never before a combining mark or joiner and never right after a virama (any code point with combining class 9,
+// so a Devanagari conjunct such as "क्षि" stays whole); when even the first cluster is longer than max (a tiny cap), the cut is the longest prefix that does not end in a virama or joiner.
+// The URL-encoded length is not capped. The result has no trailing hyphen.
 func TruncateSlug(s string, max int) string {
 	r := []rune(s)
 	if max < 1 || len(r) <= max {
@@ -68,28 +69,31 @@ func TruncateSlug(s string, max int) string {
 	if i := lastDash(r[:max]); i > 0 {
 		return trimDashes(string(r[:i]))
 	}
-	end := max
-	if isExtender(r[end]) {
-		end--
+	for end := max; end > 0; end-- {
+		if clusterBoundary(r, end) {
+			return trimDashes(string(r[:end]))
+		}
 	}
-	end = dropExtenders(r, end)
-	if end == 0 {
-		end = dropExtenders(r, max)
+	end := max
+	for end > 1 && (isExtender(r[end-1]) && !unicode.IsMark(r[end-1]) || isVirama(r[end-1]) || isJoiner(r[end-1])) {
+		end--
 	}
 	return trimDashes(string(r[:end]))
 }
 
-func dropExtenders(r []rune, end int) int {
-	for end > 0 && isExtender(r[end-1]) {
-		end--
-	}
-	return end
+// clusterBoundary reports whether a cut before r[i] (0 < i < len(r)) leaves whole clusters on both sides.
+func clusterBoundary(r []rune, i int) bool {
+	return i >= len(r) || !isExtender(r[i]) && !isVirama(r[i-1]) && !isJoiner(r[i-1])
 }
 
-// isExtender reports a code point that cannot end a slug or start one: a combining mark or a zero-width joiner.
+func isVirama(r rune) bool { return norm.NFC.PropertiesString(string(r)).CCC() == 9 }
+
+// isExtender reports a code point that cannot start a cluster: a combining mark or a zero-width joiner or non-joiner.
 func isExtender(r rune) bool {
-	return unicode.IsMark(r) || r == '\u200d' || r == '\u200c'
+	return unicode.IsMark(r) || isJoiner(r)
 }
+
+func isJoiner(r rune) bool { return r == '\u200d' || r == '\u200c' }
 
 func lastDash(r []rune) int {
 	for i := len(r) - 1; i >= 0; i-- {
@@ -138,7 +142,7 @@ func IsReservedCategorySlug(slug string, depth int) bool {
 func WithSuffix(base string, n int) (string, bool) { return WithSuffixCap(base, n, MaxSlugLen) }
 
 // WithSuffixCap is WithSuffix for a slug type with its own cap (characters): the BASE is cut on a rune boundary so that base and suffix never
-// exceed max (the category cap is 60, the article cap MaxSlugLen).
+// exceed max (the category cap is 60, the article cap MaxSlugLen). When the suffix leaves no room for a non-empty stem the result is the empty string with ok false: the caller refuses, it never gets a slug over the cap.
 func WithSuffixCap(base string, n, max int) (string, bool) {
 	if !ValidSlug(base) {
 		return "", false
@@ -147,8 +151,12 @@ func WithSuffixCap(base string, n, max int) (string, bool) {
 		return base, true
 	}
 	suf := "-" + strconv.Itoa(n)
-	out := TruncateSlug(base, max-len(suf)) + suf
-	return out, ValidSlug(out)
+	stem := TruncateSlug(base, max-len(suf))
+	if max-len(suf) < 1 || stem == "" {
+		return "", false
+	}
+	out := stem + suf
+	return out, utf8.RuneCountInString(out) <= max && ValidSlug(out)
 }
 
 // ValidPath reports whether p is a category path: 1..MaxCategoryDepth valid slug segments joined by `/`.

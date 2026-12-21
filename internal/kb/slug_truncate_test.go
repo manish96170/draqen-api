@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/manish96170/draqen-api/internal/kb"
@@ -16,7 +15,8 @@ func endsClean(s string) bool {
 		return false
 	}
 	r, _ := utf8.DecodeLastRuneInString(s)
-	return !unicode.IsMark(r) && r != '\u200d' && r != '\u200c'
+	// a cut ends on a whole cluster: a trailing vowel sign or accent that belongs to its base is fine, a dangling virama or joiner is not
+	return r != '\u200d' && r != '\u200c' && r != '\u094d'
 }
 
 // wholeWordEnd: the last word of got is a complete word of full (a word may legitimately end in a vowel sign); otherwise the cut is inside a
@@ -157,6 +157,88 @@ func TestSlugifyNeverEmptyAfterTruncation(t *testing.T) {
 			got := kb.SlugifyCap(in, max)
 			if got == "" || (got != kb.DefaultSlug && !endsClean(got)) {
 				t.Errorf("%q max %d: %q", in, max, got)
+			}
+		}
+	}
+}
+
+func TestSlugTruncationNeverSplitsAConjunct(t *testing.T) {
+	word := strings.Repeat("क्षि", 40)
+	for _, max := range []int{80, 60, 79, 78, 59, 58, 7, 5, 4} {
+		got := kb.TruncateSlug(word, max)
+		if n := utf8.RuneCountInString(got); n == 0 || n > max || (max >= 4 && n%4 != 0) {
+			t.Errorf("max %d: %d code points %q splits a conjunct", max, n, got)
+		}
+		if strings.HasSuffix(got, "\u094d") {
+			t.Errorf("max %d ends in a virama", max)
+		}
+		for _, n := range []int{2, 10} {
+			if s, ok := kb.WithSuffixCap(got, n, max); ok {
+				stem := strings.TrimSuffix(s, "-"+strconv.Itoa(n))
+				if c := utf8.RuneCountInString(stem); c == 0 || (max >= 8 && c%4 != 0) || utf8.RuneCountInString(s) > max {
+					t.Errorf("max %d n %d: %q", max, n, s)
+				}
+			}
+		}
+	}
+	if got := kb.TruncateSlug(word, 80); utf8.RuneCountInString(got) != 80 {
+		t.Errorf("an exact cluster boundary keeps all 80: %d", utf8.RuneCountInString(got))
+	}
+	if got := kb.TruncateSlug("क्षि", 3); got != "क्ष" {
+		t.Errorf("a first cluster longer than the cap falls back to a prefix: %q", got)
+	}
+	if got := kb.TruncateSlug("कष‍ब"+strings.Repeat("क", 5), 3); strings.HasSuffix(got, "\u200d") {
+		t.Errorf("ZWJ at the end: %q", got)
+	}
+}
+
+func TestWithSuffixCapNeverExceedsTheCap(t *testing.T) {
+	if got, ok := kb.WithSuffixCap("a", 2, 2); ok || got != "" {
+		t.Errorf("a suffix that leaves no stem is refused with (\"\", false): %q %v", got, ok)
+	}
+	if got, ok := kb.WithSuffixCap("abc", 2, 3); !ok || got != "a-2" {
+		t.Errorf("got %q %v", got, ok)
+	}
+	if got, ok := kb.WithSuffixCap("abc", 100, 3); ok || got != "" {
+		t.Errorf("got %q %v", got, ok)
+	}
+	for _, base := range []string{"a", "abc", "字字字字", "क्षि"} {
+		for max := 1; max <= 8; max++ {
+			for _, n := range []int{2, 9, 10} {
+				if got, ok := kb.WithSuffixCap(base, n, max); ok && (utf8.RuneCountInString(got) > max || !kb.ValidSlug(got)) {
+					t.Errorf("%q n %d max %d: %q", base, n, max, got)
+				}
+			}
+		}
+	}
+	if _, ok := kb.NextFreePathCap("p/a", func(string) bool { return true }, 5, 2); ok {
+		t.Error("NextFreePathCap must report false, not an over-cap path")
+	}
+}
+
+func TestSlugifyFallbackHonoursTheCap(t *testing.T) {
+	for _, in := range []string{"", "---", "!!!"} {
+		for max, want := range map[int]string{80: "untitled", 8: "untitled", 3: "unt", 1: "u"} {
+			if got := kb.SlugifyCap(in, max); got != want {
+				t.Errorf("%q max %d: %q want %q", in, max, got, want)
+			}
+		}
+	}
+}
+
+func TestArabicSuffixAfterTruncation(t *testing.T) {
+	title := "كَيْفِيَّةُ إِعَادَةِ تَعْيِينِ كَلِمَةِ الْمُرُورِ الْخَاصَّةِ بِحِسَابِكَ فِي الْمِنَصَّةِ الْجَدِيدَةِ خُطْوَةً بِخُطْوَةٍ"
+	for _, max := range []int{80, 60} {
+		base := kb.SlugifyCap(title, max)
+		for _, n := range []int{2, 3, 10} {
+			got, ok := kb.WithSuffixCap(base, n, max)
+			suf := "-" + strconv.Itoa(n)
+			if !ok || !strings.HasSuffix(got, suf) || utf8.RuneCountInString(got) > max || !kb.ValidSlug(got) {
+				t.Fatalf("max %d n %d: %q ok=%v", max, n, got, ok)
+			}
+			stem := strings.TrimSuffix(got, suf)
+			if stem == "" || strings.HasSuffix(stem, "-") || !wholeWordEnd(stem, kb.SlugifyCap(title, 1000)) && !endsClean(stem) {
+				t.Fatalf("stem %q", stem)
 			}
 		}
 	}
