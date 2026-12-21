@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/kb"
+	"github.com/manish96170/draqen-api/internal/kb/article"
 )
 
 // guardHeld reports whether some transaction holds the workspace guard lock (the probe takes and drops the session form of the same key).
@@ -141,6 +142,24 @@ func TestGuardUnrelatedEditsTakeNoWorkspaceLock(t *testing.T) {
 		t.Fatal("an audience change must take the workspace lock")
 	}
 	if err := l.try(edit, `COMMIT`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A service update that supplies the audience and the category it already has changes no guarded value: it must not wait behind a guarded writer.
+func TestGuardUnchangedAudienceAndCategoryUpdatesTakeNoWorkspaceLock(t *testing.T) {
+	l, f := newGuardFixture(t, "lock-unchanged")
+	a := l.published(t, kb.AudienceCustomers, f.cust)
+	holder := l.begun(t, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "kbguard:"+l.ws.String())
+	done := make(chan error, 1)
+	go func() {
+		_, err := l.r.svc.Update(l.r.ctx, internal(l.ws), article.UpdateInput{ID: a.ID, ExpectedVersion: 1, Title: ptr("same"), Audience: ptr(kb.AudienceCustomers), Category: article.Some(&f.cust.ID)})
+		done <- err
+	}()
+	if err := finished(t, done, "the unchanged update"); err != nil {
+		t.Fatalf("an update that changes no guarded value waited for or failed on the guard: %v", err)
+	}
+	if err := l.try(holder, `COMMIT`); err != nil {
 		t.Fatal(err)
 	}
 }

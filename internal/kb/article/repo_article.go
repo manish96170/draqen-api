@@ -33,7 +33,7 @@ func (PgStore) Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (
 }
 
 func (PgStore) PeekArticle(ctx context.Context, q db.Querier, ws, id uuid.UUID) (p Peek, err error) {
-	err = q.QueryRow(ctx, sqlPeek, ws, id).Scan(&p.CategoryID, &p.Language)
+	err = q.QueryRow(ctx, sqlPeek, ws, id).Scan(&p.CategoryID, &p.Language, &p.Audience)
 	return p, missing(err)
 }
 

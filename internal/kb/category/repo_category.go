@@ -45,6 +45,11 @@ func (PgStore) Peek(ctx context.Context, q db.Querier, ws, id uuid.UUID) (l stri
 	return l, missing(err)
 }
 
+func (PgStore) PeekAudience(ctx context.Context, q db.Querier, ws, id uuid.UUID) (a kb.Audience, err error) {
+	err = q.QueryRow(ctx, sqlPeekAudience, ws, id).Scan(&a)
+	return a, missing(err)
+}
+
 func (PgStore) LockPaths(ctx context.Context, q db.Querier, ws uuid.UUID, language string) error {
 	_, err := q.Exec(ctx, sqlLock, "kbcat:"+ws.String()+":"+language)
 	return err

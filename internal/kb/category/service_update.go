@@ -26,7 +26,11 @@ func (s *Service) Update(ctx context.Context, actor reqctx.Actor, in UpdateInput
 }
 
 func (s *Service) update(ctx context.Context, tx db.Tx, ws uuid.UUID, in UpdateInput) (kb.Category, error) {
-	old, err := s.lock(ctx, tx, ws, in.ID, in.Audience != nil, nil)
+	guarded, err := s.audienceChanges(ctx, tx, ws, in)
+	if err != nil {
+		return kb.Category{}, err
+	}
+	old, err := s.lock(ctx, tx, ws, in.ID, guarded, nil)
 	if err != nil {
 		return old, err
 	}
@@ -105,4 +109,18 @@ func (s *Service) checkNarrowing(ctx context.Context, tx db.Tx, old kb.Category,
 		return AudienceNarrower(n)
 	}
 	return nil
+}
+
+// audienceChanges decides whether the update takes the workspace guard lock: only a supplied audience that differs from the one read without a lock.
+// The read is not race-safe on its own: when a concurrent writer changes the audience after it, the guard trigger still try-locks the guard and
+// answers 40001 (a whole-transaction retry) instead of letting two guarded writes overlap.
+func (s *Service) audienceChanges(ctx context.Context, tx db.Tx, ws uuid.UUID, in UpdateInput) (bool, error) {
+	if in.Audience == nil {
+		return false, nil
+	}
+	cur, err := s.store.PeekAudience(ctx, tx, ws, in.ID)
+	if err != nil {
+		return false, err
+	}
+	return cur != *in.Audience, nil
 }

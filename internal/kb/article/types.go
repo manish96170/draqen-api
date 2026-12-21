@@ -112,4 +112,5 @@ type ChainNode struct {
 type Peek struct {
 	CategoryID *uuid.UUID
 	Language   string
+	Audience   kb.Audience
 }

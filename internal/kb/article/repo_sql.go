@@ -19,7 +19,7 @@ const (
 	sqlDefaultLanguage = `SELECT coalesce((SELECT r.default_language FROM workspace_regional r WHERE r.workspace_id = $1), 'en')`
 	sqlTier            = `SELECT cu.tier_id FROM customers cu WHERE cu.workspace_id = $1 AND cu.id = $2`
 	sqlLock            = `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`
-	sqlPeek            = `SELECT a.category_id, a.language FROM kb_articles a WHERE a.workspace_id = $1 AND a.id = $2`
+	sqlPeek            = `SELECT a.category_id, a.language, a.audience FROM kb_articles a WHERE a.workspace_id = $1 AND a.id = $2`
 	sqlGetLock         = `SELECT ` + headCols + headFrom + ` WHERE a.workspace_id = $1 AND a.id = $2 FOR UPDATE OF a`
 	sqlDraft           = `SELECT ` + draftCols + ` FROM kb_article_versions d WHERE d.workspace_id = $1 AND d.id = $2`
 )
