@@ -88,10 +88,10 @@ func (s *Service) view(ctx context.Context, q db.Querier, actor reqctx.Actor, c 
 	return Project(c, ok, base), nil
 }
 
-// mayAny is the cheap deny of a write: an actor whose plan for atom is deny-all gets 403 before any row is read, so the 404 of a missing id never
-// tells a no-grant actor which ids exist.
-func (s *Service) mayAny(ctx context.Context, actor reqctx.Actor, atom string) error {
-	p, err := s.authz.Plan(ctx, actor, atom)
+// mayManageNotes is the cheap deny of a note write: no customer.note.manage grant at all is 403 before any row is read, so the 404 of a missing id
+// never tells a no-grant actor which ids exist.
+func (s *Service) mayManageNotes(ctx context.Context, actor reqctx.Actor) error {
+	p, err := s.authz.Plan(ctx, actor, AtomNoteManage)
 	if err != nil {
 		return err
 	}

@@ -13,7 +13,7 @@ import (
 // authorizeNoteWrite is the decision of a note write on the customer named by ref: the actor needs some customer.note.manage grant (else 403 before any
 // row is read), the customer must be readable (the identical 404 for missing, deleted and out of scope; 403 without customer.read). It takes no lock.
 func (s *Service) authorizeNoteWrite(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string) (Customer, error) {
-	if err := s.mayAny(ctx, actor, AtomNoteManage); err != nil {
+	if err := s.mayManageNotes(ctx, actor); err != nil {
 		return Customer{}, err
 	}
 	row, err := s.store.Lookup(ctx, tx, ws, ref)

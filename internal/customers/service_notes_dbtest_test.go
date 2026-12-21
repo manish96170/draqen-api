@@ -155,4 +155,3 @@ func TestPinnedFirstAndAtMostFive(t *testing.T) {
 		}
 	}
 }
-
