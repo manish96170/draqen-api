@@ -47,3 +47,22 @@ func TestCollisionSuffixesStayWithinTheCategoryCap(t *testing.T) {
 		}
 	}
 }
+
+func TestGeneratedSlugTruncatesGraphemeSafelyAtSixty(t *testing.T) {
+	for _, name := range []string{strings.Repeat("क्षि", 40), strings.Repeat("हिन्दी भाषा ", 15), strings.Repeat("ก็", 80), strings.Repeat("كلمة المرور ", 12)} {
+		g := category.GeneratedSlug(name)
+		r := []rune(g)
+		if len(r) == 0 || len(r) > 60 || g[len(g)-1] == '-' || !category.ValidExplicitSlug(g) {
+			t.Errorf("%q: %q", name, g)
+		}
+	}
+}
+
+func TestGeneratedSlugCutInsideAWordEndsOnAWholeCluster(t *testing.T) {
+	for _, name := range []string{strings.Repeat("क्षि", 40), strings.Repeat("ก็", 80)} {
+		g := []rune(category.GeneratedSlug(name))
+		if len(g) > 60 || g[len(g)-1] == '\u094d' {
+			t.Errorf("%q: %q", name, string(g))
+		}
+	}
+}

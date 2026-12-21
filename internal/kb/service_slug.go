@@ -27,7 +27,10 @@ func NormalizeSlug(s string) string { return norm.NFC.String(s) }
 // run of spaces or hyphens becomes one hyphen, EVERY OTHER character is dropped without a hyphen ("a!b" is "ab", a zero-width character inside a
 // word leaves no break), hyphens at the ends are trimmed and the result is cut at MaxSlugLen CHARACTERS on a hyphen boundary when it can be. A
 // title without any letter or digit gives DefaultSlug. Slugify is pure and idempotent. The length unit (characters) is the contract's maxLength; the unit for native scripts is an owner item.
-func Slugify(title string) string {
+func Slugify(title string) string { return SlugifyCap(title, MaxSlugLen) }
+
+// SlugifyCap is Slugify with its own cap in code points (the category cap is 60); see TruncateSlug for how the cut is made.
+func SlugifyCap(title string, max int) string {
 	var b strings.Builder
 	dash := true
 	for _, r := range NormalizeSlug(strings.ToLower(title)) {
@@ -41,42 +44,15 @@ func Slugify(title string) string {
 		}
 	}
 	s := NormalizeSlug(trimDashes(b.String()))
-	if utf8.RuneCountInString(s) > MaxSlugLen {
-		s = cutAtDash(s, MaxSlugLen)
-	}
+	s = TruncateSlug(s, max)
 	if s == "" {
-		return DefaultSlug
+		return TruncateSlug(DefaultSlug, max)
 	}
 	return s
 }
 
 func trimDashes(s string) string { return strings.Trim(s, "-") }
 
-// cutAtDash cuts s to at most n characters (runes, never inside a character), preferring a hyphen boundary in the second half.
-func cutAtDash(s string, n int) string {
-	r := []rune(s)
-	if len(r) <= n {
-		return trimDashes(s)
-	}
-	cut := r[:n]
-	if r[n] != '-' {
-		if i := lastDash(cut); i >= n/2 {
-			cut = cut[:i]
-		}
-	}
-	return trimDashes(string(cut))
-}
-
-func lastDash(r []rune) int {
-	for i := len(r) - 1; i >= 0; i-- {
-		if r[i] == '-' {
-			return i
-		}
-	}
-	return -1
-}
-
-// ValidSlug reports whether s is a stored slug: NFC, lower case, Unicode letters, digits, marks and hyphens, 1..MaxSlugLen characters, no
 // leading, trailing or double hyphen, and no combining mark at the start or after a hyphen (a mark belongs to the letter before it).
 func ValidSlug(s string) bool {
 	if s == "" || utf8.RuneCountInString(s) > MaxSlugLen || s[0] == '-' || s[len(s)-1] == '-' || strings.Contains(s, "--") || !utf8.ValidString(s) {
@@ -114,7 +90,7 @@ func IsReservedCategorySlug(slug string, depth int) bool {
 func WithSuffix(base string, n int) (string, bool) { return WithSuffixCap(base, n, MaxSlugLen) }
 
 // WithSuffixCap is WithSuffix for a slug type with its own cap (characters): the BASE is cut on a rune boundary so that base and suffix never
-// exceed max (the category cap is 60, the article cap MaxSlugLen).
+// exceed max (the category cap is 60, the article cap MaxSlugLen). When the suffix leaves no room for a non-empty stem the result is the empty string with ok false: the caller refuses, it never gets a slug over the cap.
 func WithSuffixCap(base string, n, max int) (string, bool) {
 	if !ValidSlug(base) {
 		return "", false
@@ -123,8 +99,12 @@ func WithSuffixCap(base string, n, max int) (string, bool) {
 		return base, true
 	}
 	suf := "-" + strconv.Itoa(n)
-	out := cutAtDash(base, max-len(suf)) + suf
-	return out, ValidSlug(out)
+	stem := TruncateSlug(base, max-len(suf))
+	if max-len(suf) < 1 || stem == "" {
+		return "", false
+	}
+	out := stem + suf
+	return out, utf8.RuneCountInString(out) <= max && ValidSlug(out)
 }
 
 // ValidPath reports whether p is a category path: 1..MaxCategoryDepth valid slug segments joined by `/`.
