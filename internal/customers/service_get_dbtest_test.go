@@ -13,7 +13,7 @@ import (
 )
 
 func fin() customers.CreateInput {
-	return customers.CreateInput{Name: "Rich", ARRCents: ptr(int64(123456)), Currency: ptr("USD"), ContractPlan: ptr("enterprise"),
+	return customers.CreateInput{Name: "Rich", ARRCents: ptr(int64(918273647)), Currency: ptr("USD"), ContractPlan: ptr("enterprise"),
 		ContractStart: ptr("2026-01-01"), ContractEnd: ptr("2026-12-31")}
 }
 
@@ -48,7 +48,7 @@ func TestGetStripsFinancialKeysFromTheSerializedJSON(t *testing.T) {
 			t.Errorf("%s: Financial() is true", tag)
 		}
 		raw, _ := json.Marshal(v)
-		for _, leak := range []string{"123456", "enterprise", "2026-12-31", `"USD"`} {
+		for _, leak := range []string{"918273647", "enterprise", "2026-12-31", `"USD"`} {
 			if contains(string(raw), leak) {
 				t.Errorf("%s: the stripped JSON contains %q: %s", tag, leak, raw)
 			}

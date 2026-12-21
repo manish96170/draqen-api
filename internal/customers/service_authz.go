@@ -87,3 +87,16 @@ func (s *Service) view(ctx context.Context, q db.Querier, actor reqctx.Actor, c 
 	}
 	return Project(c, ok, base), nil
 }
+
+// mayManageNotes is the cheap deny of a note write: no customer.note.manage grant at all is 403 before any row is read, so the 404 of a missing id
+// never tells a no-grant actor which ids exist.
+func (s *Service) mayManageNotes(ctx context.Context, actor reqctx.Actor) error {
+	p, err := s.authz.Plan(ctx, actor, AtomNoteManage)
+	if err != nil {
+		return err
+	}
+	if _, deny := p.Trivial(); deny {
+		return forbidden()
+	}
+	return nil
+}

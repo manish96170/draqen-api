@@ -26,6 +26,8 @@ type GetQuery struct{ Ref string }
 
 // Store is the customers table access. Every call runs on the querier of a tenant transaction the caller opened; ws is named in every statement.
 type Store interface {
+	NoteStore
+	ProjectStore
 	DefaultTier(ctx context.Context, q db.Querier, ws uuid.UUID) (*uuid.UUID, error)
 	TierUsable(ctx context.Context, q db.Querier, ws, tier uuid.UUID) (bool, error)
 	OwnerInternal(ctx context.Context, q db.Querier, ws, user uuid.UUID) (bool, error)
