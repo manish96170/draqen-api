@@ -34,7 +34,7 @@ func Validate(ctx Ctx, e Entity, ast AST) (Normalized, []Problem) {
 	}
 	b, err := json.Marshal(ast)
 	if err != nil {
-		return Normalized{}, []Problem{{Path: "filter", Code: CodeBadShape, Message: "not a JSON document"}}
+		return Normalized{}, []Problem{{Path: "filter", Code: CodeInvalid, Message: "not a JSON document"}}
 	}
 	if len(b) > MaxBytes {
 		return Normalized{}, []Problem{{Path: "filter", Code: CodeTooLarge, Message: fmt.Sprintf("larger than %d bytes", MaxBytes)}}
@@ -84,7 +84,7 @@ func (w *walker) combinator(sc scope, k string, v any, path string, depth, rel i
 	p := path + "." + k
 	arr, ok := v.([]any)
 	if !ok {
-		w.add(p, CodeBadShape, "%s takes an array of filters", k)
+		w.add(p, CodeInvalid, "%s takes an array of filters", k)
 		return
 	}
 	if len(arr) > MaxCombinatorSize {
@@ -98,7 +98,7 @@ func (w *walker) combinator(sc scope, k string, v any, path string, depth, rel i
 		ep := fmt.Sprintf("%s[%d]", p, i)
 		m, ok := el.(map[string]any)
 		if !ok {
-			w.add(ep, CodeBadShape, "a filter is an object")
+			w.add(ep, CodeInvalid, "a filter is an object")
 			continue
 		}
 		w.filter(sc, m, ep, depth+1, rel)

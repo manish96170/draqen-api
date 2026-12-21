@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// F12-U01 (R-F12-3, R-F12-4): collab_tickets_used is UNLOGGED, tenantless, without RLS and reachable by no runtime role; collab_chunks is UNLOGGED, has ENABLE and FORCE row level security with
+// F12-U01 (R-F12-3, R-F12-4): collab_tickets_used is UNLOGGED, tenantless, without RLS, with no table-level privilege and no DELETE for any role but its purge function's owner, and a column grant (jti, expires_at) for draqen_app only (B61-COLLAB1); collab_chunks is UNLOGGED, has ENABLE and FORCE row level security with
 // ws_isolation, a composite cascade foreign key to documents, the expiry index and no UPDATE for draqen_app.
 func TestF12U01CollabTables(t *testing.T) {
 	e := setup(t)
@@ -33,10 +33,14 @@ func TestF12U01CollabTables(t *testing.T) {
 	if n := column(t, e, `SELECT 'x' FROM pg_attribute WHERE attrelid = 'collab_tickets_used'::regclass AND attname = 'workspace_id' AND NOT attisdropped`); len(n) != 0 {
 		t.Errorf("collab_tickets_used has a workspace_id")
 	}
-	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
-		if n := column(t, e, `SELECT 'x' WHERE has_table_privilege($1, 'collab_tickets_used', 'SELECT,INSERT,UPDATE,DELETE')
-		  OR has_table_privilege($1, 'collab_tickets_used', 'SELECT') OR has_table_privilege($1, 'collab_tickets_used', 'INSERT') OR has_table_privilege($1, 'collab_tickets_used', 'UPDATE') OR has_table_privilege($1, 'collab_tickets_used', 'DELETE')`, r); len(n) != 0 {
-			t.Errorf("%s holds a privilege on collab_tickets_used", r)
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
+		if n := column(t, e, `SELECT 'x' WHERE has_table_privilege($1, 'collab_tickets_used', 'UPDATE') OR has_table_privilege($1, 'collab_tickets_used', 'DELETE') OR has_table_privilege($1, 'collab_tickets_used', 'TRUNCATE')`, r); len(n) != 0 {
+			t.Errorf("%s holds UPDATE, DELETE or TRUNCATE on collab_tickets_used", r)
+		}
+	}
+	for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"} {
+		if n := column(t, e, `SELECT 'x' WHERE has_table_privilege($1, 'collab_tickets_used', 'SELECT') OR has_table_privilege($1, 'collab_tickets_used', 'INSERT')`, r); len(n) != 0 {
+			t.Errorf("%s holds a table-level SELECT or INSERT on collab_tickets_used", r)
 		}
 	}
 
@@ -110,13 +114,13 @@ func f12ChunkBehaviour(t *testing.T, e *env) {
 	}(), "23503")
 }
 
-// F12-U01 (R-F12-3): the single-use guard works on its primary key.
+// F12-U01 (R-F12-3, B61-COLLAB1): the single-use guard works on its primary key, as draqen_app.
 func TestF12U01TicketReplay(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
-	su := e.conn(t, "postgres", "draqen")
+	app := e.conn(t, "draqen_app", "draqen")
 	ins := func() int64 {
-		tag, err := su.Exec(ctx, `INSERT INTO collab_tickets_used (jti, expires_at) VALUES ('j1', now() + interval '30 seconds') ON CONFLICT DO NOTHING`)
+		tag, err := app.Exec(ctx, `INSERT INTO collab_tickets_used (jti, expires_at) VALUES ('j1', now() + interval '30 seconds') ON CONFLICT DO NOTHING`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -128,11 +132,20 @@ func TestF12U01TicketReplay(t *testing.T) {
 }
 
 func init() {
+	roles := []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance", "draqen_definer"}
 	for _, tb := range []string{"collab_tickets_used", "collab_chunks"} {
-		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_definer"} {
+		for _, r := range roles {
 			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
-				allowed := tb == "collab_chunks" && r == "draqen_app" && priv != "UPDATE"
+				allowed := tb == "collab_chunks" && r == "draqen_app" && priv != "UPDATE" || tb == "collab_tickets_used" && r == "draqen_definer" && priv == "DELETE"
 				matrix = append(matrix, want{role: r, rel: tb, priv: priv, allowed: allowed})
+			}
+		}
+	}
+	for _, r := range roles {
+		for _, col := range []string{"jti", "expires_at"} {
+			for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
+				allowed := r == "draqen_app" && priv != "UPDATE" || r == "draqen_definer" && priv == "SELECT" && col == "expires_at"
+				matrix = append(matrix, want{role: r, rel: "collab_tickets_used", col: col, priv: priv, allowed: allowed})
 			}
 		}
 	}

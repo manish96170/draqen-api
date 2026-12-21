@@ -54,7 +54,7 @@ func TestEMFLevels(t *testing.T) {
 		lvl         Level
 		name        string
 		wantEmitted bool
-	}{{Minimal, "requests", false}, {Minimal, "rls_violation_total", true}, {Minimal, "outbox_lag_seconds", true}, {Standard, "requests", true},
+	}{{Minimal, "requests", false}, {Minimal, "rls_violation_total", true}, {Minimal, "http_p95_ms", false}, {Minimal, "outbox_lag_seconds", true}, {Standard, "requests", true},
 		{Level(7), "requests", false}, {Level(-3), "requests", false}} {
 		m, b := newEMF(tc.lvl)
 		m.Count(context.Background(), tc.name, 1)

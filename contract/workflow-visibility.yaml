@@ -1,0 +1,57 @@
+# Owner feature: F06 (F06-08). The status visibility operations of F06 section 4.5, split out of workflow.yaml because that fragment is marked
+# x-draqen-stability: designed as a whole (no handler yet) and the routes generator reads the marker per file. These two operations have
+# handlers (internal/workflow/http), so they live in a fragment without the marker. Merge module name is the file name; x-module: workflow
+# keeps the generated routes in module workflow.
+openapi: 3.1.0
+info: {title: Draqen workflow status visibility (F06), version: 1.0.0}
+servers: [{url: /v1}]
+tags: [{name: statuses}]
+paths:
+  /statuses/{id}/visibility:
+    parameters: [{$ref: '#/components/parameters/StatusId'}]
+    get:
+      tags: [statuses]
+      operationId: getStatusVisibility
+      x-permissions: [workflow.read]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters: [{name: team_id, in: query, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+    put:
+      tags: [statuses]
+      operationId: putStatusVisibility
+      x-permissions: [workflow.status.visibility.manage]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: workflow_custom
+      x-cost: { base: 5 }
+      requestBody: {required: true, content: {application/json: {example: {team_id: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, hidden_for: [{subject_type: member_type, member_type: customer}]}, schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+components:
+  parameters:
+    StatusId: {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b90, schema: {type: string, format: uuid}}
+  schemas:
+    StatusVisibility:
+      type: object
+      required: [team_id, hidden_for]
+      properties:
+        team_id: {type: string, format: uuid}
+        hidden_for:
+          type: array
+          items:
+            type: object
+            required: [subject_type]
+            properties:
+              subject_type: {type: string, enum: [everyone, role, group, member_type]}
+              role_id: {type: string, format: uuid}
+              group_id: {type: string, format: uuid}
+              member_type: {type: string, enum: [internal, customer, guest]}

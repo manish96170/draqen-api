@@ -67,6 +67,12 @@ func init() {
 			}
 		}
 		matrix = append(matrix, want{role: "draqen_rollup", rel: t, priv: "DELETE", allowed: planningRollup[t]})
+		for _, priv := range []string{"SELECT", "INSERT", "UPDATE"} {
+			for _, c := range cols[t] {
+				matrix = append(matrix, want{"draqen_instance", t, priv, c, false})
+			}
+		}
+		matrix = append(matrix, want{role: "draqen_instance", rel: t, priv: "DELETE", allowed: false})
 		d := planningDefiner[t]
 		for i, priv := range []string{"SELECT", "UPDATE"} {
 			for _, c := range cols[t] {
@@ -83,7 +89,7 @@ func init() {
 	// the views: analytics_health for draqen_app, the two public views for draqen_public; nobody else
 	views := map[string]string{"analytics_health": "draqen_app", "kb_public_categories": "draqen_public", "kb_public_articles": "draqen_public"}
 	for v, reader := range views {
-		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup"} {
+		for _, r := range []string{"draqen_app", "draqen_worker", "draqen_system", "draqen_authn", "draqen_public", "draqen_reporting", "draqen_rollup", "draqen_instance"} {
 			matrix = append(matrix, want{role: r, rel: v, priv: "SELECT", allowed: r == reader})
 			matrix = append(matrix, want{role: r, rel: v, priv: "INSERT"})
 		}

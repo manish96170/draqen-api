@@ -108,6 +108,7 @@
 /db/migrations/billing/ @manish96170
 /internal/instance/ @manish96170   # F25, lane A
 /db/migrations/instance/ @manish96170
+/internal/entitlements/ @manish96170   # F25, lane A
 /internal/usage/ @manish96170   # F25, lane A
 /db/migrations/usage/ @manish96170
 /internal/licensing/ @manish96170   # F25, lane A
@@ -160,6 +161,8 @@
 /contract/notifications-realtime.yaml @manish96170
 /contract/ops.yaml @manish96170
 /contract/planning-cycles-releases.yaml @manish96170
+/contract/planning-versions.yaml @manish96170
+/contract/planning-cycles.yaml @manish96170
 /contract/platform.yaml @manish96170
 /contract/projects.yaml @manish96170
 /contract/rules.yaml @manish96170
@@ -171,6 +174,7 @@
 /contract/views-search.yaml @manish96170
 /contract/webhooks-apikeys-oauth.yaml @manish96170
 /contract/workflow.yaml @manish96170
+/contract/workflow-lifecycle.yaml @manish96170
 /contract/openapi*.yaml @manish96170
 /contract/breaking-allow.yaml @manish96170
 

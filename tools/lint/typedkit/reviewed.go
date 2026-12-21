@@ -15,7 +15,7 @@ import (
 // and function name). Remove a row as soon as a real init caller exists.
 var ReviewedStartup = map[string]Reviewed{
 	"internal/platform/apperr.RegisterConstraint": {"doc: call it from package init; no caller until the adapters register their constraints", "F00", "2027-03-31"},
-	"internal/platform/obs.SetTracerProvider":     {"bootstrap installs the provider; no caller until the bootstrap main exists", "F00", "2027-03-31"},
+	"internal/platform/obs.Init":                  {"called from every main (F27 8.1) once the binaries wire it; no caller until then (replaces the SetTracerProvider row)", "F27", "2027-03-31"},
 }
 
 // Reviewed is one ReviewedStartup row: why it is accepted, who owns burning it down, and the last day (YYYY-MM-DD) it may stay.

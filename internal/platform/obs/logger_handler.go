@@ -27,12 +27,13 @@ func (a *coreHolder) load() *Core {
 // levelHandler applies the live level (INFO and above at Minimal and Standard, DEBUG at Full), stamps the record time from the clock,
 // sanitizes every caller attribute and group (the trusted request fields are already on inner) and appends the live request cost.
 type levelHandler struct {
-	inner  slog.Handler
-	level  func() Level
-	clk    clock.Clock
-	cost   *reqctx.Cost
-	pre    []slog.Attr
-	groups []string
+	inner    slog.Handler
+	level    func() Level
+	clk      clock.Clock
+	cost     *reqctx.Cost
+	pre      []slog.Attr
+	preStack []slog.Attr
+	groups   []string
 }
 
 func (h *levelHandler) min() slog.Level {
@@ -60,11 +61,17 @@ func (h *levelHandler) Handle(ctx context.Context, r slog.Record) error {
 	}
 	nr := slog.NewRecord(t, r.Level, RedactString(r.Message), r.PC)
 	nr.AddAttrs(h.pre...)
-	var at []slog.Attr
-	r.Attrs(func(a slog.Attr) bool {
-		at = append(at, sanitizeAttr(a, len(h.groups) == 0)...)
-		return true
-	})
+	var raw []slog.Attr
+	r.Attrs(func(a slog.Attr) bool { raw = append(raw, a); return true })
+	rest, stk := splitStack(raw)
+	stk = keepLastStack(stk)
+	if r.Level >= slog.LevelError && len(stk) == 0 {
+		nr.AddAttrs(h.preStack...)
+	}
+	at := sanitizeAttrs(rest, len(h.groups) == 0)
+	if r.Level >= slog.LevelError {
+		at = append(at, sanitizeAttrs(stk, len(h.groups) == 0)...)
+	}
 	nr.AddAttrs(nestGroups(h.groups, at)...)
 	if h.cost != nil {
 		nr.AddAttrs(slog.Float64("cost", h.cost.Total()))
@@ -74,7 +81,11 @@ func (h *levelHandler) Handle(ctx context.Context, r slog.Record) error {
 
 func (h *levelHandler) WithAttrs(a []slog.Attr) slog.Handler {
 	n := *h
-	n.pre = append(append([]slog.Attr(nil), h.pre...), nestGroups(h.groups, sanitizeAttrs(a, len(h.groups) == 0))...)
+	rest, stk := splitStack(a)
+	n.pre = append(append([]slog.Attr(nil), h.pre...), nestGroups(h.groups, sanitizeAttrs(rest, len(h.groups) == 0))...)
+	if stk = keepLastStack(stk); len(stk) > 0 {
+		n.preStack = nestGroups(h.groups, sanitizeAttrs(stk, len(h.groups) == 0))
+	}
 	return &n
 }
 

@@ -1,5 +1,3173 @@
-# Placeholder. Owner feature: F10. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F10 (F10-U-F10-02). Pasted from features/F10-projects-roadmap.md section 4, see PASTE-LOG/projects.md for the adaptations and the open questions for the owner.
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml. The public share renderer GET /v1/share/{token} is not part of this file.
+# x-draqen-stability: designed means no handler exists yet: the routes generator checks the extensions but emits no routes (see tools/gen/routes).
 openapi: 3.1.0
-info: {title: draqen projects (placeholder), version: 0.0.0}
-paths: {}
+x-draqen-stability: designed
+info:
+  title: Draqen projects and roadmap
+  version: 1.0.0
+  description: 'Projects, milestones, updates, dependencies, resources, members, subscribers, project labels, project templates, the burn-up graph
+    and the roadmap with its share links and export (F10). Project {id} path parameters accept a uuid or a slug. Guest and link access is only
+    through GET /v1/share/{token}, which is not in this fragment. Feature codes (problem+json code): dependency_cycle, slug_taken, name_taken,
+    template_invalid, share_expiry_too_long, customer_not_found, milestone_has_other_project, status_locked.'
+servers:
+- url: /v1
+tags:
+- name: projects
+- name: roadmap
+paths:
+  /projects:
+    get:
+      tags:
+      - projects
+      operationId: listProjects
+      summary: List projects
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 0
+        per_item: 1
+        item_param: first
+      parameters:
+      - $ref: common.yaml#/components/parameters/First
+      - $ref: common.yaml#/components/parameters/After
+      - name: order_by
+        in: query
+        schema:
+          type: string
+          enum:
+          - created_at
+          - updated_at
+          - manual
+          - priority
+          - target_date
+          default: manual
+      - name: filter
+        in: query
+        description: url-encoded JSON filter AST (ref 12 section 5); project fields id name slug status health priority lead members teams labels
+          start_date target_date started_at completed_at created_at updated_at progress_pct milestones dependencies custom_fields.<key>
+        schema:
+          type: string
+          maxLength: 8192
+      - $ref: common.yaml#/components/parameters/IncludeArchived
+      - $ref: common.yaml#/components/parameters/Count
+      - name: include
+        in: query
+        description: 'comma list: teams,labels,latest_update,milestones'
+        schema:
+          type: string
+          maxLength: 255
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectPage'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: createProject
+      summary: Create project
+      x-permissions:
+      - project.create
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      description: 'Also requires projects_adv when template_id is set (checked by the handler). Scope: workspace, or any given team (project.create).'
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreate'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: getProject
+      summary: Get project
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    patch:
+      tags:
+      - projects
+      operationId: updateProject
+      summary: Update project
+      x-permissions:
+      - project.edit
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      description: 'Permission in the doc: project.edit (own_only). A lead change also requires project.member.manage (checked by the handler).
+        Carries expected_version (409 on a stale version) and the via meta.'
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectPatch'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: deleteProject
+      summary: Delete project
+      x-permissions:
+      - project.delete
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: soft deleted
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/archive:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    post:
+      tags:
+      - projects
+      operationId: archiveProject
+      summary: Archive project
+      x-permissions:
+      - project.archive
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/unarchive:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    post:
+      tags:
+      - projects
+      operationId: unarchiveProject
+      summary: Unarchive project
+      x-permissions:
+      - project.archive
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/restore:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    post:
+      tags:
+      - projects
+      operationId: restoreProject
+      summary: Restore project
+      x-permissions:
+      - project.delete
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/graph:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: getProjectGraph
+      summary: Get project graph
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 5
+      description: Cost 5.
+      parameters:
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: unit
+        in: query
+        schema:
+          type: string
+          enum:
+          - count
+          - estimate
+          default: count
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Graph'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/milestones:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: listMilestones
+      summary: List milestones
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Milestone'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: createMilestone
+      summary: Create milestone
+      x-permissions:
+      - milestone.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MilestoneWrite'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/milestones/{milestone_id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    - name: milestone_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      tags:
+      - projects
+      operationId: updateMilestone
+      summary: Update milestone
+      x-permissions:
+      - milestone.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MilestoneWrite'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Milestone'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: deleteMilestone
+      summary: Delete milestone
+      x-permissions:
+      - milestone.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/updates:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: listProjectUpdates
+      summary: List project updates
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      parameters:
+      - $ref: common.yaml#/components/parameters/First
+      - $ref: common.yaml#/components/parameters/After
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpdatePage'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: postProjectUpdate
+      summary: Post project update
+      x-permissions:
+      - project.update.post
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCreate'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectUpdate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/updates/{update_id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    - name: update_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      tags:
+      - projects
+      operationId: editProjectUpdate
+      summary: Edit project update
+      x-permissions:
+      - project.update.post
+      - project.update.manage
+      x-permissions-mode: any
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      description: 'Own update: project.update.post (own_only). Others: project.update.manage. Read as ANY of the two (own | broader).'
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEdit'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectUpdate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: deleteProjectUpdate
+      summary: Delete project update
+      x-permissions:
+      - project.update.post
+      - project.update.manage
+      x-permissions-mode: any
+      x-entitlement: core
+      x-cost:
+        base: 1
+      description: 'Own update: project.update.post (own_only). Others: project.update.manage. Read as ANY of the two (own | broader).'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/dependencies:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: listProjectDependencies
+      summary: List project dependencies
+      x-permissions:
+      - project.read
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Dependency'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: addProjectDependency
+      summary: Add project dependency
+      x-permissions:
+      - project.dependency.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DependencyCreate'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dependency'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/dependencies/{dependency_id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    - name: dependency_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      tags:
+      - projects
+      operationId: updateProjectDependency
+      summary: Update project dependency
+      x-permissions:
+      - project.dependency.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                anchor_blocker:
+                  $ref: '#/components/schemas/Anchor'
+                anchor_blocked:
+                  $ref: '#/components/schemas/Anchor'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dependency'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: removeProjectDependency
+      summary: Remove project dependency
+      x-permissions:
+      - project.dependency.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/resources:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: listProjectResources
+      summary: List project resources
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Resource'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: addProjectResource
+      summary: Add project resource
+      x-permissions:
+      - project.resource.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResourceCreate'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/resources/{resource_id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    - name: resource_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      tags:
+      - projects
+      operationId: updateProjectResource
+      summary: Update project resource
+      x-permissions:
+      - project.resource.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                position:
+                  $ref: '#/components/schemas/Position'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resource'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: removeProjectResource
+      summary: Remove project resource
+      x-permissions:
+      - project.resource.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/members:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    get:
+      tags:
+      - projects
+      operationId: listProjectMembers
+      summary: List project members
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectMember'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: addProjectMember
+      summary: Add project member
+      x-permissions:
+      - project.member.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - user_id
+              properties:
+                user_id:
+                  type: string
+                  format: uuid
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/members/{user_id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    - name: user_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      tags:
+      - projects
+      operationId: removeProjectMember
+      summary: Remove project member
+      x-permissions:
+      - project.member.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /projects/{id}/subscribers/{user_id}:
+    parameters:
+    - $ref: '#/components/parameters/ProjectIdOrSlug'
+    - name: user_id
+      in: path
+      required: true
+      description: uuid or "me"
+      schema:
+        type: string
+    put:
+      tags:
+      - projects
+      operationId: subscribeProject
+      summary: Subscribe project
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      description: 'Self (user_id me): project.read. Another user: also project.subscriber.manage (checked by the handler).'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: unsubscribeProject
+      summary: Unsubscribe project
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      description: 'Self (user_id me): project.read. Another user: also project.subscriber.manage (checked by the handler).'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /project-labels:
+    get:
+      tags:
+      - projects
+      operationId: listProjectLabels
+      summary: List project labels
+      x-permissions:
+      - project.read
+      x-entitlement: core
+      x-cost:
+        base: 1
+      parameters:
+      - $ref: common.yaml#/components/parameters/IncludeArchived
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectLabel'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: createProjectLabel
+      summary: Create project label
+      x-permissions:
+      - project.label.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectLabelWrite'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectLabel'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /project-labels/{label_id}:
+    parameters:
+    - name: label_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      tags:
+      - projects
+      operationId: updateProjectLabel
+      summary: Update project label
+      x-permissions:
+      - project.label.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectLabelWrite'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectLabel'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: deleteProjectLabel
+      summary: Delete project label
+      x-permissions:
+      - project.label.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      parameters:
+      - name: merge_into
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /project-templates:
+    get:
+      tags:
+      - projects
+      operationId: listProjectTemplates
+      summary: List project templates
+      x-permissions:
+      - project.read
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      parameters:
+      - name: team_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectTemplate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - projects
+      operationId: createProjectTemplate
+      summary: Create project template
+      x-permissions:
+      - project.template.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectTemplateWrite'
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTemplate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /project-templates/from-project/{project_id}:
+    parameters:
+    - name: project_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      tags:
+      - projects
+      operationId: createTemplateFromProject
+      summary: Create template from project
+      x-permissions:
+      - project.template.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                team_id:
+                  type:
+                  - string
+                  - 'null'
+                  format: uuid
+                include_issues:
+                  type: boolean
+                  default: false
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTemplate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /project-templates/{template_id}:
+    parameters:
+    - name: template_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    patch:
+      tags:
+      - projects
+      operationId: updateProjectTemplate
+      summary: Update project template
+      x-permissions:
+      - project.template.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      x-idempotent: true
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectTemplateWrite'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTemplate'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    delete:
+      tags:
+      - projects
+      operationId: deleteProjectTemplate
+      summary: Delete project template
+      x-permissions:
+      - project.template.manage
+      x-entitlement: projects_adv
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /roadmap:
+    get:
+      tags:
+      - roadmap
+      operationId: getRoadmap
+      summary: Get roadmap
+      x-permissions:
+      - roadmap.read
+      x-entitlement: roadmap
+      x-cost:
+        base: 5
+        per_item: 1
+        item_param: first
+      description: 'Cost: min(items, 250) + 5.'
+      parameters:
+      - name: from
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      - name: filter
+        in: query
+        description: url-encoded filter AST (teams, lead, labels, status, priority, health, custom_fields)
+        schema:
+          type: string
+          maxLength: 8192
+      - name: group_by
+        in: query
+        schema:
+          type: string
+          enum:
+          - none
+          - team
+          - lead
+          - status
+          - health
+          - priority
+          default: none
+      - name: include
+        in: query
+        description: 'comma list: dependencies,milestones'
+        schema:
+          type: string
+          default: dependencies,milestones
+          maxLength: 255
+      - $ref: common.yaml#/components/parameters/First
+      - $ref: common.yaml#/components/parameters/After
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Roadmap'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /roadmap/shares:
+    get:
+      tags:
+      - roadmap
+      operationId: listRoadmapShares
+      summary: List roadmap shares
+      x-permissions:
+      - roadmap.share.manage
+      x-entitlement: roadmap
+      x-cost:
+        base: 1
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RoadmapShare'
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+    post:
+      tags:
+      - roadmap
+      operationId: createRoadmapShare
+      summary: Create roadmap share
+      x-permissions:
+      - roadmap.share.manage
+      x-entitlement: roadmap
+      x-cost:
+        base: 1
+      x-audit: security
+      x-idempotent: true
+      description: Also requires the share_links entitlement (checked by the handler); the token is shown once.
+      parameters:
+      - $ref: common.yaml#/components/parameters/IdempotencyKey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoadmapShareCreate'
+      responses:
+        '201':
+          description: created; token is returned once
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadmapShareCreated'
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+      x-mints-secret: true
+      x-reveal-once: true
+      x-write-envelope: bare
+  /roadmap/shares/{share_id}:
+    parameters:
+    - name: share_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    delete:
+      tags:
+      - roadmap
+      operationId: revokeRoadmapShare
+      summary: Revoke roadmap share
+      x-permissions:
+      - roadmap.share.manage
+      x-entitlement: core
+      x-cost:
+        base: 1
+      x-audit: security
+      responses:
+        '200':
+          description: revoked
+          content:
+            application/json:
+              schema:
+                $ref: common.yaml#/components/schemas/MutationResult
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '404':
+          $ref: common.yaml#/components/responses/NotFound
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+  /roadmap/exports:
+    post:
+      tags:
+      - roadmap
+      operationId: exportRoadmap
+      summary: Export roadmap
+      x-permissions:
+      - roadmap.export
+      x-entitlement: roadmap
+      x-cost:
+        base: 50
+      x-idempotent: false
+      description: csv answers 200 with the body; png answers 204 after authorisation and audit (the client renders the image). Cost 50.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoadmapExport'
+      responses:
+        '200':
+          description: csv body
+          content:
+            text/csv:
+              schema:
+                type: string
+        '204':
+          description: png authorised and audited; client renders the image
+        '400':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '401':
+          $ref: common.yaml#/components/responses/Unauthorized
+        '402':
+          $ref: common.yaml#/components/responses/EntitlementRequired
+        '403':
+          $ref: common.yaml#/components/responses/Forbidden
+        '409':
+          $ref: common.yaml#/components/responses/Conflict
+        '422':
+          $ref: common.yaml#/components/responses/ValidationFailed
+        '429':
+          $ref: common.yaml#/components/responses/RateLimited
+components:
+  parameters:
+    ProjectIdOrSlug:
+      name: id
+      in: path
+      required: true
+      description: uuid or slug
+      schema:
+        type: string
+  schemas:
+    ProjectRichText:
+      type: object
+      required:
+      - json
+      - text
+      properties:
+        json:
+          type: object
+          additionalProperties: true
+          maxProperties: 16
+          description: editor document root; total size is bounded by the request body limit
+        text:
+          type: string
+          maxLength: 200000
+    Position:
+      type: object
+      description: exactly one of after_id or before_id, or first/last true
+      properties:
+        after_id:
+          type: string
+          format: uuid
+        before_id:
+          type: string
+          format: uuid
+        first:
+          type: boolean
+        last:
+          type: boolean
+    ProjectStatus:
+      type: string
+      enum:
+      - backlog
+      - planned
+      - started
+      - completed
+      - canceled
+      description: category of the project status (batch 27); the object form is {id, name, category}
+    ProjectHealth:
+      type: string
+      enum:
+      - on_track
+      - at_risk
+      - off_track
+    Anchor:
+      type: string
+      enum:
+      - start
+      - end
+    Counts:
+      type: object
+      required:
+      - scope_count
+      - started_count
+      - completed_count
+      - canceled_count
+      - scope_estimate
+      - completed_estimate
+      - progress_pct
+      properties:
+        scope_count:
+          type: integer
+        started_count:
+          type: integer
+        completed_count:
+          type: integer
+        canceled_count:
+          type: integer
+        scope_estimate:
+          type: number
+        completed_estimate:
+          type: number
+        progress_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+        scope_changed_since_start:
+          type: integer
+        hidden_count:
+          type:
+          - integer
+          - 'null'
+          description: restricted issues not visible to the viewer; null for customer/guest/link and when unavailable
+    ProjectRef:
+      type: object
+      required:
+      - id
+      - slug
+      - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        color:
+          type:
+          - string
+          - 'null'
+        icon:
+          type:
+          - string
+          - 'null'
+    Project:
+      type: object
+      required:
+      - id
+      - slug
+      - name
+      - status
+      - priority
+      - visibility
+      - version
+      - created_at
+      - updated_at
+      - counts
+      - team_ids
+      - label_ids
+      - custom_fields
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+          pattern: ^[a-z0-9-]{3,80}$
+          maxLength: 80
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        description:
+          oneOf:
+          - $ref: '#/components/schemas/ProjectRichText'
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        health:
+          oneOf:
+          - $ref: '#/components/schemas/ProjectHealth'
+          - type: 'null'
+        health_source:
+          type: string
+          enum:
+          - manual
+          - auto_suggested
+        suggested_health:
+          oneOf:
+          - $ref: '#/components/schemas/ProjectHealth'
+          - type: 'null'
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 4
+        lead_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        start_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        target_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        started_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        canceled_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        archived_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        icon:
+          type:
+          - string
+          - 'null'
+        color:
+          type:
+          - string
+          - 'null'
+        sort_key:
+          type: string
+        template_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        visibility:
+          type: string
+          enum:
+          - internal
+          - customer_visible
+        progress_basis:
+          type:
+          - string
+          - 'null'
+          enum:
+          - issue_count
+          - estimate
+          - null
+        counts:
+          $ref: '#/components/schemas/Counts'
+        team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        primary_team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        label_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        member_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        custom_fields:
+          type: object
+          additionalProperties: true
+        latest_update:
+          oneOf:
+          - $ref: '#/components/schemas/ProjectUpdate'
+          - type: 'null'
+        favorited:
+          type: boolean
+        origin:
+          type: object
+          additionalProperties: true
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+    ProjectPage:
+      type: object
+      required:
+      - nodes
+      - page_info
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        page_info:
+          $ref: common.yaml#/components/schemas/PageInfo
+        total_count:
+          type:
+          - integer
+          - 'null'
+          description: Only with count=true.
+    ProjectCreate:
+      type: object
+      required:
+      - name
+      - team_ids
+      additionalProperties: false
+      maxProperties: 64
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: ^[a-z0-9-]{3,80}$
+          maxLength: 80
+        summary:
+          type: string
+          maxLength: 255
+        description:
+          $ref: '#/components/schemas/ProjectRichText'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 4
+        lead_id:
+          type: string
+          format: uuid
+        start_date:
+          type: string
+          format: date
+        target_date:
+          type: string
+          format: date
+        team_ids:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        primary_team_id:
+          type: string
+          format: uuid
+        label_ids:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        member_ids:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            format: uuid
+        visibility:
+          type: string
+          enum:
+          - internal
+          - customer_visible
+        icon:
+          type: string
+          maxLength: 255
+        color:
+          type: string
+          maxLength: 255
+        progress_basis:
+          type: string
+          enum:
+          - issue_count
+          - estimate
+        custom_fields:
+          type: object
+          additionalProperties: true
+          maxProperties: 64
+        template_id:
+          type: string
+          format: uuid
+        template_overrides:
+          type: object
+          properties:
+            skip_issues:
+              type: boolean
+            skip_documents:
+              type: boolean
+            skip_reminder:
+              type: boolean
+    ProjectPatch:
+      type: object
+      additionalProperties: false
+      maxProperties: 64
+      properties:
+        expected_version:
+          type: integer
+        via:
+          type: string
+          enum:
+          - form
+          - roadmap_drag
+          default: form
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          pattern: ^[a-z0-9-]{3,80}$
+          maxLength: 80
+        summary:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        description:
+          oneOf:
+          - $ref: '#/components/schemas/ProjectRichText'
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        health:
+          $ref: '#/components/schemas/ProjectHealth'
+        priority:
+          type: integer
+          minimum: 0
+          maximum: 4
+        lead_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        start_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        target_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        team_ids:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+        primary_team_id:
+          type: string
+          format: uuid
+        label_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+        visibility:
+          type: string
+          enum:
+          - internal
+          - customer_visible
+        icon:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        color:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        progress_basis:
+          type:
+          - string
+          - 'null'
+          enum:
+          - issue_count
+          - estimate
+          - null
+        custom_fields:
+          type: object
+          description: partial map key -> value; null value clears
+          additionalProperties: true
+          maxProperties: 64
+        position:
+          $ref: '#/components/schemas/Position'
+    Milestone:
+      type: object
+      required:
+      - id
+      - project_id
+      - name
+      - sort_key
+      - counts
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        target_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        sort_key:
+          type: string
+        counts:
+          $ref: '#/components/schemas/Counts'
+        completed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    MilestoneWrite:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        target_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        position:
+          $ref: '#/components/schemas/Position'
+    UpdateCreate:
+      type: object
+      required:
+      - health
+      - body
+      additionalProperties: false
+      maxProperties: 64
+      properties:
+        health:
+          $ref: '#/components/schemas/ProjectHealth'
+        body:
+          $ref: '#/components/schemas/ProjectRichText'
+        mention_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
+    UpdateEdit:
+      type: object
+      properties:
+        expected_version:
+          type: integer
+        body:
+          $ref: '#/components/schemas/ProjectRichText'
+        health:
+          $ref: '#/components/schemas/ProjectHealth'
+    ProjectUpdate:
+      type: object
+      required:
+      - id
+      - project_id
+      - author_id
+      - health
+      - body
+      - created_at
+      - is_system
+      properties:
+        id:
+          type: string
+          format: uuid
+        project_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        health:
+          $ref: '#/components/schemas/ProjectHealth'
+        body:
+          $ref: '#/components/schemas/ProjectRichText'
+        scope_snapshot:
+          type: object
+          additionalProperties: true
+        is_system:
+          type: boolean
+        edited_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    UpdatePage:
+      type: object
+      required:
+      - nodes
+      - page_info
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectUpdate'
+        page_info:
+          $ref: common.yaml#/components/schemas/PageInfo
+    DependencyCreate:
+      type: object
+      required:
+      - other_project_id
+      - type
+      properties:
+        other_project_id:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+          - blocks
+          - blocked_by
+          description: relative to the path project
+        anchor_blocker:
+          $ref: '#/components/schemas/Anchor'
+        anchor_blocked:
+          $ref: '#/components/schemas/Anchor'
+    Dependency:
+      type: object
+      required:
+      - id
+      - blocker_project_id
+      - blocked_project_id
+      - anchor_blocker
+      - anchor_blocked
+      - date_conflict
+      properties:
+        id:
+          type: string
+          format: uuid
+        blocker_project_id:
+          type: string
+          format: uuid
+        blocked_project_id:
+          type: string
+          format: uuid
+        anchor_blocker:
+          $ref: '#/components/schemas/Anchor'
+        anchor_blocked:
+          $ref: '#/components/schemas/Anchor'
+        date_conflict:
+          type: boolean
+          description: 'computed at read: blocker anchor date is after blocked anchor date'
+        conflict_days:
+          type:
+          - integer
+          - 'null'
+    ResourceCreate:
+      type: object
+      required:
+      - kind
+      - title
+      properties:
+        kind:
+          type: string
+          enum:
+          - link
+          - file
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        url:
+          type: string
+          maxLength: 2048
+          pattern: ^https://
+        file_id:
+          type: string
+          format: uuid
+    Resource:
+      type: object
+      required:
+      - id
+      - kind
+      - title
+      - sort_key
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - link
+          - file
+        title:
+          type: string
+        url:
+          type:
+          - string
+          - 'null'
+        file_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        sort_key:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ProjectMember:
+      type: object
+      required:
+      - user_id
+      - added_at
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        added_by_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        added_at:
+          type: string
+          format: date-time
+        is_lead:
+          type: boolean
+    ProjectLabel:
+      type: object
+      required:
+      - id
+      - name
+      - color
+      - sort_key
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        color:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        sort_key:
+          type: string
+        archived_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        project_count:
+          type: integer
+    ProjectLabelWrite:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        color:
+          type: string
+          pattern: ^#[0-9a-fA-F]{6}$
+          maxLength: 7
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        archived:
+          type: boolean
+        position:
+          $ref: '#/components/schemas/Position'
+    ProjectTemplate:
+      type: object
+      required:
+      - id
+      - name
+      - definition
+      - definition_schema_version
+      - is_default
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        definition:
+          $ref: '#/components/schemas/ProjectTemplateDefinition'
+        definition_schema_version:
+          type: integer
+        is_default:
+          type: boolean
+        sort_key:
+          type: string
+        version:
+          type: integer
+    ProjectTemplateWrite:
+      type: object
+      properties:
+        expected_version:
+          type: integer
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 255
+        team_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        definition:
+          $ref: '#/components/schemas/ProjectTemplateDefinition'
+        is_default:
+          type: boolean
+    ProjectTemplateDefinition:
+      type: object
+      additionalProperties: false
+      required:
+      - v
+      properties:
+        v:
+          const: 1
+        project:
+          type: object
+          additionalProperties: false
+          properties:
+            status:
+              $ref: '#/components/schemas/ProjectStatus'
+            priority:
+              type: integer
+              minimum: 0
+              maximum: 4
+            summary:
+              type: string
+              maxLength: 255
+            description_json:
+              type:
+              - object
+              - 'null'
+              maxProperties: 16
+            label_names:
+              type: array
+              maxItems: 50
+              items:
+                type: string
+                minLength: 1
+                maxLength: 60
+            visibility:
+              type: string
+              enum:
+              - internal
+              - customer_visible
+            custom_fields:
+              type: object
+              maxProperties: 64
+          maxProperties: 64
+        milestones:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - name
+            properties:
+              name:
+                type: string
+                minLength: 1
+                maxLength: 120
+              offset_days:
+                type: integer
+                minimum: 0
+                maximum: 3650
+            maxProperties: 64
+        issues:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - title
+            properties:
+              title:
+                type: string
+                minLength: 1
+                maxLength: 255
+              issue_type_key:
+                type: string
+                maxLength: 64
+              milestone:
+                type:
+                - string
+                - 'null'
+                maxLength: 120
+              labels:
+                type: array
+                maxItems: 50
+                items:
+                  type: string
+                  maxLength: 60
+              estimate:
+                type:
+                - number
+                - 'null'
+                minimum: 0
+              description_json:
+                type:
+                - object
+                - 'null'
+                maxProperties: 16
+            maxProperties: 64
+        role_defaults:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - field_key
+            - user_ids
+            properties:
+              field_key:
+                type: string
+                minLength: 1
+                maxLength: 64
+              user_ids:
+                type: array
+                maxItems: 20
+                items:
+                  type: string
+                  format: uuid
+            maxProperties: 64
+        documents:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required:
+            - template_key
+            - title
+            properties:
+              template_key:
+                type: string
+                minLength: 1
+                maxLength: 64
+              title:
+                type: string
+                minLength: 1
+                maxLength: 200
+            maxProperties: 64
+        update_reminder:
+          type: object
+          additionalProperties: false
+          required:
+          - enabled
+          - cadence_days
+          properties:
+            enabled:
+              type: boolean
+              default: false
+            cadence_days:
+              type: integer
+              minimum: 1
+              maximum: 90
+              default: 14
+          maxProperties: 64
+      maxProperties: 64
+    Graph:
+      type: object
+      required:
+      - project_id
+      - unit
+      - series
+      - as_of
+      properties:
+        project_id:
+          type: string
+          format: uuid
+        unit:
+          type: string
+          enum:
+          - count
+          - estimate
+        start_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        target_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        series:
+          type: array
+          items:
+            type: object
+            required:
+            - date
+            - scope
+            - completed
+            properties:
+              date:
+                type: string
+                format: date
+              scope:
+                type: number
+              started:
+                type: number
+              completed:
+                type: number
+              target_date:
+                type:
+                - string
+                - 'null'
+                format: date
+              is_live:
+                type: boolean
+        ideal:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              value:
+                type: number
+        forecast_date:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: linear projection of completed rate over the last 28 days; null when rate is 0
+        hidden_count:
+          type:
+          - integer
+          - 'null'
+        as_of:
+          type: string
+          format: date-time
+    RoadmapItem:
+      type: object
+      required:
+      - id
+      - slug
+      - name
+      - status
+      - priority
+      - counts
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        health:
+          oneOf:
+          - $ref: '#/components/schemas/ProjectHealth'
+          - type: 'null'
+        priority:
+          type: integer
+        lead_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        start_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        target_date:
+          type:
+          - string
+          - 'null'
+          format: date
+        team_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        label_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        color:
+          type:
+          - string
+          - 'null'
+        counts:
+          $ref: '#/components/schemas/Counts'
+        milestones:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              target_date:
+                type:
+                - string
+                - 'null'
+                format: date
+              progress_pct:
+                type: number
+              completed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+        version:
+          type: integer
+        can_edit:
+          type: boolean
+    Roadmap:
+      type: object
+      required:
+      - items
+      - as_of
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoadmapItem'
+        unscheduled:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoadmapItem'
+          description: matching projects without start and target date; not paged, max 200
+        dependencies:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dependency'
+        groups:
+          type: array
+          items:
+            type: object
+            required:
+            - key
+            - label
+            - item_ids
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+              item_ids:
+                type: array
+                items:
+                  type: string
+                  format: uuid
+        page_info:
+          $ref: common.yaml#/components/schemas/PageInfo
+        as_of:
+          type: string
+          format: date-time
+    RoadmapShareCreate:
+      type: object
+      required:
+      - expires_in_days
+      additionalProperties: false
+      maxProperties: 64
+      properties:
+        expires_in_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+        restrict_customer_id:
+          type: string
+          format: uuid
+        restrict_mode:
+          type: string
+          enum:
+          - visibility
+          - login
+          default: visibility
+        config:
+          type: object
+          additionalProperties: false
+          maxProperties: 64
+          properties:
+            v:
+              const: 1
+            filter:
+              type: object
+              additionalProperties: true
+              maxProperties: 64
+            group_by:
+              type: string
+              enum:
+              - none
+              - team
+              - lead
+              - status
+              - health
+              - priority
+            zoom:
+              type: string
+              enum:
+              - month
+              - quarter
+              - year
+            hide_fields:
+              type: array
+              items:
+                type: string
+                enum:
+                - lead
+                - priority
+                - health
+                - progress
+                - labels
+                - teams
+                - milestones
+                - status
+              maxItems: 50
+            show_dependencies:
+              type: boolean
+    RoadmapShare:
+      type: object
+      required:
+      - id
+      - token_prefix
+      - expires_at
+      - config
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        token_prefix:
+          type: string
+        mode:
+          type: string
+          enum:
+          - live
+        restrict_customer_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        restrict_mode:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        expires_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        access_count:
+          type: integer
+        last_accessed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        created_by_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    RoadmapShareCreated:
+      type: object
+      required:
+      - share
+      - token
+      - url
+      properties:
+        share:
+          $ref: '#/components/schemas/RoadmapShare'
+        token:
+          type: string
+          description: shown once
+        url:
+          type: string
+    RoadmapExport:
+      type: object
+      required:
+      - format
+      properties:
+        format:
+          type: string
+          enum:
+          - csv
+          - png
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        filter:
+          type: object
+          additionalProperties: true
+          maxProperties: 64
+        group_by:
+          type: string
+          maxLength: 255
+        columns:
+          type: array
+          items:
+            type: string
+            enum:
+            - name
+            - status
+            - health
+            - priority
+            - lead
+            - start_date
+            - target_date
+            - progress_pct
+            - teams
+            - labels
+            - milestones
+          maxItems: 50

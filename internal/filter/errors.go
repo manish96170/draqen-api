@@ -7,7 +7,6 @@ const (
 	CodeUnknownField   = "filter.unknown_field"
 	CodeBadOperator    = "filter.bad_operator"
 	CodeBadValue       = "filter.bad_value"
-	CodeBadShape       = "filter.bad_shape"
 	CodeFieldForbidden = "filter.field_forbidden"
 	CodeEmptyOr        = "filter.empty_or"
 	CodeTooDeep        = "filter.too_deep"
@@ -16,8 +15,10 @@ const (
 	CodeTooManyExists  = "filter.too_many_exists"
 	CodeTooManyJoins   = "filter.too_many_joins"
 	CodeTooManyValues  = "filter.too_many_values"
-	CodeStringTooLong  = "filter.string_too_long"
 	CodeBadDuration    = "filter.bad_duration"
+	// Generic field codes (errors.field.*): a wrong JSON shape is invalid, an over-long search string is too_long.
+	CodeInvalid = "invalid"
+	CodeTooLong = "too_long"
 )
 
 // Diagnostic codes of the query language parser (F07 8.4.3, version ql:1). ql.negation_unsupported and ql.ambiguous_value are part of the
