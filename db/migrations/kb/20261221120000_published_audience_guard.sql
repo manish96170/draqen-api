@@ -6,14 +6,14 @@
 -- counts as internal. Allowed (article, category): public -> any; customers -> customers or internal; internal -> internal.
 -- Refusal: SQLSTATE 23514 (check_violation) with the stable CONSTRAINT names ck_kb_articles_published_audience (article side) and ck_kb_categories_published_audience (category side); DETAIL is
 -- 'article=<audience> category=<effective>' resp. 'count=<n>'. The services map both to 422 kb.audience_exceeds_category.
--- Article side: AFTER INSERT or UPDATE OF status, audience, category_id, deleted_at, only for a published row that is not deleted (so a restore of a published article is checked, and a draft, an archived or a
--- deleted article is unconstrained). Category side: AFTER UPDATE OF audience, parent_id: narrowing or reparenting a category is refused while a live published
--- article of its subtree would exceed the new chain. Archiving or deleting a category is not guarded here (the services refuse a delete with articles and have no archive writer); an archived or deleted
--- category still counts as internal when the chain of an article is read.
--- Locks and deadlocks: the services lock the category chain FOR SHARE (writers FOR UPDATE) root to leaf (depth, id) BEFORE the article row. The article trigger runs after its row is locked, so it takes the
--- same share locks (kb_lock_category_chain, root to leaf, then re-reads the chain in a fresh statement and repeats until the locked set covers it): under the service protocol the locks are already held and
--- nothing waits. A raw writer that took the article row first can wait on a category writer, but the category trigger takes NO article lock (it only reads), so no wait cycle exists: the category writer
--- never waits for an article row held by the waiting publisher. Either the publisher locks the chain first (the narrowing waits for its commit and then sees the published article) or the narrowing holds the
+-- Article side: AFTER INSERT, and AFTER UPDATE OF status, audience, category_id, deleted_at when one of those values changed, only for a published row that is not deleted (so a restore of a published article is
+-- checked, a draft, an archived or a deleted article is unconstrained, and an unrelated edit never reads the chain). Category side: AFTER UPDATE OF audience, parent_id, archived_at, deleted_at when one changed:
+-- narrowing, reparenting, archiving or deleting a category is refused while a live published article of its subtree would exceed the new chain (an archived or deleted category counts as internal).
+-- Locks and deadlocks. Category side: the trigger takes the transaction advisory lock of the category service (kbcat:<workspace>:<language>, the key of the RULE-16 path lock) before it reads, so two category
+-- writers never judge each other's old state; the service already holds it first (re-entrant), and a raw writer that holds a category row and then waits for the lock can be chosen as a deadlock victim
+-- (40P01), never commit an inconsistent state. It takes no article lock. Article side: the chain is resolved, locked FOR SHARE in ONE statement ordered by (depth, id), and resolved again; a difference
+-- raises 40001 instead of locking a second pass, so a transaction never waits for an ancestor after it holds a leaf. Under the service protocol the chain is share-locked first, a share-locked row cannot be
+-- reparented, so the re-lock is a no-op and nothing waits. Either the publisher locks the chain first (the narrowing waits for its commit and then sees the published article) or the narrowing holds the
 -- category first (the publisher waits and then reads the narrowed chain and is refused): exactly one consistent outcome.
 -- SECURITY INVOKER: the app role reads both tables under RLS in the same workspace. Grants: EXECUTE on the four helper functions for draqen_app (the triggers call them as the invoker); none on the trigger functions.
 -- +goose Up
@@ -43,15 +43,18 @@ $f$;
 
 CREATE FUNCTION kb_lock_category_chain(p_ws uuid, p_cat uuid) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
 DECLARE
-  locked uuid[];
-  cur uuid[];
+  before_ids uuid[];
+  after_ids uuid[];
 BEGIN
-  FOR i IN 1..4 LOOP
-    SELECT array_agg(x.id) INTO locked FROM (SELECT c.id FROM kb_categories c WHERE c.workspace_id = p_ws AND c.id IN (SELECT ch.id FROM kb_category_chain(p_ws, p_cat) ch)
-      ORDER BY c.depth, c.id FOR SHARE OF c) x;
-    SELECT array_agg(ch.id) INTO cur FROM kb_category_chain(p_ws, p_cat) ch;
-    EXIT WHEN cur IS NULL OR cur <@ locked;
-  END LOOP;
+  SELECT array_agg(ch.id ORDER BY ch.id) INTO before_ids FROM kb_category_chain(p_ws, p_cat) ch;
+  IF before_ids IS NULL THEN
+    RETURN;
+  END IF;
+  PERFORM c.id FROM kb_categories c WHERE c.workspace_id = p_ws AND c.id = ANY(before_ids) ORDER BY c.depth, c.id FOR SHARE OF c;
+  SELECT array_agg(ch.id ORDER BY ch.id) INTO after_ids FROM kb_category_chain(p_ws, p_cat) ch;
+  IF before_ids IS DISTINCT FROM after_ids THEN
+    RAISE EXCEPTION 'kb category chain changed while it was locked' USING ERRCODE = '40001';
+  END IF;
 END
 $f$;
 
@@ -75,6 +78,7 @@ CREATE FUNCTION kb_guard_category_audience() RETURNS trigger LANGUAGE plpgsql SE
 DECLARE
   n bigint;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtextextended('kbcat:' || NEW.workspace_id::text || ':' || NEW.language, 0));
   SELECT count(*) INTO n FROM kb_articles a
   WHERE a.workspace_id = NEW.workspace_id AND a.status = 'published' AND a.deleted_at IS NULL AND a.audience <> 'internal'
     AND a.category_id IN (WITH RECURSIVE down AS (
@@ -91,10 +95,14 @@ BEGIN
 END
 $f$;
 
-CREATE TRIGGER guard_published_audience AFTER INSERT OR UPDATE OF status, audience, category_id, deleted_at ON kb_articles
+CREATE TRIGGER guard_published_audience_ins AFTER INSERT ON kb_articles
   FOR EACH ROW WHEN (NEW.status = 'published' AND NEW.deleted_at IS NULL) EXECUTE FUNCTION kb_guard_published_article();
-CREATE TRIGGER guard_published_audience AFTER UPDATE OF audience, parent_id ON kb_categories
-  FOR EACH ROW WHEN (OLD.audience IS DISTINCT FROM NEW.audience OR OLD.parent_id IS DISTINCT FROM NEW.parent_id) EXECUTE FUNCTION kb_guard_category_audience();
+CREATE TRIGGER guard_published_audience_upd AFTER UPDATE OF status, audience, category_id, deleted_at ON kb_articles
+  FOR EACH ROW WHEN (NEW.status = 'published' AND NEW.deleted_at IS NULL AND (OLD.status IS DISTINCT FROM NEW.status OR OLD.audience IS DISTINCT FROM NEW.audience
+    OR OLD.category_id IS DISTINCT FROM NEW.category_id OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at)) EXECUTE FUNCTION kb_guard_published_article();
+CREATE TRIGGER guard_published_audience AFTER UPDATE OF audience, parent_id, archived_at, deleted_at ON kb_categories
+  FOR EACH ROW WHEN (OLD.audience IS DISTINCT FROM NEW.audience OR OLD.parent_id IS DISTINCT FROM NEW.parent_id OR OLD.archived_at IS DISTINCT FROM NEW.archived_at
+    OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at) EXECUTE FUNCTION kb_guard_category_audience();
 
 REVOKE ALL ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_lock_category_chain(uuid, uuid),
   kb_guard_published_article(), kb_guard_category_audience() FROM PUBLIC;
