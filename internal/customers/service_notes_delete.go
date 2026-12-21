@@ -21,6 +21,6 @@ func (s *Service) DeleteNote(ctx context.Context, actor reqctx.Actor, in NoteRef
 		if err != nil {
 			return err
 		}
-		return emitNote(ctx, tx, evNoteDeleted, "remove", gone, nil)
+		return emitNote(ctx, tx, evNoteDeleted, "remove", gone, s.newID(), nil)
 	})
 }

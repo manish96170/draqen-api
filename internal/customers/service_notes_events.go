@@ -2,7 +2,6 @@ package customers
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/google/uuid"
 
@@ -22,10 +21,9 @@ const (
 // NoteEntityType is the change_log and outbox entity type of a note.
 const NoteEntityType = "customer_note"
 
-// emitNote stages one note event and its `log` audit row (ids only, never the body) in the transaction of the write. The key is the note id and the stored
-// updated_at in microseconds of the row the write returned (a note has no version column and none is added: no migration), so a replay of the same write
-// has the same key and two writes never share one. The payload names the customer once and never lists customer ids.
-func emitNote(ctx context.Context, tx db.Tx, typ, action string, n NoteRow, mentions []uuid.UUID) error {
+// emitNote stages one note event and its `log` audit row (ids only, never the body) in the transaction of the write. The key is the note id and a fresh id of this write (a note has no version column and the
+// row timestamp is the transaction start time, which concurrent writes can share), so two writes never share a key. The payload names the customer once and never lists customer ids.
+func emitNote(ctx context.Context, tx db.Tx, typ, action string, n NoteRow, write uuid.UUID, mentions []uuid.UUID) error {
 	body := map[string]any{"v": 1, "customer_id": n.CustomerID}
 	if typ == evNoteDeleted {
 		body["note_id"] = n.ID
@@ -40,7 +38,7 @@ func emitNote(ctx context.Context, tx db.Tx, typ, action string, n NoteRow, ment
 	return events.From(tx).Emit(ctx, events.Event{Type: typ, Entity: ent, Payload: body, Visibility: "internal", Audit: audit,
 		Audience:       events.Audience{Internal: true},
 		Scope:          events.Scope{CustomerID: n.CustomerID},
-		IdempotencyKey: n.ID.String() + ":" + strconv.FormatInt(n.UpdatedAt.UnixMicro(), 10),
+		IdempotencyKey: n.ID.String() + ":" + write.String(),
 		Change:         &events.ChangeSpec{EntityType: NoteEntityType, Action: action, Channels: []string{"ws"}}})
 }
 

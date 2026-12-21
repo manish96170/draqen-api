@@ -118,8 +118,9 @@ func (s *Service) UnlinkProject(ctx context.Context, actor reqctx.Actor, ref str
 
 func emitLink(ctx context.Context, tx db.Tx, typ, action string, c Customer, project uuid.UUID) error {
 	ent := events.EntityRef{Type: EntityType, ID: c.ID, Key: c.Slug}
+	audit := &events.AuditRow{Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data"}}
 	return events.From(tx).Emit(ctx, events.Event{Type: typ, Entity: ent, Payload: map[string]any{"v": 1, "customer_id": c.ID, "project_id": project},
-		Visibility: "internal", Audience: events.Audience{Internal: true}, Scope: events.Scope{CustomerID: c.ID, ProjectID: project},
+		Audit: audit, Visibility: "internal", Audience: events.Audience{Internal: true}, Scope: events.Scope{CustomerID: c.ID, ProjectID: project},
 		IdempotencyKey: c.ID.String() + ":" + project.String() + ":" + events.IKSync(0, 1),
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}}})
 }

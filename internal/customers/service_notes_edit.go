@@ -50,7 +50,7 @@ func (s *Service) UpdateNote(ctx context.Context, actor reqctx.Actor, in NoteUpd
 			return err
 		}
 		out = noteView(saved)
-		return emitNote(ctx, tx, evNoteUpdated, "update", saved, nil)
+		return emitNote(ctx, tx, evNoteUpdated, "update", saved, s.newID(), nil)
 	})
 	return out, err
 }

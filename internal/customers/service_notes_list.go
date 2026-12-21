@@ -3,6 +3,7 @@ package customers
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -12,6 +13,16 @@ import (
 
 // notesPurpose is the HKDF purpose of the note cursors (a cursor of another list never verifies here).
 const notesPurpose = "customers.notes"
+
+// noteCursor is the whole sealed payload of a note page: the last row's id and its position at the time of the page (pinned flag, created_at). Notes are
+// internal-only, the token is signed and bound to the workspace, the customer and the whole principal, and a customer or guest never reaches this service,
+// so the position discloses nothing to its holder. It is carried instead of re-read from the row: a note pinned or unpinned between two pages would
+// otherwise move the keyset position and skip or repeat notes.
+type noteCursor struct {
+	I uuid.UUID `json:"i"`
+	P bool      `json:"p"`
+	T int64     `json:"t"`
+}
 
 func notesBind(actor reqctx.Actor, ws, customer uuid.UUID) []byte {
 	return []byte(actorKey(actor, false) + "|" + ws.String() + "|" + customer.String())
@@ -55,17 +66,17 @@ func (s *Service) ListNotes(ctx context.Context, actor reqctx.Actor, q NoteListQ
 
 func (s *Service) notesPage(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws, customer uuid.UUID, token string, n int) (NotePage, error) {
 	bind := notesBind(actor, ws, customer)
-	var after *uuid.UUID
+	var after *NotePos
 	if token != "" {
 		if s.opt.Ring == nil {
 			return NotePage{}, ErrNoCursorKey
 		}
 		raw, err := s.opt.Ring.Open(notesPurpose, bind, token)
-		var c cursorBody
+		var c noteCursor
 		if err != nil || json.Unmarshal(raw, &c) != nil || c.I == uuid.Nil {
 			return NotePage{}, BadCursor()
 		}
-		after = &c.I
+		after = &NotePos{ID: c.I, Pinned: c.P, At: time.UnixMicro(c.T).UTC()}
 	}
 	rows, err := s.store.NotesPage(ctx, tx, ws, customer, after, n+1)
 	if err != nil {
@@ -82,7 +93,8 @@ func (s *Service) notesPage(ctx context.Context, tx db.Querier, actor reqctx.Act
 		if s.opt.Ring == nil {
 			return NotePage{}, ErrNoCursorKey
 		}
-		raw, _ := json.Marshal(cursorBody{I: rows[len(rows)-1].ID})
+		last := rows[len(rows)-1]
+		raw, _ := json.Marshal(noteCursor{I: last.ID, P: last.IsPinned, T: last.CreatedAt.UnixMicro()})
 		tok, err := s.opt.Ring.Seal(notesPurpose, bind, raw)
 		if err != nil {
 			return NotePage{}, err

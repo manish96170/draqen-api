@@ -33,9 +33,8 @@ var (
 
 // NoteStore is the customer_notes table access. Every call runs on the querier of a tenant transaction; ws is named in every statement.
 type NoteStore interface {
-	// NotesPage reads up to limit live notes, pinned first then newest first. after is the id of the last row of the previous page: its sort position is read
-	// here, inside the transaction; a row that is gone is CursorStale.
-	NotesPage(ctx context.Context, q db.Querier, ws, customer uuid.UUID, after *uuid.UUID, limit int) ([]NoteRow, error)
+	// NotesPage reads up to limit live notes, pinned first then newest first. after is the position of the last row of the previous page, as the cursor carried it.
+	NotesPage(ctx context.Context, q db.Querier, ws, customer uuid.UUID, after *NotePos, limit int) ([]NoteRow, error)
 	// NoteGet reads a live note of the customer (NoteNotFound otherwise), locking it when lock is set.
 	NoteGet(ctx context.Context, q db.Querier, ws, customer, id uuid.UUID, lock bool) (NoteRow, error)
 	NoteInsert(ctx context.Context, q db.Querier, n NoteRow) (NoteRow, error)

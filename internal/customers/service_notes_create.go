@@ -34,7 +34,7 @@ func (s *Service) CreateNote(ctx context.Context, actor reqctx.Actor, in NoteCre
 			return err
 		}
 		out = noteView(n)
-		return emitNote(ctx, tx, evNoteAdded, "create", n, body.mentions)
+		return emitNote(ctx, tx, evNoteAdded, "create", n, s.newID(), body.mentions)
 	})
 	return out, err
 }

@@ -32,6 +32,13 @@ type NoteRow struct {
 	CreatedAt, UpdatedAt                  time.Time
 }
 
+// NotePos is the keyset position after which a page of notes continues.
+type NotePos struct {
+	ID     uuid.UUID
+	Pinned bool
+	At     time.Time
+}
+
 // Note is the contract Note: exactly these keys, edited_at null when never edited.
 type Note struct {
 	ID         uuid.UUID  `json:"id"`

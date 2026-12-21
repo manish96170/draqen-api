@@ -51,7 +51,7 @@ func (s *Service) lockedNote(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	if err != nil {
 		return locked, NoteRow{}, err
 	}
-	again, _, err := s.decideNote(ctx, tx, actor, ws, ref, nil)
+	again, _, err := s.decideNote(ctx, tx, actor, ws, ref, note)
 	if err != nil {
 		return again, NoteRow{}, err
 	}
@@ -71,9 +71,10 @@ func (s *Service) lockedNote(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	return locked, n, s.canManageNote(ctx, actor, locked.ID, n.AuthorID)
 }
 
-// canManageNote is the grant on one note: customer.note.manage on the customer with the note's author as creator, so own_only matches the author only.
+// canManageNote is the grant on one note: customer.note.manage on the customer. The note's author is both the creator and the only assignee: own_only is
+// decided (yes for the author, no for everyone else) instead of unknown, which a deny cell would treat as a match and refuse foreign notes too.
 func (s *Service) canManageNote(ctx context.Context, actor reqctx.Actor, customer, author uuid.UUID) error {
-	d, err := s.authz.Can(ctx, actor, AtomNoteManage, authz.Scope{CustomerID: customer, Attrs: authz.Attrs{CreatorID: author}})
+	d, err := s.authz.Can(ctx, actor, AtomNoteManage, authz.Scope{CustomerID: customer, Attrs: authz.Attrs{CreatorID: author, AssigneeIDs: []uuid.UUID{author}}})
 	if err != nil {
 		return err
 	}

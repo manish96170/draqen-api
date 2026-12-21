@@ -9,7 +9,6 @@ const (
 	sqlNotesTail   = ` ORDER BY n.is_pinned DESC, n.created_at DESC, n.id DESC LIMIT `
 	sqlNotesFirst  = sqlNotesHead + sqlNotesTail + `$3`
 	sqlNotesNext   = sqlNotesHead + ` AND (n.is_pinned, n.created_at, n.id) < ($3, $4, $5)` + sqlNotesTail + `$6`
-	sqlNotesPos    = `SELECT n.is_pinned, n.created_at FROM customer_notes n WHERE n.workspace_id = $1 AND n.customer_id = $2 AND n.id = $3 AND n.deleted_at IS NULL`
 	sqlNoteGet     = `SELECT ` + noteCols + ` FROM customer_notes n WHERE n.workspace_id = $1 AND n.customer_id = $2 AND n.id = $3 AND n.deleted_at IS NULL`
 	sqlNoteGetLock = sqlNoteGet + ` FOR UPDATE OF n`
 	sqlNoteIns     = `INSERT INTO customer_notes AS n (id, workspace_id, customer_id, author_id, body_json, body_text, is_pinned)

@@ -3,7 +3,6 @@ package customers
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -20,12 +19,12 @@ func scanNote(row pgx.Row) (NoteRow, error) {
 	return n, err
 }
 
-func (PgStore) NotesPage(ctx context.Context, q db.Querier, ws, customer uuid.UUID, after *uuid.UUID, limit int) ([]NoteRow, error) {
+func (PgStore) NotesPage(ctx context.Context, q db.Querier, ws, customer uuid.UUID, after *NotePos, limit int) ([]NoteRow, error) {
 	rows, err := pgx.Rows(nil), error(nil)
 	if after == nil {
 		rows, err = q.Query(ctx, sqlNotesFirst, ws, customer, limit)
 	} else {
-		rows, err = notesAfter(ctx, q, ws, customer, *after, limit)
+		rows, err = q.Query(ctx, sqlNotesNext, ws, customer, after.Pinned, after.At, after.ID, limit)
 	}
 	if err != nil {
 		return nil, err
@@ -71,17 +70,4 @@ func (PgStore) MentionsStaff(ctx context.Context, q db.Querier, ws uuid.UUID, id
 	}
 	n, err := one(ctx, q, 0, sqlMentions, ws, ids)
 	return n == len(ids), err
-}
-
-func notesAfter(ctx context.Context, q db.Querier, ws, customer, after uuid.UUID, limit int) (pgx.Rows, error) {
-	var pinned bool
-	var at time.Time
-	err := q.QueryRow(ctx, sqlNotesPos, ws, customer, after).Scan(&pinned, &at)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, CursorStale()
-	}
-	if err != nil {
-		return nil, err
-	}
-	return q.Query(ctx, sqlNotesNext, ws, customer, pinned, at, after, limit)
 }

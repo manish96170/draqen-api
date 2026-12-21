@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/customers"
-	"github.com/manish96170/draqen-api/internal/platform/apperr"
 )
 
 func TestNoteCursorsHoldOnlyTheIDAndBindThePrincipal(t *testing.T) {
@@ -65,12 +64,12 @@ func TestNoteCursorsHoldOnlyTheIDAndBindThePrincipal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var m map[string]json.RawMessage
-	if json.Unmarshal(raw, &m) != nil || len(m) != 1 {
-		t.Errorf("cursor payload %s holds more than the id", raw)
+	if json.Unmarshal(raw, &m) != nil || len(m) != 3 {
+		t.Errorf("cursor payload %s holds more than id, pinned flag and created_at", raw)
 	}
 }
 
-func TestNoteCursorOfADeletedRowIsStale(t *testing.T) {
+func TestNoteCursorOfADeletedRowContinuesFromItsPosition(t *testing.T) {
 	r, c := newNotesRig(t, "nstale")
 	a, b := r.note(t, "all", c.Slug(), "a", false), r.note(t, "all", c.Slug(), "b", false)
 	pg, err := r.svc.ListNotes(r.ctx, r.actor("reader"), customers.NoteListQuery{Ref: c.Slug(), First: 1})
@@ -81,11 +80,13 @@ func TestNoteCursorOfADeletedRowIsStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = r.svc.ListNotes(r.ctx, r.actor("reader"), customers.NoteListQuery{Ref: c.Slug(), First: 1, After: *pg.PageInfo.EndCursor})
-	if code(err) != customers.CodeCursorStale {
-		t.Fatalf("want cursor_stale, got %v (a=%s)", err, a.ID)
+	if err != nil {
+		t.Fatalf("a deleted last row must not break the cursor: %v", err)
+	}
+	if rest, _, _ := pageIDs(t, r, c.Slug(), *pg.PageInfo.EndCursor, 5); len(rest) != 1 || rest[0] != a.ID {
+		t.Fatalf("rest %v, want [%s]", rest, a.ID)
 	}
 	if _, err = r.svc.ListNotes(r.ctx, r.actor("reader"), customers.NoteListQuery{Ref: c.Slug(), First: 251}); code(err) != "invalid" {
 		t.Errorf("first=251: %v", err)
 	}
-	_ = apperr.CodeNotFound
 }
