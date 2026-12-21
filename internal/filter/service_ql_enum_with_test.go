@@ -46,7 +46,7 @@ func TestQLWithCombinationsRoundTrip(t *testing.T) {
 			for _, a := range docs {
 				total++
 				if _, probs := Validate(Ctx{MemberType: "internal"}, EntityIssue, a); len(probs) > 0 {
-					if key != "state" || !hasQuantifier(a) {
+					if key != "state" || !onlyStateQuantifierProblems(probs) {
 						t.Fatalf("%s: rejected outside the state-quantifier class: %v", Canonical(a), probs)
 					}
 					rejected[key+" "+strings.Join(sortedCodes(probs), "+")]++
@@ -80,21 +80,13 @@ func sortedCodes(ps []Problem) []string {
 	return out
 }
 
-// hasQuantifier reports a some, every or none key anywhere in the document.
-func hasQuantifier(v any) bool {
-	switch t := v.(type) {
-	case map[string]any:
-		for k, x := range t {
-			if quantifiers[k] || hasQuantifier(x) {
-				return true
-			}
-		}
-	case []any:
-		for _, x := range t {
-			if hasQuantifier(x) {
-				return true
-			}
+// onlyStateQuantifierProblems reports whether every problem is filter.bad_operator at a path ending in state.<quantifier>.
+func onlyStateQuantifierProblems(ps []Problem) bool {
+	for _, p := range ps {
+		seg := strings.Split(p.Path, ".")
+		if p.Code != CodeBadOperator || len(seg) < 2 || seg[len(seg)-2] != "state" || !quantifiers[seg[len(seg)-1]] {
+			return false
 		}
 	}
-	return false
+	return len(ps) > 0
 }
