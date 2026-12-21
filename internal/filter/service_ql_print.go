@@ -20,23 +20,28 @@ func Print(e Entity, ast AST, o PrintOpts) (string, error) {
 	}
 	n := Normalize(ast)
 	sc := qscope{fields: Registry(e), custom: SupportsCustom(e), defs: o.Custom}
-	pr := printer{bare: countSearch(n) <= 1, e: e, o: o}
-	terms, ok := pr.object(sc, n, 0)
-	text := strings.Join(terms, " ")
-	if !ok || len(text) > MaxQueryLength {
-		return "", ErrNotPrintable
+	for _, withCmp := range []bool{false, true} {
+		pr := printer{bare: countSearch(n) <= 1, e: e, o: o, withCmp: withCmp}
+		terms, ok := pr.object(sc, n, 0)
+		text := strings.Join(terms, " ")
+		if !ok || len(text) > MaxQueryLength {
+			continue
+		}
+		back := Parse(e, text, ParseOpts{Custom: o.Custom})
+		if len(back.Diagnostics) == 0 && string(Canonical(back.AST)) == string(Canonical(n)) {
+			return text, nil
+		}
 	}
-	back := Parse(e, text, ParseOpts{Custom: o.Custom})
-	if len(back.Diagnostics) > 0 || string(Canonical(back.AST)) != string(Canonical(n)) {
-		return "", ErrNotPrintable
-	}
-	return text, nil
+	return "", ErrNotPrintable
 }
 
 type printer struct {
 	bare bool
 	e    Entity
 	o    PrintOpts
+	// withCmp writes the comparators of one key object as one f.with:( ... ) term. Normalize keeps such an object as one conjunct,
+	// whereas separate terms are merged by sort order, which can group them differently (Print tries the flat form first).
+	withCmp bool
 }
 
 func countSearch(v any) int {

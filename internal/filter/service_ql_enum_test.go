@@ -65,14 +65,15 @@ func enumCases() []AST {
 
 // Every valid enumerated AST is printable and round-trips.
 func TestQLEnumerationIsCovered(t *testing.T) {
-	valid := 0
+	valid, skipped := 0, 0
 	for _, e := range []Entity{EntityIssue, EntityProject, EntityCustomer} {
 		for _, a := range enumCases() {
 			ctx := Ctx{MemberType: "internal", Has: func(string) bool { return true }}
 			if _, probs := Validate(ctx, e, a); len(probs) > 0 {
 				continue
 			}
-			if scalarEmpty(e, a) {
+			if scalarEmptyObject(e, a) {
+				skipped++
 				continue
 			}
 			valid++
@@ -87,18 +88,30 @@ func TestQLEnumerationIsCovered(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d valid enumerated ASTs printed", valid)
+	t.Logf("%d valid enumerated ASTs printed, %d scalarEmptyObject excluded", valid, skipped)
 }
 
-// scalarEmpty reports an empty object on a key that is not a relation: Validate accepts `{"priority":{}}` today although the doc calls it
-// invalid (OPEN, see the PR body); it has no text form and no spelling was confirmed, so the enumeration skips it.
-func scalarEmpty(e Entity, a AST) bool {
+// scalarEmptyObject is the one valid shape P1 does not cover: an empty object on a key that is not a relation. Validate accepts it (walker.field in
+// service_validate_rel.go loops over zero members and reports nothing), the F07 doc calls it invalid, and the printer has no spelling.
+// OWNER/MICHAEL: reject in Validate, add a spelling, or document the exception (see the PR body). Not decided here.
+func scalarEmptyObject(e Entity, a AST) bool {
 	for k, v := range a {
 		if m, ok := v.(map[string]any); ok && len(m) == 0 {
-			if f, ok := Lookup(e, k); !ok || f.Nested == "" {
+			if f, ok := Lookup(e, k); ok && f.Nested == "" {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// TestScalarEmptyObjectIsAcceptedByValidate pins the current behaviour; it must fail when the decision changes Validate or the printer.
+func TestScalarEmptyObjectIsAcceptedByValidate(t *testing.T) {
+	a := AST{"priority": map[string]any{}}
+	if _, probs := Validate(Ctx{MemberType: "internal"}, EntityIssue, a); len(probs) > 0 {
+		t.Fatalf("Validate now rejects it: %v (drop the exclusion)", probs)
+	}
+	if text, err := Print(EntityIssue, a, PrintOpts{}); err == nil {
+		t.Fatalf("now printable as %q (drop the exclusion)", text)
+	}
 }

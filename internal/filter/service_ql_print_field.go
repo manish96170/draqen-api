@@ -38,6 +38,8 @@ func (pr printer) field(sc qscope, k string, v any, depth int) ([]string, bool) 
 	sort.Strings(cmps)
 	sort.Strings(quants)
 	switch {
+	case len(cmps) > 1 && len(quants)+len(nested) == 0 && pr.withCmp:
+		return pr.with(sc, fd, cmps, nil, obj, depth)
 	case len(cmps) > 0 && len(quants)+len(nested) == 0:
 		return pr.comparators(fd, cmps, obj)
 	case len(quants) == 1 && len(cmps)+len(nested) == 0:

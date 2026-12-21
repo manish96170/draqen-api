@@ -56,7 +56,7 @@ func verbatimText(name, op string, v any) (string, bool) {
 // fields of the related entity. The members are ANDed, so their order is fixed here, not by the document.
 func (pr printer) with(sc qscope, fd Field, cmps, quants []string, obj map[string]any, depth int) ([]string, bool) {
 	ns, found := sc.nested(fd.Nested)
-	if !found || depth+1 > MaxQueryNesting {
+	if depth+1 > MaxQueryNesting || !found && (len(quants) > 0 || fd.Nested != "") {
 		return nil, false
 	}
 	var members []string
@@ -78,6 +78,9 @@ func (pr printer) with(sc qscope, fd Field, cmps, quants []string, obj map[strin
 		}
 		members = append(members, "."+q+":("+strings.Join(ts, " ")+")")
 	}
+	if !found {
+		return pr.closeWith(fd, members)
+	}
 	rest := map[string]any{}
 	for k, v := range obj {
 		if !comparatorOps[k] && !quantifiers[k] {
@@ -91,6 +94,10 @@ func (pr printer) with(sc qscope, fd Field, cmps, quants []string, obj map[strin
 		}
 		members = append(members, ts...)
 	}
+	return pr.closeWith(fd, members)
+}
+
+func (pr printer) closeWith(fd Field, members []string) ([]string, bool) {
 	if len(members) < 2 {
 		return nil, false
 	}
@@ -106,5 +113,9 @@ func (pr printer) memberCmp(fd Field, op string, v any) (string, bool) {
 		t, ok := verbatimText("", op, v)
 		return t, ok
 	}
-	return "", false
+	if !comparatorOps[op] {
+		return "", false
+	}
+	t, ok := valueText(v)
+	return "." + op + ":" + t, ok
 }

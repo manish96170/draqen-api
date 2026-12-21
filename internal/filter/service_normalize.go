@@ -34,7 +34,7 @@ func normObject(f map[string]any) map[string]any {
 				atoms = append(atoms, split(o)...)
 			}
 		default:
-			atoms = append(atoms, splitCmp(k, normField(v))...)
+			atoms = append(atoms, map[string]any{k: normField(v)})
 		}
 	}
 	return mergeAtoms(atoms)
@@ -50,7 +50,7 @@ func split(m map[string]any) []map[string]any {
 			}
 			continue
 		}
-		out = append(out, splitCmp(k, v)...)
+		out = append(out, map[string]any{k: v})
 	}
 	return out
 }

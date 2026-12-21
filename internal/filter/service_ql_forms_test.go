@@ -65,7 +65,6 @@ func TestQLFormsErrors(t *testing.T) {
 		{`state.eq:a,b`, `ql.bad_operator_for_type 11-12`, `{}`},
 		{`state.eq>a`, `ql.bad_operator_for_type 0-9`, `{}`},
 		{`assignee.some:(a.some:(name=x))`, `ql.unknown_field 15-21`, `{}`},
-		{`priority.with:(.eq:1)`, `ql.bad_operator_for_type 0-15`, `{}`},
 		{`assignee.with:(.eq:x .eq:y)`, `ql.unexpected_token 21-25`, `{"assignee":{"eq":"x"}}`},
 	})
 }

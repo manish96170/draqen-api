@@ -56,10 +56,8 @@ func (p *parser) verbatimValue(tf Field, op token, mod string) (any, int, bool) 
 // .in:a,b .nin:a,b .null:true), a quantifier (.some:( ... ) .none:( ... ) .every:( ... )) or a term on a field of the related entity.
 func (p *parser) withGroup(sc qscope, t token, fd Field) *qnode {
 	open := p.next()
-	sub, ok := sc.nested(fd.Nested)
+	sub, _ := sc.nested(fd.Nested)
 	switch {
-	case !ok:
-		p.diags = append(p.diags, qdiag(QLBadOperatorForType, t.start, open.end, fd.Key+" has no nested filter", "field", fd.Key))
 	case p.depth+1 > MaxQueryNesting:
 		p.diags = append(p.diags, qdiag(QLTooDeep, open.start, open.end, "groups are nested deeper than 6 levels", "max", "6"))
 	default:
@@ -87,6 +85,9 @@ func (p *parser) withBody(sc, sub qscope, open token, fd Field) *qnode {
 			if m := p.dotMember(sc, fd, seen); m != nil {
 				n.kids = append(n.kids, m)
 			}
+		} else if sub.fields == nil {
+			p.diags = append(p.diags, qdiag(QLBadOperatorForType, w.start, w.end, fd.Key+" has no nested filter", "field", fd.Key))
+			p.next()
 		} else if m := p.unary(sub); m != nil {
 			rest = append(rest, m)
 		}
@@ -112,11 +113,13 @@ func (p *parser) dotMember(sc qscope, fd Field, seen map[string]bool) *qnode {
 	}
 	seen[name] = true
 	switch {
-	case verbatim[name]:
-		return p.verbatimTerm(w, op, fd, "", name)
 	case name == "null":
 		return p.nullMember(w, op, fd)
-	case quantifiers[name]:
+	case verbatim[name]:
+		return p.verbatimTerm(w, op, fd, "", name)
+	case comparatorOps[w.s[1:]]:
+		return p.verbatimTerm(w, op, fd, "", w.s[1:])
+	case quantifiers[name] && fd.Nested != "":
 		if nx := p.peek(); op.s == ":" && nx.kind == tLParen && adj(op, nx) {
 			return p.nestedGroup(sc, w, fd, name)
 		}
