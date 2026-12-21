@@ -29,7 +29,7 @@ func (s *Service) move(ctx context.Context, tx db.Tx, ws uuid.UUID, in MoveInput
 	if in.Parent.Set {
 		target = in.Parent.Val
 	}
-	old, err := s.lock(ctx, tx, ws, in.ID, target)
+	old, err := s.lock(ctx, tx, ws, in.ID, true, target)
 	if err != nil {
 		return old, err
 	}

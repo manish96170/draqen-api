@@ -37,9 +37,14 @@ func (s *Service) Update(ctx context.Context, actor reqctx.Actor, in UpdateInput
 	return out, err
 }
 
-// lockSet takes the path lock of the language, then the category chains (the current category and the target one) share-locked root to
+// lockSet takes the workspace guard lock first when guarded (the update changes category or audience, or restores), then the path lock of the language, then the category chains (the current category and the target one) share-locked root to
 // leaf in one statement, then the article row: the order KB-05 expects. It returns errRetry when the category changed since the peek.
-func (s *Service) lockSet(ctx context.Context, tx db.Tx, ws, id uuid.UUID, target ...uuid.UUID) (Article, error) {
+func (s *Service) lockSet(ctx context.Context, tx db.Tx, ws, id uuid.UUID, guarded bool, target ...uuid.UUID) (Article, error) {
+	if guarded {
+		if err := kb.LockGuard(ctx, tx, ws); err != nil {
+			return Article{}, err
+		}
+	}
 	pk, err := s.store.PeekArticle(ctx, tx, ws, id)
 	if err != nil {
 		return Article{}, err
@@ -73,7 +78,7 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if in.Category.Set && in.Category.Val != nil {
 		target = append(target, *in.Category.Val)
 	}
-	old, err := s.lockSet(ctx, tx, ws, in.ID, target...)
+	old, err := s.lockSet(ctx, tx, ws, in.ID, in.Category.Set || in.Audience != nil, target...)
 	if err != nil {
 		return old, err
 	}

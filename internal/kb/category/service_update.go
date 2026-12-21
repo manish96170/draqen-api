@@ -26,7 +26,7 @@ func (s *Service) Update(ctx context.Context, actor reqctx.Actor, in UpdateInput
 }
 
 func (s *Service) update(ctx context.Context, tx db.Tx, ws uuid.UUID, in UpdateInput) (kb.Category, error) {
-	old, err := s.lock(ctx, tx, ws, in.ID, nil)
+	old, err := s.lock(ctx, tx, ws, in.ID, in.Audience != nil, nil)
 	if err != nil {
 		return old, err
 	}

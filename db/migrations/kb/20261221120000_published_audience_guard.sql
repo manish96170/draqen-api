@@ -2,23 +2,29 @@
 -- +phase: expand
 -- Owner: F13 module (kb), follow-up F13-published-audience-guard (F13 RULE-4 and RULE-6, data-model 04: the effective audience must not exceed the category audience). Database backstop of the
 -- services: a published, live article is never wider than the effective audience of its category chain. The effective audience is the one of internal/kb/article and internal/kb/category: the chain
--- is read leaf to root (at most 4 levels), it is internal when any category of it is internal, archived or deleted, else customers when any is customers, else public; an article without a category
--- counts as internal. Allowed (article, category): public -> any; customers -> customers or internal; internal -> internal.
--- Refusal: SQLSTATE 23514 (check_violation) with the stable CONSTRAINT names ck_kb_articles_published_audience (article side) and ck_kb_categories_published_audience (category side); DETAIL is
--- 'article=<audience> category=<effective>' resp. 'count=<n>'. The services map both to 422 kb.audience_exceeds_category.
--- Article side: AFTER INSERT, and AFTER UPDATE OF status, audience, category_id, deleted_at when one of those values changed, only for a published row that is not deleted (so a restore of a published article is
--- checked, a draft, an archived or a deleted article is unconstrained, and an unrelated edit never reads the chain). Category side: AFTER UPDATE OF audience, parent_id, archived_at, deleted_at when one changed:
--- narrowing, reparenting, archiving or deleting a category is refused while a live published article of its subtree would exceed the new chain (an archived or deleted category counts as internal).
--- LOCK PROTOCOL (every writer, in this order; a later step never precedes an earlier one):
---   1. advisory xact lock kbcat:<workspace>:<language> (key of the category service, RULE-16). Taken by the category service first, and by the category guard trigger (re-entrant). One language per chain.
---   2. category rows: services lock the affected set FOR UPDATE root to leaf (depth, id) in one statement; an article writer locks its chain FOR SHARE root to leaf in one statement (the article trigger
---      repeats it, a no-op under the service protocol) and resolves the chain again: a changed chain raises 40001, never a second locking pass.
---   3. the article row (the article trigger runs after it is locked; it takes only step 2 locks, which an article writer already holds).
---   The category guard trigger takes step 1 only and READS articles without locks, so no wait cycle: category writers wait on 1, then 2; article writers wait on 2 only.
--- Outcome of a race: whoever locks the category rows first wins; the other then sees the committed result and is refused (23514). Outside READ COMMITTED both guards raise 40001 (a snapshot cannot see the
--- change it waited for). Languages: a category trigger (ck_kb_categories_parent_language, 23514) refuses a parent of another language, on INSERT and on UPDATE of parent_id or language, so every chain is
--- single-language and one advisory lock covers it; the services already enforce this (OWNER-visible backstop). search_path ends with pg_temp: a temp table cannot shadow kb_articles or kb_categories.
--- SECURITY INVOKER: the app role reads both tables under RLS in the same workspace. Grants: EXECUTE on the four helper functions for draqen_app (the triggers call them as the invoker); none on the trigger functions.
+-- is read leaf to root with no depth cutoff (cycle-safe: a recursive UNION stops on a repeated row; kb_categories has no acyclic trigger, the services refuse cycles), it is internal when any category of it is
+-- internal, archived or deleted, else customers when any is customers, else public; an article without a category counts as internal. Allowed (article, category): public -> any; customers -> customers
+-- or internal; internal -> internal.
+-- Refusal: SQLSTATE 23514 (check_violation) with the stable CONSTRAINT names ck_kb_articles_published_audience (article side), ck_kb_categories_published_audience (category side),
+-- ck_kb_categories_parent_language (a parent of another language) and ck_kb_workspace_immutable (workspace_id of a category or article changed); DETAIL is 'article=<audience> category=<effective>'
+-- resp. 'count=<n>'. The services map the first two to 422 kb.audience_exceeds_category.
+-- Triggers (all AFTER ... FOR EACH ROW, SECURITY INVOKER, EXECUTE only through the trigger): articles: INSERT, and UPDATE OF status, audience, category_id, deleted_at when one of them changed, only for a
+-- published row that is not deleted (a restore of a published article is checked; drafts, archived and deleted rows and every body, title or autosave edit are unconstrained and take no lock). Categories:
+-- UPDATE OF audience, parent_id, archived_at, deleted_at when one changed (narrowing, reparenting, archiving, deleting), and the language rule on INSERT and UPDATE OF parent_id, language.
+-- LOCK PROTOCOL, one rule for every writer of a RULE-4 relevant change: take the workspace guard lock FIRST, then anything else.
+--   1. transaction advisory lock hashtextextended('kbguard:' || workspace_id, 0): one per workspace, shared by category and article writers (the services take it through kb.LockGuard before their
+--      kbcat:<workspace>:<language> lock and before any row lock, only in the paths that can change a guarded value: category audience, move and delete; article update that sets category or audience).
+--   2. the existing locks of the services (language advisory lock, category rows root to leaf, article row), unchanged.
+--   The trigger NEVER waits: it calls pg_try_advisory_xact_lock on the same key (re-entrant, so a conforming transaction succeeds) and raises 40001 when another transaction holds it; a raw writer
+--   (no service) that gets the lock keeps it to commit. It then validates by READ only (READ COMMITTED sees every committed change; the holder excludes every uncommitted one). So two guarded writers never
+--   overlap: one commits first, the other either waits at step 1 (service) or gets 40001 and is retried as a whole (raw), and then sees the committed result and is refused (23514) or passes.
+--   No wait cycle: the only blocking acquisition is step 1, taken before any other lock; nothing waits for step 1 while holding a row lock of this protocol except a raw writer, which uses try and fails.
+-- Isolation: both guards raise 40001 outside READ COMMITTED (a snapshot cannot see the change it excluded). search_path ends with pg_temp: a temp table cannot shadow kb_articles or kb_categories.
+-- Existing data: the migration scans and repairs nothing; the triggers fire on new writes only, so a database that already holds a published article wider than its category migrates cleanly and keeps it
+-- until that row or its category is written again (then the write is refused). Workspace-wide serialisation of category audience/move/delete and of publish or audience/category changes is the cost
+-- (OWNER-visible); autosave and content edits are unaffected.
+-- SECURITY INVOKER: the app role reads both tables under RLS in its workspace (the guard reads the writer's own workspace rows; a chain it cannot see counts as internal, so the article side fails closed).
+-- Grants: EXECUTE on the helper functions (and kb_guard_enter) for draqen_app (the triggers call them as the invoker); none on the trigger functions.
 -- +goose Up
 CREATE FUNCTION kb_audience_allowed(p_article text, p_category text) RETURNS boolean LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog, public, pg_temp AS $f$
   SELECT CASE p_category
@@ -28,14 +34,12 @@ CREATE FUNCTION kb_audience_allowed(p_article text, p_category text) RETURNS boo
     ELSE false END
 $f$;
 
-CREATE FUNCTION kb_category_chain(p_ws uuid, p_cat uuid) RETURNS TABLE (id uuid, audience text, hidden boolean, depth smallint) LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $f$
+CREATE FUNCTION kb_category_chain(p_ws uuid, p_cat uuid) RETURNS TABLE (id uuid, audience text, hidden boolean) LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $f$
   WITH RECURSIVE up AS (
-    SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL) AS hidden, k.depth, 1 AS lvl
-    FROM kb_categories k WHERE k.workspace_id = p_ws AND k.id = p_cat
-    UNION ALL
-    SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL), k.depth, u.lvl + 1
-    FROM kb_categories k JOIN up u ON k.workspace_id = p_ws AND k.id = u.parent_id WHERE u.lvl < 4)
-  SELECT DISTINCT up.id, up.audience, up.hidden, up.depth FROM up
+    SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL) AS hidden FROM public.kb_categories k WHERE k.workspace_id = p_ws AND k.id = p_cat
+    UNION
+    SELECT k.id, k.parent_id, k.audience, (k.archived_at IS NOT NULL OR k.deleted_at IS NOT NULL) FROM public.kb_categories k JOIN up u ON k.workspace_id = p_ws AND k.id = u.parent_id)
+  SELECT up.id, up.audience, up.hidden FROM up
 $f$;
 
 CREATE FUNCTION kb_chain_audience(p_ws uuid, p_cat uuid) RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog, public, pg_temp AS $f$
@@ -44,19 +48,13 @@ CREATE FUNCTION kb_chain_audience(p_ws uuid, p_cat uuid) RETURNS text LANGUAGE s
   FROM kb_category_chain(p_ws, p_cat) c
 $f$;
 
-CREATE FUNCTION kb_lock_category_chain(p_ws uuid, p_cat uuid) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
-DECLARE
-  before_ids uuid[];
-  after_ids uuid[];
+CREATE FUNCTION kb_guard_enter(p_ws uuid) RETURNS void LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
 BEGIN
-  SELECT array_agg(ch.id ORDER BY ch.id) INTO before_ids FROM kb_category_chain(p_ws, p_cat) ch;
-  IF before_ids IS NULL THEN
-    RETURN;
+  IF current_setting('transaction_isolation') <> 'read committed' THEN
+    RAISE EXCEPTION 'kb audience guard needs READ COMMITTED: a snapshot cannot see the change the guard lock excludes' USING ERRCODE = '40001';
   END IF;
-  PERFORM c.id FROM kb_categories c WHERE c.workspace_id = p_ws AND c.id = ANY(before_ids) ORDER BY c.depth, c.id FOR SHARE OF c;
-  SELECT array_agg(ch.id ORDER BY ch.id) INTO after_ids FROM kb_category_chain(p_ws, p_cat) ch;
-  IF before_ids IS DISTINCT FROM after_ids THEN
-    RAISE EXCEPTION 'kb category chain changed while it was locked' USING ERRCODE = '40001';
+  IF NOT pg_try_advisory_xact_lock(hashtextextended('kbguard:' || p_ws::text, 0)) THEN
+    RAISE EXCEPTION 'kb audience guard is held by another transaction: retry the whole transaction' USING ERRCODE = '40001';
   END IF;
 END
 $f$;
@@ -65,11 +63,8 @@ CREATE FUNCTION kb_guard_published_article() RETURNS trigger LANGUAGE plpgsql SE
 DECLARE
   eff text := 'internal';
 BEGIN
-  IF current_setting('transaction_isolation') <> 'read committed' THEN
-    RAISE EXCEPTION 'kb audience guard needs READ COMMITTED: a snapshot cannot see the concurrent change it waits for' USING ERRCODE = '40001';
-  END IF;
+  PERFORM kb_guard_enter(NEW.workspace_id);
   IF NEW.category_id IS NOT NULL THEN
-    PERFORM kb_lock_category_chain(NEW.workspace_id, NEW.category_id);
     eff := kb_chain_audience(NEW.workspace_id, NEW.category_id);
   END IF;
   IF NOT kb_audience_allowed(NEW.audience, eff) THEN
@@ -84,16 +79,13 @@ CREATE FUNCTION kb_guard_category_audience() RETURNS trigger LANGUAGE plpgsql SE
 DECLARE
   n bigint;
 BEGIN
-  IF current_setting('transaction_isolation') <> 'read committed' THEN
-    RAISE EXCEPTION 'kb audience guard needs READ COMMITTED: a snapshot cannot see the concurrent change it waits for' USING ERRCODE = '40001';
-  END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended('kbcat:' || NEW.workspace_id::text || ':' || NEW.language, 0));
+  PERFORM kb_guard_enter(NEW.workspace_id);
   SELECT count(*) INTO n FROM kb_articles a
   WHERE a.workspace_id = NEW.workspace_id AND a.status = 'published' AND a.deleted_at IS NULL AND a.audience <> 'internal'
     AND a.category_id IN (WITH RECURSIVE down AS (
-        SELECT NEW.id AS id, 1 AS lvl
-        UNION ALL
-        SELECT k.id, d.lvl + 1 FROM kb_categories k JOIN down d ON k.workspace_id = NEW.workspace_id AND k.parent_id = d.id WHERE d.lvl < 4)
+        SELECT NEW.id AS id
+        UNION
+        SELECT k.id FROM kb_categories k JOIN down d ON k.workspace_id = NEW.workspace_id AND k.parent_id = d.id)
       SELECT down.id FROM down)
     AND NOT kb_audience_allowed(a.audience, kb_chain_audience(NEW.workspace_id, a.category_id));
   IF n > 0 THEN
@@ -126,6 +118,14 @@ CREATE TRIGGER guard_published_audience AFTER UPDATE OF audience, parent_id, arc
   FOR EACH ROW WHEN (OLD.audience IS DISTINCT FROM NEW.audience OR OLD.parent_id IS DISTINCT FROM NEW.parent_id OR OLD.archived_at IS DISTINCT FROM NEW.archived_at
     OR OLD.deleted_at IS DISTINCT FROM NEW.deleted_at) EXECUTE FUNCTION kb_guard_category_audience();
 
-REVOKE ALL ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_lock_category_chain(uuid, uuid),
-  kb_guard_published_article(), kb_guard_category_audience(), kb_guard_category_language() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_lock_category_chain(uuid, uuid) TO draqen_app;
+CREATE FUNCTION kb_guard_workspace_immutable() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $f$
+BEGIN
+  RAISE EXCEPTION 'ck_kb_workspace_immutable: the workspace of a % row never changes', TG_TABLE_NAME USING ERRCODE = '23514', CONSTRAINT = 'ck_kb_workspace_immutable';
+END
+$f$;
+CREATE TRIGGER guard_workspace_immutable BEFORE UPDATE OF workspace_id ON kb_categories FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
+CREATE TRIGGER guard_workspace_immutable BEFORE UPDATE OF workspace_id ON kb_articles FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
+
+REVOKE ALL ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_guard_enter(uuid),
+  kb_guard_published_article(), kb_guard_category_audience(), kb_guard_category_language(), kb_guard_workspace_immutable() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_guard_enter(uuid) TO draqen_app;
