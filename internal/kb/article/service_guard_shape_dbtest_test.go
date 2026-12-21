@@ -3,11 +3,13 @@
 package article_test
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/manish96170/draqen-api/internal/kb"
 )
@@ -38,11 +40,21 @@ func TestGuardCoversAnArticleWhoseLanguageDiffersFromItsCategory(t *testing.T) {
 	refused(t, l.try(l.owner, `UPDATE kb_categories SET audience = 'customers' WHERE id = $1`, f.pub.ID), categoryGuard)
 }
 
+// A workspace move is refused: by the RLS WITH CHECK (42501) for every role under row-level security, and by the immutability trigger (23514) for a
+// role that bypasses it.
 func TestGuardRejectsAWorkspaceChange(t *testing.T) {
 	l, f := newGuardFixture(t, "shape-ws")
 	a := l.draft(t, kb.AudienceInternal, f.intl)
-	refused(t, l.try(l.owner, `UPDATE kb_categories SET workspace_id = gen_random_uuid() WHERE id = $1`, f.pub.ID), "ck_kb_workspace_immutable")
-	refused(t, l.try(l.owner, `UPDATE kb_articles SET workspace_id = gen_random_uuid() WHERE id = $1`, a.ID), "ck_kb_workspace_immutable")
+	for _, q := range []struct {
+		sql string
+		id  uuid.UUID
+	}{{`UPDATE kb_categories SET workspace_id = gen_random_uuid() WHERE id = $1`, f.pub.ID}, {`UPDATE kb_articles SET workspace_id = gen_random_uuid() WHERE id = $1`, a.ID}} {
+		err := l.try(l.owner, q.sql, q.id)
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || !(pg.Code == "42501" || pg.Code == "23514" && pg.ConstraintName == "ck_kb_workspace_immutable") {
+			t.Fatalf("a workspace move must be refused, got %v", err)
+		}
+	}
 }
 
 // The migration repairs nothing: a published article that is already too wide keeps working until it or its category is written again.
@@ -120,5 +132,15 @@ func TestGuardRunsAsTheAppRoleUnderRLSAndFailsClosedOnInvisibleRows(t *testing.T
 	var eff string
 	if err := l.appTx(t, other.String()).QueryRow(bg, `SELECT kb_chain_audience($1, $2)`, l.ws, f.pub.ID).Scan(&eff); err != nil || eff != "internal" {
 		t.Fatalf("a chain invisible under RLS must count as internal: %q %v", eff, err)
+	}
+}
+
+// A tenant role that moves a row to another workspace is refused by the RLS WITH CHECK (42501) before the immutability trigger is reached.
+func TestGuardTenantMoveIsRefusedByRLSFirst(t *testing.T) {
+	l, f := newGuardFixture(t, "shape-move")
+	_, err := l.appTx(t, l.ws.String()).Exec(bg, `UPDATE kb_categories SET workspace_id = gen_random_uuid() WHERE id = $1`, f.pub.ID)
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "42501" {
+		t.Fatalf("want 42501 from the RLS WITH CHECK, got %v", err)
 	}
 }

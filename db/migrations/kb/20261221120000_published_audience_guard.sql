@@ -6,7 +6,7 @@
 -- internal, archived or deleted, else customers when any is customers, else public; an article without a category counts as internal. Allowed (article, category): public -> any; customers -> customers
 -- or internal; internal -> internal.
 -- Refusal: SQLSTATE 23514 (check_violation) with the stable CONSTRAINT names ck_kb_articles_published_audience (article side), ck_kb_categories_published_audience (category side),
--- ck_kb_categories_parent_language (a parent of another language) and ck_kb_workspace_immutable (workspace_id of a category or article changed); DETAIL is 'article=<audience> category=<effective>'
+-- ck_kb_categories_parent_language (a parent of another language) and ck_kb_workspace_immutable (workspace_id of a category or article changed; an AFTER trigger, so the row-level-security WITH CHECK refuses a tenant move of a tenant role first with 42501 and only a role that bypasses RLS reaches this refusal); DETAIL is 'article=<audience> category=<effective>'
 -- resp. 'count=<n>'. The services map the first two to 422 kb.audience_exceeds_category.
 -- Triggers (all AFTER ... FOR EACH ROW, SECURITY INVOKER, EXECUTE only through the trigger): articles: INSERT, and UPDATE OF status, audience, category_id, deleted_at when one of them changed, only for a
 -- published row that is not deleted (a restore of a published article is checked; drafts, archived and deleted rows and every body, title or autosave edit are unconstrained and take no lock). Categories:
@@ -124,8 +124,8 @@ BEGIN
   RAISE EXCEPTION 'ck_kb_workspace_immutable: the workspace of a % row never changes', TG_TABLE_NAME USING ERRCODE = '23514', CONSTRAINT = 'ck_kb_workspace_immutable';
 END
 $f$;
-CREATE TRIGGER guard_workspace_immutable BEFORE UPDATE OF workspace_id ON kb_categories FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
-CREATE TRIGGER guard_workspace_immutable BEFORE UPDATE OF workspace_id ON kb_articles FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
+CREATE TRIGGER guard_workspace_immutable AFTER UPDATE OF workspace_id ON kb_categories FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
+CREATE TRIGGER guard_workspace_immutable AFTER UPDATE OF workspace_id ON kb_articles FOR EACH ROW WHEN (OLD.workspace_id IS DISTINCT FROM NEW.workspace_id) EXECUTE FUNCTION kb_guard_workspace_immutable();
 
 REVOKE ALL ON FUNCTION kb_audience_allowed(text, text), kb_category_chain(uuid, uuid), kb_chain_audience(uuid, uuid), kb_guard_enter(uuid),
   kb_guard_published_article(), kb_guard_category_audience(), kb_guard_category_language(), kb_guard_workspace_immutable() FROM PUBLIC;
