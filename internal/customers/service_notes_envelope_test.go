@@ -18,6 +18,7 @@ func TestNormalizeNoteAcceptsOnlyTheEnvelope(t *testing.T) {
 		"bare root":      noteDoc,
 		"schema 2":       `{"schema":2,"doc":` + noteDoc + `}`,
 		"schema float":   `{"schema":1.0,"doc":` + noteDoc + `}`,
+		"schema exp":     `{"schema":1e0,"doc":` + noteDoc + `}`,
 		"schema string":  `{"schema":"1","doc":` + noteDoc + `}`,
 		"no schema":      `{"doc":` + noteDoc + `}`,
 		"no doc":         `{"schema":1}`,

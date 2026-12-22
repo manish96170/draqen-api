@@ -94,7 +94,7 @@ func TestNoteRootDocumentMatchesTheServiceRules(t *testing.T) {
 		t.Errorf("content minItems = %v, an empty document is refused", content["minItems"])
 	}
 	desc, _ := env["description"].(string)
-	for _, w := range []string{"20,000 nodes", "200,000 bytes", "422"} {
+	for _, w := range []string{"20,000 nodes", "200,000 bytes", "422", "integer literal 1", "1.0 and 1e0", "necessary, not sufficient", "F05 RULE-2"} {
 		if !strings.Contains(desc, w) {
 			t.Errorf("description does not state %q", w)
 		}
