@@ -44,10 +44,16 @@ type Note struct {
 	ID         uuid.UUID  `json:"id"`
 	CustomerID uuid.UUID  `json:"customer_id"`
 	AuthorID   uuid.UUID  `json:"author_id"`
-	Body       RichText   `json:"body"`
+	Body       NoteBody   `json:"body"`
 	IsPinned   bool       `json:"is_pinned"`
 	EditedAt   *time.Time `json:"edited_at"`
 	CreatedAt  time.Time  `json:"created_at"`
+}
+
+// NoteBody is the contract NoteBody: json is the {schema:1, doc} envelope, text the plain text derived from it.
+type NoteBody struct {
+	JSON json.RawMessage `json:"json"`
+	Text string          `json:"text"`
 }
 
 // NotePage is the contract NotePage.
@@ -63,7 +69,7 @@ type NoteListQuery struct {
 	After string
 }
 
-// NoteCreate is createNote. Body is required.
+// NoteCreate is createNote. Body is required; Body.JSON is the {schema:1, doc} envelope.
 type NoteCreate struct {
 	Ref    string
 	Body   *RichText
@@ -104,6 +110,6 @@ type ProjectList struct {
 }
 
 func noteView(n NoteRow) Note {
-	return Note{ID: n.ID, CustomerID: n.CustomerID, AuthorID: n.AuthorID, Body: RichText{JSON: n.BodyJSON, Text: n.BodyText},
+	return Note{ID: n.ID, CustomerID: n.CustomerID, AuthorID: n.AuthorID, Body: NoteBody{JSON: envelope(n.BodyJSON), Text: n.BodyText},
 		IsPinned: n.IsPinned, EditedAt: n.EditedAt, CreatedAt: n.CreatedAt}
 }

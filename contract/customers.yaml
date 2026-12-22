@@ -602,7 +602,7 @@ paths:
     post:
       operationId: linkCustomerProject
       tags: ["customers"]
-      description: "Permission in the doc (section 4.3): customer.edit + project.read."
+      description: "Permission in the doc (section 4.3): customer.edit + project.read. 409 conflict for a project that is already linked; 422 project_link_limit (extensions.i18n_key customers.error.project_link_limit) when the customer already has 500 live project links (F14 RULE-76: a fixed technical limit, not a plan limit)."
       x-permissions: ["customer.edit", "project.read"]
       x-permissions-mode: all
       x-entitlement: "customers"
@@ -625,7 +625,9 @@ paths:
     delete:
       operationId: unlinkCustomerProject
       tags: ["customers"]
-      x-permissions: ["customer.edit"]
+      description: "Permission in the doc (section 4.3): customer.edit + project.read (F14 RULE-76). 404 not_found when the project is not linked to the customer, and the identical 404 for a project the actor cannot read."
+      x-permissions: ["customer.edit", "project.read"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-cost: {base: 1}
       parameters:
@@ -1662,11 +1664,22 @@ components:
         id: {type: "string", format: "uuid"}
         customer_id: {type: "string", format: "uuid"}
         author_id: {type: "string", format: "uuid"}
-        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        body: {"$ref": "#/components/schemas/NoteBody"}
         is_pinned: {type: "boolean"}
         edited_at: {type: ["string", "null"], format: "date-time"}
         created_at: {type: "string", format: "date-time"}
-    NoteWrite: {type: "object", properties: {body: {"$ref": "issues.yaml#/components/schemas/RichText"}, is_pinned: {type: "boolean"}}}
+    NoteBody:
+      type: "object"
+      required: ["json", "text"]
+      properties:
+        json: {"$ref": "issue-detail.yaml#/components/schemas/RichTextDoc"}
+        text: {type: "string", maxLength: 200000, readOnly: true, description: "plain text derived from json by the server"}
+    NoteWriteBody:
+      type: "object"
+      required: ["json"]
+      properties:
+        json: {"$ref": "issue-detail.yaml#/components/schemas/RichTextDoc"}
+    NoteWrite: {type: "object", properties: {body: {"$ref": "#/components/schemas/NoteWriteBody"}, is_pinned: {type: "boolean"}}}
     NotePage:
       type: "object"
       required: ["nodes", "page_info"]
