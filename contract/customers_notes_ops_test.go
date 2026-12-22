@@ -70,3 +70,50 @@ func TestNoteRichTextDocIsAStrictEnvelope(t *testing.T) {
 		t.Errorf("doc = %v", doc)
 	}
 }
+
+func TestNoteRootDocumentMatchesTheServiceRules(t *testing.T) {
+	env, _ := customersSchemas(t)["NoteRichTextDoc"].(map[string]any)
+	props, _ := env["properties"].(map[string]any)
+	doc, _ := props["doc"].(map[string]any)
+	if doc["additionalProperties"] != false {
+		t.Errorf("doc additionalProperties = %v, the service refuses unknown root keys", doc["additionalProperties"])
+	}
+	dp, _ := doc["properties"].(map[string]any)
+	if len(dp) != 2 || dp["type"] == nil || dp["content"] == nil {
+		t.Errorf("doc properties = %v, want exactly type and content", dp)
+	}
+	if req, _ := doc["required"].([]any); len(req) != 2 {
+		t.Errorf("doc required = %v, want type and content", req)
+	}
+	content, _ := dp["content"].(map[string]any)
+	if content["minItems"] != 1 {
+		t.Errorf("content minItems = %v, an empty document is refused", content["minItems"])
+	}
+	desc, _ := env["description"].(string)
+	for _, w := range []string{"20,000 nodes", "200,000 bytes", "422"} {
+		if !strings.Contains(desc, w) {
+			t.Errorf("description does not state %q", w)
+		}
+	}
+}
+
+func TestCreateNoteRequiresABody(t *testing.T) {
+	schemas := customersSchemas(t)
+	create, _ := schemas["NoteCreate"].(map[string]any)
+	if req, _ := create["required"].([]any); len(req) != 1 || req[0] != "body" {
+		t.Errorf("NoteCreate required = %v, want [body]", req)
+	}
+	if write, _ := schemas["NoteWrite"].(map[string]any); write["required"] != nil {
+		t.Errorf("NoteWrite (patch) must keep body optional: %v", write["required"])
+	}
+	for _, o := range customersOps(t) {
+		body, _ := o.op["requestBody"].(map[string]any)
+		c, _ := body["content"].(map[string]any)
+		js, _ := c["application/json"].(map[string]any)
+		sc, _ := js["schema"].(map[string]any)
+		want := map[string]string{"createNote": "#/components/schemas/NoteCreate", "updateNote": "#/components/schemas/NoteWrite"}[o.id]
+		if want != "" && sc["$ref"] != want {
+			t.Errorf("%s request schema = %v, want %s", o.id, sc["$ref"], want)
+		}
+	}
+}
