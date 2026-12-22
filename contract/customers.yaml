@@ -1681,7 +1681,7 @@ components:
       description: "ADR-007 envelope as the notes service accepts it: exactly schema and doc, no other key, and a non-empty document (an empty document is 422 required). JSON schema cannot express these limits, which are validated server-side with 422 otherwise: at most 20,000 nodes in the whole tree, at most 200,000 bytes for the envelope, and the node and mark whitelist, attributes and nesting of the comment profile (F05 RULE-2, ADR-007 section 8.1)."
       properties:
         schema: {const: 1}
-        doc: {type: "object", additionalProperties: false, required: ["type", "content"], properties: {type: {const: "doc"}, content: {type: "array", minItems: 1, maxItems: 20000, items: {type: "object", additionalProperties: true, description: "a block node of the editor schema; validated server-side"}}}}
+        doc: {type: "object", additionalProperties: false, required: ["type", "content"], properties: {type: {const: "doc"}, attrs: {type: ["object", "null"], maxProperties: 0, description: "accepted and dropped; the root document has no attributes"}, content: {type: "array", minItems: 1, maxItems: 20000, items: {type: "object", additionalProperties: true, description: "a block node of the editor schema; validated server-side"}}}}
     NoteWriteBody:
       type: "object"
       required: ["json"]

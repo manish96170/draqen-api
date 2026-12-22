@@ -3,6 +3,7 @@ package customers
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -50,5 +51,20 @@ func TestNoteSerializesExactlyTheContractKeys(t *testing.T) {
 	var env map[string]json.RawMessage
 	if err := json.Unmarshal(n.Body.JSON, &env); err != nil || string(env["schema"]) != "1" || string(env["doc"]) != noteDoc {
 		t.Errorf("body.json is not the envelope: %s", n.Body.JSON)
+	}
+}
+
+func TestNormalizeNoteRootAttrsAreEmptyOrNull(t *testing.T) {
+	para := `"content":[{"type":"paragraph","content":[{"type":"text","text":"hello"}]}]`
+	for name, attrs := range map[string]string{"empty object": `{}`, "null": `null`} {
+		n, err := normalizeNote(&RichText{JSON: json.RawMessage(`{"schema":1,"doc":{"type":"doc","attrs":` + attrs + `,` + para + `}}`)})
+		if err != nil || n.text != "hello" || strings.Contains(string(n.json), "attrs") {
+			t.Errorf("root attrs %s: %v %s", name, err, n.json)
+		}
+	}
+	for name, attrs := range map[string]string{"key": `{"level":1}`, "string": `"x"`, "array": `[]`} {
+		if _, err := normalizeNote(&RichText{JSON: json.RawMessage(`{"schema":1,"doc":{"type":"doc","attrs":` + attrs + `,` + para + `}}`)}); err == nil {
+			t.Errorf("root attrs %s accepted", name)
+		}
 	}
 }

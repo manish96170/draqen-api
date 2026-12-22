@@ -79,8 +79,12 @@ func TestNoteRootDocumentMatchesTheServiceRules(t *testing.T) {
 		t.Errorf("doc additionalProperties = %v, the service refuses unknown root keys", doc["additionalProperties"])
 	}
 	dp, _ := doc["properties"].(map[string]any)
-	if len(dp) != 2 || dp["type"] == nil || dp["content"] == nil {
-		t.Errorf("doc properties = %v, want exactly type and content", dp)
+	if len(dp) != 3 || dp["type"] == nil || dp["content"] == nil || dp["attrs"] == nil {
+		t.Errorf("doc properties = %v, want exactly type, content and attrs", dp)
+	}
+	attrs, _ := dp["attrs"].(map[string]any)
+	if attrs["maxProperties"] != 0 {
+		t.Errorf("root attrs = %v, the service accepts an empty object or null only", attrs)
 	}
 	if req, _ := doc["required"].([]any); len(req) != 2 {
 		t.Errorf("doc required = %v, want type and content", req)
