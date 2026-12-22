@@ -1672,13 +1672,21 @@ components:
       type: "object"
       required: ["json", "text"]
       properties:
-        json: {"$ref": "issue-detail.yaml#/components/schemas/RichTextDoc"}
+        json: {"$ref": "#/components/schemas/NoteRichTextDoc"}
         text: {type: "string", maxLength: 200000, readOnly: true, description: "plain text derived from json by the server"}
+    NoteRichTextDoc:
+      type: "object"
+      additionalProperties: false
+      required: ["schema", "doc"]
+      description: "ADR-007 envelope as the notes service accepts it: exactly schema and doc, no other key (stricter than RichTextDoc of issue-detail.yaml, whose shape it repeats)"
+      properties:
+        schema: {const: 1}
+        doc: {type: "object", maxProperties: 16, description: "ProseMirror JSON (ADR-007)", required: ["type"], properties: {type: {const: "doc"}, content: {type: "array", maxItems: 20000, items: {type: "object", additionalProperties: true}}}}
     NoteWriteBody:
       type: "object"
       required: ["json"]
       properties:
-        json: {"$ref": "issue-detail.yaml#/components/schemas/RichTextDoc"}
+        json: {"$ref": "#/components/schemas/NoteRichTextDoc"}
     NoteWrite: {type: "object", properties: {body: {"$ref": "#/components/schemas/NoteWriteBody"}, is_pinned: {type: "boolean"}}}
     NotePage:
       type: "object"
