@@ -8,6 +8,7 @@ const (
 	CodePinnedLimit     = "pinned_limit"
 	CodeMentionNotStaff = "mention_not_internal"
 	CodeProjectLinked   = "project_already_linked"
+	KeyLinkLimit        = "customers.error.project_link_limit"
 	KeyPinnedLimit      = "customers.error.pinned_limit"
 	KeyMentionNotStaff  = "customers.error.mention_not_internal"
 	KeyProjectLinked    = "customers.error.project_already_linked"
@@ -45,5 +46,5 @@ func ProjectAlreadyLinked() *apperr.Error { return conflictCode(CodeProjectLinke
 
 // LinkLimit is the 422 of a customer that already has the most linked projects.
 func LinkLimit() *apperr.Error {
-	return unprocessable("project_id", CodeLinkLimit, "customers.error.project_link_limit", "At most 500 linked projects.")
+	return unprocessable("project_id", CodeLinkLimit, KeyLinkLimit, "At most 500 linked projects.")
 }

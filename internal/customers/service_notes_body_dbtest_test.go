@@ -38,7 +38,7 @@ INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_id, 
 
 func TestNoteBodyIsSanitisedAndRequired(t *testing.T) {
 	r, c := newNotesRig(t, "nbody")
-	bad := []*customers.RichText{nil, {}, {JSON: json.RawMessage(`null`)}, {JSON: json.RawMessage(`{"type":"doc","content":[{"type":"script"}]}`)}}
+	bad := []*customers.RichText{nil, {}, {JSON: json.RawMessage(`null`)}, {JSON: json.RawMessage(`{"schema":1,"doc":{"type":"doc","content":[{"type":"script"}]}}`)}}
 	for i, b := range bad {
 		if _, err := r.svc.CreateNote(r.ctx, r.actor("all"), customers.NoteCreate{Ref: c.Slug(), Body: b}); code(err) == "" || !isApp(err) {
 			t.Errorf("body %d accepted: %v", i, err)
@@ -55,5 +55,24 @@ func TestNoteBodyIsSanitisedAndRequired(t *testing.T) {
 	same, err := r.svc.UpdateNote(r.ctx, r.actor("all"), customers.NoteUpdate{Ref: c.Slug(), NoteID: n.ID, Body: doc("edited")})
 	if err != nil || same.EditedAt == nil || !same.EditedAt.Equal(*up.EditedAt) {
 		t.Fatal("an identical body must not restamp edited_at", err)
+	}
+}
+
+func TestNoteRoundTripsTheEnvelope(t *testing.T) {
+	r, c := newNotesRig(t, "nenv")
+	n := r.note(t, "all", c.Slug(), "round trip", false)
+	var env struct {
+		Schema json.Number           `json:"schema"`
+		Doc    struct{ Type string } `json:"doc"`
+	}
+	if err := json.Unmarshal(n.Body.JSON, &env); err != nil || env.Schema != "1" || env.Doc.Type != "doc" {
+		t.Fatalf("body.json %s is not the envelope: %v", n.Body.JSON, err)
+	}
+	page, err := r.svc.ListNotes(r.ctx, r.actor("all"), customers.NoteListQuery{Ref: c.Slug(), First: 10})
+	if err != nil || len(page.Nodes) != 1 || string(page.Nodes[0].Body.JSON) != string(n.Body.JSON) {
+		t.Fatalf("list body differs from create: %v %v", err, page)
+	}
+	if _, err = r.svc.UpdateNote(r.ctx, r.actor("all"), customers.NoteUpdate{Ref: c.Slug(), NoteID: n.ID, Body: &customers.RichText{JSON: n.Body.JSON}}); err != nil {
+		t.Fatalf("a read body must be writable as it is: %v", err)
 	}
 }

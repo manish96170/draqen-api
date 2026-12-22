@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 
 	"github.com/google/uuid"
 
@@ -24,14 +25,40 @@ func envelope(root json.RawMessage) []byte {
 	return append(append([]byte(`{"schema":1,"doc":`), root...), '}')
 }
 
-// normalizeNote sanitises a note body with the editor rules (F05 RULE-2). An absent or empty document is required; the client text is ignored (the
-// plain text is derived from the document).
+// envelopeErr is the 422 of a body.json that is not the {schema:1, doc} envelope (ADR-007).
+func envelopeErr() error {
+	return fieldErr("body.json", "invalid_envelope", "body.json must be {schema:1, doc}.")
+}
+
+// checkEnvelope accepts exactly one JSON object with the keys schema (the number 1) and doc (an object), and nothing after it. A bare document root is refused.
+func checkEnvelope(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var m map[string]json.RawMessage
+	if err := dec.Decode(&m); err != nil {
+		return envelopeErr()
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return envelopeErr()
+	}
+	sch, doc := bytes.TrimSpace(m["schema"]), bytes.TrimSpace(m["doc"])
+	if len(m) != 2 || string(sch) != "1" || len(doc) == 0 || doc[0] != '{' {
+		return envelopeErr()
+	}
+	return nil
+}
+
+// normalizeNote sanitises a note body with the editor rules (F05 RULE-2). The client sends the {schema:1, doc} envelope in body.json; an absent body is
+// required and the client text is ignored (the plain text is derived from the document). The stored value is the canonical document root.
 func normalizeNote(b *RichText) (noteBody, error) {
-	root := bytes.TrimSpace(b.rawJSON())
-	if len(root) == 0 || bytes.Equal(root, []byte("null")) {
+	env := bytes.TrimSpace(b.rawJSON())
+	if len(env) == 0 || bytes.Equal(env, []byte("null")) {
 		return noteBody{}, fieldErr("body", "required", "A note needs a body.")
 	}
-	d, err := richtext.Normalize(envelope(root), richtext.Options{Profile: richtext.ProfileComment, MaxBytes: NoteMaxBytes})
+	if err := checkEnvelope(env); err != nil {
+		return noteBody{}, err
+	}
+	d, err := richtext.Normalize(env, richtext.Options{Profile: richtext.ProfileComment, MaxBytes: NoteMaxBytes})
 	if err != nil {
 		var ve richtext.ValidationError
 		if errors.As(err, &ve) {

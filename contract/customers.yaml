@@ -517,7 +517,7 @@ paths:
       x-entitlement: "customers"
       x-cost: {base: 1}
       parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
-      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/NoteWrite"}}}}
+      requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/NoteCreate"}}}}
       responses:
         "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/Note"}}}}
         "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
@@ -602,7 +602,7 @@ paths:
     post:
       operationId: linkCustomerProject
       tags: ["customers"]
-      description: "Permission in the doc (section 4.3): customer.edit + project.read."
+      description: "Permission in the doc (section 4.3): customer.edit + project.read. 409 conflict for a project that is already linked; 422 project_link_limit (extensions.i18n_key customers.error.project_link_limit) when the customer already has 500 live project links (F14 RULE-76: a fixed technical limit, not a plan limit)."
       x-permissions: ["customer.edit", "project.read"]
       x-permissions-mode: all
       x-entitlement: "customers"
@@ -625,7 +625,9 @@ paths:
     delete:
       operationId: unlinkCustomerProject
       tags: ["customers"]
-      x-permissions: ["customer.edit"]
+      description: "Permission in the doc (section 4.3): customer.edit + project.read (F14 RULE-76). 404 not_found when the project is not linked to the customer, and the identical 404 for a project the actor cannot read."
+      x-permissions: ["customer.edit", "project.read"]
+      x-permissions-mode: all
       x-entitlement: "customers"
       x-cost: {base: 1}
       parameters:
@@ -1662,11 +1664,31 @@ components:
         id: {type: "string", format: "uuid"}
         customer_id: {type: "string", format: "uuid"}
         author_id: {type: "string", format: "uuid"}
-        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        body: {"$ref": "#/components/schemas/NoteBody"}
         is_pinned: {type: "boolean"}
         edited_at: {type: ["string", "null"], format: "date-time"}
         created_at: {type: "string", format: "date-time"}
-    NoteWrite: {type: "object", properties: {body: {"$ref": "issues.yaml#/components/schemas/RichText"}, is_pinned: {type: "boolean"}}}
+    NoteBody:
+      type: "object"
+      required: ["json", "text"]
+      properties:
+        json: {"$ref": "#/components/schemas/NoteRichTextDoc"}
+        text: {type: "string", maxLength: 200000, readOnly: true, description: "plain text derived from json by the server"}
+    NoteRichTextDoc:
+      type: "object"
+      additionalProperties: false
+      required: ["schema", "doc"]
+      description: "ADR-007 envelope as the notes service accepts it: exactly schema and doc, no other key, and a non-empty document (an empty document is 422 required). JSON schema cannot express these limits, which are validated server-side with 422 otherwise: at most 20,000 nodes in the whole tree, at most 200,000 bytes for the envelope, and the node and mark whitelist, attributes and nesting of the comment profile (F05 RULE-2, ADR-007 section 8.1). schema must be written as the integer literal 1; 1.0 and 1e0 are refused with 422, which JSON schema cannot express. This request schema is a necessary, not sufficient, check: server validation is authoritative (F05 RULE-2)."
+      properties:
+        schema: {const: 1}
+        doc: {type: "object", additionalProperties: false, required: ["type", "content"], properties: {type: {const: "doc"}, attrs: {type: ["object", "null"], maxProperties: 0, description: "accepted and dropped; the root document has no attributes"}, content: {type: "array", minItems: 1, maxItems: 20000, items: {type: "object", additionalProperties: true, description: "a block node of the editor schema; validated server-side"}}}}
+    NoteWriteBody:
+      type: "object"
+      required: ["json"]
+      properties:
+        json: {"$ref": "#/components/schemas/NoteRichTextDoc"}
+    NoteCreate: {type: "object", required: ["body"], properties: {body: {"$ref": "#/components/schemas/NoteWriteBody"}, is_pinned: {type: "boolean"}}}
+    NoteWrite: {type: "object", properties: {body: {"$ref": "#/components/schemas/NoteWriteBody"}, is_pinned: {type: "boolean"}}}
     NotePage:
       type: "object"
       required: ["nodes", "page_info"]

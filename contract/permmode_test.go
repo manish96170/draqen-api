@@ -37,6 +37,7 @@ func TestKbReviewsCustomersMultiAtomModes(t *testing.T) {
 		"getCustomer":           {"any", []string{"customer.read", "customer.org.read"}},
 		"listCustomerTickets":   {"all", []string{"customer.read", "issue.read"}},
 		"linkCustomerProject":   {"all", []string{"customer.edit", "project.read"}},
+		"unlinkCustomerProject": {"all", []string{"customer.edit", "project.read"}},
 		"batchUpsertCustomers":  {"all", []string{"customer.create", "customer.edit"}},
 		"linkRequestToIssue":    {"all", []string{"customer_request.link", "issue.update"}},
 	}

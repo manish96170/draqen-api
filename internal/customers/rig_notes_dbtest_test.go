@@ -36,7 +36,7 @@ func doc(text string, mentions ...uuid.UUID) *customers.RichText {
 	for _, u := range mentions {
 		m += `,{"type":"mention","attrs":{"user_id":"` + u.String() + `"}}`
 	}
-	return &customers.RichText{JSON: json.RawMessage(`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + text + `"}` + m + `]}]}`)}
+	return &customers.RichText{JSON: json.RawMessage(`{"schema":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"` + text + `"}` + m + `]}]}}`)}
 }
 
 func (r *rig) note(t *testing.T, tag, ref, text string, pinned bool) customers.Note {
