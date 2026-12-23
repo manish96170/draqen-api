@@ -14,7 +14,7 @@ import (
 // addendumKeys are the only keys a constructor may emit beyond the catalogue row. Each cites its source; there is no other override.
 var addendumKeys = map[string][]string{
 	"customer.health_changed":     {"window_days", "fx_version", "missing"},               // addenda/F14-events.md B
-	"customer.visibility_changed": {"team_id", "settings_changed"},                        // addenda/F14-events.md B
+	"customer.visibility_changed": {"settings_changed"},                                   // addenda/F14-events.md B
 	"customer.contact_added":      {"source", "status"},                                   // addenda/F14-events.md B
 	"customer.contact_updated":    {"source", "status"},                                   // addenda/F14-events.md B
 	"customer.merged":             {"merge_id", "field_choices", "skipped", "undo_until"}, // addenda/F14-events.md B

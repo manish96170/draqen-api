@@ -31,7 +31,7 @@ func constructorCases() []events.Event {
 		EventContractUpdated(c, []string{"arr_cents"}),
 		EventCustomerDeleted(c),
 		EventHealthChanged(c, 40, 80, "watch", []byte(`{}`), 90, &fx, nil),
-		EventVisibilityChanged(VisibilityChange{Scope: "customer", WorkspaceID: other, CustomerID: &id, Mode: &mode, AssigneeDisplay: &disp}),
+		EventVisibilityChanged(VisibilityChange{CustomerID: id, Mode: &mode, AssigneeDisplay: &disp}),
 		EventContact(evContactAdded, "create", "log", contact, "manual", "active", write),
 		EventContact(evContactUpdated, "update", "log", contact, "manual", "active", write),
 		EventContactRemoved("log", other, id, write),
@@ -55,7 +55,7 @@ func constructorCases() []events.Event {
 		EventMerged(m, MergeMoved{}, MergeSkipped{}, nil, now),
 		EventMergeReverted(m, MergeRestored{}, 0),
 		EventMergeFinalized(m, now),
-		EventFXRatesUpdated(id, "USD", "2026-11-01", 3, "fx1", 0, "fx0"),
+		EventFXRatesUpdated(id, "USD", "2026-11-01", 3, "fx1", 0, "EUR", "fx0"),
 		EventDemandRecomputed(write, 1, 1, "nightly", "fx1"),
 	}
 }
