@@ -11,12 +11,12 @@ import (
 // decodeOps reads the ops strictly: each op has a name and an args object, unknown keys are refused.
 func decodeOps(raw []json.RawMessage) ([]draft.Op, error) {
 	if len(raw) == 0 || len(raw) > draft.MaxOps {
-		return nil, apperr.Validation(apperr.FieldError{Path: "/ops", Code: draft.CodeArgsInvalid, Message: "1 to 200 ops."})
+		return nil, draft.Invalid(apperr.FieldError{Path: "/ops", Code: draft.CodeArgsInvalid, Message: "1 to 200 ops."})
 	}
 	out := make([]draft.Op, len(raw))
 	for i, r := range raw {
 		if err := strict(r, &out[i]); err != nil || out[i].Op == "" {
-			return nil, apperr.Validation(apperr.FieldError{Path: "/ops/" + itoa(i), Code: draft.CodeArgsInvalid, Message: "An op needs op and args."})
+			return nil, draft.Invalid(apperr.FieldError{Path: "/ops/" + itoa(i), Code: draft.CodeArgsInvalid, Message: "An op needs op and args."})
 		}
 	}
 	return out, nil
