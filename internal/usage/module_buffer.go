@@ -28,16 +28,16 @@ type cellKey struct {
 	ws     uuid.UUID
 	metric string
 	dim    string
-	period int32
+	period int
 }
 
 func (k cellKey) periodStart() time.Time {
 	return time.Date(int(k.period/12), time.Month(k.period%12+1), 1, 0, 0, 0, 0, time.UTC)
 }
 
-func periodOf(t time.Time) int32 {
+func periodOf(t time.Time) int {
 	y, m, _ := t.Date()
-	return int32(y*12 + int(m) - 1)
+	return y*12 + int(m) - 1
 }
 
 func validDim(dim string) bool { return len(dim) <= maxDimLen && utf8.ValidString(dim) }
