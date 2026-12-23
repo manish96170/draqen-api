@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -78,5 +79,5 @@ func (s *Service) create(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err != nil {
 		return View{}, err
 	}
-	return v, emitAll(ctx, tx, []pending{{typ: evCreated, c: out, body: map[string]any{"customer": snap(out), "source": "api"}, act: "create"}})
+	return v, emitAll(ctx, tx, []events.Event{EventCustomerCreated(out, "api")})
 }

@@ -92,7 +92,7 @@ func (s *Service) LinkProject(ctx context.Context, actor reqctx.Actor, in LinkIn
 			return err
 		}
 		p.LinkedAt, out = at, p
-		return emitLink(ctx, tx, evProjectLinked, "create", c, p.ProjectID)
+		return emitLink(ctx, tx, evProjectLinked, c, p.ProjectID)
 	})
 	return out, err
 }
@@ -116,23 +116,14 @@ func (s *Service) UnlinkProject(ctx context.Context, actor reqctx.Actor, ref str
 		if !ok {
 			return ProjectNotFound()
 		}
-		return emitLink(ctx, tx, evProjectUnlink, "update", c, project)
+		return emitLink(ctx, tx, evProjectUnlink, c, project)
 	})
 }
 
-// emitLink stages the event and two `log` audit rows: one targets the customer (with the event) and one the project, so the two rows together name the
-// relationship that changed (the audit metadata admits no project id and a row has one target).
-func emitLink(ctx context.Context, tx db.Tx, typ, action string, c Customer, project uuid.UUID) error {
-	ent := events.EntityRef{Type: EntityType, ID: c.ID, Key: c.Slug}
-	row := func(t events.EntityRef) *events.AuditRow {
-		return &events.AuditRow{Action: typ, Outcome: "success", Level: "log", Target: t, Details: map[string]any{"category": "data"}}
-	}
-	err := events.From(tx).Emit(ctx, events.Event{Type: typ, Entity: ent, Payload: map[string]any{"v": 1, "customer_id": c.ID, "project_id": project},
-		Audit: row(ent), Visibility: "internal", Audience: events.Audience{Internal: true}, Scope: events.Scope{CustomerID: c.ID, ProjectID: project},
-		IdempotencyKey: c.ID.String() + ":" + project.String() + ":" + events.IKSync(0, 1),
-		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}}})
-	if err != nil {
+// emitLink stages the event and two `log` audit rows: one targets the customer (with the event) and one the project (EventProjectAudit).
+func emitLink(ctx context.Context, tx db.Tx, typ string, c Customer, project uuid.UUID) error {
+	if err := events.From(tx).Emit(ctx, EventProjectLink(typ, c, project)); err != nil {
 		return err
 	}
-	return events.From(tx).AuditOnly(ctx, *row(events.EntityRef{Type: "project", ID: project}))
+	return events.From(tx).AuditOnly(ctx, EventProjectAudit(typ, project))
 }
