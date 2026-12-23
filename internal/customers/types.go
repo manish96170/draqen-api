@@ -70,6 +70,8 @@ type Customer struct {
 	HealthComputedAt, LastActivityAt, ArchivedAt *time.Time
 	OpenIssueCount, BreachedOpenCount, Version   int
 	CreatedAt, UpdatedAt                         time.Time
+	// Domains are the customer's sender domains (customer_domains), sorted; filled by withDomains only where an event needs the CustomerSnap (events.md 247).
+	Domains []string
 }
 
 // CreateInput is CustomerCreate. An empty Slug is derived from the name; an empty Status is active; a nil TierID takes the default tier.

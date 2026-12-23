@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/customers"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
@@ -67,4 +68,14 @@ func (r *rig) visFor(az authz.Authorizer, ld *loader) visibility.Composer {
 
 func (r *rig) entFor() entitlements.Service {
 	return &testkit.Entitlements{Keys: map[string]bool{"customers": true}}
+}
+
+// ownerConn is an owner connection with the workspace GUC set.
+func (r *rig) ownerConn(t *testing.T) *pgx.Conn {
+	t.Helper()
+	cn := r.tdb.OwnerConn(t)
+	if _, err := cn.Exec(bg, `SELECT set_config('app.workspace_id', $1, false)`, r.ws.String()); err != nil {
+		t.Fatal(err)
+	}
+	return cn
 }

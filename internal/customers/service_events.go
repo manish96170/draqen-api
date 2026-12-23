@@ -29,7 +29,7 @@ const EntityType = "customer"
 // it, and F14 6.4 / 11.4 say no financial value ever leaves in an event). contract_updated carries only the fact that a contract field changed.
 func snap(c Customer) map[string]any {
 	return map[string]any{"id": c.ID, "name": c.Name, "slug": c.Slug, "status": c.Status, "tier_id": c.TierID, "owner_user_id": c.OwnerID,
-		"visibility_mode": c.VisibilityMode, "health_score": c.HealthScore, "sla_policy_id": c.SLAPolicyID, "calendar_id": c.SLACalendarID,
+		"domains": nonNilStrings(c.Domains), "visibility_mode": c.VisibilityMode, "health_score": c.HealthScore, "sla_policy_id": c.SLAPolicyID, "calendar_id": c.SLACalendarID,
 		"version": c.Version, "created_at": c.CreatedAt, "updated_at": c.UpdatedAt}
 }
 

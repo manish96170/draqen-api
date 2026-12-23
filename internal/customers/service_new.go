@@ -34,6 +34,8 @@ type Service struct {
 	opt   Options
 	// afterRead runs between the scope read and the row lock of an update (a test seam; nil in production).
 	afterRead func()
+	// txRetry is the retry budget of a writer's transaction (a test seam: -1 disables the deadlock retry so a victim surfaces; 0 is the platform default).
+	txRetry int
 }
 
 // New builds the service; newID makes ids (ids.New in production, a counter in tests).
@@ -70,7 +72,7 @@ func (s *Service) write(ctx context.Context, actor reqctx.Actor, fn func(ctx con
 	if err = staffOnly(actor); err != nil {
 		return err
 	}
-	return s.db.WithTx(reqctx.WithActor(ctx, actor), db.TxOptions{}, func(ctx context.Context, tx db.Tx) error { return fn(ctx, tx, ws) })
+	return s.db.WithTx(reqctx.WithActor(ctx, actor), db.TxOptions{Retry: s.txRetry}, func(ctx context.Context, tx db.Tx) error { return fn(ctx, tx, ws) })
 }
 
 func (s *Service) baseCurrency(ctx context.Context, q db.Querier, ws uuid.UUID) (string, error) {

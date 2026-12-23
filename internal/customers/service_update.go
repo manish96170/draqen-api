@@ -41,6 +41,9 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if s.afterRead != nil {
 		s.afterRead()
 	}
+	if err = s.lockTier(ctx, tx, ws, in.Tier); err != nil {
+		return View{}, err
+	}
 	if in.Name != nil || in.Slug != nil {
 		if err = s.store.LockCreate(ctx, tx, ws); err != nil {
 			return View{}, err
@@ -85,11 +88,15 @@ func (s *Service) conflict(ctx context.Context, tx db.Tx, actor reqctx.Actor, re
 // not-found error for every actor; (2) the actor may GET it (composed read), else 403 or the same 404. It takes no lock, so a row the actor cannot
 // edit never makes it wait. The caller without any customer.edit grant was refused before (mayEditAny), independent of existence.
 func (s *Service) authorize(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string) (Customer, error) {
+	return s.authorizeWith(ctx, tx, actor, ws, ref, s.requireEdit)
+}
+
+func (s *Service) authorizeWith(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ref string, require func(context.Context, reqctx.Actor, uuid.UUID) error) (Customer, error) {
 	row, err := s.store.Lookup(ctx, tx, ws, ref)
 	if err != nil {
 		return row, err
 	}
-	if err = s.requireEdit(ctx, actor, row.ID); err != nil {
+	if err = require(ctx, actor, row.ID); err != nil {
 		return row, err
 	}
 	return s.store.Get(ctx, tx, s.vis, actor, row.ID.String())

@@ -54,6 +54,9 @@ func (s *Service) create(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err := s.requireFinancialEdit(ctx, actor, uuid.Nil, financialPaths(in)); err != nil {
 		return View{}, err
 	}
+	if err := s.store.LockTiers(ctx, tx, ws); err != nil { // lock order step 1 (service_tier_lock.go): a create reads the default tier
+		return View{}, err
+	}
 	if err := s.store.LockCreate(ctx, tx, ws); err != nil {
 		return View{}, err
 	}
@@ -74,6 +77,9 @@ func (s *Service) create(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	}
 	if !ok {
 		return View{}, NameTaken()
+	}
+	if err = s.withDomain(ctx, tx, &out); err != nil {
+		return View{}, err
 	}
 	v, err := s.respond(ctx, tx, actor, out) // every read before the first emit (lock order: audit.write is step 6)
 	if err != nil {
