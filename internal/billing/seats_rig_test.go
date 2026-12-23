@@ -3,6 +3,7 @@ package billing_test
 import (
 	"context"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 var ws = uuid.MustParse("00000000-0000-7000-8000-000000000001")
 
 type fakes struct {
+	mu       sync.Mutex
 	counts   billing.SeatCounts
 	set      billing.SeatSettings
 	rows     []billing.LedgerRow
@@ -47,14 +49,24 @@ func (f *fakes) SetSettings(_ context.Context, _ uuid.UUID, s billing.SeatSettin
 	f.set = s
 	return nil
 }
-func (f *fakes) AppendLedger(_ context.Context, r billing.LedgerRow) (bool, error) {
+func (f *fakes) AppendAtHead(_ context.Context, _ uuid.UUID, key string, build func(billing.LedgerHead) (billing.LedgerRow, error)) (billing.AppendResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	for _, x := range f.rows {
-		if x.Key == r.Key {
-			return false, nil
+		if x.Key == key {
+			return billing.AppendResult{Row: x, Existing: true}, nil
 		}
 	}
-	f.rows = append(f.rows, r)
-	return true, nil
+	var head billing.LedgerHead
+	if n := len(f.rows); n > 0 {
+		head = billing.LedgerHead{ID: f.rows[n-1].ID, After: f.rows[n-1].After}
+	}
+	row, err := build(head)
+	if err != nil {
+		return billing.AppendResult{}, err
+	}
+	f.rows = append(f.rows, row)
+	return billing.AppendResult{Row: row, Before: head}, nil
 }
 func (f *fakes) LedgerByKey(_ context.Context, _ uuid.UUID, k string) (billing.LedgerRow, bool, error) {
 	for _, x := range f.rows {

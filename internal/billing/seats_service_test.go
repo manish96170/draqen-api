@@ -26,7 +26,7 @@ func TestConsumerIdempotentReplay(t *testing.T) {
 	r := newRig(t)
 	c := billing.NewSeatConsumer(r.svc)
 	r.counts.Internal = 6
-	e := env("member.joined", uid(1), uid(9), r.clk.Now())
+	e := env("member.unsuspended", uid(1), uid(9), r.clk.Now())
 	for range 3 {
 		if err := c.Handle(bg, e); err != nil {
 			t.Fatal(err)
@@ -35,7 +35,7 @@ func TestConsumerIdempotentReplay(t *testing.T) {
 	if len(r.rows) != 1 || len(r.emitted) != 1 || len(r.enqueued) != 1 {
 		t.Fatalf("replay changed state: rows=%d emitted=%d jobs=%d", len(r.rows), len(r.emitted), len(r.enqueued))
 	}
-	if r.rows[0].Delta != 600 || r.rows[0].After != 600 || r.rows[0].Kind != billing.KindSeatAdded {
+	if r.rows[0].Delta != 600 || r.rows[0].After != 600 || r.rows[0].Kind != billing.KindSeatReactivated {
 		t.Fatalf("row %+v", r.rows[0])
 	}
 }
@@ -44,10 +44,10 @@ func TestConsumerReorderedEventsRecomputeFromLiveCount(t *testing.T) {
 	r := newRig(t)
 	c := billing.NewSeatConsumer(r.svc)
 	r.counts.Internal = 5
-	_ = c.Handle(bg, env("member.joined", uid(1), uid(9), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(1), uid(9), r.clk.Now()))
 	r.counts.Internal = 4
 	_ = c.Handle(bg, env("member.removed", uid(2), uid(8), r.clk.Now()))
-	_ = c.Handle(bg, env("member.joined", uid(1), uid(9), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(1), uid(9), r.clk.Now()))
 	if got := r.rows[len(r.rows)-1].After; len(r.rows) != 2 || got != 400 {
 		t.Fatalf("rows=%d after=%d", len(r.rows), got)
 	}
@@ -60,9 +60,9 @@ func TestConsumerSameEventDifferentUserIsSeparate(t *testing.T) {
 	r := newRig(t)
 	r.counts.Internal = 1
 	c := billing.NewSeatConsumer(r.svc)
-	_ = c.Handle(bg, env("member.joined", uid(1), uid(5), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(1), uid(5), r.clk.Now()))
 	r.counts.Internal = 2
-	_ = c.Handle(bg, env("member.joined", uid(2), uid(5), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(2), uid(5), r.clk.Now()))
 	if len(r.rows) != 2 {
 		t.Fatalf("two distinct event ids are two rows, got %d", len(r.rows))
 	}
@@ -74,11 +74,11 @@ func TestConsumerIgnoresOthersAndRejectsBadPayload(t *testing.T) {
 	if err := c.Handle(bg, env("seat.changed", uid(1), uid(2), r.clk.Now())); err != nil || len(r.rows) != 0 {
 		t.Fatalf("own event must be ignored: %v", err)
 	}
-	bad := events.Envelope{ID: uid(1), Type: "member.joined", WorkspaceID: ws, Payload: []byte("{")}
+	bad := events.Envelope{ID: uid(1), Type: "member.unsuspended", WorkspaceID: ws, Payload: []byte("{")}
 	if err := c.Handle(bg, bad); !errors.Is(err, events.ErrPermanent) || !errors.Is(err, billing.ErrSeatPayload) {
 		t.Fatalf("got %v", err)
 	}
-	noUser := env("member.joined", uid(1), uuid.Nil, r.clk.Now())
+	noUser := env("member.unsuspended", uid(1), uuid.Nil, r.clk.Now())
 	if err := c.Handle(bg, noUser); !errors.Is(err, events.ErrPermanent) {
 		t.Fatalf("got %v", err)
 	}
@@ -91,7 +91,7 @@ func TestConsumerNestedMemberPayload(t *testing.T) {
 	r := newRig(t)
 	r.counts.Guest = 1
 	p, _ := json.Marshal(map[string]any{"member": map[string]any{"user_id": uid(4), "member_type": "guest"}})
-	e := events.Envelope{ID: uid(1), Type: "member.joined", WorkspaceID: ws, Payload: p}
+	e := events.Envelope{ID: uid(1), Type: "member.unsuspended", WorkspaceID: ws, Payload: p}
 	if err := billing.NewSeatConsumer(r.svc).Handle(bg, e); err != nil || r.rows[0].MemberType != "guest" {
 		t.Fatalf("%v %+v", err, r.rows)
 	}
@@ -101,7 +101,7 @@ func TestSuspendUnsuspendSameDayKeepsPeakButNetsZeroOnEOD(t *testing.T) {
 	r := newRig(t)
 	c := billing.NewSeatConsumer(r.svc)
 	r.counts.Internal = 5
-	_ = c.Handle(bg, env("member.joined", uid(1), uid(3), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(1), uid(3), r.clk.Now()))
 	r.counts.Internal = 4
 	_ = c.Handle(bg, env("member.suspended", uid(2), uid(3), r.clk.Now()))
 	r.counts.Internal = 5

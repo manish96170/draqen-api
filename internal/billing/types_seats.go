@@ -1,7 +1,9 @@
 package billing
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,8 +16,21 @@ type Seats int64
 // SeatUnit is one whole seat.
 const SeatUnit Seats = 100
 
-// Float is the two-decimal value used in event payloads.
-func (s Seats) Float() float64 { return float64(s) / 100 }
+// String is the exact two-decimal value, for example "1.25"; event payloads carry it as a json.Number, never as a float.
+func (s Seats) String() string {
+	sign, v := "", int64(s)
+	if v < 0 {
+		sign, v = "-", -v
+	}
+	return fmt.Sprintf("%s%d.%02d", sign, v/100, v%100)
+}
+
+// Number is s as a JSON number without float rounding.
+func (s Seats) Number() json.Number { return json.Number(s.String()) }
+
+// SeatWeights are the weights of the weighted policy in integer hundredths of a seat per member type (100 is one whole seat).
+// A missing type takes the default of DefaultSeatWeights.
+type SeatWeights map[string]int64
 
 // Seat policies (RULE-16).
 const (
@@ -64,14 +79,14 @@ type SeatCounts struct{ Internal, Customer, Guest, Suspended, Excluded int }
 // SeatSettings is the seat policy of a workspace (workspace_plans). Weights is only read by the weighted policy; nil means the defaults.
 type SeatSettings struct {
 	PlanKey, Policy string
-	Weights         map[string]float64
+	Weights         SeatWeights
 }
 
 // BillableSeats is the billable count of a workspace under its policy. Quantity is what is sent to the provider (ceil).
 type BillableSeats struct {
 	Counts   SeatCounts
 	Policy   string
-	Weights  map[string]float64
+	Weights  SeatWeights
 	Seats    Seats
 	Quantity int
 }
@@ -101,6 +116,13 @@ type LedgerHead struct {
 	After Seats
 }
 
+// AppendResult is the outcome of SeatStore.AppendAtHead. Existing means the key was already there and nothing was written.
+type AppendResult struct {
+	Row      LedgerRow
+	Before   LedgerHead
+	Existing bool
+}
+
 // Snapshot is one seat_snapshots row.
 type Snapshot struct {
 	Workspace     uuid.UUID
@@ -109,7 +131,7 @@ type Snapshot struct {
 	Billable      Seats
 	Peak          Seats
 	Policy        string
-	Weights       map[string]float64
+	Weights       SeatWeights
 	PolicyChanged bool
 }
 

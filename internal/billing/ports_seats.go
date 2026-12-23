@@ -23,10 +23,12 @@ type SeatSettingsStore interface {
 
 // SeatStore is billing_events and seat_snapshots.
 type SeatStore interface {
-	// AppendLedger inserts the row; false means the (workspace, idempotency key) pair existed (ON CONFLICT DO NOTHING).
-	AppendLedger(ctx context.Context, r LedgerRow) (bool, error)
+	// AppendAtHead is ONE atomic operation per workspace: it takes the workspace ledger lock, returns found=true without calling build when the
+	// idempotency key exists, else reads the head, calls build(head) (which may count seats), inserts the row it returns and releases the lock.
+	// The head read and the insert can never be separated by another writer. A build error aborts with nothing written.
+	AppendAtHead(ctx context.Context, ws uuid.UUID, key string, build func(head LedgerHead) (LedgerRow, error)) (AppendResult, error)
 	LedgerByKey(ctx context.Context, ws uuid.UUID, key string) (LedgerRow, bool, error)
-	// Head is the newest row of the workspace. The adapter takes the per-workspace lock here so concurrent members serialise.
+	// Head is a plain read of the newest row (no lock); writers use AppendAtHead.
 	Head(ctx context.Context, ws uuid.UUID) (LedgerHead, error)
 	// PeakBetween is the largest seats_after of the seat rows with from <= occurred_at < to (0 when none).
 	PeakBetween(ctx context.Context, ws uuid.UUID, from, to time.Time) (Seats, error)

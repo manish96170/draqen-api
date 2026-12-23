@@ -65,7 +65,7 @@ func TestSetPolicyReplacesThePeakOfTheOldPolicy(t *testing.T) {
 }
 
 func TestWeightedRoundsToHundredths(t *testing.T) {
-	b, err := billing.ComputeBillable(billing.SeatCounts{Customer: 100}, billing.PolicyWeighted, map[string]float64{"customer": 0.29})
+	b, err := billing.ComputeBillable(billing.SeatCounts{Customer: 100}, billing.PolicyWeighted, billing.SeatWeights{"customer": 29})
 	if err != nil || b.Seats != 2900 || b.Quantity != 29 {
 		t.Fatalf("%+v %v", b, err)
 	}
@@ -75,8 +75,8 @@ func TestZeroDeltaWritesLedgerButAnnouncesNothing(t *testing.T) {
 	r := newRig(t)
 	r.counts.Internal = 3
 	c := billing.NewSeatConsumer(r.svc)
-	_ = c.Handle(bg, env("member.joined", uid(1), uid(4), r.clk.Now()))
-	_ = c.Handle(bg, env("member.joined", uid(2), uid(5), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(1), uid(4), r.clk.Now()))
+	_ = c.Handle(bg, env("member.unsuspended", uid(2), uid(5), r.clk.Now()))
 	if len(r.rows) != 2 || len(r.emitted) != 1 || len(r.enqueued) != 1 || r.rows[1].Delta != 0 {
 		t.Fatalf("rows=%d emitted=%d jobs=%d", len(r.rows), len(r.emitted), len(r.enqueued))
 	}

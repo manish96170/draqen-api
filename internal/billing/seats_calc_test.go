@@ -1,6 +1,7 @@
 package billing_test
 
 import (
+	"errors"
 	"math"
 	"testing"
 	"time"
@@ -62,15 +63,20 @@ func TestTrueupGolden(t *testing.T) {
 	}
 	for _, c := range cases {
 		n := len(c.days)
-		if got := billing.Trueup(billing.TrueupInput{Days: c.days, Q0: c.q0, Unit: c.unit, N: n, Basis: c.basis, Credit: c.credit}); got != c.want {
-			t.Errorf("%s: got %d want %d", c.name, got, c.want)
+		if got, err := billing.Trueup(billing.TrueupInput{Days: c.days, Q0: c.q0, Unit: c.unit, N: n, Basis: c.basis, Credit: c.credit}); got != c.want || err != nil {
+			t.Errorf("%s: got %d want %d err %v", c.name, got, c.want, err)
 		}
 	}
 }
 
 func TestTrueupRejectsBadPeriod(t *testing.T) {
-	if billing.Trueup(billing.TrueupInput{Days: seatDays(6), Q0: 5, Unit: 1000, N: 0}) != 0 {
+	if got, err := billing.Trueup(billing.TrueupInput{Days: seatDays(6), Q0: 5, Unit: 1000, N: 0}); got != 0 || err != nil {
 		t.Fatal("N=0 must give 0")
+	}
+	for _, in := range []billing.TrueupInput{{N: 1, Unit: -1}, {N: -1, Unit: 1}, {N: 1, Unit: 1, Q0: -1}} {
+		if _, err := billing.Trueup(in); !errors.Is(err, billing.ErrInvalidInput) {
+			t.Fatalf("%+v: %v", in, err)
+		}
 	}
 }
 
@@ -107,7 +113,7 @@ func TestComputeBillable(t *testing.T) {
 	if _, err := billing.ComputeBillable(c, "bogus", nil); err == nil {
 		t.Fatal("unknown policy must fail closed")
 	}
-	if _, err := billing.ComputeBillable(c, billing.PolicyWeighted, map[string]float64{"guest": math.NaN()}); err == nil {
+	if _, err := billing.ComputeBillable(c, billing.PolicyWeighted, billing.SeatWeights{"guest": -1}); err == nil {
 		t.Fatal("NaN weight must fail")
 	}
 	big, err := billing.ComputeBillable(billing.SeatCounts{Internal: 1_000_000}, billing.PolicyAllActiveHumans, nil)

@@ -1,6 +1,10 @@
 package billing
 
-import "time"
+import (
+	"fmt"
+	"math/big"
+	"time"
+)
 
 // TrueupInput is the pure input of Trueup. Q0 is the seat quantity of the period's first invoice in whole seats; Unit is the provider unit price
 // in cents (from the subscription mirror, never a constant); Days is N, the number of days of the period.
@@ -14,31 +18,40 @@ type TrueupInput struct {
 }
 
 // Trueup is RULE-20: amount = round_half_up(unit * sum_d(S_d - Q0) / N), where only S_d > Q0 counts unless Credit nets removed seats too, and a
-// negative total is floored at 0. S_d is the end-of-day count (basis eod) or the day peak (basis peak). All arithmetic is integer: seats are in
-// hundredths, so the exact ratio is unit * sum / (100 * N), rounded half up (half away from zero; the total is never negative at that point).
-func Trueup(in TrueupInput) int64 {
-	if in.N <= 0 || in.Unit <= 0 {
-		return 0
+// negative total is floored at 0. S_d is the end-of-day count (basis eod) or the day peak (basis peak). All arithmetic is exact: seats are in
+// hundredths and the sums run in math/big, so the ratio is unit * sum / (100 * N), rounded half up (the total is never negative at that point).
+// A result that does not fit int64 cents, a negative unit, N or Q0 is an error (ErrInvalidInput); unit 0 or N 0 give 0.
+func Trueup(in TrueupInput) (int64, error) {
+	if in.N < 0 || in.Unit < 0 || in.Q0 < 0 {
+		return 0, fmt.Errorf("%w: negative true-up input", ErrInvalidInput)
 	}
-	q0 := Seats(in.Q0) * SeatUnit
-	var sum int64
+	if in.N == 0 || in.Unit == 0 {
+		return 0, nil
+	}
+	q0 := new(big.Int).Mul(big.NewInt(int64(in.Q0)), big.NewInt(int64(SeatUnit)))
+	sum, diff := new(big.Int), new(big.Int)
 	for _, d := range in.Days {
 		s := d.EOD
 		if in.Basis == BasisPeak {
 			s = d.Peak
 		}
-		if s > q0 {
-			sum += int64(s - q0)
-		} else if in.Credit {
-			sum -= int64(q0 - s)
+		diff.Sub(big.NewInt(int64(s)), q0)
+		if diff.Sign() > 0 || in.Credit {
+			sum.Add(sum, diff)
 		}
 	}
-	if sum <= 0 {
-		return 0
+	if sum.Sign() <= 0 {
+		return 0, nil
 	}
-	num := in.Unit * sum
-	den := int64(SeatUnit) * int64(in.N)
-	return (2*num + den) / (2 * den)
+	num := sum.Mul(sum, big.NewInt(in.Unit))
+	den := new(big.Int).Mul(big.NewInt(int64(SeatUnit)), big.NewInt(int64(in.N)))
+	num.Lsh(num, 1).Add(num, den)
+	den.Lsh(den, 1)
+	out := num.Quo(num, den)
+	if !out.IsInt64() {
+		return 0, fmt.Errorf("%w: true-up amount does not fit in int64 cents", ErrInvalidInput)
+	}
+	return out.Int64(), nil
 }
 
 // FillDays returns one SnapDay per day of [start, end). A day without a snapshot repeats the previous day's values; days before the first

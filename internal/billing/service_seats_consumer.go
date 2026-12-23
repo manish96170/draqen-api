@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	"github.com/google/uuid"
 
@@ -16,13 +17,25 @@ const (
 	SeatConsumerQueue = "events-config"
 )
 
+// seatCauses are the member events this consumer handles: exactly the ones the catalogue routes to events-config (marker CI) today.
+// member.joined and member.placeholder_claimed (topic events-webhooks only) and member.type_changed (not in the catalogue; the addenda say
+// "ignore", member_type is immutable) are NOT listed: they are never delivered to this queue, so advertising them would be dead code. They join
+// this table when the catalogue gains the CI marker (see the PR body). Until then the live count still moves the ledger on the next delivered event
+// and the daily snapshot is the ground truth.
 var seatCauses = map[string]string{
-	"member.joined":              "joined",
-	"member.placeholder_claimed": "claimed",
-	"member.suspended":           "suspended",
-	"member.unsuspended":         "unsuspended",
-	"member.removed":             "removed",
-	"member.type_changed":        "type_weight_changed",
+	"member.suspended":   "suspended",
+	"member.unsuspended": "unsuspended",
+	"member.removed":     "removed",
+}
+
+// SeatEventTypes lists the event types the consumer handles, sorted.
+func SeatEventTypes() []string {
+	out := make([]string, 0, len(seatCauses))
+	for t := range seatCauses {
+		out = append(out, t)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // SeatConsumer turns identity member events into ledger rows (F25 section 5, RULE-18). The envelope id is the dedupe id: a redelivery finds its

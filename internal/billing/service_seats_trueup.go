@@ -72,8 +72,7 @@ func (d SeatJobDeps) compute(ctx context.Context, ws uuid.UUID, sub SeatSubscrip
 		return LedgerRow{}, err
 	}
 	days := FillDays(snaps, start, end, q0)
-	amt := Trueup(TrueupInput{Days: days, Q0: q0, Unit: sub.UnitPriceCents, N: len(days), Basis: basis, Credit: credit})
-	head, err := d.Store.Head(ctx, ws)
+	amt, err := Trueup(TrueupInput{Days: days, Q0: q0, Unit: sub.UnitPriceCents, N: len(days), Basis: basis, Credit: credit})
 	if err != nil {
 		return LedgerRow{}, err
 	}
@@ -81,12 +80,14 @@ func (d SeatJobDeps) compute(ctx context.Context, ws uuid.UUID, sub SeatSubscrip
 	if amt == 0 {
 		status = StatusSkipped
 	}
-	row := LedgerRow{ID: d.NewID(), Workspace: ws, Kind: KindTrueupComputed, OccurredAt: d.Clock.Now(), After: head.After, Status: status, Key: key,
-		UnitCents: sub.UnitPriceCents, Currency: sub.Currency, AmountCents: &amt, PeriodStart: start, PeriodEnd: end}
-	if _, err := d.Store.AppendLedger(ctx, row); err != nil {
+	res, err := d.Store.AppendAtHead(ctx, ws, key, func(head LedgerHead) (LedgerRow, error) {
+		return LedgerRow{ID: d.NewID(), Workspace: ws, Kind: KindTrueupComputed, OccurredAt: d.Clock.Now(), After: head.After, Status: status, Key: key,
+			UnitCents: sub.UnitPriceCents, Currency: sub.Currency, AmountCents: &amt, PeriodStart: start, PeriodEnd: end}, nil
+	})
+	if err != nil {
 		return LedgerRow{}, err
 	}
-	return row, nil
+	return res.Row, nil
 }
 
 func (d SeatJobDeps) apply(ctx context.Context, row LedgerRow, sub SeatSubscription) error {

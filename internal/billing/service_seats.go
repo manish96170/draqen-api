@@ -75,49 +75,46 @@ func SeatKind(cause string, delta Seats) (string, error) {
 // SeatKey is the ledger idempotency key (RULE-18): one row per member event, however often it is delivered.
 func SeatKey(ev SeatEvent) string { return "seat:" + ev.UserID.String() + ":" + ev.EventID.String() }
 
-// RecordChange writes one ledger row for a member event, idempotent on SeatKey, in the caller's transaction. seats_after is always recomputed
+// RecordChange writes one ledger row for a member event, idempotent on SeatKey, in the caller's transaction. Dedupe, head read, seat count and
+// insert are one atomic store operation (AppendAtHead). seats_after is always recomputed
 // from the live count and the ledger head, so duplicated or reordered events never double count. A positive or negative delta also stages
 // seat.changed and a debounced sync job; a replay does neither.
 func (s *SeatService) RecordChange(ctx context.Context, ev SeatEvent) error {
 	if ev.Workspace == uuid.Nil || ev.EventID == uuid.Nil || ev.UserID == uuid.Nil {
 		return fmt.Errorf("%w: workspace, event and user ids are required", ErrSeatPayload)
 	}
-	if _, ok, err := s.d.Store.LedgerByKey(ctx, ev.Workspace, SeatKey(ev)); err != nil || ok {
+	var bill BillableSeats
+	res, err := s.d.Store.AppendAtHead(ctx, ev.Workspace, SeatKey(ev), func(head LedgerHead) (LedgerRow, error) {
+		b, set, err := s.Billable(ctx, ev.Workspace)
+		if err != nil {
+			return LedgerRow{}, err
+		}
+		bill = b
+		delta := b.Seats - head.After
+		kind, err := SeatKind(ev.Cause, delta)
+		if err != nil {
+			return LedgerRow{}, err
+		}
+		at := ev.OccurredAt
+		if at.IsZero() {
+			at = s.d.Clock.Now()
+		}
+		return LedgerRow{ID: s.d.NewID(), Workspace: ev.Workspace, UserID: ev.UserID, SourceEventID: ev.EventID, Kind: kind, MemberType: ev.MemberType,
+			PlanKey: set.PlanKey, Status: StatusApplied, Key: SeatKey(ev), OccurredAt: at.UTC(), Delta: delta, After: b.Seats}, nil
+	})
+	if err != nil || res.Existing {
 		return err
 	}
-	b, set, err := s.Billable(ctx, ev.Workspace)
-	if err != nil {
-		return err
-	}
-	head, err := s.d.Store.Head(ctx, ev.Workspace)
-	if err != nil {
-		return err
-	}
-	delta := b.Seats - head.After
-	kind, err := SeatKind(ev.Cause, delta)
-	if err != nil {
-		return err
-	}
-	at := ev.OccurredAt
-	if at.IsZero() {
-		at = s.d.Clock.Now()
-	}
-	row := LedgerRow{ID: s.d.NewID(), Workspace: ev.Workspace, UserID: ev.UserID, SourceEventID: ev.EventID, Kind: kind, MemberType: ev.MemberType,
-		PlanKey: set.PlanKey, Status: StatusApplied, Key: SeatKey(ev), OccurredAt: at.UTC(), Delta: delta, After: b.Seats}
-	fresh, err := s.d.Store.AppendLedger(ctx, row)
-	if err != nil || !fresh {
-		return err
-	}
-	if delta == 0 && kind != KindPolicyChanged {
+	if res.Row.Delta == 0 && res.Row.Kind != KindPolicyChanged {
 		return nil
 	}
-	return s.announce(ctx, row, head.After, b, ev.Cause)
+	return s.announce(ctx, res.Row, res.Before.After, bill, ev.Cause)
 }
 
 func (s *SeatService) announce(ctx context.Context, r LedgerRow, before Seats, b BillableSeats, cause string) error {
 	err := s.d.Events.Emit(ctx, SeatEventOut{Workspace: r.Workspace, Type: "seat.changed", Key: r.Key, Payload: map[string]any{
-		"user_id": r.UserID, "member_type": r.MemberType, "delta_units": r.Delta.Float(), "seats_before": before.Float(),
-		"seats_after": r.After.Float(), "billable_seats": r.After.Float(), "seat_policy": b.Policy, "cause": cause}})
+		"user_id": r.UserID, "member_type": r.MemberType, "delta_units": r.Delta.Number(), "seats_before": before.Number(),
+		"seats_after": r.After.Number(), "billable_seats": r.After.Number(), "seat_policy": b.Policy, "cause": cause}})
 	if err != nil {
 		return err
 	}
@@ -126,7 +123,7 @@ func (s *SeatService) announce(ctx context.Context, r LedgerRow, before Seats, b
 
 // SetPolicy changes the seat policy: it writes the settings, a policy_changed ledger row, seat.changed cause policy_changed and an immediate
 // snapshot (RULE-16). The same policy and weights again is a no-op. eventID is the caller's idempotency id of this change, by the actor.
-func (s *SeatService) SetPolicy(ctx context.Context, ws, by, eventID uuid.UUID, policy string, weights map[string]float64) error {
+func (s *SeatService) SetPolicy(ctx context.Context, ws, by, eventID uuid.UUID, policy string, weights SeatWeights) error {
 	if _, err := ComputeBillable(SeatCounts{}, policy, weights); err != nil {
 		return err
 	}
@@ -146,7 +143,7 @@ func (s *SeatService) SetPolicy(ctx context.Context, ws, by, eventID uuid.UUID, 
 	return s.SnapshotDay(ctx, ws, s.d.Clock.Now(), true)
 }
 
-func sameWeights(a, b map[string]float64) bool {
+func sameWeights(a, b SeatWeights) bool {
 	if len(a) != len(b) {
 		return false
 	}
