@@ -54,6 +54,8 @@ type shard struct {
 // buffer is the sharded in-process staging area for counters. A full buffer drops a NEW key (counted); it never blocks and never grows.
 type buffer struct {
 	shards  [shardCount]shard
+	fmu     sync.Mutex
+	flying  map[cellKey]int64 // drained cells whose Apply has not finished: still part of the unflushed amount
 	incs    atomic.Int64
 	keys    atomic.Int64
 	dropped atomic.Int64
@@ -76,7 +78,7 @@ func (b *buffer) admit() bool {
 }
 
 func newBuffer(max, at int) *buffer {
-	b := &buffer{max: int64(max), at: int64(at)}
+	b := &buffer{max: int64(max), at: int64(at), flying: map[cellKey]int64{}}
 	for i := range b.shards {
 		b.shards[i].m = map[cellKey]int64{}
 	}
@@ -109,12 +111,16 @@ func satAdd(a, b int64) int64 {
 	return a + b
 }
 
-// peek is the unflushed amount of one cell.
+// peek is the unflushed amount of one cell: pending plus drained-but-not-settled. It takes fmu first, the same order as drain, so a cell is
+// never in neither place while a drain moves it.
 func (b *buffer) peek(k cellKey) int64 {
+	b.fmu.Lock()
+	defer b.fmu.Unlock()
 	s := b.shardOf(k)
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.m[k]
+	v := s.m[k]
+	s.mu.Unlock()
+	return satAdd(v, b.flying[k])
 }
 
 type cell struct {
@@ -122,22 +128,33 @@ type cell struct {
 	v int64
 }
 
-// drain empties every shard and returns the cells.
+// drain empties every shard and returns the cells. fmu is held throughout and each cell is recorded in flying before its shard is
+// released, so peek (fmu first) sees every increment either pending or in flight.
 func (b *buffer) drain() []cell {
 	var out []cell
+	b.fmu.Lock()
+	defer b.fmu.Unlock()
 	for i := range b.shards {
 		s := &b.shards[i]
 		s.mu.Lock()
 		m := s.m
 		s.m = map[cellKey]int64{}
-		s.mu.Unlock()
-		b.keys.Add(-int64(len(m)))
 		for k, v := range m {
+			b.flying[k] = satAdd(b.flying[k], v)
 			out = append(out, cell{k, v})
 		}
+		s.mu.Unlock()
+		b.keys.Add(-int64(len(m)))
 	}
 	b.incs.Store(0)
 	return out
+}
+
+// settle ends a flush: the drained cells stop being visible as unflushed (they are stored, or were restored by restore first).
+func (b *buffer) settle() {
+	b.fmu.Lock()
+	b.flying = map[cellKey]int64{}
+	b.fmu.Unlock()
 }
 
 // restore merges cells of a failed flush back. They were admitted before the drain, but new keys may have taken their slots meanwhile. The

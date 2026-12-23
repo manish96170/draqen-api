@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -13,10 +14,12 @@ type cached struct {
 	exp time.Time
 }
 
-// readCache holds stored totals for ReadTTL; every flush and gauge write clears it so a reader never combines a stale total with an emptied buffer.
+// readCache holds stored totals for ReadTTL. Every flush and gauge write calls clear, which bumps gen: a load that began before a clear
+// must not be stored (its value may predate the commit that triggered the clear), and a reader that saw gen change repeats its read.
 type readCache struct {
 	mu  sync.Mutex
 	m   map[cellKey]cached
+	gen uint64
 	max int
 	ttl time.Duration
 }
@@ -28,7 +31,14 @@ func newReadCache(max int, ttl time.Duration) *readCache {
 func (c *readCache) clear() {
 	c.mu.Lock()
 	c.m = map[cellKey]cached{}
+	c.gen++
 	c.mu.Unlock()
+}
+
+func (c *readCache) generation() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gen
 }
 
 func (c *readCache) get(k cellKey, now time.Time, load func() (int64, error)) (int64, error) {
@@ -37,13 +47,14 @@ func (c *readCache) get(k cellKey, now time.Time, load func() (int64, error)) (i
 		c.mu.Unlock()
 		return x.v, nil
 	}
+	g := c.gen
 	c.mu.Unlock()
 	v, err := load()
 	if err != nil {
 		return 0, err
 	}
 	c.mu.Lock()
-	if len(c.m) < c.max {
+	if c.gen == g && len(c.m) < c.max {
 		c.m[k] = cached{v, now.Add(c.ttl)}
 	}
 	c.mu.Unlock()
@@ -57,17 +68,26 @@ func (e *Engine) Read(ctx context.Context, ws uuid.UUID, metric, dim string) (Re
 	if !ok {
 		return Reading{}, ErrUnknownMetric
 	}
-	stored, err := e.reads.get(k, e.d.Clock.Now(), func() (int64, error) {
-		return e.total(ctx, ws, k.periodStart(), metric, dim)
-	})
-	if err != nil {
-		return Reading{}, err
+	// The stored total and the buffer are two reads. A flush that commits between them would pair a total that predates the commit with a
+	// buffer that no longer holds it (an undercount that lets quota through), so the pair is read again whenever the generation moved.
+	for range 4 {
+		g := e.reads.generation()
+		stored, err := e.reads.get(k, e.d.Clock.Now(), func() (int64, error) {
+			return e.total(ctx, ws, k.periodStart(), metric, dim)
+		})
+		if err != nil {
+			return Reading{}, err
+		}
+		rd := Reading{Stored: stored, Value: stored}
+		if !metricKinds[metric] {
+			b := e.buf.peek(k)
+			rd = Reading{Stored: stored, Buffered: b, Value: satAdd(stored, b)}
+		}
+		if e.reads.generation() == g {
+			return rd, nil
+		}
 	}
-	if metricKinds[metric] {
-		return Reading{Stored: stored, Value: stored}, nil
-	}
-	b := e.buf.peek(k)
-	return Reading{Stored: stored, Buffered: b, Value: satAdd(stored, b)}, nil
+	return Reading{}, errors.New("usage: the total kept changing under concurrent flushes")
 }
 
 // Check says whether add more units of the metric fit. A metric without a rule or an unlimited plan is allowed; an unreadable limit or

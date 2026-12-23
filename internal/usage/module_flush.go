@@ -22,15 +22,18 @@ func (e *Engine) Flush(ctx context.Context) error {
 	rows, rules, limits, err := e.prepare(ctx, cells)
 	if err != nil {
 		e.buf.restore(cells)
+		e.buf.settle()
 		e.count(ctx, "usage_flush_failed", 1)
 		return err
 	}
 	if _, err := e.d.Store.Apply(ctx, rows); err != nil {
 		e.buf.restore(cells)
+		e.buf.settle()
 		e.count(ctx, "usage_flush_failed", 1)
 		return err
 	}
 	e.reads.clear()
+	e.buf.settle() // after clear: a reader between the two over-counts (safe), never under-counts
 	e.count(ctx, "usage_flush_rows", float64(len(rows)))
 	e.afterApply(ctx, rows, rules, limits)
 	e.th.retry(ctx)

@@ -78,6 +78,7 @@ func TestRestoreMergesExistingKey(t *testing.T) {
 	failed := b.drain()
 	b.add(ck(1), 2)
 	b.restore(failed)
+	b.settle()
 	if b.keys.Load() != 1 || b.peek(ck(1)) != 7 {
 		t.Fatalf("keys=%d value=%d", b.keys.Load(), b.peek(ck(1)))
 	}
