@@ -21,8 +21,10 @@ const moveBatch = 500
 // so the move is literal: in one transaction, live customers in id-ordered batches of moveBatch (each batch locks its rows in ascending id, bumps the
 // version and returns them), soft-deleted ones by one UPDATE without events. Then the tier is archived and loses the default flag. Each moved live customer
 // gets customer.updated (changed tier_id) and customer.tier_changed (the SLA rebase consumer needs it), staged after every write (audit.write is the last
-// step, service_tier_lock.go); customer_tier.archived carries the count. COST: the transaction holds n row locks and stages 2n events in memory; a tier of
-// 100k customers is a long transaction (FLAGGED: a bulk job would bound it, the doc does not ask for one). Lock order: service_tier_lock.go.
+// step, service_tier_lock.go); customer_tier.archived carries the count. COST (no bound: the doc names none): the transaction holds n row locks; per moved
+// customer it retains one slim row (14 columns: no description, no financial column) and the events.Unit retains the two staged events until Seal, so memory
+// grows linearly (about 2n envelopes; 100k customers is a long transaction and a few hundred MB). PENDING ALTERNATIVE for HANDOFF: a bulk job for tiers above
+// N customers (an owner decision); staging per batch would not help, the Unit keeps the events and audit.write must follow every customer write. Lock order: service_tier_lock.go.
 func (s *Service) ArchiveTier(ctx context.Context, actor reqctx.Actor, in ArchiveTierInput) error {
 	if in.Ref == "" || len(in.Ref) > 255 {
 		return fieldErr("tier_id", "invalid", "A uuid or a key.")
@@ -49,13 +51,14 @@ func (s *Service) ArchiveTier(ctx context.Context, actor reqctx.Actor, in Archiv
 		if err != nil {
 			return err
 		}
-		evs := make([]events.Event, 0, 2*len(moved)+1)
-		for _, c := range moved {
+		for _, c := range moved { // streamed: one pair is built, staged and dropped at a time
 			old := c
 			old.TierID, old.Version = &t.ID, c.Version-1
-			evs = append(evs, EventCustomerUpdated(c, []string{"tier_id"}), EventTierChanged(old, c))
+			if err = emitAll(ctx, tx, []events.Event{EventCustomerUpdated(c, []string{"tier_id"}), EventTierChanged(old, c)}); err != nil {
+				return err
+			}
 		}
-		return emitAll(ctx, tx, append(evs, EventTierArchived(out.ID, out.Version, len(moved)+gone)))
+		return emitAll(ctx, tx, []events.Event{EventTierArchived(out.ID, out.Version, len(moved)+gone)})
 	})
 }
 

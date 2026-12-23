@@ -19,6 +19,7 @@ var (
 	cReq  = cell("customer_request.read")
 	cIss  = cell("issue.read")
 	u05   = map[string][]authz.Cell{
+		"projreader": {cRead, pRead},
 		"reqreader":  {cRead, cReq},
 		"scopedread": {scoped(customers.AtomRead, uid("c/tscope"))},
 		"adminiss":   {cRead, cIss},

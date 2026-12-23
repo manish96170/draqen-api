@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -27,9 +27,9 @@ func (s *Service) SetAfterRead(f func()) { s.afterRead = f }
 func ActorKeyForTest(a reqctx.Actor) string { return actorKey(a, false) }
 
 // ExplainSummary runs EXPLAIN ANALYZE of the summary statement as the connection's role and returns the plan text and the server execution time in ms.
-func ExplainSummary(t *testing.T, cn *pgx.Conn, ws, customer uuid.UUID) (string, float64) {
+func ExplainSummary(t *testing.T, cn db.Querier, ws, customer uuid.UUID) (string, float64) {
 	t.Helper()
-	rows, err := cn.Query(context.Background(), "EXPLAIN (ANALYZE, COSTS OFF) "+sqlSummary, ws, customer)
+	rows, err := cn.Query(context.Background(), "EXPLAIN (ANALYZE, COSTS OFF, SETTINGS) "+sqlSummary, ws, customer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,3 +46,6 @@ func ExplainSummary(t *testing.T, cn *pgx.Conn, ws, customer uuid.UUID) (string,
 	}
 	return plan.String(), ms
 }
+
+// SetTxRetry sets the retry budget of the writers' transactions (-1: none).
+func (s *Service) SetTxRetry(n int) { s.txRetry = n }

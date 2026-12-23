@@ -16,7 +16,9 @@ func (PgStore) TierMoveBatch(ctx context.Context, q db.Querier, ws, from, to uui
 	defer rows.Close()
 	var out []Customer
 	for rows.Next() {
-		c, err := scanRow(rows)
+		var c Customer
+		err := rows.Scan(&c.ID, &c.WorkspaceID, &c.Name, &c.Slug, &c.Status, &c.TierID, &c.OwnerID, &c.VisibilityMode, &c.HealthScore, &c.SLAPolicyID, &c.SLACalendarID,
+			&c.Version, &c.CreatedAt, &c.UpdatedAt)
 		if err != nil {
 			return nil, err
 		}

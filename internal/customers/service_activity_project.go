@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -61,4 +64,30 @@ func stripFinancial(v any) any {
 func (s *Service) mayReadRequests(ctx context.Context, actor reqctx.Actor, customer uuid.UUID) (bool, error) {
 	d, err := s.authz.Can(ctx, actor, AtomRequestRead, rowScope(customer))
 	return d.Allow, err
+}
+
+// hiddenLink reports whether a customer.project_linked or customer.project_unlinked event is suppressed for the actor: the event names a project, so it is
+// shown only when the actor may read that project (project.read through the composer, the decision of the linked-project list), else its existence would
+// disclose a link to a project they cannot see. A payload without a readable project id is suppressed too. seen caches the decision per project in a page.
+func (s *Service) hiddenLink(ctx context.Context, q db.Querier, actor reqctx.Actor, r ActivityRow, seen map[uuid.UUID]bool) (bool, error) {
+	if r.EventType != evProjectLinked && r.EventType != evProjectUnlink {
+		return false, nil
+	}
+	var body struct {
+		Project uuid.UUID `json:"project_id"`
+	}
+	if json.Unmarshal(r.Payload, &body) != nil || body.Project == uuid.Nil {
+		return true, nil
+	}
+	if ok, done := seen[body.Project]; done {
+		return !ok, nil
+	}
+	_, err := s.store.ProjectVisible(ctx, q, s.vis, actor, body.Project)
+	var ae *apperr.Error
+	if errors.As(err, &ae) && ae.Code == apperr.CodeNotFound {
+		seen[body.Project] = false
+		return true, nil
+	}
+	seen[body.Project] = err == nil
+	return false, err
 }

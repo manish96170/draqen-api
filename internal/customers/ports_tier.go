@@ -90,8 +90,7 @@ type LifeStore interface {
 // ReportStore is groups, summary and the activity feed.
 type ReportStore interface {
 	Groups(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in GroupQuery) ([]Group, error)
-	// workspaceRead is whether the actor holds issue.read for the whole workspace (the fallback of the linked-issue count).
-	Summary(ctx context.Context, q db.Querier, vis visibility.Composer, workspaceRead bool, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error)
+	Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error)
 	// ActivityPos reads the created_at of an event of the customer (CursorStale when it is gone).
 	ActivityPos(ctx context.Context, q db.Querier, ws, customer, id uuid.UUID) (ActivityPos, error)
 	ActivityPage(ctx context.Context, q db.Querier, ws, customer uuid.UUID, after *ActivityPos, limit int) ([]ActivityRow, error)

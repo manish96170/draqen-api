@@ -25,7 +25,7 @@ WHERE t.workspace_id = $1 AND t.id = $2 AND t.archived_at IS NULL AND t.version 
 WHERE t.workspace_id = $1 AND t.is_default AND t.archived_at IS NULL AND t.id <> $2 RETURNING ` + tierCols
 	sqlTierCount    = `SELECT count(*) FROM customers c WHERE c.workspace_id = $1 AND c.tier_id = $2`
 	sqlTierMoveLive = `UPDATE customers c SET tier_id = $3, version = c.version + 1 FROM (SELECT x.id FROM customers x WHERE x.workspace_id = $1 AND x.tier_id = $2
-  AND x.deleted_at IS NULL ORDER BY x.id LIMIT $4 FOR UPDATE) b WHERE c.workspace_id = $1 AND c.id = b.id RETURNING ` + cols
+  AND x.deleted_at IS NULL ORDER BY x.id LIMIT $4 FOR UPDATE) b WHERE c.workspace_id = $1 AND c.id = b.id RETURNING ` + moveCols
 	sqlTierMoveGone = `UPDATE customers c SET tier_id = $3, version = c.version + 1 WHERE c.workspace_id = $1 AND c.tier_id = $2 AND c.deleted_at IS NOT NULL`
 	sqlPolicyOK     = `SELECT EXISTS (SELECT 1 FROM sla_policies p WHERE p.workspace_id = $1 AND p.id = $2)`
 	sqlCalendarOK   = `SELECT EXISTS (SELECT 1 FROM calendars k WHERE k.workspace_id = $1 AND k.id = $2)`
@@ -33,3 +33,6 @@ WHERE t.workspace_id = $1 AND t.is_default AND t.archived_at IS NULL AND t.id <>
 
 // TierLockKey is the text of the transaction advisory lock that serializes the tier writers of one workspace (default flag, sort keys, archive).
 func TierLockKey(ws uuid.UUID) string { return "customers.tiers:" + ws.String() }
+
+// moveCols are the only columns a moved customer carries: what the CustomerSnap of its events names (never a description or a financial column).
+const moveCols = `c.id, c.workspace_id, c.name, c.slug, c.status, c.tier_id, c.owner_id, c.visibility_mode, c.health_score, c.sla_policy_id, c.sla_calendar_id, c.version, c.created_at, c.updated_at`

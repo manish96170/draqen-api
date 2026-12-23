@@ -60,7 +60,7 @@ func (PgStore) Groups(ctx context.Context, q db.Querier, vis visibility.Composer
 	return out, rows.Err()
 }
 
-func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Composer, workspaceRead bool, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error) {
+func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error) {
 	var s Summary
 	err := q.QueryRow(ctx, sqlSummary, ws, customer).Scan(&s.OpenIssueCount, &s.BreachedOpenCount, &s.AtRiskOpenCount, &s.WaitingOnCustomerCount, &s.Closed30d, &s.Opened30d)
 	if err != nil {
@@ -74,7 +74,7 @@ func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Compose
 	if err != nil {
 		return s, err
 	}
-	if s.LinkedIssueCount, err = linkedIssues(ctx, q, vis, workspaceRead, actor, ws, customer); err != nil {
+	if s.LinkedIssueCount, err = linkedIssues(ctx, q, vis, actor, ws, customer); err != nil {
 		return s, err
 	}
 	if csat != nil {
@@ -118,29 +118,21 @@ func (PgStore) ActivityPage(ctx context.Context, q db.Querier, ws, customer uuid
 
 // linkedIssues counts the linked issues through the central issue visibility (F14 6.5), so the number never discloses a restricted issue.
 //
-// PREDICATE GAP (flagged): the issue composer needs the L1b security-level layer, which has no provider in the platform yet (Compose then fails closed with
-// visibility.ErrLayerMissing). Until it lands this falls back to the narrowest rule that cannot leak: an actor holding issue.read for the whole workspace
-// counts the linked issues that are live and carry no security level; any other actor (no grant, or a team- or project-scoped one, whose scope the fallback
-// cannot apply) counts 0. The count is then an understatement for scoped actors, never a disclosure.
-func linkedIssues(ctx context.Context, q db.Querier, vis visibility.Composer, workspaceRead bool, actor reqctx.Actor, ws, customer uuid.UUID) (int, error) {
+// FAIL CLOSED (LANE A GAP): the issue composer needs the L1b security-level layer, which has no provider in the platform yet; Compose then returns
+// visibility.ErrLayerMissing. Any fallback predicate would have to re-implement private teams, security levels, project scopes and the other layers, and
+// a partial one discloses; so until the platform provider exists the count is 0 for EVERY actor (an understatement, never a disclosure).
+func linkedIssues(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) (int, error) {
 	comp, err := vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.Count})
-	var where sqlb.Fragment
 	switch {
-	case err == nil && comp.DenyAll:
-		return 0, nil
-	case err == nil:
-		where = comp.Where
-	case errors.Is(err, visibility.ErrLayerMissing) && workspaceRead:
-		where = frag(func(b *sqlb.Builder) string {
-			return "i.workspace_id = " + b.Arg(ws) + " AND i.deleted_at IS NULL AND i.security_level_id IS NULL"
-		})
 	case errors.Is(err, visibility.ErrLayerMissing):
 		return 0, nil
-	default:
+	case err != nil:
 		return 0, err
+	case comp.DenyAll:
+		return 0, nil
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return sqlLinkedHead + b.Arg(ws) + " AND l.customer_id = " + b.Arg(customer) + ") AND " + where.Write(b)
+		return sqlLinkedHead + b.Arg(ws) + " AND l.customer_id = " + b.Arg(customer) + ") AND " + comp.Where.Write(b)
 	}), 1)
 	var n int
 	return n, q.QueryRow(ctx, stmt, args...).Scan(&n)

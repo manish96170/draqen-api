@@ -8,8 +8,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/customers"
 )
 
-// P1-4: linked_issue_count counts only the linked issues the actor may read: an actor with no issue.read learns no number, a workspace-wide issue.read does
-// not count an issue under a security level, and a team-scoped grant counts 0 (the documented fallback: the L1b layer has no provider yet).
+// P1-4: linked_issue_count counts only the linked issues the actor may read: an actor with no issue.read learns no number, no actor counts anything while the L1b layer has no provider (fail closed:
+// a security level or a private team can never be counted), and the count is 0 for every persona.
 func TestLinkedIssueCountFollowsIssueVisibility(t *testing.T) {
 	r := newRig(t, "p14", u05)
 	c := r.create(t, "admin", customers.CreateInput{Name: "Acme"})
@@ -37,7 +37,11 @@ INSERT INTO customer_request_issues (workspace_id, request_id, issue_id, custome
 	if got := count("viewer"); got != 0 {
 		t.Errorf("no issue.read counts %d, want 0", got)
 	}
-	if got := count("adminiss"); got != 4 {
-		t.Errorf("workspace issue.read counts %d, want 4 (five linked, one under a security level)", got)
+	// a linked issue in a PRIVATE team: no actor may count it through any fallback; until the platform has the L1b provider the count is 0 for everyone
+	r.owner(t, `UPDATE teams SET is_private = true WHERE id = '`+team+`'`)
+	for _, tag := range []string{"adminiss", "admin", "issuer", "viewer"} {
+		if got := count(tag); got != 0 {
+			t.Errorf("%s counts %d linked issues, want 0 (fail closed: a private-team issue must never be counted)", tag, got)
+		}
 	}
 }

@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -52,11 +51,7 @@ func (s *Service) Summary(ctx context.Context, actor reqctx.Actor, ref string) (
 		if err != nil {
 			return err
 		}
-		d, err := s.authz.Can(ctx, actor, "issue.read", authz.Scope{})
-		if err != nil {
-			return err
-		}
-		out, err = s.store.Summary(ctx, tx, s.vis, d.Allow, actor, c.WorkspaceID, c.ID)
+		out, err = s.store.Summary(ctx, tx, s.vis, actor, c.WorkspaceID, c.ID)
 		return err
 	})
 	return out, err
@@ -127,7 +122,13 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 	if err != nil {
 		return ActivityPage{}, err
 	}
+	seen := map[uuid.UUID]bool{}
 	for _, r := range rows {
+		if hide, err := s.hiddenLink(ctx, tx, actor, r, seen); err != nil {
+			return ActivityPage{}, err
+		} else if hide {
+			continue // filtered AFTER the keyset selection: the cursor below is the last raw row, so paging stays stable (a page may hold fewer than first nodes)
+		}
 		p.Nodes = append(p.Nodes, activityNode(r, may))
 	}
 	if len(rows) == 0 {
