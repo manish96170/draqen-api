@@ -21,19 +21,27 @@ func (e *Engine) Flush(ctx context.Context) error {
 	}
 	rows, rules, limits, err := e.prepare(ctx, cells)
 	if err != nil {
+		e.own.Lock()
 		e.buf.restore(cells)
+		e.stage("restored")
 		e.buf.settle()
+		e.own.Unlock()
 		e.count(ctx, "usage_flush_failed", 1)
 		return err
 	}
+	e.own.Lock()
 	if _, err := e.d.Store.Apply(ctx, rows); err != nil {
 		e.buf.restore(cells)
+		e.stage("restored")
 		e.buf.settle()
+		e.own.Unlock()
 		e.count(ctx, "usage_flush_failed", 1)
 		return err
 	}
 	e.reads.clear()
-	e.buf.settle() // after clear: a reader between the two over-counts (safe), never under-counts
+	e.stage("cleared")
+	e.buf.settle()
+	e.own.Unlock()
 	e.count(ctx, "usage_flush_rows", float64(len(rows)))
 	e.afterApply(ctx, rows, rules, limits)
 	e.th.retry(ctx)
@@ -121,4 +129,10 @@ func (e *Engine) Close(ctx context.Context) error {
 	e.stopOnce.Do(func() { close(e.stop) })
 	e.wg.Wait()
 	return e.Flush(ctx)
+}
+
+func (e *Engine) stage(s string) {
+	if e.hook != nil {
+		e.hook(s)
+	}
 }

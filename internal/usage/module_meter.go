@@ -42,7 +42,12 @@ type Engine struct {
 	kick  chan struct{}
 	stop  chan struct{}
 
-	flushMu  sync.Mutex
+	flushMu sync.Mutex
+	// own is the ownership switch of a flush: the store write, the cache clear and the removal of the cells from flight (or their restore)
+	// happen under its write side, and Read holds the read side across {stored total, buffer}, so a reader sees (old store, cells in flight)
+	// or (new store, none), never the new store plus the same cells. Add never takes it.
+	own      sync.RWMutex
+	hook     func(stage string) // test seam: called inside the flush ownership switch
 	wg       sync.WaitGroup
 	once     sync.Once
 	stopOnce sync.Once

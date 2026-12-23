@@ -78,14 +78,20 @@ func (e *Engine) Read(ctx context.Context, ws uuid.UUID, metric, dim string) (Re
 		if err != nil {
 			return Reading{}, err
 		}
-		rd := Reading{Stored: stored, Value: stored}
-		if !metricKinds[metric] {
-			b := e.buf.peek(k)
-			rd = Reading{Stored: stored, Buffered: b, Value: satAdd(stored, b)}
-		}
+		// The pair is validated under the read side of the ownership switch. A flush holds the write side from its store write until the cells
+		// have left flight (or been restored), so here the generation is unchanged only if no flush finished since the total was loaded and
+		// none is half done: (old store, cells in flight) or (new store, none), never the new store plus the same cells.
+		e.own.RLock()
 		if e.reads.generation() == g {
+			rd := Reading{Stored: stored, Value: stored}
+			if !metricKinds[metric] {
+				b := e.buf.peek(k)
+				rd = Reading{Stored: stored, Buffered: b, Value: satAdd(stored, b)}
+			}
+			e.own.RUnlock()
 			return rd, nil
 		}
+		e.own.RUnlock()
 	}
 	return Reading{}, errors.New("usage: the total kept changing under concurrent flushes")
 }
