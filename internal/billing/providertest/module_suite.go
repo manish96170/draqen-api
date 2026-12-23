@@ -68,11 +68,11 @@ func Run(t *testing.T, newProvider func(t *testing.T) billing.Provider, fx Fixtu
 func identity(p billing.Provider, _ Fixture) error {
 	first, again := p.Name(), p.Name()
 	if first == "" || first != again {
-		return fmt.Errorf("Name must be a stable non-empty string, got %q then %q", first, again)
+		return fmt.Errorf("provider name must be a stable non-empty string, got %q then %q", first, again)
 	}
 	caps, capsAgain := p.Capabilities(), p.Capabilities()
 	if caps != capsAgain {
-		return errors.New("Capabilities must be stable")
+		return errors.New("capabilities must be stable")
 	}
 	return nil
 }
