@@ -36,3 +36,5 @@ func TierLockKey(ws uuid.UUID) string { return "customers.tiers:" + ws.String() 
 
 // moveCols are the only columns a moved customer carries: what the CustomerSnap of its events names (never a description or a financial column).
 const moveCols = `c.id, c.workspace_id, c.name, c.slug, c.status, c.tier_id, c.owner_id, c.visibility_mode, c.health_score, c.sla_policy_id, c.sla_calendar_id, c.version, c.created_at, c.updated_at`
+
+const sqlDomainsOf = `SELECT d.customer_id, d.domain::text FROM customer_domains d WHERE d.workspace_id = $1 AND d.customer_id = ANY($2::uuid[]) ORDER BY d.customer_id, d.domain::text`

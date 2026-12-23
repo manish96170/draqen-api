@@ -78,6 +78,9 @@ func (s *Service) create(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if !ok {
 		return View{}, NameTaken()
 	}
+	if err = s.withDomain(ctx, tx, &out); err != nil {
+		return View{}, err
+	}
 	v, err := s.respond(ctx, tx, actor, out) // every read before the first emit (lock order: audit.write is step 6)
 	if err != nil {
 		return View{}, err

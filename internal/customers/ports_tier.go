@@ -87,6 +87,12 @@ type LifeStore interface {
 	LockShare(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (Customer, error)
 }
 
+// DomainStore reads the sender domains the CustomerSnap of an event carries.
+type DomainStore interface {
+	// DomainsOf returns the domains (text, ascending) of the customers, one grouped read; a customer without any is absent from the map.
+	DomainsOf(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]string, error)
+}
+
 // ReportStore is groups, summary and the activity feed.
 type ReportStore interface {
 	Groups(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in GroupQuery) ([]Group, error)

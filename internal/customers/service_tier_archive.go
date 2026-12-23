@@ -51,6 +51,9 @@ func (s *Service) ArchiveTier(ctx context.Context, actor reqctx.Actor, in Archiv
 		if err != nil {
 			return err
 		}
+		if err = s.withDomains(ctx, tx, ws, moved); err != nil { // one grouped read for the whole move: every read comes before the first emit
+			return err
+		}
 		for _, c := range moved { // streamed: one pair is built, staged and dropped at a time
 			old := c
 			old.TierID, old.Version = &t.ID, c.Version-1

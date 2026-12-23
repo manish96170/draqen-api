@@ -98,6 +98,9 @@ func (s *Service) lifeTx(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err != nil {
 		return View{}, err
 	}
+	if err = s.withDomain(ctx, tx, &out); err != nil {
+		return View{}, err
+	}
 	v, err := s.respond(ctx, tx, actor, out)
 	if err != nil {
 		return View{}, err
