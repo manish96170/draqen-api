@@ -18,6 +18,9 @@ var metricKinds = map[string]bool{
 	"storage_bytes": true, "seats_active": true, "seats_billed": true, "issues_active": true, "teams_active": true,
 }
 
+// exactMetrics bypass the buffer (RULE-8): every increment is written in the caller's transaction.
+var exactMetrics = map[string]bool{"rule_evaluations": true}
+
 const (
 	shardCount = 32
 	maxDimLen  = 200
@@ -54,8 +57,22 @@ type buffer struct {
 	incs    atomic.Int64
 	keys    atomic.Int64
 	dropped atomic.Int64
+	spilled atomic.Int64 // cells restored beyond max after a failed flush (kept, never dropped)
 	max     int64
 	at      int64
+}
+
+// admit reserves one new key against the cap with a CAS loop, so concurrent first writes can never exceed max.
+func (b *buffer) admit() bool {
+	for {
+		n := b.keys.Load()
+		if n >= b.max {
+			return false
+		}
+		if b.keys.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
 }
 
 func newBuffer(max, at int) *buffer {
@@ -75,13 +92,10 @@ func (b *buffer) add(k cellKey, n int64) (full bool) {
 	s := b.shardOf(k)
 	s.mu.Lock()
 	old, ok := s.m[k]
-	if !ok && b.keys.Load() >= b.max {
+	if !ok && !b.admit() {
 		s.mu.Unlock()
 		b.dropped.Add(1)
 		return false
-	}
-	if !ok {
-		b.keys.Add(1)
 	}
 	s.m[k] = satAdd(old, n)
 	s.mu.Unlock()
@@ -126,14 +140,19 @@ func (b *buffer) drain() []cell {
 	return out
 }
 
-// restore merges cells of a failed flush back; they were admitted before, so the key bound does not apply.
+// restore merges cells of a failed flush back. They were admitted before the drain, but new keys may have taken their slots meanwhile. The
+// cap is hard for new writers, so the safest choice is: a restored key that no longer fits is still kept (an increment already admitted is
+// never dropped, exact or not) and counted in spilled; new keys are refused until a flush drains the overflow. The buffer is therefore bounded
+// by max plus one failed batch, and nothing admitted is lost.
 func (b *buffer) restore(cells []cell) {
 	for _, c := range cells {
 		s := b.shardOf(c.k)
 		s.mu.Lock()
 		old, ok := s.m[c.k]
 		if !ok {
-			b.keys.Add(1)
+			if b.keys.Add(1) > b.max {
+				b.spilled.Add(1)
+			}
 		}
 		s.m[c.k] = satAdd(old, c.v)
 		s.mu.Unlock()

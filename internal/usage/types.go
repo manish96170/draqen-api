@@ -19,6 +19,8 @@ const (
 	BehaviorPaused    = "paused"
 	BehaviorBlocked   = "blocked"
 	BehaviorThrottled = "throttled"
+	// BehaviorInformational never denies (webhook_deliveries). usage_events.behavior has no such value yet: see the PR open items.
+	BehaviorInformational = "informational"
 )
 
 // Row is one usage_counters merge. Kind counter adds Value, kind gauge sets it. Limit is the limit_snapshot (nil: unlimited).

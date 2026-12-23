@@ -45,10 +45,7 @@ func TestCheckDecision(t *testing.T) {
 	if d, _ = r.e.Check(ctx, ws, "translation_chars", 11); d.Allowed || d.Behavior != BehaviorBlocked {
 		t.Fatalf("over: %+v", d)
 	}
-	if d, _ = r.e.Check(ctx, ws, "api_requests", 5); d.Allowed {
-		t.Log("api_requests has no rule")
-	}
-	if _, err := r.e.Check(ctx, ws, "api_requests", 5); err != ErrNoLimitRule {
+	if _, err := r.e.Check(ctx, ws, "emails_sent", 5); err != ErrNoLimitRule {
 		t.Fatalf("err = %v", err)
 	}
 	r.lim.e = errBoom

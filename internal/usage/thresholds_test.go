@@ -25,9 +25,9 @@ func TestReachedBoundaries(t *testing.T) {
 func TestStepsEmitOnceEach(t *testing.T) {
 	r := newRig(t, Config{})
 	ctx := context.Background()
-	r.lim.set("rules.runs_per_month", 100)
+	r.lim.set("translation.chars_per_month", 100)
 	for _, n := range []int64{79, 1, 15, 4, 1, 50} {
-		r.e.Add(ws, "rule_evaluations", "", n)
+		r.e.Add(ws, "translation_chars", "", n)
 		if err := r.e.Flush(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +37,7 @@ func TestStepsEmitOnceEach(t *testing.T) {
 		t.Fatalf("kinds = %v", got)
 	}
 	c := r.cr.emitted[2]
-	if c.Behavior != BehaviorPaused || c.Resource != "rule_runs" || c.Limit != 100 {
+	if c.Behavior != BehaviorBlocked || c.Resource != "translation_chars" || c.Limit != 100 {
 		t.Fatalf("limit_reached = %+v", c)
 	}
 }
@@ -45,7 +45,7 @@ func TestStepsEmitOnceEach(t *testing.T) {
 func TestUnlimitedAndZeroLimitNeverCross(t *testing.T) {
 	r := newRig(t, Config{})
 	ctx := context.Background()
-	r.e.Add(ws, "rule_evaluations", "", 1_000_000)
+	r.e.Add(ws, "translation_chars", "", 1_000_000)
 	r.lim.set("translation.chars_per_month", 0)
 	r.e.Add(ws, "translation_chars", "", 5)
 	if err := r.e.Flush(ctx); err != nil {
@@ -60,14 +60,14 @@ func TestUnlimitedAndZeroLimitNeverCross(t *testing.T) {
 func TestFiftyConcurrentFlushersEmitOnce(t *testing.T) {
 	r := newRig(t, Config{FlushAt: 1 << 30})
 	ctx := context.Background()
-	r.lim.set("rules.runs_per_month", 100)
+	r.lim.set("translation.chars_per_month", 100)
 	engines := make([]*Engine, 50)
 	for i := range engines {
 		e, err := New(Deps{Store: r.st, Crossings: r.cr, Limits: r.lim, Clock: r.clk, Config: Config{FlushAt: 1 << 30}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.Add(ws, "rule_evaluations", "", 2) // 50 x 2 = 100, every step is crossed
+		e.Add(ws, "translation_chars", "", 2) // 50 x 2 = 100, every step is crossed
 		engines[i] = e
 	}
 	var wg sync.WaitGroup
@@ -91,7 +91,7 @@ func TestFiftyConcurrentFlushersEmitOnce(t *testing.T) {
 	// Same engine, many goroutines: Flush serialises, still one event.
 	for g := 0; g < 50; g++ {
 		wg.Add(1)
-		go func() { defer wg.Done(); engines[0].Add(ws, "rule_evaluations", "", 1); _ = engines[0].Flush(ctx) }()
+		go func() { defer wg.Done(); engines[0].Add(ws, "translation_chars", "", 1); _ = engines[0].Flush(ctx) }()
 	}
 	wg.Wait()
 	if got := r.cr.kinds(); got[KindLimitReached] != 1 {
@@ -102,9 +102,9 @@ func TestFiftyConcurrentFlushersEmitOnce(t *testing.T) {
 func TestFailedRecordIsRetriedNextFlush(t *testing.T) {
 	r := newRig(t, Config{})
 	ctx := context.Background()
-	r.lim.set("rules.runs_per_month", 10)
+	r.lim.set("translation.chars_per_month", 10)
 	r.cr.err = errBoom
-	r.e.Add(ws, "rule_evaluations", "", 10)
+	r.e.Add(ws, "translation_chars", "", 10)
 	if err := r.e.Flush(ctx); err != nil {
 		t.Fatalf("a failed crossing must not fail the counter flush: %v", err)
 	}

@@ -23,6 +23,8 @@ type fakeStore struct {
 	mu      sync.Mutex
 	totals  map[string]int64
 	applied int
+	exact   int
+	last    []Row // rows of the latest Apply
 	err     error
 }
 
@@ -39,6 +41,7 @@ func (s *fakeStore) Apply(_ context.Context, rows []Row) ([]Stored, error) {
 		return nil, s.err
 	}
 	s.applied++
+	s.last = rows
 	var out []Stored
 	for _, r := range rows {
 		k := skey(r.Workspace, r.Period, r.Metric, r.Dimension)
@@ -46,6 +49,11 @@ func (s *fakeStore) Apply(_ context.Context, rows []Row) ([]Stored, error) {
 		out = append(out, Stored{r.Workspace, r.Metric, r.Period, r.Dimension, s.totals[k], r.Limit})
 	}
 	return out, nil
+}
+
+func (s *fakeStore) ApplyTx(ctx context.Context, _ pgx.Tx, rows []Row) ([]Stored, error) {
+	s.exact++
+	return s.Apply(ctx, rows)
 }
 
 func (s *fakeStore) SetGauge(_ context.Context, _ pgx.Tx, r Row) (Stored, error) {
@@ -61,7 +69,15 @@ func (s *fakeStore) Total(_ context.Context, w uuid.UUID, p time.Time, metric, d
 	if s.err != nil {
 		return 0, s.err
 	}
-	return s.totals[skey(w, p, metric, dim)], nil
+	if v := s.totals[skey(w, p, metric, dim)]; v != 0 || !metricKinds[metric] {
+		return v, nil
+	}
+	for i := 1; i <= 12 && metricKinds[metric]; i++ { // a gauge reads the latest earlier row (RULE-9)
+		if v := s.totals[skey(w, p.AddDate(0, -i, 0), metric, dim)]; v != 0 {
+			return v, nil
+		}
+	}
+	return 0, nil
 }
 
 // fakeCrossings is the usage_events claim: the first Record of a unique key wins, exactly like INSERT ... ON CONFLICT DO NOTHING.

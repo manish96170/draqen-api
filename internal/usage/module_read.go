@@ -58,7 +58,7 @@ func (e *Engine) Read(ctx context.Context, ws uuid.UUID, metric, dim string) (Re
 		return Reading{}, ErrUnknownMetric
 	}
 	stored, err := e.reads.get(k, e.d.Clock.Now(), func() (int64, error) {
-		return e.d.Store.Total(ctx, ws, k.periodStart(), metric, dim)
+		return e.total(ctx, ws, k.periodStart(), metric, dim)
 	})
 	if err != nil {
 		return Reading{}, err
@@ -93,5 +93,12 @@ func (e *Engine) Check(ctx context.Context, ws uuid.UUID, metric string, add int
 		}
 		used = satAdd(used, rd.Value)
 	}
-	return Decision{Allowed: add >= 0 && satAdd(used, add) <= limit, Behavior: r.Behavior, Used: used, Limit: limit}, nil
+	allowed := add >= 0 && satAdd(used, add) <= limit
+	return Decision{Allowed: allowed || r.Behavior == BehaviorInformational, Behavior: r.Behavior, Used: used, Limit: limit}, nil
+}
+
+// total is the stored value of one cell. For a gauge the Store returns the latest row at or before the period (RULE-9: no period reset), so
+// a gauge set in one month, including back to 0, reads the same in the next.
+func (e *Engine) total(ctx context.Context, ws uuid.UUID, period time.Time, metric, dim string) (int64, error) {
+	return e.d.Store.Total(ctx, ws, period, metric, dim)
 }

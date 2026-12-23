@@ -11,7 +11,9 @@ func TestRolloverClearsOnceAndResumes(t *testing.T) {
 	ctx := context.Background()
 	r.lim.set("rules.runs_per_month", 10)
 	r.lim.set("translation.chars_per_month", 10)
-	r.e.Add(ws, "rule_evaluations", "", 10)
+	if err := r.e.AddExact(ctx, nil, ws, "", 10); err != nil {
+		t.Fatal(err)
+	}
 	r.e.Add(ws, "translation_chars", "", 3) // not reached: no clear
 	if err := r.e.Flush(ctx); err != nil {
 		t.Fatal(err)
@@ -50,12 +52,10 @@ func TestRolloverAllowsNewPeriodCrossing(t *testing.T) {
 	r := newRig(t, Config{})
 	ctx := context.Background()
 	r.lim.set("rules.runs_per_month", 10)
-	r.e.Add(ws, "rule_evaluations", "", 10)
-	_ = r.e.Flush(ctx)
+	_ = r.e.AddExact(ctx, nil, ws, "", 10)
 	r.clk.Set(time.Date(2026, 12, 1, 3, 30, 0, 0, time.UTC))
 	_ = r.e.Rollover(ctx)
-	r.e.Add(ws, "rule_evaluations", "", 10)
-	_ = r.e.Flush(ctx)
+	_ = r.e.AddExact(ctx, nil, ws, "", 10)
 	if got := r.cr.kinds(); got[KindLimitReached] != 2 {
 		t.Fatalf("a new period announces its own crossing: %v", got)
 	}

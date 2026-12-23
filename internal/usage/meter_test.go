@@ -78,7 +78,7 @@ func TestFailedFlushKeepsAndDoesNotDoubleCount(t *testing.T) {
 func TestUnreadableLimitFailsFlushAndKeepsRows(t *testing.T) {
 	r := newRig(t, Config{})
 	ctx := context.Background()
-	r.e.Add(ws, "rule_evaluations", "", 1)
+	r.e.Add(ws, "translation_chars", "", 1)
 	r.lim.e = errBoom
 	if err := r.e.Flush(ctx); err == nil {
 		t.Fatal("an unreadable limit must fail the flush")

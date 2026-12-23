@@ -87,7 +87,7 @@ func (e *Engine) key(ws uuid.UUID, metric, dim string, gauge bool) (cellKey, boo
 // Add never blocks and does no I/O; an invalid or non-positive increment is counted as dropped.
 func (e *Engine) Add(ws uuid.UUID, metric, dim string, n int64) {
 	k, ok := e.key(ws, metric, dim, false)
-	if !ok || n <= 0 || e.closed.Load() {
+	if !ok || n <= 0 || e.closed.Load() || exactMetrics[metric] {
 		e.buf.dropped.Add(1)
 		return
 	}

@@ -1,6 +1,9 @@
 package usage
 
-import "testing"
+import (
+	"context"
+	"testing"
+)
 
 func TestAddHotPathZeroAllocs(t *testing.T) {
 	r := newRig(t, Config{FlushAt: 1 << 30})
@@ -44,4 +47,33 @@ func dimName(i int) string {
 		i /= 10
 	}
 	return string(b[:])
+}
+
+// Steady state at 10k Add per round across existing cells: no allocation at all, and the flush is one batch of 10k rows (a counter, not a
+// clock, so the check cannot flake).
+func TestSteadyState10kAddsZeroAllocsAndOneBatchFlush(t *testing.T) {
+	r := newRig(t, Config{FlushAt: 1 << 30, MaxKeys: 20000})
+	dims := make([]string, 10000)
+	for i := range dims {
+		dims[i] = dimName(i)
+		r.e.Add(ws, "api_requests", dims[i], 1) // creates the cells
+	}
+	if got := testing.AllocsPerRun(5, func() {
+		for _, d := range dims {
+			r.e.Add(ws, "api_requests", d, 1)
+		}
+	}); got != 0 {
+		t.Fatalf("10k Adds allocate %v, want 0", got)
+	}
+	if err := r.e.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r.st.applied != 1 || len(r.st.last) != 10000 {
+		t.Fatalf("flush = %d batches, %d rows; want 1 batch of 10000", r.st.applied, len(r.st.last))
+	}
+	for i := 1; i < len(r.st.last); i++ {
+		if r.st.last[i].Dimension < r.st.last[i-1].Dimension {
+			t.Fatal("rows must be sorted by primary key for a stable lock order")
+		}
+	}
 }

@@ -28,6 +28,9 @@ var DefaultRules = []Rule{
 	{"seats", "members.max", []string{"seats_active"}, BehaviorBlocked, true},
 	{"issues", "issues.max", []string{"issues_active"}, BehaviorBlocked, true},
 	{"teams", "teams.max", []string{"teams_active"}, BehaviorBlocked, true},
+	{"api_requests", "api.rate_multiplier", []string{"api_requests"}, BehaviorThrottled, false},
+	{"exports", "export.max_bytes", []string{"export_bytes"}, BehaviorBlocked, false},
+	{"webhooks", "webhooks.max_count", []string{"webhook_deliveries"}, BehaviorInformational, false},
 }
 
 var steps = [...]struct {
@@ -81,7 +84,7 @@ func (e *Engine) limitFor(ctx context.Context, ws uuid.UUID, r Rule) (limit int6
 func (e *Engine) used(ctx context.Context, ws uuid.UUID, period time.Time, r Rule) (int64, error) {
 	var used int64
 	for _, m := range r.Metrics {
-		v, err := e.d.Store.Total(ctx, ws, period, m, "")
+		v, err := e.total(ctx, ws, period, m, "")
 		if err != nil {
 			return 0, err
 		}

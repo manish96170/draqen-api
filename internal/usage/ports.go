@@ -12,9 +12,12 @@ import (
 type Store interface {
 	// Apply merges rows (counter adds, gauge sets) in ONE transaction, in the order given, and returns the stored rows after the merge.
 	Apply(ctx context.Context, rows []Row) ([]Stored, error)
+	// ApplyTx is Apply inside the caller's transaction (the exact path of RULE-8).
+	ApplyTx(ctx context.Context, tx pgx.Tx, rows []Row) ([]Stored, error)
 	// SetGauge overwrites one gauge value inside the caller's transaction and returns the stored row.
 	SetGauge(ctx context.Context, tx pgx.Tx, row Row) (Stored, error)
-	// Total is the stored value of one cell (dimension "" is the plan total).
+	// Total is the stored value of one cell (dimension "" is the plan total). For a gauge metric it is the value of the latest row whose
+	// period is at or before the given one (RULE-9: gauges have no period reset).
 	Total(ctx context.Context, ws uuid.UUID, period time.Time, metric, dim string) (int64, error)
 }
 
@@ -34,7 +37,8 @@ type RuleResumer interface {
 
 // Meter is the public interface of F25 2.2.
 type Meter interface {
-	Add(ws uuid.UUID, metric, dim string, n int64)
+	Add(ws uuid.UUID, metric, dim string, n int64)                                    // buffered metrics only; rule_evaluations is refused (counted as dropped)
+	AddExact(ctx context.Context, tx pgx.Tx, ws uuid.UUID, dim string, n int64) error // rule_evaluations, RULE-8
 	SetGauge(ctx context.Context, tx pgx.Tx, ws uuid.UUID, metric, dim string, v int64) error
 	Read(ctx context.Context, ws uuid.UUID, metric, dim string) (Reading, error)
 	Check(ctx context.Context, ws uuid.UUID, metric string, add int64) (Decision, error)
