@@ -27,36 +27,7 @@ func TestCustomerSnapshotsCarryDomains(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{a.String(): `["alpha.example.test","zeta.example.test"]`, b.String(): `[]`}
-	check := func(what string) {
-		t.Helper()
-		evs, _ := r.envelopes(t, "customer.updated")
-		seen := 0
-		for _, e := range evs {
-			var c struct {
-				ID      string          `json:"id"`
-				Domains json.RawMessage `json:"domains"`
-			}
-			if json.Unmarshal(e.Payload["customer"], &c) != nil {
-				t.Fatal("no customer in payload")
-			}
-			if _, ok := want[c.ID]; !ok {
-				t.Errorf("%s: event for unknown customer %s", what, c.ID)
-				continue
-			}
-			if w, ok := want[c.ID]; ok {
-				seen++
-				if got := strings.ReplaceAll(string(c.Domains), " ", ""); got != w {
-					t.Errorf("%s: %s domains %s, want %s", what, c.ID, got, w)
-				}
-			}
-		}
-		if seen == 0 {
-			t.Errorf("%s: no event", what)
-		}
-		if what == "move" && seen != 2 {
-			t.Errorf("move: %d of 2 moved customers' events carry domains", seen)
-		}
-	}
+	check := func(what string) { r.checkDomains(t, what, want) }
 	check("move")
 	if evs, _ := r.envelopes(t, "customer.updated"); len(evs) != 2 {
 		t.Fatalf("%d moved customers' events, want 2", len(evs))
@@ -84,5 +55,33 @@ func TestCustomerSnapshotsCarryDomains(t *testing.T) {
 	_ = json.Unmarshal(evs[len(evs)-1].Payload["customer"], &snap)
 	if string(snap.Domains) != "[]" {
 		t.Errorf("create: domains %s for %s", snap.Domains, c.ID())
+	}
+}
+
+// checkDomains asserts that every customer.updated event staged so far names a known customer and carries exactly its domains.
+func (r *rig) checkDomains(t *testing.T, what string, want map[string]string) {
+	t.Helper()
+	evs, _ := r.envelopes(t, "customer.updated")
+	seen := 0
+	for _, e := range evs {
+		var c struct {
+			ID      string          `json:"id"`
+			Domains json.RawMessage `json:"domains"`
+		}
+		if json.Unmarshal(e.Payload["customer"], &c) != nil {
+			t.Fatal("no customer in payload")
+		}
+		w, ok := want[c.ID]
+		if !ok {
+			t.Errorf("%s: event for unknown customer %s", what, c.ID)
+			continue
+		}
+		seen++
+		if got := strings.ReplaceAll(string(c.Domains), " ", ""); got != w {
+			t.Errorf("%s: %s domains %s, want %s", what, c.ID, got, w)
+		}
+	}
+	if seen == 0 || what == "move" && seen != 2 {
+		t.Errorf("%s: %d events carry domains", what, seen)
 	}
 }
