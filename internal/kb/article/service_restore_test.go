@@ -32,7 +32,7 @@ func TestRestoreConflictCodesLiveWhereTheContractSaysTheyDo(t *testing.T) {
 	if _, has := cur["current"]; !has || cur["code"] != nil {
 		t.Errorf("a stale-version conflict for a permitted caller carries only extensions.current: %v", cur)
 	}
-	for want, e := range map[string]*apperr.Error{kb.CodeSlugTaken: kb.SlugTaken("x"), CodeTranslationDup: TranslationExists()} {
+	for want, e := range map[string]*apperr.Error{"slug_taken": kb.SlugTaken("x"), "kb.translation_exists": TranslationExists()} {
 		if ext, _ := problemOf(t, e)["extensions"].(map[string]any); ext["code"] != want {
 			t.Errorf("extensions.code = %v, want %s", ext["code"], want)
 		}
