@@ -81,8 +81,14 @@ func (e *Engine) Read(ctx context.Context, ws uuid.UUID, metric, dim string) (Re
 		// The pair is validated under the read side of the ownership switch. A flush holds the write side from its store write until the cells
 		// have left flight (or been restored), so here the generation is unchanged only if no flush finished since the total was loaded and
 		// none is half done: (old store, cells in flight) or (new store, none), never the new store plus the same cells.
+		if e.readHook != nil {
+			e.readHook("enter")
+		}
 		e.own.RLock()
 		if e.reads.generation() == g {
+			if e.readHook != nil {
+				e.readHook("validated")
+			}
 			rd := Reading{Stored: stored, Value: stored}
 			if !metricKinds[metric] {
 				b := e.buf.peek(k)

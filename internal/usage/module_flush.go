@@ -25,6 +25,7 @@ func (e *Engine) Flush(ctx context.Context) error {
 		e.buf.restore(cells)
 		e.stage("restored")
 		e.buf.settle()
+		e.stage("left")
 		e.own.Unlock()
 		e.count(ctx, "usage_flush_failed", 1)
 		return err
@@ -34,6 +35,7 @@ func (e *Engine) Flush(ctx context.Context) error {
 		e.buf.restore(cells)
 		e.stage("restored")
 		e.buf.settle()
+		e.stage("left")
 		e.own.Unlock()
 		e.count(ctx, "usage_flush_failed", 1)
 		return err
@@ -41,6 +43,7 @@ func (e *Engine) Flush(ctx context.Context) error {
 	e.reads.clear()
 	e.stage("cleared")
 	e.buf.settle()
+	e.stage("left")
 	e.own.Unlock()
 	e.count(ctx, "usage_flush_rows", float64(len(rows)))
 	e.afterApply(ctx, rows, rules, limits)

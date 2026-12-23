@@ -2,99 +2,124 @@ package usage
 
 import (
 	"context"
+	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
-// applyGate lets a test hold a flush right after its rows are stored.
-type applyGate struct {
-	*fakeStore
-	applied chan struct{}
-	release chan struct{}
+type readResult struct {
+	rd  Reading
+	err error
 }
 
-func (s *applyGate) Apply(ctx context.Context, rows []Row) ([]Stored, error) {
-	out, err := s.fakeStore.Apply(ctx, rows)
-	if err == nil && s.applied != nil {
-		s.applied <- struct{}{}
-		<-s.release
-	}
-	return out, err
+// windowProbe starts one Read from inside a flush's ownership window and proves, without sleeping, what that Read did there. The reader
+// signals "enter" when it has reached the window (loaded its stored total, about to take the ownership lock); the probe then lets it run for a
+// bounded number of scheduler turns. A correct Read blocks on the lock, so "validated" cannot fire until the flush has left the window; a Read
+// without the lock validates inside the window, which the probe records.
+type windowProbe struct {
+	e           *Engine
+	entered     chan struct{}
+	validated   chan struct{}
+	inWindow    atomic.Bool
+	validatedIn atomic.Bool
+	out         chan readResult
 }
 
-func readAsync(r *rig) chan Reading {
-	ch := make(chan Reading, 1)
-	go func() {
-		rd, err := r.e.Read(context.Background(), ws, "translation_chars", "")
-		if err != nil {
-			panic(err)
+func newProbe(e *Engine) *windowProbe {
+	p := &windowProbe{e: e, entered: make(chan struct{}, 1), validated: make(chan struct{}, 1), out: make(chan readResult, 1)}
+	e.readHook = func(stage string) {
+		switch stage {
+		case "enter":
+			select {
+			case p.entered <- struct{}{}:
+			default:
+			}
+		case "validated":
+			if p.inWindow.Load() {
+				p.validatedIn.Store(true)
+			}
+			select {
+			case p.validated <- struct{}{}:
+			default:
+			}
 		}
-		ch <- rd
-	}()
-	return ch
+	}
+	return p
 }
 
-// Success window: the rows are stored but the flush has not switched ownership yet. A Read must see (old store, in flight) or
-// (new store, nothing in flight), never the new store plus the same cells in flight.
+// open is called from the flush hook, inside the ownership window.
+func (p *windowProbe) open() {
+	p.inWindow.Store(true)
+	go func() {
+		rd, err := p.e.Read(context.Background(), ws, "translation_chars", "")
+		p.out <- readResult{rd, err}
+	}()
+	<-p.entered // barrier: the reader is at the window, not merely scheduled somewhere
+	deadline := time.Now().Add(20 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		select {
+		case <-p.validated:
+			return // only a Read without the ownership lock gets here
+		default:
+			runtime.Gosched()
+		}
+	}
+}
+
+func (p *windowProbe) close(t *testing.T, want int64) {
+	t.Helper()
+	got := <-p.out
+	if p.validatedIn.Load() {
+		t.Fatal("the Read validated inside the flush ownership window: it must block until the flush has switched ownership")
+	}
+	if got.err != nil || got.rd.Value != want {
+		t.Fatalf("read across the window = %+v %v, want exactly %d (single count)", got.rd, got.err, want)
+	}
+	p.e.readHook = nil
+	if v, _ := p.e.Read(context.Background(), ws, "translation_chars", ""); v.Value != want {
+		t.Fatalf("after the flush = %+v, want %d", v, want)
+	}
+}
+
+// Success window: rows are stored and the cache is cleared, but the cells have not left flight. A Read here would add them twice.
 func TestReadNeverDoubleCountsAfterApply(t *testing.T) {
 	r := newRig(t, Config{})
-	g := &applyGate{fakeStore: r.st, applied: make(chan struct{}), release: make(chan struct{})}
-	r.e.d.Store = g
-	r.e.Add(ws, "translation_chars", "", 40)
-	flushed := make(chan error, 1)
-	go func() { flushed <- r.e.Flush(context.Background()) }()
-	<-g.applied
-	rd := readAsync(r)
-	select {
-	case v := <-rd:
-		if v.Value != 40 {
-			t.Fatalf("read inside the success window = %+v, want 40 (double count)", v)
+	p := newProbe(r.e)
+	r.e.hook = func(stage string) {
+		switch stage {
+		case "cleared":
+			p.open()
+		case "left":
+			p.inWindow.Store(false) // the flush is about to release the lock: a Read validating after this is correct
 		}
-	case <-time.After(50 * time.Millisecond): // waiting for the switch is allowed
 	}
-	close(g.release)
-	if err := <-flushed; err != nil {
+	r.e.Add(ws, "translation_chars", "", 40)
+	if err := r.e.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if v := <-rd; v.Value != 40 {
-		t.Fatalf("read across the flush = %+v, want 40", v)
-	}
-	if v, _ := r.e.Read(context.Background(), ws, "translation_chars", ""); v.Value != 40 || v.Buffered != 0 {
-		t.Fatalf("after the flush = %+v", v)
-	}
+	p.close(t, 40)
 }
 
-// Failure window: restore put the cells back in the buffer while they are still in flight; the read must not count them twice.
+// Failure window: restore put the cells back in the buffer while they are still in flight. A Read here would count them twice.
 func TestReadNeverDoubleCountsAfterRestore(t *testing.T) {
 	r := newRig(t, Config{})
+	p := newProbe(r.e)
 	r.st.err = errBoom
 	r.e.Add(ws, "translation_chars", "", 40)
-	type res struct {
-		rd  Reading
-		err error
-	}
-	out := make(chan res, 1)
 	r.e.hook = func(stage string) {
-		if stage != "restored" {
-			return
+		switch stage {
+		case "restored":
+			r.st.mu.Lock()
+			r.st.err = nil // the store is readable again for the Read inside the window
+			r.st.mu.Unlock()
+			p.open()
+		case "left":
+			p.inWindow.Store(false)
 		}
-		r.st.mu.Lock()
-		r.st.err = nil // the store is readable again for the read inside the window
-		r.st.mu.Unlock()
-		go func() {
-			rd, err := r.e.Read(context.Background(), ws, "translation_chars", "")
-			out <- res{rd, err}
-		}()
-		time.Sleep(50 * time.Millisecond) // a correct Read waits for the switch; a broken one answers now with 80
 	}
 	if err := r.e.Flush(context.Background()); err == nil {
 		t.Fatal("want the flush error")
 	}
-	got := <-out
-	if got.err != nil || got.rd.Value != 40 {
-		t.Fatalf("read across the failure window = %+v %v, want 40 (never 80)", got.rd, got.err)
-	}
-	if v, _ := r.e.Read(context.Background(), ws, "translation_chars", ""); v.Value != 40 {
-		t.Fatalf("after the failed flush = %+v, want 40", v)
-	}
+	p.close(t, 40)
 }

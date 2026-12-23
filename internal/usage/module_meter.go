@@ -48,6 +48,7 @@ type Engine struct {
 	// or (new store, none), never the new store plus the same cells. Add never takes it.
 	own      sync.RWMutex
 	hook     func(stage string) // test seam: called inside the flush ownership switch
+	readHook func(stage string) // test seam: called by Read before it takes the ownership lock ("enter") and once it holds it ("validated")
 	wg       sync.WaitGroup
 	once     sync.Once
 	stopOnce sync.Once
