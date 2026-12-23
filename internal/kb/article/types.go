@@ -84,8 +84,7 @@ type DeleteInput struct {
 	ExpectedVersion int
 }
 
-// RestoreInput restores a deleted article; Slug is the new slug after a slug_taken answer. ExpectedVersion 0 skips the check (the contract
-// body has no such field).
+// RestoreInput restores a deleted article; Slug is the new slug after a slug_taken answer. ExpectedVersion is required and positive (RULE-11).
 type RestoreInput struct {
 	ID              uuid.UUID
 	Slug            string

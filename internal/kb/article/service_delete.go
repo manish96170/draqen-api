@@ -60,7 +60,7 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 
 // Restore is restoreKbArticle (RULE-12): the article returns as a draft, or archived if it was. Its slug must still be free in the language
 // and next to the child categories of its category (a taken slug is 409 slug_taken; the client sends a new one in in.Slug); a live article of the
-// same translation group and language is 409 translation_exists. expected_version is required (RULE-11; the contract body omits it: OWNER). An article that
+// same translation group and language is 409 translation_exists. expected_version is required and positive (RULE-11). An article that
 // has been in the trash for more than 90 days is gone for the caller.
 func (s *Service) Restore(ctx context.Context, actor reqctx.Actor, in RestoreInput) (out Article, err error) {
 	if in.Slug != "" && !kb.ValidSlug(in.Slug) {
