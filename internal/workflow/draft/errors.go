@@ -3,6 +3,9 @@ package draft
 import (
 	"errors"
 	"fmt"
+	"net/http"
+
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 )
 
 // Codes of OpError (validation_failed fields). They are op-time rejections; publish validation codes live in internal/workflow/validate.
@@ -35,3 +38,11 @@ var ErrBadDoc = errors.New("draft: not a workflow draft document")
 
 // ErrBadDeps: New was given a nil required port.
 var ErrBadDeps = errors.New("draft: service needs an authorizer, a config engine and a live reader")
+
+// Invalid is validation_failed answered as 422: F06 RULE-1 and contract/workflow*.yaml say 422 for a draft, publish or restore that is well formed
+// but refused on its content. Malformed requests (bad uuid, bad query parameter, missing body field) stay 400.
+func Invalid(fields ...apperr.FieldError) *apperr.Error {
+	e := apperr.Validation(fields...)
+	e.Status = http.StatusUnprocessableEntity
+	return e
+}

@@ -47,9 +47,12 @@ func TestPatchOnPlusKeepsADraftAndValidates(t *testing.T) {
 func TestPatchBodyProblemsAndDenial(t *testing.T) {
 	s := lifeServer(t, newLife(), &gate{})
 	me := s.Member(t, s.Workspace("alpha", "active"), "internal")
-	for name, b := range map[string]string{"no ops": `{"ops":[]}`, "op without name": `{"ops":[{"args":{}}]}`, "unknown op key": `{"ops":[{"op":"x","args":{},"z":1}]}`, "unknown field": `{"ops":[{"op":"x"}],"z":1}`, "empty": ``} {
-		if r := s.Do(t, me, "PATCH", wfPath(""), b); r.Status != 400 && r.Status != 422 {
-			t.Errorf("%s: %d %s", name, r.Status, r.Body)
+	for name, c := range map[string]struct {
+		body string
+		want int
+	}{"no ops": {`{"ops":[]}`, 422}, "op without name": {`{"ops":[{"args":{}}]}`, 422}, "unknown op key": {`{"ops":[{"op":"x","args":{},"z":1}]}`, 400}, "unknown field": {`{"ops":[{"op":"x"}],"z":1}`, 400}, "empty": {``, 400}} {
+		if r := s.Do(t, me, "PATCH", wfPath(""), c.body); r.Status != c.want {
+			t.Errorf("%s: %d want %d %s", name, r.Status, c.want, r.Body)
 		}
 	}
 	g := lifeServer(t, newLife(), denying("workflow.edit"))
@@ -77,7 +80,7 @@ func TestValidateDiscardPublishRestoreVersion(t *testing.T) {
 	if r := s.Do(t, me, "POST", wfPath("/publish"), map[string]any{"expected_draft_version": 4, "comment": "go"}); r.Status != 200 || !strings.Contains(string(r.Body), `"version":5`) || l.pubIn.Comment != "go" || l.pubIn.ExpectedDraftVersion != 4 {
 		t.Fatalf("publish %d %s %+v", r.Status, r.Body, l.pubIn)
 	}
-	if r := s.Do(t, me, "POST", wfPath("/publish"), map[string]any{"comment": "x"}); r.Status != 400 && r.Status != 422 {
+	if r := s.Do(t, me, "POST", wfPath("/publish"), map[string]any{"comment": "x"}); r.Status != 400 {
 		t.Fatalf("no expected version %d", r.Status)
 	}
 	if r := s.Do(t, me, "POST", wfPath("/versions/3/restore"), nil); r.Status != 200 || !strings.Contains(string(r.Body), `"published":false`) || l.restoreIn.Number != 3 {
@@ -98,7 +101,7 @@ func TestPublishOutcomesAreProblems(t *testing.T) {
 		t.Fatalf("conflicted %d %s", r.Status, r.Body)
 	}
 	l.pubOut = publish.PublishResult{Outcome: config.OutcomeInvalid, Validation: config.Validation{Errors: []config.Issue{{Path: "/statuses", Code: "workflow.no_default_status", Message: "m"}}}}
-	if r := s.Do(t, me, "POST", wfPath("/publish"), body); r.Status != 400 && r.Status != 422 || !strings.Contains(string(r.Body), "workflow.no_default_status") {
+	if r := s.Do(t, me, "POST", wfPath("/publish"), body); r.Status != 422 || !strings.Contains(string(r.Body), "workflow.no_default_status") {
 		t.Fatalf("invalid %d %s", r.Status, r.Body)
 	}
 }
@@ -115,5 +118,23 @@ func TestPublishAndRestoreVersionNeedBothAtoms(t *testing.T) {
 	g := lifeServer(t, newLife(), denying("workflow.publish"))
 	if r := g.Do(t, g.Member(t, g.Workspace("alpha", "active"), "internal"), "POST", wfPath("/publish"), map[string]any{"expected_draft_version": 1}); r.Status != 403 {
 		t.Fatalf("publish denied %d", r.Status)
+	}
+}
+
+func TestPatchOpShapeIs400OnBothPaths(t *testing.T) {
+	for name, plus := range map[string]bool{"direct": false, "draft": true} {
+		l := newLife()
+		l.plus = plus
+		s := lifeServer(t, l, &gate{})
+		me := s.Member(t, s.Workspace("alpha", "active"), "internal")
+		if r := s.Do(t, me, "PATCH", wfPath(""), `{"ops":[{"op":"x","args":{},"z":1}]}`); r.Status != 400 {
+			t.Errorf("%s unknown op key: %d %s", name, r.Status, r.Body)
+		}
+		if r := s.Do(t, me, "PATCH", wfPath(""), `{"ops":[{"args":{}}]}`); r.Status != 422 {
+			t.Errorf("%s op without name: %d %s", name, r.Status, r.Body)
+		}
+		if r := s.Do(t, me, "PATCH", wfPath(""), `{"ops":[]}`); r.Status != 422 {
+			t.Errorf("%s empty ops: %d %s", name, r.Status, r.Body)
+		}
 	}
 }

@@ -51,7 +51,7 @@ type Result struct {
 // the whole batch: nothing is saved (the caller rolls the transaction back). Op errors are validation_failed with the op index in the path.
 func (s *Service) Patch(ctx context.Context, tx db.Tx, in PatchInput) (Result, error) {
 	if len(in.Ops) == 0 || len(in.Ops) > MaxOps {
-		return Result{}, apperr.Validation(apperr.FieldError{Path: "/ops", Code: CodeArgsInvalid, Message: fmt.Sprintf("1 to %d ops", MaxOps)})
+		return Result{}, Invalid(apperr.FieldError{Path: "/ops", Code: CodeArgsInvalid, Message: fmt.Sprintf("1 to %d ops", MaxOps)})
 	}
 	if err := s.authorize(ctx, in.Actor, in.Ops); err != nil {
 		return Result{}, err
@@ -115,5 +115,5 @@ func fieldError(err error) error {
 	if !errors.As(err, &ie) || !errors.As(ie.Err, &oe) {
 		return err
 	}
-	return apperr.Validation(apperr.FieldError{Path: "/ops/" + itoa(ie.Index) + oe.Path, Code: oe.Code, Message: oe.Message})
+	return Invalid(apperr.FieldError{Path: "/ops/" + itoa(ie.Index) + oe.Path, Code: oe.Code, Message: oe.Message})
 }
