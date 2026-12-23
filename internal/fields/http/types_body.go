@@ -44,17 +44,17 @@ type Config struct {
 	Defaults    map[string]json.RawMessage `json:"defaults,omitempty"`
 }
 
-// seal sets the etag: the folded content hash plus a hash of what this caller sees, so a body is never validated by an etag minted for
-// another role, member type or language (RULE-52: it changes only with the folded content or the caller's view of it, never with the workspace epoch).
-func (c *Config) seal(folded string) error {
+// seal sets the etag from the canonical caller-visible body only (no fields_epoch, no etag): a change to a field hidden from this caller, or an
+// unrelated workspace epoch bump, never changes it, and role, member type and language effects do because they change the visible body.
+func (c *Config) seal() error {
 	view := *c
-	view.ETag, view.FieldsEpoch = "", 0 // fields_epoch is workspace wide: an unrelated bump must not change this etag
+	view.ETag, view.FieldsEpoch = "", 0
 	raw, err := json.Marshal(view)
 	if err != nil {
 		return err
 	}
 	sum := sha256.Sum256(raw)
-	c.ETag = folded + "." + hex.EncodeToString(sum[:8])
+	c.ETag = hex.EncodeToString(sum[:16])
 	return nil
 }
 

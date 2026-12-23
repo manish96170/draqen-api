@@ -62,7 +62,7 @@ func (d Deps) Build(ctx context.Context, q db.Querier, actor reqctx.Actor, c cal
 		}
 		cfg.Defaults = all
 	}
-	return cfg, cfg.seal(e.ETag)
+	return cfg, cfg.seal()
 }
 
 func seen(items []Field, field string) bool {
