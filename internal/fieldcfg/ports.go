@@ -35,6 +35,7 @@ type Effective struct {
 	Defs        []CustomDef // the definitions the fold used (id to key)
 	Sources     map[string]SourceMap
 	ETag        string
+	Epoch       int64 // config_epochs.fields_epoch the content was folded under; set by the cache, 0 for an uncached fold
 }
 
 // Item returns the resolved field by reference.
