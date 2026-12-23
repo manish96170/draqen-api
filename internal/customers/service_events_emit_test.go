@@ -86,3 +86,30 @@ func TestProjectLinkEventsStageAnUpdateOfTheCustomer(t *testing.T) {
 		}
 	}
 }
+
+// Contact changes are staged on the contact entity (customer_contact, the contact id). A move keeps the contact: removed(old) + added(new) of one id in one tx
+// coalesce per (entity, id) with the last action winning, so remove+create would end as a create. Both sides of a move stage `update`; a plain removal stages `remove`.
+func TestContactChangeActions(t *testing.T) {
+	contact, from, to, write := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	snap := ContactSnap{ID: contact, CustomerID: to, Email: "a@b.c", Name: "A", Role: "customer_user"}
+	cases := []struct {
+		name string
+		ev   events.Event
+		want string
+	}{
+		{"plain removal", EventContactRemoved("log", contact, from, write), "remove"},
+		{"move out", EventContactMovedOut(contact, from, write), "update"},
+		{"move in", EventContactMovedIn(snap, "manual", "active", write), "update"},
+	}
+	for _, c := range cases {
+		if c.ev.Change == nil || c.ev.Change.Action != c.want || c.ev.Change.EntityType != ContactEntityType || c.ev.Entity.ID != contact {
+			t.Errorf("%s: change %+v entity %v", c.name, c.ev.Change, c.ev.Entity.ID)
+		}
+	}
+	if cases[1].ev.Type != "customer.contact_removed" || cases[2].ev.Type != "customer.contact_added" {
+		t.Errorf("move events are %s and %s", cases[1].ev.Type, cases[2].ev.Type)
+	}
+	if cases[1].ev.Audit.Level != "security" || cases[2].ev.Audit.Level != "security" {
+		t.Error("a contact move is a security-level audit (F14 6.4)")
+	}
+}
