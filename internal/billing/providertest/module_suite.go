@@ -70,7 +70,8 @@ func identity(p billing.Provider, _ Fixture) error {
 	if first == "" || first != again {
 		return fmt.Errorf("Name must be a stable non-empty string, got %q then %q", first, again)
 	}
-	if p.Capabilities() != p.Capabilities() {
+	caps, capsAgain := p.Capabilities(), p.Capabilities()
+	if caps != capsAgain {
 		return errors.New("Capabilities must be stable")
 	}
 	return nil
