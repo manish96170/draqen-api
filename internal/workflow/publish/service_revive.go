@@ -53,7 +53,7 @@ func restoreError(blocked []uuid.UUID) error {
 	for _, id := range blocked {
 		f = append(f, apperr.FieldError{Path: "/statuses/" + id.String(), Code: CodeRestoreDeleted, Message: "validation." + CodeRestoreDeleted})
 	}
-	return apperr.Validation(f...)
+	return draft.Invalid(f...)
 }
 
 // split moves the revived statuses of the plan from StatusAdded to StatusRevived.

@@ -40,7 +40,7 @@ func TestRestoreRefusesDeletedStatus(t *testing.T) {
 	r.st.states[id(9)] = publish.StatusState{Workflow: id(1), Deleted: true, Planned: true}
 	_, err := r.svc.Restore(txCtx(), nil, publish.RestoreInput{WorkflowID: id(1), Number: 2})
 	var ae *apperr.Error
-	if !errors.As(err, &ae) || len(ae.Fields) != 1 || ae.Fields[0].Code != publish.CodeRestoreDeleted {
+	if !errors.As(err, &ae) || len(ae.Fields) != 1 || ae.Fields[0].Code != publish.CodeRestoreDeleted || ae.Status != 422 {
 		t.Fatalf("%v", err)
 	}
 	r.st.states[id(9)] = publish.StatusState{Workflow: id(1), Deleted: true}

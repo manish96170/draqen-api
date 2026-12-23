@@ -27,7 +27,7 @@ type DirectInput struct {
 // draft (the shared draft is the one place edits go).
 func (s *Service) PatchDirect(ctx context.Context, tx db.Tx, in DirectInput) (PublishResult, error) {
 	if len(in.Ops) == 0 || len(in.Ops) > draft.MaxOps {
-		return PublishResult{}, apperr.Validation(apperr.FieldError{Path: "/ops", Code: draft.CodeArgsInvalid, Message: "validation." + draft.CodeArgsInvalid})
+		return PublishResult{}, draft.Invalid(apperr.FieldError{Path: "/ops", Code: draft.CodeArgsInvalid, Message: "validation." + draft.CodeArgsInvalid})
 	}
 	if err := draft.Authorize(ctx, s.authz, in.Actor, in.Ops); err != nil {
 		return PublishResult{}, err
@@ -87,5 +87,5 @@ func directOpError(err error) error {
 	if !errors.As(err, &ie) || !errors.As(ie.Err, &oe) {
 		return err
 	}
-	return apperr.Validation(apperr.FieldError{Path: "/ops/" + itoa(ie.Index) + oe.Path, Code: oe.Code, Message: oe.Message})
+	return draft.Invalid(apperr.FieldError{Path: "/ops/" + itoa(ie.Index) + oe.Path, Code: oe.Code, Message: oe.Message})
 }

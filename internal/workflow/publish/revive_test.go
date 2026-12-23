@@ -47,7 +47,7 @@ func TestApplyRevivesAndRefuses(t *testing.T) {
 	s.wrote = nil
 	_, err := d.ApplyWith(txCtx(), nil, &recEmitter{}, ws, subject(), enc(t, next))
 	var ae *apperr.Error
-	if !errors.As(err, &ae) || len(ae.Fields) != 1 || ae.Fields[0].Code != publish.CodeRestoreDeleted || len(s.wrote) != 0 {
+	if !errors.As(err, &ae) || len(ae.Fields) != 1 || ae.Fields[0].Code != publish.CodeRestoreDeleted || ae.Status != 422 || len(s.wrote) != 0 {
 		t.Fatalf("err %v wrote %d", err, len(s.wrote))
 	}
 }

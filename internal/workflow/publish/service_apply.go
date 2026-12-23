@@ -37,7 +37,7 @@ func (d *Domain) apply(ctx context.Context, tx db.Tx, u events.Emitter, ws uuid.
 		return config.Applied{}, err
 	}
 	if info.Archived {
-		return config.Applied{}, apperr.Validation(apperr.FieldError{Path: "/workflow", Code: CodeArchived, Message: "validation." + CodeArchived})
+		return config.Applied{}, draft.Invalid(apperr.FieldError{Path: "/workflow", Code: CodeArchived, Message: "validation." + CodeArchived})
 	}
 	plan, err := d.plan(ctx, tx, ws, s.ID, live, next)
 	if err != nil {
@@ -72,7 +72,7 @@ func (d *Domain) plan(ctx context.Context, q db.Querier, ws, wf uuid.UUID, live,
 	}
 	for _, s := range live.Statuses {
 		if !have[s.ID] {
-			e := apperr.Validation(apperr.FieldError{Path: "/statuses/" + s.ID.String(), Code: draft.CodeRemoveNeedsPlan, Message: "validation." + draft.CodeRemoveNeedsPlan})
+			e := draft.Invalid(apperr.FieldError{Path: "/statuses/" + s.ID.String(), Code: draft.CodeRemoveNeedsPlan, Message: "validation." + draft.CodeRemoveNeedsPlan})
 			e.Cause = ErrRemovalNeedsPlan
 			return Plan{}, e
 		}
