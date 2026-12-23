@@ -77,7 +77,8 @@ func EventFXRatesUpdated(ws uuid.UUID, base, asOf string, currencyCount int, fxV
 	return withAudit(e, "log", catConf, nil)
 }
 
-// EventDemandRecomputed is customer_demand.recomputed (IK `demand:{job_id}`). trigger is nightly, fx_change, arr_change, merge or manual.
+// EventDemandRecomputed is customer_demand.recomputed (IK `demand:{job_id}`). It has no audit row: the catalogue marks it AN only (no AU), and `AL` in its Keys
+// column is the store legend (events.md 1.x: AL = audit_log retention), shared by 57 events that are not AU; only AU writes an audit row. A system job has no actor. trigger is nightly, fx_change, arr_change, merge or manual.
 func EventDemandRecomputed(job uuid.UUID, issuesChanged, customersConsidered int, trigger, fxVersion string) events.Event {
 	return internalEvent(evDemand, events.EntityRef{Type: "job", ID: job}, uuid.Nil, "demand:"+job.String(), map[string]any{
 		"issues_changed": issuesChanged, "customers_considered": customersConsidered, "trigger": trigger, "fx_version": fxVersion})

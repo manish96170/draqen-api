@@ -7,6 +7,11 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
+// F14 jobs are registered by their own units U-10 to U-14 with their handlers; the platform job_kinds seed must first gain customer.counters_reconcile and
+// align the queue names (lane A). This unit registers none: jobs.Reg.Register needs a handler and a stub would hide the gap.
+//
+// issue.visibility_changed: pending the owner's answer on customer id lists and the cause enum (F14 5.1 vs the issue catalogue); no constructor yet.
+
 // Catalogue names (events.md 3.13).
 const (
 	evCreated         = "customer.created"

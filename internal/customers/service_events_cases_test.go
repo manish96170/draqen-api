@@ -9,14 +9,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
-type evCase struct {
-	ev    events.Event
-	added []string
-}
-
-// constructorCases lists one call of every constructor. added: keys the F14 addendum or a documented U-04/U-08 payload adds to the catalogue row
-// (addenda/F14-events.md B, E; note events keep customer_id and mentions).
-func constructorCases() []evCase {
+// constructorCases lists one call of every constructor.
+func constructorCases() []events.Event {
 	id, other, write := uuid.New(), uuid.New(), uuid.New()
 	now := time.Now()
 	c := Customer{ID: id, Slug: "acme", Name: "Acme", Version: 3, TierID: &other, OwnerID: &other}
@@ -28,42 +22,41 @@ func constructorCases() []evCase {
 	fx := "fx1"
 	tier := TierSnap{ID: other, Key: "gold", Name: "Gold"}
 	mode, disp := "own", "hidden"
-	return []evCase{
-		{EventCustomerCreated(c, "api"), nil},
-		{EventCustomerUpdated(c, nil), nil},
-		{EventTierChanged(old, c), nil},
-		{EventOwnerChanged(old, c), nil},
-		{EventSLABindingChanged(old, c), nil},
-		{EventContractUpdated(c, []string{"arr_cents"}), nil},
-		{EventCustomerDeleted(c), nil},
-		{EventHealthChanged(c, 40, 80, "watch", []byte(`{}`), 90, &fx, nil), []string{"window_days", "fx_version", "missing"}},
-		{EventVisibilityChanged(VisibilityChange{Scope: "customer", WorkspaceID: other, CustomerID: &id, Mode: &mode, AssigneeDisplay: &disp}), []string{"team_id", "settings_changed"}},
-		{EventContact(evContactAdded, "create", "log", contact, "manual", "active", write), []string{"source", "status"}},
-		{EventContact(evContactUpdated, "update", "log", contact, "manual", "active", write), []string{"source", "status"}},
-		{EventContactRemoved("log", other, id, write), nil},
-		{EventNote(evNoteAdded, "create", NoteRow{ID: other, CustomerID: id}, write, nil), []string{"customer_id", "mention_user_ids"}},
-		{EventNote(evNoteUpdated, "update", NoteRow{ID: other, CustomerID: id}, write, nil), []string{"customer_id"}},
-		{EventNote(evNoteDeleted, "remove", NoteRow{ID: other, CustomerID: id}, write, nil), []string{"customer_id"}},
-		{EventProjectLink(evProjectLinked, "create", c, other), nil},
-		{EventProjectLink(evProjectUnlink, "update", c, other), nil},
-		{EventRequestWritten(evRequestCreated, req, write), nil},
-		{EventRequestWritten(evRequestUpdated, req, write), nil},
-		{EventRequestLinked(id, other, write, nil, 2, write), nil},
-		{EventRequestUnlinked(id, other, write, 1, write), nil},
-		{EventRequestDeleted(id, other, write), nil},
-		{EventDomainAdded(dom, write), nil},
-		{EventDomainRemoved(dom, write), nil},
-		{EventDomainVerified(dom, "dns", nil, write), nil},
-		{EventTierCreated(tier, 1), nil},
-		{EventTierUpdated(tier, 2, nil), nil},
-		{EventTierArchived(other, 3, 0), nil},
-		{EventHealthConfigUpdated(other, 2, HealthConfigSnap{Weights: json.RawMessage(`{}`), Bands: json.RawMessage(`{}`)}, nil), nil},
-		{EventMerged(m, MergeMoved{}, MergeSkipped{}, nil, now), []string{"merge_id", "field_choices", "skipped", "undo_until"}},
-		{EventMergeReverted(m, MergeRestored{}, 0), []string{"merge_id", "restored", "skipped_conflicts"}},
-		{EventMergeFinalized(m, now), nil},
-		{EventFXRatesUpdated(id, "USD", "2026-11-01", 3, "fx1", 0, "fx0"), nil},
-		{EventDemandRecomputed(write, 1, 1, "nightly", "fx1"), nil},
-		{EventIssueVisibilityChanged(id, 4, true, false, nil, nil), nil},
+	return []events.Event{
+		EventCustomerCreated(c, "api"),
+		EventCustomerUpdated(c, nil),
+		EventTierChanged(old, c),
+		EventOwnerChanged(old, c),
+		EventSLABindingChanged(old, c),
+		EventContractUpdated(c, []string{"arr_cents"}),
+		EventCustomerDeleted(c),
+		EventHealthChanged(c, 40, 80, "watch", []byte(`{}`), 90, &fx, nil),
+		EventVisibilityChanged(VisibilityChange{Scope: "customer", WorkspaceID: other, CustomerID: &id, Mode: &mode, AssigneeDisplay: &disp}),
+		EventContact(evContactAdded, "create", "log", contact, "manual", "active", write),
+		EventContact(evContactUpdated, "update", "log", contact, "manual", "active", write),
+		EventContactRemoved("log", other, id, write),
+		EventNote(evNoteAdded, "create", NoteRow{ID: other, CustomerID: id}, write, nil),
+		EventNote(evNoteUpdated, "update", NoteRow{ID: other, CustomerID: id}, write, nil),
+		EventNote(evNoteDeleted, "remove", NoteRow{ID: other, CustomerID: id}, write, nil),
+		EventProjectLink(evProjectLinked, "create", c, other),
+		EventProjectLink(evProjectUnlink, "update", c, other),
+		EventRequestWritten(evRequestCreated, req, write),
+		EventRequestWritten(evRequestUpdated, req, write),
+		EventRequestLinked(id, other, write, nil, 2, write),
+		EventRequestUnlinked(id, other, write, 1, write),
+		EventRequestDeleted(id, other, write),
+		EventDomainAdded(dom, write),
+		EventDomainRemoved(dom, write),
+		EventDomainVerified(dom, "dns", nil, write),
+		EventTierCreated(tier, 1),
+		EventTierUpdated(tier, 2, nil),
+		EventTierArchived(other, 3, 0),
+		EventHealthConfigUpdated(other, 2, HealthConfigSnap{Weights: json.RawMessage(`{}`), Bands: json.RawMessage(`{}`)}, nil),
+		EventMerged(m, MergeMoved{}, MergeSkipped{}, nil, now),
+		EventMergeReverted(m, MergeRestored{}, 0),
+		EventMergeFinalized(m, now),
+		EventFXRatesUpdated(id, "USD", "2026-11-01", 3, "fx1", 0, "fx0"),
+		EventDemandRecomputed(write, 1, 1, "nightly", "fx1"),
 	}
 }
 
@@ -74,4 +67,4 @@ var f14Events = []string{"customer.created", "customer.updated", "customer.tier_
 	"customer_domain.removed", "customer_domain.verified", "customer_request.created", "customer_request.updated", "customer_request.deleted",
 	"customer_request.linked", "customer_request.unlinked", "customer_tier.created", "customer_tier.updated", "customer_tier.archived",
 	"customer_health_config.updated", "customer.health_changed", "customer.merged", "customer.merge_reverted", "customer.merge_finalized",
-	"customer_fx_rates.updated", "customer_demand.recomputed", "issue.visibility_changed"}
+	"customer_fx_rates.updated", "customer_demand.recomputed"}

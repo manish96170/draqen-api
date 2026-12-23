@@ -19,14 +19,14 @@ const (
 const NoteEntityType = "customer_note"
 
 // EventNote builds a note event and its `log` audit row (ids only, never the body). The key is the note id and a fresh id of this write (a note has no
-// version column and the row timestamp is the transaction start time, which concurrent writes can share), so two writes never share a key. The payload names the
-// customer once and never lists customer ids. mentions is used by customer.note_added only.
+// version column and the row timestamp is the transaction start time, which concurrent writes can share), so two writes never share a key. The payload is the catalogue's (`note {id, customer_id, body {text}, author_id}` or `note_id`); the customer is in Scope. mentions (events.md 4.2: the `mention`
+// notification reads `mention_user_ids` of customer.note_added) is used by customer.note_added only.
 func EventNote(typ, action string, n NoteRow, write uuid.UUID, mentions []uuid.UUID) events.Event {
-	body := map[string]any{"customer_id": n.CustomerID}
+	body := map[string]any{}
 	if typ == evNoteDeleted {
 		body["note_id"] = n.ID
 	} else {
-		body["note"] = map[string]any{"id": n.ID, "customer_id": n.CustomerID, "author_id": n.AuthorID, "is_pinned": n.IsPinned, "body": map[string]any{"text": n.BodyText}}
+		body["note"] = map[string]any{"id": n.ID, "customer_id": n.CustomerID, "author_id": n.AuthorID, "body": map[string]any{"text": n.BodyText}}
 	}
 	if typ == evNoteAdded {
 		body["mention_user_ids"] = nonNil(mentions)
