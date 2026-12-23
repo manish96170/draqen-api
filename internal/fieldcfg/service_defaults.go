@@ -17,6 +17,11 @@ func (s *Service) Defaults(ctx context.Context, q db.Querier, in DefaultsInput) 
 	if err != nil {
 		return nil, err
 	}
+	return s.DefaultsFor(ctx, q, in, e)
+}
+
+// DefaultsFor is Defaults over an already folded (for example cached) configuration; it reads nothing but the seed source.
+func (s *Service) DefaultsFor(ctx context.Context, q db.Querier, in DefaultsInput, e *Effective) (map[string]json.RawMessage, error) {
 	out := map[string]json.RawMessage{}
 	for i := range e.Items {
 		r := &e.Items[i]
