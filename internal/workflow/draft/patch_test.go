@@ -70,7 +70,7 @@ func TestPatchService(t *testing.T) {
 	in = draft.PatchInput{WorkflowID: id(8), ExpectedVersion: 5, Ops: []draft.Op{
 		op("status.update", m{"id": id(2), "color": "#445566"}), op("status.remove", m{"id": id(2)})}}
 	_, err = svc.Patch(txCtx(), nil, in)
-	if !errors.As(err, &ae) || ae.Code != apperr.CodeValidationFailed || ae.Fields[0].Path != "/ops/1/args/plan_id" || fd.saved != 1 {
+	if !errors.As(err, &ae) || ae.Code != apperr.CodeValidationFailed || ae.Status != 422 || ae.Fields[0].Path != "/ops/1/args/plan_id" || fd.saved != 1 {
 		t.Fatalf("batch is atomic and names the op: %v", err)
 	}
 	in.Ops = []draft.Op{op("status.remove", m{"id": id(2), "plan_id": id(50)})}

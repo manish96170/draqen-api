@@ -3,6 +3,7 @@ package workflowhttp
 import (
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/config"
+	"github.com/manish96170/draqen-api/internal/workflow/draft"
 	"github.com/manish96170/draqen-api/internal/workflow/publish"
 )
 
@@ -17,7 +18,7 @@ func outcomeError(r publish.PublishResult) error {
 		for _, i := range r.Validation.Errors {
 			f = append(f, apperr.FieldError{Path: i.Path, Code: i.Code, Message: i.Message})
 		}
-		return apperr.Validation(f...)
+		return draft.Invalid(f...)
 	}
 	e := apperr.Conflict(map[string]any{"draft_id": r.DraftID, "status": "conflicted"})
 	e.Cause = config.ErrBaseConflict
