@@ -3,6 +3,7 @@ package customers
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -38,5 +39,24 @@ func TestFXRatesUpdatedFromCarriesThePreviousBase(t *testing.T) {
 	ev := EventFXRatesUpdated(uuid.New(), "USD", "2026-11-01", 3, "fx2", 0, "EUR", "fx1")
 	if ev.UpdatedFrom["base"] != "EUR" || ev.UpdatedFrom["fx_version"] != "fx1" || ev.Payload.(map[string]any)["base"] != "USD" {
 		t.Fatalf("updated_from %v payload %v", ev.UpdatedFrom, ev.Payload)
+	}
+}
+
+// customer.merge_finalized: the catalogue row has RT but no webhook (WH `—`); the source was already removed and the target did not change, so no change_log row is staged.
+func TestMergeFinalizedStagesNoChange(t *testing.T) {
+	m := MergeRef{MergeID: uuid.New(), SourceID: uuid.New(), TargetID: uuid.New()}
+	if ev := EventMergeFinalized(m, time.Now()); ev.Change != nil {
+		t.Fatalf("finalize stages a change: %+v", ev.Change)
+	}
+}
+
+// merged and merge_reverted stage the target update (WH Customer/update target). The source row (remove on merge, create on revert) cannot be staged yet:
+// events.Event has one ChangeSpec and the Unit stages one change_log row per Emit (platform, lane A).
+func TestMergeEventsStageTheTargetUpdate(t *testing.T) {
+	m := MergeRef{MergeID: uuid.New(), SourceID: uuid.New(), TargetID: uuid.New()}
+	for _, ev := range []events.Event{EventMerged(m, MergeMoved{}, MergeSkipped{}, nil, time.Now()), EventMergeReverted(m, MergeRestored{}, 0)} {
+		if ev.Change == nil || ev.Change.Action != "update" || ev.Entity.ID != m.TargetID {
+			t.Errorf("%s: change %+v entity %v", ev.Type, ev.Change, ev.Entity.ID)
+		}
 	}
 }
