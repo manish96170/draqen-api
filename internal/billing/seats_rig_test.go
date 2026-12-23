@@ -3,7 +3,6 @@ package billing_test
 import (
 	"context"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,7 +13,6 @@ import (
 var ws = uuid.MustParse("00000000-0000-7000-8000-000000000001")
 
 type fakes struct {
-	mu       sync.Mutex
 	counts   billing.SeatCounts
 	set      billing.SeatSettings
 	rows     []billing.LedgerRow
