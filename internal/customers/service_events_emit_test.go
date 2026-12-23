@@ -2,6 +2,7 @@ package customers
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -42,11 +43,25 @@ func TestFXRatesUpdatedFromCarriesThePreviousBase(t *testing.T) {
 	}
 }
 
-// customer.merge_finalized: the catalogue row has RT but no webhook (WH `—`); the source was already removed and the target did not change, so no change_log row is staged.
-func TestMergeFinalizedStagesNoChange(t *testing.T) {
+// customer.merge_finalized has consumer RT (events.md 4: RT writes a change_log row), so it stages an update of the target customer, the entity it is keyed on.
+func TestMergeFinalizedStagesAnInvalidationForSync(t *testing.T) {
 	m := MergeRef{MergeID: uuid.New(), SourceID: uuid.New(), TargetID: uuid.New()}
-	if ev := EventMergeFinalized(m, time.Now()); ev.Change != nil {
-		t.Fatalf("finalize stages a change: %+v", ev.Change)
+	ev := EventMergeFinalized(m, time.Now())
+	if ev.Change == nil || ev.Change.Action != "update" || ev.Change.EntityType != EntityType || ev.Entity.ID != m.TargetID {
+		t.Fatalf("change %+v entity %v", ev.Change, ev.Entity.ID)
+	}
+}
+
+// Every constructor whose catalogue consumers include RT must stage a change row. Exceptions are explicit.
+func TestEveryRTEventStagesAChange(t *testing.T) {
+	for _, ev := range constructorCases() {
+		cat, ok := eventcat.Lookup(ev.Type)
+		if !ok || !slices.Contains(cat.Consumers, "RT") {
+			continue
+		}
+		if ev.Change == nil {
+			t.Errorf("%s has consumer RT but stages no change_log row", ev.Type)
+		}
 	}
 }
 

@@ -37,7 +37,7 @@ type MergeSkipped struct {
 
 // mergeEvent builds a merge event with no change_log row; EventMerged and EventMergeReverted add the target update. The catalogue also wants a source removal
 // (merged) and a source creation (merge_reverted) in the change log: events.Event carries ONE ChangeSpec and Unit stages one row per Emit, so a second row
-// needs a platform change (lane A): pending. customer.merge_finalized stages none (WH `—`).
+// needs a platform change (lane A): pending (QD-8). customer.merge_finalized has RT too, so it stages an update of the target.
 func mergeEvent(typ string, m MergeRef, state string, payload map[string]any) events.Event {
 	payload["merge_id"], payload["source_customer_id"], payload["target_customer_id"] = m.MergeID, m.SourceID, m.TargetID
 	ent := events.EntityRef{Type: EntityType, ID: m.TargetID}
@@ -60,5 +60,5 @@ func EventMergeReverted(m MergeRef, restored MergeRestored, skippedConflicts int
 
 // EventMergeFinalized is customer.merge_finalized (customer_merge:{merge_id}:finalized).
 func EventMergeFinalized(m MergeRef, finalizedAt time.Time) events.Event {
-	return mergeEvent(evMergeFinal, m, "finalized", map[string]any{"finalized_at": finalizedAt})
+	return withChange(mergeEvent(evMergeFinal, m, "finalized", map[string]any{"finalized_at": finalizedAt}), EntityType, "update")
 }
