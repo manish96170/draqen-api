@@ -229,18 +229,21 @@ paths:
     post:
       tags: [kb-articles]
       operationId: restoreKbArticle
-      description: '409: slug_taken; send a new slug.'
+      description: 'expected_version is required and positive (the version of the deleted article). 409: version conflict (the body has the current object when the caller may read it) or slug_taken; send a new slug.'
       x-permissions: [kb.delete]
       x-entitlement: kb
       x-cost: {base: 5}
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [expected_version]
               properties:
+                expected_version: {type: integer, minimum: 1}
                 slug: {type: string, maxLength: 255}
       responses:
         '200':

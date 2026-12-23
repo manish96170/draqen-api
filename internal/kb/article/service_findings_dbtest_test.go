@@ -34,8 +34,10 @@ func TestRestoreRequiresAPositiveVersionAndAStaleOneConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range []int{0, -1} {
-		if _, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: v}); code(err) != "required" && code(err) != "invalid" {
+		if _, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: v}); code(err) != "required" {
 			t.Fatalf("version %d accepted: %v", v, err)
+		} else if ae := asAppErr(err); ae == nil || len(ae.Fields) != 1 || ae.Fields[0].Path != "expected_version" {
+			t.Fatalf("version %d: want a validation error on expected_version, got %+v", v, ae)
 		}
 	}
 	if _, err := r.svc.Restore(r.ctx, internal(ws), article.RestoreInput{ID: a.ID, ExpectedVersion: 1}); code(err) != "conflict" {
