@@ -229,7 +229,7 @@ paths:
     post:
       tags: [kb-articles]
       operationId: restoreKbArticle
-      description: 'expected_version is required and positive (the version of the deleted article). 409: version conflict (the body has the current object when the caller may read it) or slug_taken; send a new slug.'
+      description: 'expected_version is required and positive (the version of the deleted article). 409 with extensions.code: conflict (stale expected_version; the body carries the current authoring view only when the caller passes the getKbArticle permission check AND may edit or review the article, because getKbArticle itself never returns a deleted article; every other caller gets a plain conflict without the article), slug_taken (the slug is taken in the language or next to the child categories; send a new slug) or kb.translation_exists (a live article of the same translation group already has this language).'
       x-permissions: [kb.delete]
       x-entitlement: kb
       x-cost: {base: 5}
@@ -244,7 +244,10 @@ paths:
               required: [expected_version]
               properties:
                 expected_version: {type: integer, minimum: 1}
-                slug: {type: string, maxLength: 255}
+                slug:
+                  type: string
+                  maxLength: 255
+                  description: 'New slug after a slug_taken answer. The service is authoritative and answers 422 on field slug unless the value is in NFC form, lower case, made only of Unicode letters, digits, combining marks and single hyphens, has no leading, trailing or double hyphen, has no combining mark at the start or after a hyphen, and is at most 80 code points. JSON Schema cannot express this, so the schema only bounds the length.'
       responses:
         '200':
           description: Restored as draft or archived
