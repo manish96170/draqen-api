@@ -25,7 +25,7 @@ func (s *Service) withDomains(ctx context.Context, q db.Querier, ws uuid.UUID, c
 	return nil
 }
 
-// withDomain is withDomains for one customer.
+// withDomain is withDomains for one customer. NOTE: a future domain writer must hold the customer row lock so the snapshot is not stale.
 func (s *Service) withDomain(ctx context.Context, q db.Querier, c *Customer) error {
 	cs := []Customer{*c}
 	if err := s.withDomains(ctx, q, c.WorkspaceID, cs); err != nil {

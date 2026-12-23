@@ -39,6 +39,10 @@ func TestCustomerSnapshotsCarryDomains(t *testing.T) {
 			if json.Unmarshal(e.Payload["customer"], &c) != nil {
 				t.Fatal("no customer in payload")
 			}
+			if _, ok := want[c.ID]; !ok {
+				t.Errorf("%s: event for unknown customer %s", what, c.ID)
+				continue
+			}
 			if w, ok := want[c.ID]; ok {
 				seen++
 				if got := strings.ReplaceAll(string(c.Domains), " ", ""); got != w {
@@ -49,13 +53,24 @@ func TestCustomerSnapshotsCarryDomains(t *testing.T) {
 		if seen == 0 {
 			t.Errorf("%s: no event", what)
 		}
+		if what == "move" && seen != 2 {
+			t.Errorf("move: %d of 2 moved customers' events carry domains", seen)
+		}
 	}
 	check("move")
+	if evs, _ := r.envelopes(t, "customer.updated"); len(evs) != 2 {
+		t.Fatalf("%d moved customers' events, want 2", len(evs))
+	}
 	r.owner(t, `DELETE FROM outbox`)
 	if _, err := r.svc.Archive(r.ctx, r.actor("admin"), customers.LifeInput{Ref: a.String()}); err != nil {
 		t.Fatal(err)
 	}
 	check("archive")
+	r.owner(t, `DELETE FROM outbox`)
+	if _, err := r.svc.Restore(r.ctx, r.actor("admin"), customers.LifeInput{Ref: a.String()}); err != nil {
+		t.Fatal(err)
+	}
+	check("restore")
 	r.owner(t, `DELETE FROM outbox`)
 	if _, err := r.svc.Update(r.ctx, r.actor("admin"), customers.UpdateInput{Ref: b.String(), Name: ptr("B2")}); err != nil {
 		t.Fatal(err)
