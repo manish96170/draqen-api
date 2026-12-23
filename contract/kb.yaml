@@ -229,7 +229,7 @@ paths:
     post:
       tags: [kb-articles]
       operationId: restoreKbArticle
-      description: 'expected_version is required and positive (the version of the deleted article). 409 with extensions.code: conflict (stale expected_version; the body carries the current authoring view only when the caller passes the getKbArticle permission check AND may edit or review the article, because getKbArticle itself never returns a deleted article; every other caller gets a plain conflict without the article), slug_taken (the slug is taken in the language or next to the child categories; send a new slug) or kb.translation_exists (a live article of the same translation group already has this language).'
+      description: 'expected_version is required and positive (the version of the deleted article). 409 always has the top-level problem code conflict. A stale expected_version has no extensions.code; extensions.current holds the current authoring view only when the caller passes the getKbArticle permission check, may edit or review the article, and is an internal viewer with kb.read.internal (getKbArticle itself never returns a deleted article); every other caller gets a plain conflict without extensions. The other 409s carry extensions.code: slug_taken (the slug is taken in the language or next to the child categories; send a new slug) and kb.translation_exists (a live article of the same translation group already has this language).'
       x-permissions: [kb.delete]
       x-entitlement: kb
       x-cost: {base: 5}
