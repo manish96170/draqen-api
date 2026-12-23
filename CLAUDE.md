@@ -76,4 +76,5 @@ Work is split into six lanes. Package ownership follows the feature id (`interna
 - (Re)index with: `gitnexus clean --force && gitnexus analyze --index-only`. Re-index fresh after the commit changes; incremental re-index across commits gave wrong results.
 - Never run plain `gitnexus analyze`: it rewrites CLAUDE.md/AGENTS.md and creates `.claude/skills`.
 - Before deleting a worktree run `gitnexus clean --force` to drop its registry entry.
+- Licence: GitNexus is published under PolyForm Noncommercial 1.0.0 (commercial use needs a separate licence from its authors). It is a known restriction: use it only as an optional local, advisory aid, never in CI, never as a dependency of anything we ship.
 - Do NOT write index statistics or counts (nodes, edges, symbols, flows, clusters, sizes, timings) into CLAUDE.md, docs or PR text as facts: they differ per developer machine, branch and moment. Query the live index instead.
