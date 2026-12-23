@@ -83,3 +83,42 @@ func TestSortNamesAreTheContractEnum(t *testing.T) {
 		t.Fatalf("service sorts %v, contract %v (default %v)", mine, enum, def)
 	}
 }
+
+// The atoms of the U-05 operations are exactly the x-permissions of the contract.
+func TestU05AtomsMatchTheContractPermissions(t *testing.T) {
+	doc, err := conformance.Load("../../contract/customers.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, w := range map[string]struct{ path, method, atom string }{
+		"listTiers": {"/customer-tiers", "GET", AtomRead}, "createTier": {"/customer-tiers", "POST", AtomTierManage},
+		"updateTier": {"/customer-tiers/{tier_id}", "PATCH", AtomTierManage}, "archiveTier": {"/customer-tiers/{tier_id}", "DELETE", AtomTierManage},
+		"archiveCustomer": {"/customers/{customer_id}/archive", "POST", AtomEdit}, "restoreCustomer": {"/customers/{customer_id}/restore", "POST", AtomEdit},
+		"deleteCustomer": {"/customers/{customer_id}", "DELETE", AtomDelete}, "groupCustomers": {"/customers/groups", "GET", AtomRead},
+		"getCustomerSummary": {"/customers/{customer_id}/summary", "GET", AtomRead}, "listCustomerActivity": {"/customers/{customer_id}/activity", "GET", AtomRead},
+	} {
+		op := doc.Paths.Find(w.path).GetOperation(w.method)
+		if op == nil || op.OperationID != id {
+			t.Fatalf("%s: not found", id)
+		}
+		got := op.Extensions["x-permissions"].([]any)
+		if len(got) != 1 || got[0].(string) != w.atom {
+			t.Errorf("%s: x-permissions %v, the service checks %s", id, got, w.atom)
+		}
+	}
+}
+
+func TestU05SerializedKeysAreTheContractKeys(t *testing.T) {
+	all, _ := schemaKeys(t, "Tier")
+	if got := jsonKeys(t, tierView(TierRow{}, new(int))); !slices.Equal(got, all) {
+		t.Errorf("Tier: %v, contract %v", got, all)
+	}
+	all, _ = schemaKeys(t, "CustomerSummary")
+	all = slices.DeleteFunc(all, func(k string) bool { return k == "hidden_count" })
+	if got := jsonKeys(t, Summary{}); !slices.Equal(got, all) {
+		t.Errorf("CustomerSummary: %v, contract %v", got, all)
+	}
+	if got := jsonKeys(t, TierView{}); slices.Contains(got, "customer_count") {
+		t.Errorf("customer_count must be absent, not null, without a read: %v", got)
+	}
+}

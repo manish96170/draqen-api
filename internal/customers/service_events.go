@@ -42,3 +42,5 @@ func emitAll(ctx context.Context, tx db.Tx, evs []events.Event) error {
 	}
 	return nil
 }
+
+func eventsOf(evs ...events.Event) []events.Event { return evs }

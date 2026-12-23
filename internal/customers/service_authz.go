@@ -29,10 +29,19 @@ func (s *Service) canFinancialAll(ctx context.Context, actor reqctx.Actor) (bool
 	return d.Allow, err
 }
 
-// mayEditAny is the cheap deny of updateCustomer: an actor whose customer.edit plan is deny-all gets 403 before any row is read, so the
-// 404 of a missing id never tells a no-grant actor which ids exist.
+// mayEditAny and mayDeleteAny are the cheap deny of a write: an actor whose plan for the atom is deny-all gets 403 before any row is read, so the 404 of
+// a missing id never tells a no-grant actor which ids exist.
 func (s *Service) mayEditAny(ctx context.Context, actor reqctx.Actor) error {
 	p, err := s.authz.Plan(ctx, actor, AtomEdit)
+	return denyAll(p, err)
+}
+
+func (s *Service) mayDeleteAny(ctx context.Context, actor reqctx.Actor) error {
+	p, err := s.authz.Plan(ctx, actor, AtomDelete)
+	return denyAll(p, err)
+}
+
+func denyAll(p authz.Plan, err error) error {
 	if err != nil {
 		return err
 	}
@@ -42,9 +51,8 @@ func (s *Service) mayEditAny(ctx context.Context, actor reqctx.Actor) error {
 	return nil
 }
 
-// requireEdit hides (404) a customer the actor may not edit: an actor with a customer-scoped customer.edit cannot tell another customer from a missing one.
-func (s *Service) requireEdit(ctx context.Context, actor reqctx.Actor, id uuid.UUID) error {
-	d, err := s.authz.Can(ctx, actor, AtomEdit, rowScope(id))
+// notFoundUnless hides (404) a customer the actor holds no grant on: it cannot tell another customer from a missing one.
+func notFoundUnless(d authz.Decision, err error) error {
 	if err != nil {
 		return err
 	}
@@ -52,6 +60,16 @@ func (s *Service) requireEdit(ctx context.Context, actor reqctx.Actor, id uuid.U
 		return NotFound() // the SAME error value as a missing row (repo), so the two cannot be told apart
 	}
 	return nil
+}
+
+func (s *Service) requireEdit(ctx context.Context, actor reqctx.Actor, id uuid.UUID) error {
+	d, err := s.authz.Can(ctx, actor, AtomEdit, rowScope(id))
+	return notFoundUnless(d, err)
+}
+
+func (s *Service) requireDelete(ctx context.Context, actor reqctx.Actor, id uuid.UUID) error {
+	d, err := s.authz.Can(ctx, actor, AtomDelete, rowScope(id))
+	return notFoundUnless(d, err)
 }
 
 // requireFinancialEdit is RULE-3: writing arr_cents, currency or contract_* needs customer.financial.edit (403 with the field paths).
