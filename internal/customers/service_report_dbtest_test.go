@@ -68,7 +68,7 @@ func TestGroupsP95At10kUnderBudgetAndPlan(t *testing.T) {
 		}
 		t.Logf("%s max %d ms", by, worst/1e6)
 		if p := pct95(took); p > 50e6 {
-			t.Errorf("%s p95 %d ms over the 50 ms budget", by, p/1e6)
+			t.Errorf("%s p95 %d ms over the 50 ms endpoint budget", by, p/1e6)
 		}
 	}
 }

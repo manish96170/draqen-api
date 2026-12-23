@@ -3,7 +3,13 @@
 package customers
 
 import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -19,3 +25,24 @@ func (s *Service) SetAfterRead(f func()) { s.afterRead = f }
 
 // ActorKeyForTest is the principal part of the cursor binding of a non-financial list.
 func ActorKeyForTest(a reqctx.Actor) string { return actorKey(a, false) }
+
+// ExplainSummary runs EXPLAIN ANALYZE of the summary statement as the connection's role and returns the plan text and the server execution time in ms.
+func ExplainSummary(t *testing.T, cn *pgx.Conn, ws, customer uuid.UUID) (string, float64) {
+	t.Helper()
+	rows, err := cn.Query(context.Background(), "EXPLAIN (ANALYZE, COSTS OFF) "+sqlSummary, ws, customer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan strings.Builder
+	var ms float64
+	for rows.Next() {
+		var l string
+		if err = rows.Scan(&l); err != nil {
+			t.Fatal(err)
+		}
+		plan.WriteString(l + "\n")
+		_, _ = fmt.Sscanf(l, "Execution Time: %f ms", &ms)
+	}
+	return plan.String(), ms
+}

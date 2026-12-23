@@ -16,13 +16,19 @@ import (
 var (
 	cTier = cell(customers.AtomTierManage)
 	cDel  = cell(customers.AtomDelete)
+	cReq  = cell("customer_request.read")
+	cIss  = cell("issue.read")
 	u05   = map[string][]authz.Cell{
-		"admin":   {cRead, cEdit, cNew, cFinR, cFinE, cTier, cDel},
-		"admin2":  {cRead, cEdit, cNew, cTier, cDel},
-		"editor":  {cRead, cEdit},
-		"viewer":  {cRead},
-		"tier":    {cTier},
-		"nogrant": {},
+		"reqreader":  {cRead, cReq},
+		"scopedread": {scoped(customers.AtomRead, uid("c/tscope"))},
+		"adminiss":   {cRead, cIss},
+		"issuer":     {cRead, teamScoped("issue.read", "team/linked/1")},
+		"admin":      {cRead, cEdit, cNew, cFinR, cFinE, cTier, cDel},
+		"admin2":     {cRead, cEdit, cNew, cTier, cDel},
+		"editor":     {cRead, cEdit},
+		"viewer":     {cRead},
+		"tier":       {cTier},
+		"nogrant":    {},
 	}
 )
 
@@ -38,4 +44,11 @@ func nowNano() int64 { return time.Now().UnixNano() }
 func pct95(v []int64) int64 {
 	slices.Sort(v)
 	return v[len(v)*95/100]
+}
+
+// teamScoped is an allow cell limited to the team uid(tag) (the scope of a grant, F01 4.2).
+func teamScoped(atom, tag string) authz.Cell {
+	c := cell(atom)
+	c.ScopeType, c.ScopeID = "team", uid(tag)
+	return c
 }

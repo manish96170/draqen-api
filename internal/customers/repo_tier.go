@@ -153,8 +153,3 @@ func (PgStore) TierArchive(ctx context.Context, q db.Querier, t TierRow) (TierRo
 func (PgStore) TierCustomerCount(ctx context.Context, q db.Querier, ws, tier uuid.UUID) (int, error) {
 	return one(ctx, q, 0, sqlTierCount, ws, tier)
 }
-
-func (PgStore) TierMoveCustomers(ctx context.Context, q db.Querier, ws, from, to uuid.UUID) (int, error) {
-	tag, err := q.Exec(ctx, sqlTierMove, ws, from, to)
-	return int(tag.RowsAffected()), err
-}

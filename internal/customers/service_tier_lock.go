@@ -8,12 +8,24 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// lockTier takes the new tier of a customer write FOR SHARE BEFORE the customer row lock, so the lock order is tier row then customer row everywhere
-// (archiveTier locks the tier FOR UPDATE and then moves its customers): an updater that held the customer and waited for the tier would deadlock with it.
-// The decision itself (exists, not archived) is taken by checkTier on the locked row.
+// LOCK ORDER of every writer of this module that touches a tier, a tier choice or the creators' lock (one order, so no cycle can form):
+//
+//	1. the tier advisory lock (LockTiers): tier writers (create, update, archive and its move) and every customer writer that names or defaults a tier
+//	2. the tier rows, FOR SHARE by a customer writer, FOR UPDATE by a tier writer; several rows in ascending id order
+//	3. the creators' advisory lock (LockCreate): limit, name and slug checks of create, patch (name or slug) and restore
+//	4. the customer row (FOR UPDATE), the moved customers last, in ascending id order
+//	5. the events (audit.write is the last step before the sync id)
+//
+// A writer that needs none of a step skips it; it never takes a lower step after a higher one. A customer patch that names no tier, and archive, delete
+// and restore of a customer, start at step 3 or 4 and so cannot meet the tier writers in a cycle.
+
+// lockTier is step 1 and 2 of a customer write that names a new tier: the tier lock, then the tier row FOR SHARE (checkTier decides on it later).
 func (s *Service) lockTier(ctx context.Context, tx db.Tx, ws uuid.UUID, tier Field[*uuid.UUID]) error {
 	if !tier.Set || tier.Val == nil {
 		return nil
+	}
+	if err := s.store.LockTiers(ctx, tx, ws); err != nil {
+		return err
 	}
 	_, err := s.store.TierUsable(ctx, tx, ws, *tier.Val)
 	return err

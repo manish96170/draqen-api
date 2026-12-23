@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -51,7 +52,11 @@ func (s *Service) Summary(ctx context.Context, actor reqctx.Actor, ref string) (
 		if err != nil {
 			return err
 		}
-		out, err = s.store.Summary(ctx, tx, c.WorkspaceID, c.ID)
+		d, err := s.authz.Can(ctx, actor, "issue.read", authz.Scope{})
+		if err != nil {
+			return err
+		}
+		out, err = s.store.Summary(ctx, tx, s.vis, d.Allow, actor, c.WorkspaceID, c.ID)
 		return err
 	})
 	return out, err
@@ -61,6 +66,8 @@ func activityBind(actor reqctx.Actor, ws, customer uuid.UUID) []byte {
 	return []byte(actorKey(actor, false) + "|" + ws.String() + "|" + customer.String())
 }
 
+// NOTE (F14-U-05 scope): nothing writes customer_events yet. The feed is filled by an outbox consumer that belongs to a separate unit (data-model 06 s20: 05
+// owns the store, "fed by an outbox consumer"); this unit builds the table and the read side only, and its tests insert rows as that consumer's stand-in.
 // Activity is listCustomerActivity: the customer_events feed, newest first, keyset-paged. customer.read on the customer (identical 404). The cursor holds
 // only the id of the last event and is bound to the workspace, the customer and the principal; its time is read from that row in the page's transaction.
 func (s *Service) Activity(ctx context.Context, actor reqctx.Actor, q ActivityQuery) (out ActivityPage, err error) {
@@ -116,8 +123,12 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 	if len(rows) > n {
 		rows, p.PageInfo.HasNextPage = rows[:n], true
 	}
+	may, err := s.mayReadRequests(ctx, actor, customer)
+	if err != nil {
+		return ActivityPage{}, err
+	}
 	for _, r := range rows {
-		p.Nodes = append(p.Nodes, activityNode(r))
+		p.Nodes = append(p.Nodes, activityNode(r, may))
 	}
 	if len(rows) == 0 {
 		return p, nil

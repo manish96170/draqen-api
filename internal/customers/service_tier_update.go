@@ -2,11 +2,9 @@ package customers
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
 
-	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
@@ -34,6 +32,9 @@ func (s *Service) updateTier(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	if err := s.authz.Require(ctx, actor, AtomTierManage, authz.Scope{}, false); err != nil {
 		return TierView{}, err
 	}
+	if err := s.requireTierRead(ctx, actor); err != nil {
+		return TierView{}, err
+	}
 	if err := s.store.LockTiers(ctx, tx, ws); err != nil {
 		return TierView{}, err
 	}
@@ -52,11 +53,10 @@ func (s *Service) updateTier(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	}
 	t, changed, err := s.mergeTier(ctx, tx, ws, old, in)
 	if err != nil || len(changed) == 0 {
-		if err == nil {
-			v, e := s.tierViews(ctx, tx, actor, []TierRow{old})
-			return v[0], e
+		if err != nil {
+			return TierView{}, err
 		}
-		return TierView{}, err
+		return s.oneTier(ctx, tx, actor, old)
 	}
 	var cleared *TierRow
 	if t.IsDefault && !old.IsDefault {
@@ -67,7 +67,7 @@ func (s *Service) updateTier(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	if t, err = s.store.TierSave(ctx, tx, t); err != nil {
 		return TierView{}, err
 	}
-	v, err := s.tierViews(ctx, tx, actor, []TierRow{t})
+	v, err := s.oneTier(ctx, tx, actor, t)
 	if err != nil {
 		return TierView{}, err
 	}
@@ -75,7 +75,7 @@ func (s *Service) updateTier(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	if cleared != nil {
 		evs = append(evs, EventTierUpdated(tierSnap(*cleared), cleared.Version, []string{"is_default"}))
 	}
-	return v[0], emitAll(ctx, tx, append(evs, EventTierUpdated(tierSnap(t), t.Version, changed)))
+	return v, emitAll(ctx, tx, append(evs, EventTierUpdated(tierSnap(t), t.Version, changed)))
 }
 
 // mergeTier copies the sent fields onto the locked row and returns the names that actually change.
@@ -123,15 +123,20 @@ func (s *Service) mergeTier(ctx context.Context, tx db.Tx, ws uuid.UUID, old Tie
 	return t, ch, nil
 }
 
-// tierConflict is the 409 of a stale expected_version: the current tier by the same projection as listTiers when the actor may read customers.
-func (s *Service) tierConflict(ctx context.Context, tx db.Tx, actor reqctx.Actor, cur TierRow) error {
-	v, err := s.tierViews(ctx, tx, actor, []TierRow{cur})
-	var ae *apperr.Error
-	if errors.As(err, &ae) && ae.Code == apperr.CodeForbidden {
-		return TierVersionConflict(nil)
+// oneTier is the view of one row, the error before the element is touched.
+func (s *Service) oneTier(ctx context.Context, tx db.Tx, actor reqctx.Actor, t TierRow) (TierView, error) {
+	v, err := s.tierViews(ctx, tx, actor, []TierRow{t})
+	if err != nil {
+		return TierView{}, err
 	}
+	return v[0], nil
+}
+
+// tierConflict is the 409 of a stale expected_version: the current tier by the same projection as listTiers (the caller passed requireTierRead).
+func (s *Service) tierConflict(ctx context.Context, tx db.Tx, actor reqctx.Actor, cur TierRow) error {
+	v, err := s.oneTier(ctx, tx, actor, cur)
 	if err != nil {
 		return err
 	}
-	return TierVersionConflict(v[0])
+	return TierVersionConflict(v)
 }
