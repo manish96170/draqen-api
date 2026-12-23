@@ -1,9 +1,14 @@
 // Package providertest is the shared conformance suite every billing.Provider adapter (manual, stripe, ...) must pass.
+//
+// Rules it enforces: a capability the adapter does not advertise returns ErrUnsupported; one it advertises must not; bad input returns
+// ErrInvalidInput before any traffic; with a cancelled context every operation returns the context error and has no side effect
+// (F25 2.3 is silent on this, so this is the rule); an unverified webhook body never yields events.
 package providertest
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -11,128 +16,133 @@ import (
 	"github.com/manish96170/draqen-api/internal/billing"
 )
 
-// Run executes the suite against fresh providers from newProvider.
-func Run(t *testing.T, newProvider func(t *testing.T) billing.Provider) {
-	t.Helper()
-	t.Run("identity", func(t *testing.T) { identity(t, newProvider(t)) })
-	t.Run("customer", func(t *testing.T) { customer(t, newProvider(t)) })
-	t.Run("capability-gated", func(t *testing.T) { gated(t, newProvider(t)) })
-	t.Run("inputs", func(t *testing.T) { inputs(t, newProvider(t)) })
-	t.Run("addon", func(t *testing.T) { addon(t, newProvider(t)) })
-	t.Run("webhook", func(t *testing.T) { webhook(t, newProvider(t)) })
-	t.Run("cancelled-context", func(t *testing.T) { cancelled(t, newProvider(t)) })
+// Fixture supplies minimal valid inputs for the adapter under test. Checkout says whether the adapter offers hosted checkout (there is
+// no capability flag for it).
+type Fixture struct {
+	Checkout                     bool
+	CustomerIn                   billing.CustomerInput
+	CheckoutIn                   billing.CheckoutInput
+	PortalIn                     billing.PortalInput
+	SeatIn                       billing.SeatUpdate
+	AddonIn                      billing.AddonItemInput
+	InvoiceItemIn                billing.InvoiceItemInput
+	DiscountIn                   billing.DiscountInput
+	SubscriptionRef, CustomerRef string
+	DiscountRef                  string
 }
 
-func identity(t *testing.T, p billing.Provider) {
+// Default is a fixture of plain valid values; an adapter whose provider validates references supplies its own.
+func Default() Fixture {
+	return Fixture{
+		CustomerIn:      billing.CustomerInput{WorkspaceID: "ws-1", Name: "Acme", Email: "owner@example.test"},
+		CheckoutIn:      billing.CheckoutInput{WorkspaceID: "ws-1", CustomerRef: "c1", PlanKey: "plus", Interval: "month", Seats: 3, SuccessURL: "https://app.example.test/ok", CancelURL: "https://app.example.test/no", IdempotencyKey: "k"},
+		PortalIn:        billing.PortalInput{CustomerRef: "c1", ReturnURL: "https://app.example.test/billing"},
+		SeatIn:          billing.SeatUpdate{SubscriptionRef: "s1", Quantity: 3, IdempotencyKey: "k"},
+		AddonIn:         billing.AddonItemInput{SubscriptionRef: "s1", AddonKey: "docs_collab", Enabled: true, IdempotencyKey: "k1"},
+		InvoiceItemIn:   billing.InvoiceItemInput{CustomerRef: "c1", Currency: "usd", Description: "true-up", AmountCents: 100, IdempotencyKey: "k"},
+		DiscountIn:      billing.DiscountInput{SubscriptionRef: "s1", Kind: "percent", PercentOff: 10, IdempotencyKey: "k"},
+		SubscriptionRef: "s1", CustomerRef: "c1", DiscountRef: "d1",
+	}
+}
+
+type check func(billing.Provider, Fixture) error
+
+// Run executes the suite against fresh providers from newProvider.
+func Run(t *testing.T, newProvider func(t *testing.T) billing.Provider, fx Fixture) {
+	t.Helper()
+	for _, c := range []struct {
+		name string
+		fn   check
+	}{
+		{"identity", identity}, {"customer", customer}, {"unadvertised-unsupported", unadvertised}, {"advertised-supported", advertised},
+		{"inputs", inputs}, {"addon", addon}, {"webhook", webhook}, {"cancelled-context", cancelled},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if err := c.fn(newProvider(t), fx); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func identity(p billing.Provider, _ Fixture) error {
 	first, again := p.Name(), p.Name()
 	if first == "" || first != again {
-		t.Fatalf("Name must be a stable non-empty string, got %q then %q", first, again)
+		return fmt.Errorf("Name must be a stable non-empty string, got %q then %q", first, again)
 	}
-	caps := p.Capabilities()
-	if caps != p.Capabilities() {
-		t.Fatal("Capabilities must be stable")
+	if p.Capabilities() != p.Capabilities() {
+		return errors.New("Capabilities must be stable")
 	}
+	return nil
 }
 
-func customer(t *testing.T, p billing.Provider) {
+func customer(p billing.Provider, fx Fixture) error {
 	ctx := context.Background()
-	a, err := p.EnsureCustomer(ctx, billing.CustomerInput{WorkspaceID: "ws-1", Name: "Acme", Email: "owner@example.test"})
+	a, err := p.EnsureCustomer(ctx, fx.CustomerIn)
 	if err != nil || a.Ref == "" {
-		t.Fatalf("EnsureCustomer: ref %q err %v", a.Ref, err)
+		return fmt.Errorf("EnsureCustomer: ref %q err %v", a.Ref, err)
 	}
-	b, err := p.EnsureCustomer(ctx, billing.CustomerInput{WorkspaceID: "ws-1", Name: "Acme", Email: "owner@example.test"})
-	if err != nil || b != a {
-		t.Fatalf("EnsureCustomer must be idempotent per workspace: %v vs %v (%v)", a, b, err)
+	if b, err := p.EnsureCustomer(ctx, fx.CustomerIn); err != nil || b != a {
+		return fmt.Errorf("EnsureCustomer must be idempotent per workspace: %v vs %v (%v)", a, b, err)
 	}
-	c, err := p.EnsureCustomer(ctx, billing.CustomerInput{WorkspaceID: "ws-2"})
-	if err != nil || c.Ref == a.Ref {
-		t.Fatalf("workspaces must not share a customer: %v %v (%v)", a, c, err)
+	other := fx.CustomerIn
+	other.WorkspaceID += "-other"
+	if c, err := p.EnsureCustomer(ctx, other); err != nil || c.Ref == a.Ref {
+		return fmt.Errorf("workspaces must not share a customer: %v %v (%v)", a, c, err)
 	}
 	if _, err := p.EnsureCustomer(ctx, billing.CustomerInput{}); !errors.Is(err, billing.ErrInvalidInput) {
-		t.Fatalf("empty workspace id: got %v, want ErrInvalidInput", err)
+		return fmt.Errorf("empty workspace id: got %v, want ErrInvalidInput", err)
 	}
+	return nil
 }
 
-// gated: an operation whose capability flag is false must return ErrUnsupported, never succeed silently.
-func gated(t *testing.T, p billing.Provider) {
-	ctx, caps := context.Background(), p.Capabilities()
-	if !caps.PortalSession {
-		if _, err := p.CreatePortal(ctx, billing.PortalInput{CustomerRef: "c1"}); !errors.Is(err, billing.ErrUnsupported) {
-			t.Fatalf("CreatePortal without PortalSession: got %v, want ErrUnsupported", err)
-		}
-	}
-	if !caps.InvoiceItems {
-		if _, err := p.CreateInvoiceItem(ctx, billing.InvoiceItemInput{CustomerRef: "c1", IdempotencyKey: "k"}); !errors.Is(err, billing.ErrUnsupported) {
-			t.Fatalf("CreateInvoiceItem without InvoiceItems: got %v, want ErrUnsupported", err)
-		}
-	}
-	if !caps.ScopedDiscounts {
-		if _, err := p.CreateDiscount(ctx, billing.DiscountInput{SubscriptionRef: "s1", Kind: "percent", PercentOff: 10, IdempotencyKey: "k"}); !errors.Is(err, billing.ErrUnsupported) {
-			t.Fatalf("CreateDiscount without ScopedDiscounts: got %v, want ErrUnsupported", err)
-		}
-		if err := p.RemoveDiscount(ctx, "s1", "d1"); !errors.Is(err, billing.ErrUnsupported) {
-			t.Fatalf("RemoveDiscount without ScopedDiscounts: got %v, want ErrUnsupported", err)
-		}
-	}
-}
-
-func inputs(t *testing.T, p billing.Provider) {
+func inputs(p billing.Provider, fx Fixture) error {
 	ctx := context.Background()
-	if err := p.SetSeatQuantity(ctx, billing.SeatUpdate{SubscriptionRef: "s1", Quantity: -1, IdempotencyKey: "k"}); !errors.Is(err, billing.ErrInvalidInput) {
-		t.Fatalf("negative seat quantity: got %v, want ErrInvalidInput", err)
+	bad := fx.SeatIn
+	bad.Quantity = -1
+	if err := p.SetSeatQuantity(ctx, bad); !errors.Is(err, billing.ErrInvalidInput) {
+		return fmt.Errorf("negative seat quantity: got %v, want ErrInvalidInput", err)
 	}
-	if err := p.SetSeatQuantity(ctx, billing.SeatUpdate{Quantity: 3, IdempotencyKey: "k"}); !errors.Is(err, billing.ErrInvalidInput) {
-		t.Fatalf("empty subscription ref: got %v, want ErrInvalidInput", err)
+	bad = fx.SeatIn
+	bad.SubscriptionRef = ""
+	if err := p.SetSeatQuantity(ctx, bad); !errors.Is(err, billing.ErrInvalidInput) {
+		return fmt.Errorf("empty subscription ref: got %v, want ErrInvalidInput", err)
 	}
 	if _, err := p.ListInvoices(ctx, "", time.Time{}); !errors.Is(err, billing.ErrInvalidInput) {
-		t.Fatalf("ListInvoices with empty customer: got %v, want ErrInvalidInput", err)
+		return fmt.Errorf("ListInvoices with empty customer: got %v, want ErrInvalidInput", err)
 	}
 	if _, err := p.GetSubscription(ctx, ""); !errors.Is(err, billing.ErrInvalidInput) {
-		t.Fatalf("GetSubscription with empty ref: got %v, want ErrInvalidInput", err)
+		return fmt.Errorf("GetSubscription with empty ref: got %v, want ErrInvalidInput", err)
 	}
+	return nil
 }
 
-func addon(t *testing.T, p billing.Provider) {
-	ctx := context.Background()
-	in := billing.AddonItemInput{SubscriptionRef: "s1", AddonKey: "docs_collab", Enabled: true, IdempotencyKey: "k1"}
+func addon(p billing.Provider, fx Fixture) error {
+	ctx, in := context.Background(), fx.AddonIn
 	a, err := p.SetAddonItem(ctx, in)
 	if err != nil || a == "" {
-		t.Fatalf("SetAddonItem enable: ref %q err %v", a, err)
+		return fmt.Errorf("SetAddonItem enable: ref %q err %v", a, err)
 	}
-	b, err := p.SetAddonItem(ctx, in)
-	if err != nil || b != a {
-		t.Fatalf("SetAddonItem must be idempotent for the same key: %q vs %q (%v)", a, b, err)
+	if b, err := p.SetAddonItem(ctx, in); err != nil || b != a {
+		return fmt.Errorf("SetAddonItem must be idempotent for the same key: %q vs %q (%v)", a, b, err)
 	}
 	in.Enabled = false
 	if _, err := p.SetAddonItem(ctx, in); err != nil {
-		t.Fatalf("SetAddonItem disable: %v", err)
+		return fmt.Errorf("SetAddonItem disable: %v", err)
 	}
-	if _, err := p.SetAddonItem(ctx, billing.AddonItemInput{SubscriptionRef: "s1"}); !errors.Is(err, billing.ErrInvalidInput) {
-		t.Fatalf("SetAddonItem without addon key: got %v, want ErrInvalidInput", err)
+	in.AddonKey = ""
+	if _, err := p.SetAddonItem(ctx, in); !errors.Is(err, billing.ErrInvalidInput) {
+		return fmt.Errorf("SetAddonItem without addon key: got %v, want ErrInvalidInput", err)
 	}
+	return nil
 }
 
-// webhook: an unsigned or empty body must never yield events (an unverified body is not trusted).
-func webhook(t *testing.T, p billing.Provider) {
+func webhook(p billing.Provider, _ Fixture) error {
 	for _, body := range [][]byte{nil, []byte("{}"), []byte(`{"id":"evt_1","type":"customer.subscription.updated"}`)} {
 		ev, err := p.ParseWebhook(context.Background(), http.Header{}, body)
 		if err == nil && len(ev) > 0 {
-			t.Fatalf("unsigned body %q produced %d events", body, len(ev))
+			return fmt.Errorf("unsigned body %q produced %d events", body, len(ev))
 		}
 	}
-}
-
-// cancelled: no operation may succeed on a cancelled context.
-func cancelled(t *testing.T, p billing.Provider) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := p.EnsureCustomer(ctx, billing.CustomerInput{WorkspaceID: "ws-1"}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("EnsureCustomer on cancelled ctx: got %v", err)
-	}
-	if err := p.SetSeatQuantity(ctx, billing.SeatUpdate{SubscriptionRef: "s1", Quantity: 1}); !errors.Is(err, context.Canceled) {
-		t.Fatalf("SetSeatQuantity on cancelled ctx: got %v", err)
-	}
-	if _, err := p.ParseWebhook(ctx, http.Header{}, []byte("{}")); err == nil {
-		t.Fatal("ParseWebhook on cancelled ctx must fail")
-	}
+	return nil
 }

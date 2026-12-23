@@ -11,7 +11,7 @@ import (
 )
 
 func TestManualPassesConformance(t *testing.T) {
-	providertest.Run(t, func(*testing.T) billing.Provider { return manual.New() })
+	providertest.Run(t, func(*testing.T) billing.Provider { return manual.New() }, providertest.Default())
 }
 
 func TestManualNameAndCapabilities(t *testing.T) {
