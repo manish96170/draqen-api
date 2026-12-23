@@ -75,3 +75,14 @@ func TestMergeEventsStageTheTargetUpdate(t *testing.T) {
 		}
 	}
 }
+
+// A project link changes an existing customer: both events stage an `update` of the customer entity (never `create`).
+func TestProjectLinkEventsStageAnUpdateOfTheCustomer(t *testing.T) {
+	c := Customer{ID: uuid.New(), Slug: "acme", Version: 1}
+	for _, typ := range []string{evProjectLinked, evProjectUnlink} {
+		ev := EventProjectLink(typ, c, uuid.New())
+		if ev.Change == nil || ev.Change.Action != "update" || ev.Change.EntityType != EntityType {
+			t.Errorf("%s: change %+v", typ, ev.Change)
+		}
+	}
+}

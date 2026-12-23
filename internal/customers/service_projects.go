@@ -92,7 +92,7 @@ func (s *Service) LinkProject(ctx context.Context, actor reqctx.Actor, in LinkIn
 			return err
 		}
 		p.LinkedAt, out = at, p
-		return emitLink(ctx, tx, evProjectLinked, "create", c, p.ProjectID)
+		return emitLink(ctx, tx, evProjectLinked, c, p.ProjectID)
 	})
 	return out, err
 }
@@ -116,13 +116,13 @@ func (s *Service) UnlinkProject(ctx context.Context, actor reqctx.Actor, ref str
 		if !ok {
 			return ProjectNotFound()
 		}
-		return emitLink(ctx, tx, evProjectUnlink, "update", c, project)
+		return emitLink(ctx, tx, evProjectUnlink, c, project)
 	})
 }
 
 // emitLink stages the event and two `log` audit rows: one targets the customer (with the event) and one the project (EventProjectAudit).
-func emitLink(ctx context.Context, tx db.Tx, typ, action string, c Customer, project uuid.UUID) error {
-	if err := events.From(tx).Emit(ctx, EventProjectLink(typ, action, c, project)); err != nil {
+func emitLink(ctx context.Context, tx db.Tx, typ string, c Customer, project uuid.UUID) error {
+	if err := events.From(tx).Emit(ctx, EventProjectLink(typ, c, project)); err != nil {
 		return err
 	}
 	return events.From(tx).AuditOnly(ctx, EventProjectAudit(typ, project))

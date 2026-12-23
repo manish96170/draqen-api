@@ -45,11 +45,11 @@ func nonNil(ids []uuid.UUID) []uuid.UUID {
 
 // EventProjectLink builds customer.project_linked or customer.project_unlinked (IK A: customer, project and the sync id) with its `log` audit row on the
 // customer. EventProjectAudit is the second row, on the project, so the two rows together name the relationship (a row has one target).
-func EventProjectLink(typ, action string, c Customer, project uuid.UUID) events.Event {
+func EventProjectLink(typ string, c Customer, project uuid.UUID) events.Event {
 	ent := events.EntityRef{Type: EntityType, ID: c.ID, Key: c.Slug}
 	e := internalEvent(typ, ent, c.ID, c.ID.String()+":"+project.String()+":"+events.IKSync(0, 1), map[string]any{"customer_id": c.ID, "project_id": project})
 	e.Scope.ProjectID = project
-	return withChange(withAudit(e, "log", catData, nil), EntityType, action)
+	return withChange(withAudit(e, "log", catData, nil), EntityType, "update")
 }
 
 func EventProjectAudit(typ string, project uuid.UUID) events.AuditRow {
