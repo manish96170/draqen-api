@@ -80,16 +80,7 @@ func typeKey(t *uuid.UUID) string {
 // workspace and releases the connection before any recompute, so a request must call it outside its own transaction: a recompute inside a
 // request transaction would need a second connection while holding the first and could exhaust the pool under a cold start.
 func (c *Cache) Effective(ctx context.Context, ws, team uuid.UUID, issueType *uuid.UUID) (*Effective, error) {
-	var epoch int64
-	var row *CacheRow
-	err := c.db.WithTx(ctx, db.TxOptions{ReadOnly: true, Workspace: ws}, func(ctx context.Context, tx db.Tx) error {
-		var err error
-		if epoch, err = c.store.Epoch(ctx, tx, ws); err != nil {
-			return err
-		}
-		row, err = c.store.Get(ctx, tx, ws, team, issueType)
-		return err
-	})
+	epoch, row, err := c.read(ctx, ws, team, issueType)
 	if err != nil {
 		return nil, err
 	}
@@ -103,85 +94,35 @@ func (c *Cache) Effective(ctx context.Context, ws, team uuid.UUID, issueType *uu
 	if row != nil && row.Epoch == epoch {
 		return c.put(key, row.effective(team, issueType)), nil
 	}
-	e, err := c.Recompute(ctx, ws, team, issueType, epoch)
-	if err != nil {
-		return nil, err
-	}
-	k2 := tenantcache.Key(ws, "fields.effective", team.String(), typeKey(issueType), strconv.FormatInt(e.Epoch, 10))
-	if err = tenantcache.Guard(k2); err != nil {
-		return nil, err
-	}
-	return c.put(k2, e), nil
-}
-
-// Recompute folds and stores the context if its row is older than the epoch (a row already at or past minEpoch is returned as is). Concurrent
-// callers of one (workspace, team, type) share one run; the run is detached from the first caller's cancellation, and a caller whose epoch is
-// newer than the shared result runs again, so a bump during a flight is never served stale.
-func (c *Cache) Recompute(ctx context.Context, ws, team uuid.UUID, issueType *uuid.UUID, minEpoch int64) (*Effective, error) {
-	fk := tenantcache.Key(ws, "fields.recompute", team.String(), typeKey(issueType))
-	if err := tenantcache.Guard(fk); err != nil {
-		return nil, err
-	}
-	for attempt := 0; attempt < 2; attempt++ {
-		ch := c.flight.DoChan(fk, func() (any, error) {
-			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recomputeTimeout)
-			defer cancel()
-			return c.run(rctx, ws, team, issueType)
-		})
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case r := <-ch:
-			if r.Err != nil {
-				return nil, r.Err
-			}
-			if e := r.Val.(*Effective); e.Epoch >= minEpoch {
-				return e, nil
-			}
+	for attempt := 0; attempt < 3; attempt++ {
+		e, err := c.Recompute(ctx, ws, team, issueType, epoch)
+		if err != nil {
+			return nil, err
 		}
+		latest, _, err := c.read(ctx, ws, team, issueType)
+		if err != nil {
+			return nil, err
+		}
+		if e.Epoch >= latest {
+			k2 := tenantcache.Key(ws, "fields.effective", team.String(), typeKey(issueType), strconv.FormatInt(e.Epoch, 10))
+			if err = tenantcache.Guard(k2); err != nil {
+				return nil, err
+			}
+			return c.put(k2, e), nil
+		}
+		epoch = latest
 	}
 	return nil, ErrStaleEpoch
 }
 
-// ErrStaleEpoch: two recomputes in a row finished below the epoch the caller read; the caller retries the request.
-var ErrStaleEpoch = errors.New("fieldcfg: effective config older than the workspace epoch")
-
-func (c *Cache) run(ctx context.Context, ws, team uuid.UUID, issueType *uuid.UUID) (*Effective, error) {
-	var out *Effective
-	err := c.db.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) error {
-		if err := c.store.Lock(ctx, tx, ws, team, issueType); err != nil {
+func (c *Cache) read(ctx context.Context, ws, team uuid.UUID, issueType *uuid.UUID) (epoch int64, row *CacheRow, err error) {
+	err = c.db.WithTx(ctx, db.TxOptions{ReadOnly: true, Workspace: ws}, func(ctx context.Context, tx db.Tx) error {
+		var err error
+		if epoch, err = c.store.Epoch(ctx, tx, ws); err != nil {
 			return err
 		}
-		epoch, err := c.store.Epoch(ctx, tx, ws)
-		if err != nil {
-			return err
-		}
-		row, err := c.store.Get(ctx, tx, ws, team, issueType)
-		if err != nil {
-			return err
-		}
-		if row != nil && row.Epoch >= epoch {
-			out = row.effective(team, issueType)
-			return nil
-		}
-		e, err := c.folder.Effective(ctx, tx, ws, team, issueType)
-		if err != nil {
-			return err
-		}
-		e.Epoch = epoch
-		if err = c.store.Put(ctx, tx, ws, team, issueType, rowOf(e)); err != nil {
-			return err
-		}
-		out = e
-		return nil
+		row, err = c.store.Get(ctx, tx, ws, team, issueType)
+		return err
 	})
-	return out, err
-}
-
-func rowOf(e *Effective) CacheRow {
-	return CacheRow{Items: e.Items, Defs: e.Defs, Sources: e.Sources, Epoch: e.Epoch, ETag: e.ETag}
-}
-
-func (r *CacheRow) effective(team uuid.UUID, issueType *uuid.UUID) *Effective {
-	return &Effective{TeamID: team, IssueTypeID: issueType, Items: r.Items, Defs: r.Defs, Sources: r.Sources, ETag: r.ETag, Epoch: r.Epoch}
+	return epoch, row, err
 }

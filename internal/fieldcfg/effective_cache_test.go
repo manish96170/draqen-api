@@ -21,6 +21,7 @@ func (memDB) WithTx(ctx context.Context, _ db.TxOptions, fn func(context.Context
 }
 
 type memStore struct {
+	reads atomic.Int32
 	mu    sync.Mutex
 	epoch map[uuid.UUID]int64
 	rows  map[string]*fieldcfg.CacheRow
@@ -42,6 +43,7 @@ func (s *memStore) Epoch(_ context.Context, _ db.Querier, ws uuid.UUID) (int64, 
 func (s *memStore) Get(_ context.Context, _ db.Querier, ws, team uuid.UUID, _ *uuid.UUID) (*fieldcfg.CacheRow, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	defer s.reads.Add(1) // counted once the row is read, so a counted read cannot see a later write
 	return s.rows[k(ws, team)], nil
 }
 
@@ -98,7 +100,7 @@ func TestCacheHitThenStaleEpochRecomputes(t *testing.T) {
 	}
 }
 
-func TestSingleFlightColdKeyComputedOnce(t *testing.T) {
+func TestSingleFlightColdKeyFoldsExactlyOnce(t *testing.T) {
 	ws, team := uuid.New(), uuid.New()
 	st, f := newStore(), &countFolder{gate: make(chan struct{})}
 	st.epoch[ws] = 1
@@ -108,15 +110,15 @@ func TestSingleFlightColdKeyComputedOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := c.Effective(context.Background(), ws, team, nil); err != nil {
-				t.Error(err)
+			if e, err := c.Effective(context.Background(), ws, team, nil); err != nil || e.Epoch != 1 {
+				t.Errorf("%v %v", e, err)
 			}
 		}()
 	}
 	close(f.gate)
 	wg.Wait()
-	if n := f.n.Load(); n > 2 {
-		t.Fatalf("folds = %d under load", n)
+	if n := f.n.Load(); n != 1 {
+		t.Fatalf("folds = %d, want exactly 1", n)
 	}
 }
 

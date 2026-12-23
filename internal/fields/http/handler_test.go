@@ -40,6 +40,8 @@ func (g *gate) Require(_ context.Context, _ reqctx.Actor, atom string, s authz.S
 
 type cache struct{ e *fieldcfg.Effective }
 
+func (c cache) at(epoch int64) cache { e := *c.e; e.Epoch = epoch; return cache{&e} }
+
 func (c cache) Effective(context.Context, uuid.UUID, uuid.UUID, *uuid.UUID) (*fieldcfg.Effective, error) {
 	return c.e, nil
 }
