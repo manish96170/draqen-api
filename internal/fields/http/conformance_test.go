@@ -80,7 +80,7 @@ func TestDefsContractConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := conformance.Operations(doc); n != 3 {
+	if n := conformance.Operations(doc); n != 8 {
 		t.Fatalf("operations = %d", n)
 	}
 	st := none{}
@@ -94,15 +94,19 @@ func TestDefsContractConformance(t *testing.T) {
 	}
 	var routes []router.Route
 	for _, r := range gen.Routes {
-		if r.Module == "fields" && (r.OperationID == "listFields" || r.OperationID == "getField" || r.OperationID == "getFieldUsage") {
+		if defsOps[r.OperationID] {
 			r.Entitlement, r.Idempotent = "", false
 			routes = append(routes, r)
 		}
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
 		"listFields": fieldshttp.ListFields(d), "getField": fieldshttp.GetField(d),
-		"getFieldUsage": fieldshttp.GetFieldUsage(d)}})
+		"getFieldUsage": fieldshttp.GetFieldUsage(d), "createField": fieldshttp.CreateField(d), "updateField": fieldshttp.PatchField(d),
+		"putFieldOptions": fieldshttp.PutOptions(d), "archiveField": fieldshttp.ArchiveField(d), "restoreField": fieldshttp.RestoreField(d)}})
 	u, _ := url.Parse(s.URL)
 	member := s.Member(t, s.Workspace("alpha", "active"), "internal")
 	conformance.Run(t, doc, doer{u}, conformance.Options{Header: http.Header{"Authorization": {member.Token}, "X-Draqen-Workspace": {"alpha"}}, Headers: conformance.RequestIDOnly})
 }
+
+var defsOps = map[string]bool{"listFields": true, "getField": true, "getFieldUsage": true, "createField": true, "updateField": true,
+	"putFieldOptions": true, "archiveField": true, "restoreField": true}
