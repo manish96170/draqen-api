@@ -83,6 +83,10 @@ func (p *PG) deliver(ctx context.Context, queue string, c claim, h Handler) bool
 	case IsPermanent(herr):
 		_ = p.finish(ctx, d, c, "dead", 0, fmt.Sprintf("%T", herr))
 	default:
+		if until, ok := DeferredUntil(herr); ok {
+			_, _ = p.deferState(ctx, d, c, until, Backoff(c.backoff, c.attempts))
+			return true
+		}
 		_ = p.finish(ctx, d, c, "nack", Backoff(c.backoff, c.attempts), fmt.Sprintf("%T", herr))
 	}
 	return true

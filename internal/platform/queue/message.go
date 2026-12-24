@@ -47,3 +47,22 @@ func Backoff(base time.Duration, attempt int) time.Duration {
 	}
 	return min(d, limit)
 }
+
+type deferral struct{ until time.Time }
+
+func (d deferral) Error() string { return "queue: deferred" }
+
+// Defer is the handler result "not now, and this attempt does not count": the job goes back to queued with run_at = until and the attempt the
+// claim charged is returned. It is fenced by the claim token (a stale worker gets ErrLeaseLost and changes nothing) and works for the Postgres
+// claim and the SQS pointer path. until is raised to now + MinDefer, and a job whose deferrals reach DefaultMaxDeferAge after its creation (see
+// PGConfig.MaxDeferAge) is settled as an ordinary failure instead. A Permanent error wins over Defer when both are wrapped.
+func Defer(until time.Time) error { return deferral{until} }
+
+// DeferredUntil reports whether err, or an error it wraps, was made by Defer, and the requested time.
+func DeferredUntil(err error) (time.Time, bool) {
+	var d deferral
+	if errors.As(err, &d) {
+		return d.until, true
+	}
+	return time.Time{}, false
+}

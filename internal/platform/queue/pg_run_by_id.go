@@ -99,6 +99,16 @@ func (p *PG) settle(ctx context.Context, herr error, d Delivery, c claim) error 
 	case IsPermanent(herr):
 		return p.finish(ctx, d, c, "dead", 0, fmt.Sprintf("%T", herr))
 	}
+	if until, ok := DeferredUntil(herr); ok {
+		ev, err := p.deferState(ctx, d, c, until, 0)
+		switch {
+		case err != nil:
+			return err
+		case ev == "failed":
+			return herr // refused by the age bound and re-queued as a failure: the message comes back
+		}
+		return nil // deferred (the republisher sends a new pointer when it is due) or dead
+	}
 	ev, err := p.finishState(ctx, d, c, "nack", 0, fmt.Sprintf("%T", herr))
 	switch {
 	case err != nil:

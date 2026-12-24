@@ -22,7 +22,7 @@ func TestLifeEventsOnlyWhenEventKind(t *testing.T) {
 		{"started", "bulk_batch", []string{"job.started"}}, {"started", "", nil},
 		{"completed", "bulk_batch", []string{"job.completed"}}, {"completed", "", nil},
 		{"dead", "bulk_batch", []string{"job.failed", "system.dlq_message_received"}}, {"dead", "", []string{"system.dlq_message_received"}},
-		{"failed", "bulk_batch", nil},
+		{"failed", "bulk_batch", nil}, {"deferred", "bulk_batch", nil}, {"deferred", "", nil},
 	}
 	for _, c := range cases {
 		got := eventTypes(Life{Event: c.ev, ID: id}, c.kind)
