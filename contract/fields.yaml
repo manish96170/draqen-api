@@ -163,22 +163,6 @@ paths:
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
   /field-configs:
-    get:
-      tags: [field-configs]
-      operationId: getFieldConfigMatrix
-      x-permissions: [field.config.read, field.definition.read]
-      x-permissions-mode: all
-      x-entitlement: null
-      x-cost: { base: 20 }
-      parameters:
-        - {name: scope, in: query, required: true, schema: {type: string, enum: [workspace, team, issue_type, team_type]}}
-        - {name: team_id, in: query, schema: {type: string, format: uuid}}
-        - {name: issue_type_id, in: query, schema: {type: string, format: uuid}}
-        - {name: group_key, in: query, schema: {type: string}}
-        - {name: q, in: query, schema: {type: string, maxLength: 100}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Matrix'}}}}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
     put:
       tags: [field-configs]
       operationId: putFieldConfigCells
@@ -193,15 +177,6 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MatrixDraftResult'}}}}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /field-configs/validate:
-    post:
-      tags: [field-configs]
-      operationId: validateFieldConfigDraft
-      x-permissions: [field.config.edit]
-      x-entitlement: null
-      x-cost: { base: 20 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldValidation'}}}}
   /field-configs/publish:
     post:
       tags: [field-configs]
@@ -238,18 +213,6 @@ paths:
       x-cost: { base: 5 }
       responses:
         '204': {description: Discarded}
-  /field-configs/versions:
-    get:
-      tags: [field-configs]
-      operationId: listFieldConfigVersions
-      x-permissions: [config.version.read]
-      x-entitlement: null
-      x-cost: { base: 1, per_item: 1, item_param: first }
-      parameters:
-        - {$ref: 'common.yaml#/components/parameters/First'}
-        - {$ref: 'common.yaml#/components/parameters/After'}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes, page_info], properties: {nodes: {type: array, items: {type: object}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}}}}}
   /field-configs/versions/{number}/restore:
     parameters: [{name: number, in: path, required: true, schema: {type: integer, minimum: 1}}]
     post:

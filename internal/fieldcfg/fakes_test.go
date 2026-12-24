@@ -3,6 +3,7 @@ package fieldcfg_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
 
@@ -56,3 +57,5 @@ func svc(rows []fieldcfg.Row, defs ...fieldcfg.CustomDef) *fieldcfg.Service {
 }
 
 var done = uuid.MustParse("00000000-0000-4000-8000-0000000000c1")
+
+func errorsAs(err error, target any) bool { return errors.As(err, target) }
