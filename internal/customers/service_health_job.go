@@ -53,7 +53,7 @@ func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
 		p.Mode = HealthModeCustomer
 	}
 	size := j.Batch
-	if size <= 0 {
+	if size <= 0 || size > HealthBatchSize {
 		size = HealthBatchSize
 	}
 	var locked []uuid.UUID
@@ -89,7 +89,7 @@ func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
 	} else {
 		var stale bool
 		var o batchOut
-		locked, o, stale, err = j.pages(ctx, run.Workspace, p, size)
+		locked, o, stale, err = j.pages(ctx, run, p, size)
 		w, x = w+o.written, x+o.crossed
 		if err != nil || stale {
 			return err
@@ -105,6 +105,9 @@ func (j HealthJob) retry(ctx context.Context, run jobs.Run, step func([]uuid.UUI
 		}
 		var left []uuid.UUID
 		for i := 0; i < len(locked); i += size {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
 			o, err := step(locked[i:min(i+size, len(locked))])
 			if err != nil || o.stale {
 				return err
@@ -112,6 +115,7 @@ func (j HealthJob) retry(ctx context.Context, run jobs.Run, step func([]uuid.UUI
 			left = append(left, o.skipped...)
 		}
 		locked = left
+		beat(run, 0)
 	}
 	if len(locked) > 0 {
 		slog.Error("customers: health_recompute: customers stayed locked; the job will retry", "workspace_id", run.Workspace, "job_kind", HealthRecomputeKind, "unresolved", len(locked), "attempt", run.Attempt)
@@ -120,10 +124,16 @@ func (j HealthJob) retry(ctx context.Context, run jobs.Run, step func([]uuid.UUI
 	return nil
 }
 
+// KEYSET CAVEAT: pages walk the ids in ascending order, so a customer inserted at or behind the current cursor during a run is missed by it; the next
+// run (consumer, nightly or a config save) scores it. A customer restored after its page committed is likewise picked up by the next run.
 // pages walks the workspace in keyset batches, one transaction each; it returns the ids that were locked, the totals of the COMMITTED batches, and whether
 // a batch found the job obsolete. A failed batch contributes nothing.
-func (j HealthJob) pages(ctx context.Context, ws uuid.UUID, p HealthPayload, size int) (locked []uuid.UUID, total batchOut, stale bool, err error) {
+func (j HealthJob) pages(ctx context.Context, run jobs.Run, p HealthPayload, size int) (locked []uuid.UUID, total batchOut, stale bool, err error) {
+	ws := run.Workspace
 	for after := uuid.Nil; ; {
+		if err = ctx.Err(); err != nil { // a lost claim cancels the context: stop before any further write
+			return nil, total, false, err
+		}
 		var ids []uuid.UUID
 		var o batchOut
 		err = j.DB.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) (err error) {
@@ -142,5 +152,15 @@ func (j HealthJob) pages(ctx context.Context, ws uuid.UUID, p HealthPayload, siz
 		}
 		locked = append(locked, o.skipped...)
 		after = ids[len(ids)-1]
+		beat(run, total.written)
+	}
+}
+
+// beat renews the queue claim (Progress extends the lease; a lost claim cancels the context of the handler).
+func beat(run jobs.Run, done int) {
+	if run.Progress != nil {
+		run.Progress(done, 0)
+	} else if run.Heartbeat != nil {
+		run.Heartbeat()
 	}
 }

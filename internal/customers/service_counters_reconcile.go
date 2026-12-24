@@ -43,6 +43,9 @@ func (j ReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 		}
 	}()
 	for after := uuid.Nil; ; {
+		if err := ctx.Err(); err != nil { // a lost claim cancels the context: no further writes
+			return err
+		}
 		var ids, skipped []uuid.UUID
 		var n int64
 		err := j.DB.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) (err error) {
@@ -61,6 +64,9 @@ func (j ReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 		repaired += int(n)
 		locked = append(locked, skipped...)
 		after = ids[len(ids)-1]
+		if run.Progress != nil {
+			run.Progress(repaired, 0)
+		}
 	}
 	var n int
 	var err error

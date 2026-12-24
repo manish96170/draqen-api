@@ -41,7 +41,8 @@ func (j HealthJob) apply(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg Health
 		if res.Score != nil {
 			b := HealthBand(*res.Score, prevBand, cfg.Bands)
 			rec.Band = &b
-			if rec.Crossed = IsCrossing(prevBand, res.Score, b); rec.Crossed && r.Score != nil {
+			// ONE decision for both: the revision moves if and only if the event is staged (a stored band with a NULL score stages none)
+			if rec.Crossed = IsCrossing(prevBand, res.Score, b) && r.Score != nil; rec.Crossed {
 				cross = append(cross, crossing{r, res, *r.Score, *res.Score, b, snap})
 			}
 		}

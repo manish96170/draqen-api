@@ -17,7 +17,7 @@ const (
 	HealthModeWorkspace = "workspace"
 	HealthModeCustomer  = "customer"
 	HealthModeClear     = "clear"
-	HealthRetryPasses   = 2
+	HealthRetryPasses   = 1
 )
 
 // HealthNotifier raises the system_notice of a band crossing to the customer's owner (NT of customer.health_changed). The real notifier belongs to the

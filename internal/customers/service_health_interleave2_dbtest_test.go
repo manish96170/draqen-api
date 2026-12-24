@@ -108,3 +108,45 @@ func TestHealthReportCountsRowsActuallyWritten(t *testing.T) {
 		t.Fatalf("written %d, want 2", w)
 	}
 }
+
+// P2-2: a batch size above the maximum is clamped to 500.
+func TestHealthBatchIsClampedToTheMaximum(t *testing.T) {
+	r, _ := healthRig(t, "hclamp")
+	r.bulkCustomers(t, 600)
+	r.put(t, "admin", cfgIn(true))
+	pages := 0
+	j := customers.HealthJob{Batch: 100000, AfterPage: func() { pages++ }}
+	if err := r.runWith(t, j, customers.HealthPayload{Mode: "workspace"}); err != nil {
+		t.Fatal(err)
+	}
+	if pages < 2 {
+		t.Fatalf("%d page(s) for 601 customers: the batch was not clamped to 500", pages)
+	}
+}
+
+// P2-3: a stored band with a NULL score crossing to a new band: no event, so the revision must not move.
+func TestHealthRevisionMovesOnlyWithTheEvent(t *testing.T) {
+	r, c := healthRig(t, "hrevev")
+	r.owner(t, `UPDATE customers SET health_band = 'at_risk', health_score = NULL WHERE id = '`+c.String()+`'`)
+	r.put(t, "admin", cfgIn(true))
+	if err := r.runWith(t, customers.HealthJob{}, customers.HealthPayload{Mode: "workspace"}); err != nil {
+		t.Fatal(err)
+	}
+	ev := r.ownerInt(t, `SELECT count(*) FROM outbox WHERE workspace_id = $1 AND type = 'customer.health_changed'`, r.ws)
+	rev := r.ownerInt(t, `SELECT health_revision FROM customers WHERE id = $1`, c)
+	if ev != rev {
+		t.Fatalf("revision %d but %d events", rev, ev)
+	}
+}
+
+// P2-1: exactly ONE retry pass while the lock persists.
+func TestHealthRetriesExactlyOnePass(t *testing.T) {
+	r, c := healthRig(t, "hpass")
+	r.put(t, "admin", cfgIn(true))
+	r.lockRow(t, c)
+	passes := 0
+	err := r.runWith(t, customers.HealthJob{BeforeRetry: func(int) { passes++ }}, customers.HealthPayload{Mode: "workspace"})
+	if !isErr(err, customers.ErrHealthRetryLater) || passes != 1 {
+		t.Fatalf("%d passes, err %v", passes, err)
+	}
+}
