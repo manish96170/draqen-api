@@ -18,6 +18,7 @@ type RequestsAPI interface {
 	ListRequests(ctx context.Context, actor reqctx.Actor, q RequestListQuery) (RequestPage, error)
 	UpdateRequest(ctx context.Context, actor reqctx.Actor, in RequestUpdate) (Request, error)
 	DeleteRequest(ctx context.Context, actor reqctx.Actor, id uuid.UUID) error
+	GetIssueDemand(ctx context.Context, actor reqctx.Actor, ref string) (IssueDemand, error)
 	RestoreRequest(ctx context.Context, actor reqctx.Actor, id uuid.UUID) (Request, error)
 	LinkRequest(ctx context.Context, actor reqctx.Actor, id uuid.UUID, issueRef string) (LinkResult, error)
 	UnlinkRequest(ctx context.Context, actor reqctx.Actor, id uuid.UUID, issueRef string) (LinkResult, error)
@@ -57,7 +58,8 @@ type RequestStore interface {
 	RequestSave(ctx context.Context, q db.Querier, r RequestRow) (RequestRow, error)
 	// RequestSetDeleted soft-deletes or restores (bumps version).
 	RequestSetDeleted(ctx context.Context, q db.Querier, ws, id uuid.UUID, deleted bool) (RequestRow, error)
-	ContactOnCustomer(ctx context.Context, q db.Querier, ws, customer, contact uuid.UUID) (bool, error)
+	// ContactLock locks the customer's contact FOR KEY SHARE; false when it does not exist (or was deleted while this call waited).
+	ContactLock(ctx context.Context, q db.Querier, ws, customer, contact uuid.UUID) (bool, error)
 	RequestsPage(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, limit int) ([]RequestRow, error)
 	LinkedIssues(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]LinkedIssue, error)
 
@@ -78,6 +80,12 @@ type RequestStore interface {
 	Rollup(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
 	DemandOf(ctx context.Context, q db.Querier, ws, issue uuid.UUID) (DemandRow, error)
 	MissingCurrencies(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) ([]string, error)
+	// IssueVisibleRead resolves an issue (uuid or identifier) the actor may read through the central issue.read predicate; fail closed without the L1b provider.
+	IssueVisibleRead(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, ref string) (uuid.UUID, bool, error)
+	// DemandCustomers lists the distinct customers of the live linked requests of an issue with their request count, tier key and ARR base.
+	DemandCustomers(ctx context.Context, q db.Querier, ws, issue uuid.UUID) ([]DemandCustomerRow, error)
+	// MergedInto reads merged_into_issue_id of an issue (uuid.Nil when it is not merged away or the role cannot read it).
+	MergedInto(ctx context.Context, q db.Querier, ws, issue uuid.UUID) (uuid.UUID, error)
 	TopRequested(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, in TopQuery, limit int) ([]TopRow, error)
 }
 

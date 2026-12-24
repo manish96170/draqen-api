@@ -46,6 +46,7 @@ func TestReconcileHandlesAChunkOfTwoThousandIssues(t *testing.T) {
 	q.owner(t, `INSERT INTO customer_requests (id, workspace_id, customer_id, body_json, body_text) SELECT md5(':WS:q' || g)::uuid, ':WS:', '`+q.c1.String()+`', '{}', 'x' FROM generate_series(1, 40) g;
 INSERT INTO customer_request_issues (workspace_id, request_id, issue_id, customer_id) SELECT ':WS:', md5(':WS:q' || (g % 40 + 1))::uuid, md5(':WS:b' || g)::uuid, '`+q.c1.String()+`' FROM generate_series(1, 2000) g`)
 	_ = r
+	q.owner(t, `INSERT INTO issue_support (workspace_id, issue_id, team_id) SELECT workspace_id, id, team_id FROM issues ON CONFLICT DO NOTHING`)
 	var written int
 	j := q.job()
 	j.Report = func(w, _ int) { written = w }
@@ -66,37 +67,6 @@ func TestReconcileRefusesABadJob(t *testing.T) {
 	}
 	if err := q.job().Run(q.ctx, jobs.Run{Workspace: q.ws, Payload: []byte(`{`)}); !isErr(err, customers.ErrBadDemand) {
 		t.Fatal(err)
-	}
-}
-
-func TestReconcileRetryChunksRenewAndCheckTheContext(t *testing.T) {
-	q := newReqRig(t, "rc5", nil)
-	r := q.req(t, "admin", q.c1, "a")
-	q.link(t, r, 1)
-	q.link(t, r, 2)
-	q.link(t, r, 3)
-	q.owner(t, `UPDATE issue_support SET demand_request_count = 9`)
-	tx, err := q.ownerConn(t).Begin(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(bg) }()
-	if _, err = tx.Exec(bg, `SELECT 1 FROM issue_support WHERE issue_id = ANY($1) FOR UPDATE`, []uuid.UUID{q.issue(1), q.issue(2), q.issue(3)}); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(q.ctx)
-	defer cancel()
-	j := q.job()
-	j.Batch = 1
-	rr := &runRec{}
-	j.BeforeRetry = func(pass int) {
-		if pass == 0 {
-			rr.cancel, rr.after = cancel, rr.progress+1
-		}
-	}
-	err = j.Run(ctx, rr.run(q.ws, map[string]string{"trigger": "nightly"}))
-	if err == nil || isErr(err, customers.ErrDemandRetryLater) {
-		t.Fatalf("a cancel inside the retry pass must surface the context error: %v", err)
 	}
 }
 

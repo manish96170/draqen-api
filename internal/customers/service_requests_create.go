@@ -37,15 +37,17 @@ func (s *Service) CreateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 		if err != nil {
 			return err
 		}
+		if err = s.RequireAcceptsNew(ctx, tx, ws, c.ID); err != nil { // RULE-4: customer row FOR SHARE, serialised with archive
+			return err
+		}
+		if err = s.requireLinkGrant(ctx, actor, c.ID, len(refs)); err != nil {
+			return err
+		}
 		infos, err := s.resolveIssues(ctx, tx, actor, refs)
 		if err != nil {
 			return err
 		}
-		if err = s.checkContact(ctx, tx, ws, c.ID, in.ContactID); err != nil {
-			return err
-		}
-		r, err := s.store.RequestInsert(ctx, tx, RequestRow{ID: id, WorkspaceID: ws, CustomerID: c.ID, ContactID: in.ContactID, Source: in.Source, SourceRef: in.SourceRef,
-			Title: in.Title, BodyJSON: body.json, BodyText: body.text, NeedsPriority: in.NeedsPriority, CreatedByID: &actor.UserID})
+		r, err := s.insertRequest(ctx, tx, actor, in, body, c.ID, id)
 		if err != nil {
 			return err
 		}
@@ -61,7 +63,9 @@ func (s *Service) CreateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 			}
 			evl = append(evl, more...)
 		}
-		out = requestView(r, nil)
+		if out, err = s.respondRequest(ctx, tx, actor, ws, r); err != nil {
+			return err
+		}
 		return emitAll(ctx, tx, evl)
 	})
 	return out, err
@@ -95,11 +99,13 @@ func infoIDs(in []IssueInfo) (ids []uuid.UUID) {
 	return ids
 }
 
-func (s *Service) checkContact(ctx context.Context, tx db.Tx, ws, customer uuid.UUID, contact *uuid.UUID) error {
+// lockContact locks the contact of the customer FOR KEY SHARE (lock order: contact before request) and refuses one that is not the customer's (or was just
+// deleted: the wait ends with no row) with a typed 422.
+func (s *Service) lockContact(ctx context.Context, tx db.Tx, ws, customer uuid.UUID, contact *uuid.UUID) error {
 	if contact == nil {
 		return nil
 	}
-	ok, err := s.store.ContactOnCustomer(ctx, tx, ws, customer, *contact)
+	ok, err := s.store.ContactLock(ctx, tx, ws, customer, *contact)
 	if err == nil && !ok {
 		err = fieldErr("contact_id", "invalid", "Not a contact of the customer.")
 	}
@@ -117,4 +123,13 @@ func validateCreate(in *RequestCreate) ([]string, error) {
 		return nil, fieldErr("customer_id", "invalid", "A uuid or a slug.")
 	}
 	return parseIssueRefs(in.IssueIDs)
+}
+
+// insertRequest locks the contact (contact before request), then inserts the request.
+func (s *Service) insertRequest(ctx context.Context, tx db.Tx, actor reqctx.Actor, in RequestCreate, body requestBody, customer, id uuid.UUID) (RequestRow, error) {
+	if err := s.lockContact(ctx, tx, actor.WorkspaceID, customer, in.ContactID); err != nil {
+		return RequestRow{}, err
+	}
+	return s.store.RequestInsert(ctx, tx, RequestRow{ID: id, WorkspaceID: actor.WorkspaceID, CustomerID: customer, ContactID: in.ContactID, Source: in.Source, SourceRef: in.SourceRef,
+		Title: in.Title, BodyJSON: body.json, BodyText: body.text, NeedsPriority: in.NeedsPriority, CreatedByID: &actor.UserID})
 }

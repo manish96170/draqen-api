@@ -114,11 +114,9 @@ func (s *Service) RestoreRequest(ctx context.Context, actor reqctx.Actor, id uui
 			return err
 		}
 		_ = dropped
-		li, err := s.store.LinkedIssues(ctx, tx, s.vis, actor, ws, []uuid.UUID{id})
-		if err != nil {
+		if out, err = s.respondRequest(ctx, tx, actor, ws, saved); err != nil {
 			return err
 		}
-		out = requestView(saved, li[id])
 		return emitAll(ctx, tx, evs(EventRequestWritten(evRequestUpdated, requestSnap(saved), write)))
 	})
 	return out, err

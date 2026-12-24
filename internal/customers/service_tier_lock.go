@@ -18,6 +18,10 @@ import (
 //	0c. the demand locks (F14-U-09, a writer of requests, links or the rollup; after step 0 and 0b when it needs them, before any of steps 1 to 4, which it never takes):
 //	   the affected ISSUE rows FOR SHARE ascending (through the IssueAccess port, or LockIssues for ids already authorized) -> the request rows FOR UPDATE ascending ->
 //	   the missing issue_support rows created -> the issue_support rows FOR UPDATE ascending -> the link mutation -> the rollup in a LATER statement (fresh snapshot) -> events.
+//	   A request writer that ASSIGNS A CONTACT locks that contact row FOR KEY SHARE first, before the request row (contact -> request): the hard delete of a contact holds the
+//	   contact and then updates the requests that name it (ON DELETE SET NULL), so the opposite order would be a cycle. A contact deleted while the writer waits ends the
+//	   wait with no row: a typed 422, never a raw foreign-key error. LANE A (QD-14/B96): an issue hidden from the role by row security cannot be locked FOR SHARE; its
+//	   issue_support row (no security level) is locked instead, and a hidden issue WITHOUT one stops the writer with ErrIssueNotLockable before any mutation.
 //	   Delete and restore pre-read the issue ids, lock in this order and re-read the links under the request lock; a grown set is ErrLinksChanged (fresh transaction).
 //	   The reconcile job takes only issue_support rows, FOR UPDATE SKIP LOCKED (never waits), so it closes no cycle.
 //	1. the tier advisory lock (LockTiers): tier writers (create, update, archive and its move) and every customer writer that names or defaults a tier

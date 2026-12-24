@@ -3,7 +3,6 @@ package customers
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -15,7 +14,6 @@ const requestsPurpose = "customers.requests"
 
 type requestCursor struct {
 	I uuid.UUID `json:"i"`
-	T int64     `json:"t"`
 }
 
 // ListRequests is listCustomerRequests / listCustomerRequestsForCustomer: newest first, keyset-paged, customer_request.read on the workspace or the
@@ -57,7 +55,7 @@ func (s *Service) ListRequests(ctx context.Context, actor reqctx.Actor, q Reques
 			}
 			flt.Customer = c.ID
 		}
-		if flt.AfterAt, err = s.requestAfter(actor, ws, q.After); err != nil {
+		if flt.AfterAt, err = s.requestAfter(ctx, tx, actor, ws, q.After); err != nil {
 			return err
 		}
 		out, err = s.requestsPage(ctx, tx, actor, ws, flt, n)
@@ -73,7 +71,9 @@ func strPtr(s string) *string {
 	return &s
 }
 
-func (s *Service) requestAfter(actor reqctx.Actor, ws uuid.UUID, token string) (*RequestPos, error) {
+// requestAfter opens the cursor (principal-bound, id only) and re-reads the position of that request in the transaction; a request that is gone, or is not one the
+// actor may read, makes the cursor stale (no position is ever taken from the token).
+func (s *Service) requestAfter(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, token string) (*RequestPos, error) {
 	if token == "" {
 		return nil, nil
 	}
@@ -85,41 +85,67 @@ func (s *Service) requestAfter(actor reqctx.Actor, ws uuid.UUID, token string) (
 	if err != nil || json.Unmarshal(raw, &c) != nil || c.I == uuid.Nil {
 		return nil, BadCursor()
 	}
-	return &RequestPos{ID: c.I, At: time.UnixMicro(c.T).UTC()}, nil
+	r, err := s.store.RequestGet(ctx, tx, ws, c.I)
+	if err != nil {
+		return nil, CursorStale()
+	}
+	if ok, err := s.canReadRequest(ctx, actor, r.CustomerID); err != nil || !ok {
+		if err == nil {
+			err = CursorStale()
+		}
+		return nil, err
+	}
+	return &RequestPos{ID: r.ID, At: r.CreatedAt}, nil
 }
 
+// requestsPage reads raw keyset batches and keeps only the requests the actor may read, until n+1 readable rows (or the end) are found: has_next_page and the
+// cursor therefore reflect readable rows only. The cursor holds just the id of the last RETURNED row; its position is re-read server-side.
 func (s *Service) requestsPage(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, n int) (RequestPage, error) {
-	rows, err := s.store.RequestsPage(ctx, tx, s.vis, actor, ws, f, n+1)
-	if err != nil {
-		return RequestPage{}, err
-	}
 	p := RequestPage{Nodes: []Request{}}
-	if len(rows) > n {
-		rows, p.PageInfo.HasNextPage = rows[:n], true
+	var keep []RequestRow
+	allow := map[uuid.UUID]bool{}
+	for len(keep) <= n {
+		rows, err := s.store.RequestsPage(ctx, tx, s.vis, actor, ws, f, n+1)
+		if err != nil {
+			return p, err
+		}
+		for _, r := range rows {
+			ok, seen := allow[r.CustomerID]
+			if !seen {
+				if ok, err = s.canReadRequest(ctx, actor, r.CustomerID); err != nil {
+					return p, err
+				}
+				allow[r.CustomerID] = ok
+			}
+			if ok {
+				keep = append(keep, r)
+			}
+		}
+		if len(rows) < n+1 {
+			break
+		}
+		last := rows[len(rows)-1]
+		f.AfterAt = &RequestPos{ID: last.ID, At: last.CreatedAt}
+	}
+	if len(keep) > n {
+		keep, p.PageInfo.HasNextPage = keep[:n], true
 	}
 	var ids []uuid.UUID
-	for _, r := range rows {
+	for _, r := range keep {
 		ids = append(ids, r.ID)
 	}
 	li, err := s.store.LinkedIssues(ctx, tx, s.vis, actor, ws, ids)
 	if err != nil {
 		return p, err
 	}
-	for _, r := range rows {
-		ok, err := s.canReadRequest(ctx, actor, r.CustomerID)
-		if err != nil {
-			return p, err
-		}
-		if ok {
-			p.Nodes = append(p.Nodes, requestView(r, li[r.ID]))
-		}
+	for _, r := range keep {
+		p.Nodes = append(p.Nodes, requestView(r, li[r.ID]))
 	}
-	if len(rows) > 0 {
+	if len(keep) > 0 {
 		if s.opt.Ring == nil {
 			return RequestPage{}, ErrNoCursorKey
 		}
-		last := rows[len(rows)-1]
-		raw, _ := json.Marshal(requestCursor{I: last.ID, T: last.CreatedAt.UnixMicro()})
+		raw, _ := json.Marshal(requestCursor{I: keep[len(keep)-1].ID})
 		tok, err := s.opt.Ring.Seal(requestsPurpose, notesBind(actor, ws, uuid.Nil), raw)
 		if err != nil {
 			return RequestPage{}, err

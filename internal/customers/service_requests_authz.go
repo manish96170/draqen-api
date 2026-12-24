@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"slices"
 	"strconv"
 
@@ -92,3 +93,44 @@ func evs(e ...events.Event) []events.Event { return e }
 func asAppErr(err error, target **apperr.Error) bool { return errors.As(err, target) }
 
 func itoa64(n int64) string { return strconv.FormatInt(n, 10) }
+
+// requireLinkGrant: creating a request WITH issue_ids links it, so customer_request.link (on the customer) is needed as well (RULE-24); 403 without it.
+func (s *Service) requireLinkGrant(ctx context.Context, actor reqctx.Actor, customer uuid.UUID, links int) error {
+	if links == 0 {
+		return nil
+	}
+	d, err := s.authz.Can(ctx, actor, AtomRequestLink, rowScope(customer))
+	if err != nil {
+		return err
+	}
+	if !d.Allow {
+		return forbidden()
+	}
+	return nil
+}
+
+// canReadAll is the workspace-wide customer_request.read: needed where the answer aggregates across customers (top-requested, the per-issue demand).
+func (s *Service) canReadAll(ctx context.Context, actor reqctx.Actor) error {
+	d, err := s.authz.Can(ctx, actor, AtomRequestRead, authz.Scope{})
+	if err != nil {
+		return err
+	}
+	if !d.Allow {
+		return forbidden()
+	}
+	return nil
+}
+
+// respondRequest is the response of every writer: the full view only when the actor holds customer_request.read on the customer (the decision of GET),
+// else the minimal view (no body, title, contact, source reference, links or creator).
+func (s *Service) respondRequest(ctx context.Context, q db.Querier, actor reqctx.Actor, ws uuid.UUID, r RequestRow) (Request, error) {
+	ok, err := s.canReadRequest(ctx, actor, r.CustomerID)
+	if err != nil {
+		return Request{}, err
+	}
+	if !ok {
+		return Request{ID: r.ID, CustomerID: r.CustomerID, Source: r.Source, State: r.State, LinkedIssues: []LinkedIssue{}, CreatedAt: r.CreatedAt, Version: r.Version}, nil
+	}
+	li, err := s.store.LinkedIssues(ctx, q, s.vis, actor, ws, []uuid.UUID{r.ID})
+	return requestView(r, li[r.ID]), err
+}

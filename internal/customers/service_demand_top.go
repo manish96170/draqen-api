@@ -35,7 +35,7 @@ func (s *Service) TopRequested(ctx context.Context, actor reqctx.Actor, q TopQue
 		return out, err
 	}
 	err = s.db.Read(reqctx.WithActor(ctx, actor), func(ctx context.Context, tx db.Querier) error {
-		if err := s.mayAny(ctx, actor, AtomRequestRead); err != nil {
+		if err := s.canReadAll(ctx, actor); err != nil { // the aggregates cover every customer: a customer-scoped grant is refused
 			return err
 		}
 		fin, err := s.canFinancialAll(ctx, actor)

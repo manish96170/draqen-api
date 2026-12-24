@@ -87,13 +87,47 @@ func (s *Service) MoveRequestLinks(ctx context.Context, ws, source, target uuid.
 	return ErrLinksChanged
 }
 
-func (s *Service) moveLinks(ctx context.Context, tx db.Tx, ws, source, target uuid.UUID) error {
+// MaxMergeChain bounds the merge chain followed at job time.
+const MaxMergeChain = 16
+
+// resolveTarget follows merged_into_issue_id from target to the issue the chain ends at (the CURRENT target: a later merge of the target moved on). A cycle or a
+// chain longer than MaxMergeChain is ErrBadDemand. An issue the role cannot read ends the chain (LANE A: the privileged read).
+func (s *Service) resolveTarget(ctx context.Context, tx db.Tx, ws, source, target uuid.UUID) (uuid.UUID, error) {
+	seen := map[uuid.UUID]bool{source: true}
+	for range MaxMergeChain {
+		if seen[target] {
+			return uuid.Nil, ErrBadDemand
+		}
+		seen[target] = true
+		next, err := s.store.MergedInto(ctx, tx, ws, target)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if next == uuid.Nil {
+			return target, nil
+		}
+		target = next
+	}
+	return uuid.Nil, ErrBadDemand
+}
+
+func (s *Service) moveLinks(ctx context.Context, tx db.Tx, ws, source, want uuid.UUID) error {
+	target, err := s.resolveTarget(ctx, tx, ws, source, want)
+	if err != nil {
+		return err
+	}
 	pre, err := s.store.LinkRequestIDs(ctx, tx, ws, source)
 	if err != nil {
 		return err
 	}
 	pair := sortIDs([]uuid.UUID{source, target})
 	if _, err = s.store.LockIssues(ctx, tx, ws, pair); err != nil {
+		return err
+	}
+	if again, err := s.resolveTarget(ctx, tx, ws, source, want); err != nil || again != target {
+		if err == nil {
+			err = ErrLinksChanged // the chain moved on while the issue rows were being locked
+		}
 		return err
 	}
 	if _, err = s.store.RequestLock(ctx, tx, ws, pre); err != nil {

@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
-	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/jobs"
 )
 
@@ -27,6 +26,12 @@ type DemandReconcileJob struct {
 	Report func(written, restricted int)
 	// BeforeRetry and AfterPage are test seams (nil in production); AfterPage runs inside a page transaction after the page ids were read.
 	BeforeRetry func(pass int)
+	// Demand publishes the changed ids of each page (nil: none). Pending receives the issues without an issue_support row (skipped, never created here).
+	Demand  DemandPublisher
+	Pending func(n int)
+	// AfterApply runs inside a page transaction after its writes (an error rolls the page back); AfterCommit runs after a page committed (an error ends the run).
+	AfterApply  func() error
+	AfterCommit func(page int) error
 	AfterPage   func()
 }
 
@@ -46,6 +51,8 @@ type demandRun struct {
 	p                 DemandPayload
 	run               jobs.Run
 	written, restrict int
+	pending           int
+	evented           bool // customer_demand.recomputed is staged (this attempt)
 }
 
 func (j DemandReconcileJob) Run(ctx context.Context, run jobs.Run) error {
@@ -65,6 +72,9 @@ func (j DemandReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 		if j.Report != nil {
 			j.Report(d.written, d.restrict)
 		}
+		if j.Pending != nil {
+			j.Pending(d.pending)
+		}
 	}()
 	locked, err := d.pages(ctx, size)
 	if err != nil {
@@ -77,38 +87,38 @@ func (j DemandReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 		slog.Error("customers: demand_reconcile: issues stayed locked; the job will retry", "workspace_id", d.ws, "unresolved", len(locked), "attempt", run.Attempt)
 		return ErrDemandRetryLater
 	}
-	return d.finish(ctx)
+	return nil
 }
 
 func (d *demandRun) pages(ctx context.Context, size int) (locked []uuid.UUID, err error) {
+	pageNo := 0
 	for after := uuid.Nil; ; {
 		if err = ctx.Err(); err != nil {
 			return nil, err
 		}
-		var ids, skipped []uuid.UUID
-		var n int
-		err = d.j.DB.WithTx(ctx, db.TxOptions{Workspace: d.ws}, func(ctx context.Context, tx db.Tx) (err error) {
+		ids, out, err := d.page(ctx, nil, func(ctx context.Context, tx db.Tx) (ids []uuid.UUID, err error) {
 			if d.p.CustomerID != uuid.Nil && d.p.Trigger == "arr_change" {
 				ids, err = uuidsOf(ctx, tx, sqlDemandNextCust, d.ws, after, size, d.p.CustomerID)
 			} else {
 				ids, err = uuidsOf(ctx, tx, sqlDemandNext, d.ws, after, size)
 			}
-			if err != nil || len(ids) == 0 {
-				return err
-			}
-			if d.j.AfterPage != nil {
+			if err == nil && len(ids) > 0 && d.j.AfterPage != nil {
 				d.j.AfterPage()
 			}
-			skipped, n, err = d.apply(ctx, tx, ids)
-			return err
+			return ids, err
 		})
 		if err != nil || len(ids) == 0 {
 			return locked, err
 		}
-		d.written += n
-		locked = append(locked, skipped...)
+		locked = append(locked, out.skipped...)
 		after = ids[len(ids)-1]
 		d.progress()
+		pageNo++
+		if d.j.AfterCommit != nil {
+			if err = d.j.AfterCommit(pageNo); err != nil {
+				return locked, err
+			}
+		}
 	}
 }
 
@@ -129,32 +139,16 @@ func (d *demandRun) retry(ctx context.Context, locked []uuid.UUID, size int) ([]
 				return nil, err
 			}
 			chunk := locked[i:min(i+size, len(locked))]
-			var skipped []uuid.UUID
-			var n int
-			err := d.j.DB.WithTx(ctx, db.TxOptions{Workspace: d.ws}, func(ctx context.Context, tx db.Tx) (err error) {
-				skipped, n, err = d.apply(ctx, tx, chunk)
-				return err
-			})
+			_, out, err := d.page(ctx, chunk, nil)
 			if err != nil {
 				return nil, err
 			}
-			d.written += n
-			left = append(left, skipped...)
+			left = append(left, out.skipped...)
 			d.progress()
 		}
 		locked = left
 	}
 	return locked, nil
-}
-
-// finish stages customer_demand.recomputed (key demand:{job_id}) when rows changed.
-func (d *demandRun) finish(ctx context.Context) error {
-	if d.written == 0 {
-		return nil
-	}
-	return d.j.DB.WithTx(ctx, db.TxOptions{Workspace: d.ws}, func(ctx context.Context, tx db.Tx) error {
-		return events.From(tx).Emit(ctx, EventDemandRecomputed(d.run.ID, d.written, d.considered(), d.p.Trigger, d.p.FXVersion))
-	})
 }
 
 func (d *demandRun) considered() int {

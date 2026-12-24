@@ -13,7 +13,19 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
-func (PgStore) RequestsPage(ctx context.Context, q db.Querier, _ visibility.Composer, _ reqctx.Actor, ws uuid.UUID, f RequestFilter, limit int) ([]RequestRow, error) {
+func (PgStore) RequestsPage(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, limit int) ([]RequestRow, error) {
+	// An issue_id or unlinked filter looks at links, so it sees only links to issues the actor may read (central issue.read predicate). Without the L1b provider
+	// (or a deny-all plan) no link is visible: issue_id matches nothing and every request counts as unlinked (fail closed, never a wider predicate).
+	var comp visibility.Composed
+	var seeIssues bool
+	if f.IssueID != uuid.Nil || f.Unlinked {
+		var err error
+		comp, err = vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.List})
+		if err != nil && !errors.Is(err, visibility.ErrLayerMissing) {
+			return nil, err
+		}
+		seeIssues = err == nil && !comp.DenyAll
+	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		where := "r.workspace_id = " + b.Arg(ws) + " AND r.deleted_at IS NULL"
 		if f.Customer != uuid.Nil {
@@ -28,11 +40,16 @@ func (PgStore) RequestsPage(ctx context.Context, q db.Querier, _ visibility.Comp
 		if f.Q != "" {
 			where += " AND r.search @@ plainto_tsquery('simple', " + b.Arg(f.Q) + ")"
 		}
+		const link = "SELECT 1 FROM customer_request_issues x JOIN issues i ON (i.workspace_id, i.id) = (x.workspace_id, x.issue_id) WHERE x.workspace_id = r.workspace_id AND x.request_id = r.id AND "
 		if f.IssueID != uuid.Nil {
-			where += " AND EXISTS (SELECT 1 FROM customer_request_issues x WHERE x.workspace_id = r.workspace_id AND x.request_id = r.id AND x.issue_id = " + b.Arg(f.IssueID) + ")"
+			if !seeIssues {
+				where += " AND FALSE"
+			} else {
+				where += " AND EXISTS (" + link + "x.issue_id = " + b.Arg(f.IssueID) + " AND " + comp.Where.Write(b) + ")"
+			}
 		}
-		if f.Unlinked {
-			where += " AND NOT EXISTS (SELECT 1 FROM customer_request_issues x WHERE x.workspace_id = r.workspace_id AND x.request_id = r.id)"
+		if f.Unlinked && seeIssues {
+			where += " AND NOT EXISTS (" + link + comp.Where.Write(b) + ")"
 		}
 		if f.AfterAt != nil {
 			where += " AND (r.created_at, r.id) < (" + b.Arg(f.AfterAt.At) + ", " + b.Arg(f.AfterAt.ID) + ")"

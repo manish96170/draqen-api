@@ -4,8 +4,6 @@ package customers_test
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -80,6 +78,8 @@ var (
 		"reader":  {cRead, cReq},
 		"own":     {cRead, cReq, cRNew, ownCell(customers.AtomRequestEdit)},
 		"nogrant": {},
+		"nolink":  {cRead, cReq, cRNew, cIssUp, cIss},
+		"writer":  {cRead, cRNew, cREdit, cRDel, cIssUp, cRLink},
 	}
 )
 
@@ -99,8 +99,21 @@ type reqRig struct {
 // newReqRig seeds two customers with an ARR in the base currency (1000 and 250 cents) and the five issues of seedIssues (team SUM).
 func newReqRig(t *testing.T, tag string, mut func(*customers.Options)) *reqRig {
 	t.Helper()
+	return newReqRigP(t, tag, nil, mut)
+}
+
+// newReqRigP is newReqRig with extra personas (a persona named like a default one replaces it).
+func newReqRigP(t *testing.T, tag string, extra map[string][]authz.Cell, mut func(*customers.Options)) *reqRig {
+	t.Helper()
+	pp := map[string][]authz.Cell{}
+	for k, v := range rqPpl {
+		pp[k] = v
+	}
+	for k, v := range extra {
+		pp[k] = v
+	}
 	q := &reqRig{iss: &issueFake{hidden: map[uuid.UUID]bool{}}, pub: &pubFake{}}
-	q.rig = newRigOpts(t, tag, rqPpl, func(o *customers.Options) {
+	q.rig = newRigOpts(t, tag, pp, func(o *customers.Options) {
 		o.Issues, o.Demand = q.iss, q.pub
 		if mut != nil {
 			mut(o)
@@ -111,69 +124,4 @@ func newReqRig(t *testing.T, tag string, mut func(*customers.Options)) *reqRig {
 	seedIssues(t, q.rig, q.c1.String())
 	q.owner(t, `UPDATE issues SET customer_id = NULL`)
 	return q
-}
-
-func (q *reqRig) issue(n int) uuid.UUID { return uid2(q.ws, fmt.Sprintf("i%d", n)) }
-
-func (q *reqRig) body(text string) *customers.RichText { return doc(text) }
-
-func (q *reqRig) req(t *testing.T, who string, cust uuid.UUID, text string) uuid.UUID {
-	t.Helper()
-	r, err := q.svc.CreateRequest(q.ctx, q.actor(who), customers.RequestCreate{CustomerRef: cust.String(), Body: q.body(text)})
-	if err != nil {
-		t.Fatalf("create request: %v", err)
-	}
-	return r.ID
-}
-
-func (q *reqRig) link(t *testing.T, req uuid.UUID, n int) {
-	t.Helper()
-	if _, err := q.svc.LinkRequest(q.ctx, q.actor("admin"), req, q.issue(n).String()); err != nil {
-		t.Fatalf("link %d: %v", n, err)
-	}
-}
-
-// demand is the stored demand of issue n as "requests/customers/revenue" (no row: 0/0/0).
-func (q *reqRig) demand(t *testing.T, n int) string {
-	t.Helper()
-	return q.ownerStr(t, `SELECT coalesce((SELECT demand_request_count || '/' || demand_customer_count || '/' || demand_revenue_cents FROM issue_support WHERE issue_id = $1), '0/0/0')`, q.issue(n))
-}
-
-// brute is the oracle: the rollup recomputed from the link rows in Go-side SQL of a different shape (correlated sub-selects), for every issue.
-func (q *reqRig) brute(t *testing.T) string {
-	t.Helper()
-	return q.ownerStr(t, `SELECT coalesce(string_agg(i.id::text || '=' || (SELECT count(*) FROM customer_request_issues x JOIN customer_requests r ON r.id = x.request_id WHERE x.issue_id = i.id AND r.deleted_at IS NULL)
-|| '/' || (SELECT count(DISTINCT x.customer_id) FROM customer_request_issues x JOIN customer_requests r ON r.id = x.request_id WHERE x.issue_id = i.id AND r.deleted_at IS NULL)
-|| '/' || (SELECT coalesce(sum(c.arr_base_cents), 0) FROM customers c WHERE c.id IN (SELECT x.customer_id FROM customer_request_issues x JOIN customer_requests r ON r.id = x.request_id WHERE x.issue_id = i.id AND r.deleted_at IS NULL)), ',' ORDER BY i.id), '') FROM issues i WHERE i.workspace_id = $1`, q.ws)
-}
-
-func (q *reqRig) stored(t *testing.T) string {
-	t.Helper()
-	return q.ownerStr(t, `SELECT coalesce(string_agg(i.id::text || '=' || coalesce(s.demand_request_count, 0) || '/' || coalesce(s.demand_customer_count, 0) || '/' || coalesce(s.demand_revenue_cents, 0), ',' ORDER BY i.id), '')
-FROM issues i LEFT JOIN issue_support s ON s.issue_id = i.id WHERE i.workspace_id = $1`, q.ws)
-}
-
-func (q *reqRig) same(t *testing.T, what string) {
-	t.Helper()
-	if a, b := q.stored(t), q.brute(t); a != b {
-		t.Fatalf("%s: stored demand differs from the recomputation (lens %d/%d)\n got %.600s\nwant %.600s", what, len(a), len(b), a, b)
-	}
-}
-
-func (q *reqRig) events(t *testing.T, typ string) int {
-	t.Helper()
-	return q.ownerInt(t, `SELECT count(*) FROM outbox WHERE workspace_id = $1 AND type = $2`, q.ws, typ)
-}
-
-func uid2(ws uuid.UUID, tag string) uuid.UUID {
-	return uuid.MustParse(md5uuid(ws.String() + tag))
-}
-
-func jsonOf(t *testing.T, v any) string {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
 }

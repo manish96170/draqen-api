@@ -10,7 +10,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// lockSupport is steps 0c/3 and 4: the issue_support rows (created first when missing, the INSERT grant exists) FOR UPDATE ascending. The issue rows are
+// lockSupport is steps 0c/3 and 4 (FAIL CLOSED: every id must have a locked support row): the issue_support rows (created first when missing, the INSERT grant exists) FOR UPDATE ascending. The issue rows are
 // already FOR SHARE and the request rows FOR UPDATE (service_tier_lock.go).
 func (s *Service) lockSupport(ctx context.Context, tx db.Tx, ws uuid.UUID, issues []uuid.UUID) error {
 	if len(issues) == 0 {
@@ -19,8 +19,18 @@ func (s *Service) lockSupport(ctx context.Context, tx db.Tx, ws uuid.UUID, issue
 	if err := s.store.EnsureSupport(ctx, tx, ws, issues); err != nil {
 		return err
 	}
-	_, err := s.store.LockSupport(ctx, tx, ws, issues)
-	return err
+	held, err := s.store.LockSupport(ctx, tx, ws, issues)
+	if err != nil {
+		return err
+	}
+	for _, id := range issues {
+		if !idsHave(held, id) {
+			// The role cannot lock the issue row (row security hides an issue under a security level) and no support row exists to lock instead: the writer cannot
+			// honour the lock order for it, so it stops BEFORE any mutation (the transaction rolls back). LANE A (QD-14/B96): the privileged read makes it lockable.
+			return ErrIssueNotLockable
+		}
+	}
+	return nil
 }
 
 // recompute is RULE-25/26 in a LATER statement than the locks (fresh snapshot). It raises the missing-rate notice for a currency without a rate and hands

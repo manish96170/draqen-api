@@ -13,7 +13,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, 'user', $11) RETURNING `
 WHERE r.workspace_id = $1 AND r.id = $2 AND r.deleted_at IS NULL RETURNING ` + reqCols
 	sqlReqSetDeleted = `UPDATE customer_requests r SET deleted_at = CASE WHEN $3 THEN now() ELSE NULL END, version = r.version + 1
 WHERE r.workspace_id = $1 AND r.id = $2 RETURNING ` + reqCols
-	sqlReqContact = `SELECT EXISTS (SELECT 1 FROM customer_contacts c WHERE c.workspace_id = $1 AND c.customer_id = $2 AND c.id = $3)`
+	sqlReqContact = `SELECT c.id FROM customer_contacts c WHERE c.workspace_id = $1 AND c.customer_id = $2 AND c.id = $3 FOR KEY SHARE OF c`
 
 	sqlLinkIssues   = `SELECT issue_id FROM customer_request_issues WHERE workspace_id = $1 AND request_id = $2 ORDER BY issue_id`
 	sqlLinkRequests = `SELECT request_id FROM customer_request_issues WHERE workspace_id = $1 AND issue_id = $2 ORDER BY request_id`
@@ -53,5 +53,15 @@ UNION SELECT issue_id FROM issue_support WHERE workspace_id = $1 AND issue_id > 
 	sqlDemandNextCust = `SELECT DISTINCT issue_id FROM customer_request_issues WHERE workspace_id = $1 AND customer_id = $4 AND issue_id > $2 ORDER BY issue_id LIMIT $3`
 	sqlDemandLock     = `SELECT s.issue_id FROM issue_support s WHERE s.workspace_id = $1 AND s.issue_id = ANY($2::uuid[]) ORDER BY s.issue_id FOR UPDATE OF s SKIP LOCKED`
 	// visibility:exempt which of the ids the job role sees at all (RLS hides restricted issues): the rest is reported, never zeroed
-	sqlDemandSeen = `SELECT i.id FROM issues i WHERE i.workspace_id = $1 AND i.id = ANY($2::uuid[])`
+	// the issue_support rows that exist (committed): the job never creates one
+	sqlDemandExist = `SELECT s.issue_id FROM issue_support s WHERE s.workspace_id = $1 AND s.issue_id = ANY($2::uuid[])`
+	sqlDemandSeen  = `SELECT i.id FROM issues i WHERE i.workspace_id = $1 AND i.id = ANY($2::uuid[])`
 )
+
+// visibility:exempt reads only the merge pointer of an issue the caller already holds a link for
+const sqlMergedInto = `SELECT merged_into_issue_id FROM issues WHERE workspace_id = $1 AND id = $2 AND merged_into_issue_id IS NOT NULL`
+
+const sqlDemandCustomers = `SELECT c.id, c.name, t.key, count(*)::int, c.arr_base_cents FROM customer_request_issues x
+JOIN customer_requests r ON (r.workspace_id, r.id) = (x.workspace_id, x.request_id) JOIN customers c ON (c.workspace_id, c.id) = (x.workspace_id, x.customer_id)
+LEFT JOIN customer_tiers t ON (t.workspace_id, t.id) = (c.workspace_id, c.tier_id)
+WHERE x.workspace_id = $1 AND x.issue_id = $2 AND r.deleted_at IS NULL GROUP BY c.id, c.name, t.key, c.arr_base_cents ORDER BY c.name, c.id`

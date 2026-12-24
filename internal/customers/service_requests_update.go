@@ -39,6 +39,11 @@ func (s *Service) UpdateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 		if err != nil {
 			return err
 		}
+		if in.ContactID.Set { // lock order: the contact row (KEY SHARE) BEFORE the request row, like the contact deleter (contact, then the requests it nulls)
+			if err = s.lockContact(ctx, tx, ws, seen.CustomerID, in.ContactID.Val); err != nil {
+				return err
+			}
+		}
 		rows, err := s.store.RequestLock(ctx, tx, ws, []uuid.UUID{seen.ID})
 		if err != nil || len(rows) != 1 || rows[0].DeletedAt != nil {
 			if err == nil {
@@ -53,21 +58,14 @@ func (s *Service) UpdateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 		if in.ExpectedVersion != nil && *in.ExpectedVersion != r.Version {
 			return s.requestConflict(ctx, tx, actor, ws, r.ID)
 		}
-		if in.ContactID.Set {
-			if err = s.checkContact(ctx, tx, ws, r.CustomerID, in.ContactID.Val); err != nil {
-				return err
-			}
-		}
 		patchRequest(&r, in, body)
 		saved, err := s.store.RequestSave(ctx, tx, r)
 		if err != nil {
 			return err
 		}
-		li, err := s.store.LinkedIssues(ctx, tx, s.vis, actor, ws, []uuid.UUID{saved.ID})
-		if err != nil {
+		if out, err = s.respondRequest(ctx, tx, actor, ws, saved); err != nil {
 			return err
 		}
-		out = requestView(saved, li[saved.ID])
 		return emitAll(ctx, tx, evs(EventRequestWritten(evRequestUpdated, requestSnap(saved), write)))
 	})
 	return out, err

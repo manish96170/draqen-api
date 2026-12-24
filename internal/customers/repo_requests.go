@@ -55,8 +55,9 @@ func (PgStore) RequestSetDeleted(ctx context.Context, q db.Querier, ws, id uuid.
 	return scanReq(q.QueryRow(ctx, sqlReqSetDeleted, ws, id, deleted))
 }
 
-func (PgStore) ContactOnCustomer(ctx context.Context, q db.Querier, ws, customer, contact uuid.UUID) (ok bool, err error) {
-	return ok, q.QueryRow(ctx, sqlReqContact, ws, customer, contact).Scan(&ok)
+func (PgStore) ContactLock(ctx context.Context, q db.Querier, ws, customer, contact uuid.UUID) (bool, error) {
+	ids, err := uuidsOf(ctx, q, sqlReqContact, ws, customer, contact)
+	return len(ids) == 1, err
 }
 
 func (PgStore) LinkIssueIDs(ctx context.Context, q db.Querier, ws, request uuid.UUID) ([]uuid.UUID, error) {
@@ -138,4 +139,12 @@ func (PgStore) MoveLinks(ctx context.Context, q db.Querier, ws, source, target u
 	}
 	tag, err := q.Exec(ctx, sqlMoveLinks, ws, source, target)
 	return int(tag.RowsAffected()), err
+}
+
+func (PgStore) MergedInto(ctx context.Context, q db.Querier, ws, issue uuid.UUID) (uuid.UUID, error) {
+	ids, err := uuidsOf(ctx, q, sqlMergedInto, ws, issue)
+	if err != nil || len(ids) == 0 {
+		return uuid.Nil, err
+	}
+	return ids[0], nil
 }

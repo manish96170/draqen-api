@@ -15,6 +15,10 @@ var (
 	ErrLinksChanged = errors.New("customers: the links of the request changed, retry")
 )
 
+// ErrIssueNotLockable: a linked or target issue has no issue_support row the transaction can lock (the issue is hidden from this role by row security and has no
+// side row yet). Nothing was mutated. LANE A: the privileged read of QD-14/B96 must make such issues lockable.
+var ErrIssueNotLockable = errors.New("customers: an issue cannot be locked by this role, retry later")
+
 const (
 	CodeRequestLinkLimit = "link_limit"
 	KeyRequestLinkLimit  = "customers.error.link_limit"

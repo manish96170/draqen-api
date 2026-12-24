@@ -30,8 +30,12 @@ type RequestSnap struct {
 	CreatedBy uuid.UUID `json:"created_by"`
 }
 
-func requestEvent(typ, action string, customer, id, write uuid.UUID, payload map[string]any) events.Event {
-	e := internalEvent(typ, events.EntityRef{Type: RequestEntityType, ID: id}, customer, id.String()+":"+write.String(), payload)
+func requestEvent(typ, action string, customer, id, write uuid.UUID, payload map[string]any, extra ...uuid.UUID) events.Event {
+	ik := id.String() + ":" + write.String()
+	for _, x := range extra {
+		ik += ":" + x.String() // a link event is keyed per issue: one write can link many
+	}
+	e := internalEvent(typ, events.EntityRef{Type: RequestEntityType, ID: id}, customer, ik, payload)
 	return withChange(e, RequestEntityType, action)
 }
 
@@ -48,11 +52,11 @@ func EventRequestWritten(typ string, r RequestSnap, write uuid.UUID) events.Even
 // through the permissioned API.
 func EventRequestLinked(customer, request, issue uuid.UUID, previous *uuid.UUID, demandCount int, write uuid.UUID) events.Event {
 	return requestEvent(evRequestLinked, "update", customer, request, write, map[string]any{"request_id": request, "issue_id": issue, "previous_issue_id": previous,
-		"demand_count": demandCount, "demand_revenue": nil})
+		"demand_count": demandCount, "demand_revenue": nil}, issue)
 }
 
 func EventRequestUnlinked(customer, request, issue uuid.UUID, demandCount int, write uuid.UUID) events.Event {
-	return requestEvent(evRequestUnlinked, "update", customer, request, write, map[string]any{"request_id": request, "issue_id": issue, "demand_count": demandCount})
+	return requestEvent(evRequestUnlinked, "update", customer, request, write, map[string]any{"request_id": request, "issue_id": issue, "demand_count": demandCount}, issue)
 }
 
 func EventRequestDeleted(customer, request, write uuid.UUID) events.Event {
