@@ -44,7 +44,7 @@ func BuildWith(ctx context.Context, o Options, p Profile, mods ...Module) (*App,
 	if o.cursors, err = loadCursorRing(ctx, o, st); err != nil {
 		return nil, err
 	}
-	app, err := assemble(ctx, o, st, pools)
+	app, err := assemble(ctx, o, st, pools, mods)
 	if err != nil {
 		if app != nil {
 			_ = app.Close(ctx)
