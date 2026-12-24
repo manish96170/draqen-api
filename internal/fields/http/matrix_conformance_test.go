@@ -69,7 +69,7 @@ func TestMatrixContractConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := conformance.Operations(doc); n != 6 {
+	if n := conformance.Operations(doc); n != 7 {
 		t.Fatalf("operations = %d", n)
 	}
 	ent := &testkit.Entitlements{Keys: map[string]bool{"draft_publish": true}}
@@ -88,14 +88,14 @@ func TestMatrixContractConformance(t *testing.T) {
 	var routes []router.Route
 	for _, r := range gen.Routes {
 		switch r.OperationID {
-		case "getFieldConfigMatrix", "validateFieldConfigDraft", "listFieldConfigVersions", "putFieldConfigCells", "discardFieldConfigDraft", "restoreFieldConfigVersion":
+		case "getFieldConfigMatrix", "validateFieldConfigDraft", "listFieldConfigVersions", "putFieldConfigCells", "publishFieldConfigDraft", "discardFieldConfigDraft", "restoreFieldConfigVersion":
 			r.Entitlement, r.Idempotent = "", false
 			routes = append(routes, r)
 		}
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
 		"getFieldConfigMatrix": fieldshttp.GetFieldConfigMatrix(d), "validateFieldConfigDraft": fieldshttp.ValidateFieldConfigDraft(d),
-		"listFieldConfigVersions": fieldshttp.ListFieldConfigVersions(d), "putFieldConfigCells": fieldshttp.PutFieldConfigCells(d),
+		"listFieldConfigVersions": fieldshttp.ListFieldConfigVersions(d), "putFieldConfigCells": fieldshttp.PutFieldConfigCells(d), "publishFieldConfigDraft": fieldshttp.PublishFieldConfigDraft(d),
 		"discardFieldConfigDraft":   fieldshttp.DiscardFieldConfigDraft(d),
 		"restoreFieldConfigVersion": fieldshttp.RestoreFieldConfigVersion(d)}})
 	u, _ := url.Parse(s.URL)
