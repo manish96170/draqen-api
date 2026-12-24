@@ -3,39 +3,19 @@ package fields_test
 import (
 	"context"
 	"sort"
+	"sync"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/fields"
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
-	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 var ws = uuid.MustParse("018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b01")
 
-type gate struct {
-	authz.Authorizer
-	deny map[string]bool
-	seen []string
-}
-
-func (g *gate) Require(_ context.Context, _ reqctx.Actor, atom string, _ authz.Scope, _ bool) error {
-	g.seen = append(g.seen, atom)
-	if g.deny[atom] {
-		return errDenied
-	}
-	return nil
-}
-
-type denied struct{}
-
-func (denied) Error() string { return "denied" }
-
-var errDenied = denied{}
-
 type mem struct {
+	mu     sync.Mutex
 	defs   map[uuid.UUID]fields.Def
 	opts   map[uuid.UUID][]fields.Option
 	locked map[uuid.UUID]bool
@@ -156,14 +136,25 @@ func (m *mem) Layers(context.Context, db.Querier, uuid.UUID, uuid.UUID, int) ([]
 	return nil, nil
 }
 
-func (m *mem) Bump(context.Context, db.Tx, uuid.UUID) error { m.bumps++; return nil }
+func (m *mem) Bump(context.Context, db.Tx, uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.bumps++
+	return nil
+}
 
 func (m *mem) Emit(_ context.Context, _ db.Tx, ev events.Event) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.events = append(m.events, ev.Type)
 	return nil
 }
 
-func (m *mem) CheckLimit(context.Context, uuid.UUID, string, int64, int64) error { return m.limit }
+func (m *mem) CheckLimit(context.Context, uuid.UUID, string, int64, int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.limit
+}
 
 type sealer struct{}
 
