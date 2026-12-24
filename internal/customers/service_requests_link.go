@@ -55,6 +55,12 @@ func (s *Service) lockedLink(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	if err != nil {
 		return seen, IssueInfo{}, err
 	}
+	if ok, err := s.store.CustomerKeyShare(ctx, tx, ws, seen.CustomerID); err != nil || !ok { // customer KS before every issue/request/support lock (the link FK)
+		if err == nil {
+			err = RequestNotFound()
+		}
+		return seen, IssueInfo{}, err
+	}
 	pre, err := s.issueFor(ctx, tx, actor, ref, nil)
 	if err != nil {
 		return seen, pre, err
@@ -72,6 +78,9 @@ func (s *Service) lockedLink(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 			err = RequestNotFound()
 		}
 		return seen, info, err
+	}
+	if rows[0].CustomerID != seen.CustomerID { // a request never changes customer (RULE-23); re-validated under its lock
+		return rows[0], info, RequestNotFound()
 	}
 	if err = s.requireOn(ctx, actor, AtomRequestLink, rows[0].CustomerID); err != nil {
 		return rows[0], info, err

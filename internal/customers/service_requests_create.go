@@ -3,6 +3,8 @@ package customers
 import (
 	"context"
 
+	"github.com/manish96170/draqen-api/internal/platform/events"
+
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -43,6 +45,9 @@ func (s *Service) CreateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 		if err = s.requireLinkGrant(ctx, actor, c.ID, len(refs)); err != nil {
 			return err
 		}
+		if err = s.lockContact(ctx, tx, ws, c.ID, in.ContactID); err != nil { // contact KS before any issue row
+			return err
+		}
 		infos, err := s.resolveIssues(ctx, tx, actor, refs)
 		if err != nil {
 			return err
@@ -51,17 +56,9 @@ func (s *Service) CreateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 		if err != nil {
 			return err
 		}
-		ids := infoIDs(infos)
-		if err = s.lockSupport(ctx, tx, ws, ids); err != nil {
+		evl, err := s.initialLinks(ctx, tx, actor, ws, r, infoIDs(infos), write)
+		if err != nil {
 			return err
-		}
-		evl := evs(EventRequestWritten(evRequestCreated, requestSnap(r), write))
-		for _, i := range ids {
-			more, err := s.addLink(ctx, tx, actor, r, i, write)
-			if err != nil {
-				return err
-			}
-			evl = append(evl, more...)
 		}
 		if out, err = s.respondRequest(ctx, tx, actor, ws, r); err != nil {
 			return err
@@ -127,9 +124,22 @@ func validateCreate(in *RequestCreate) ([]string, error) {
 
 // insertRequest locks the contact (contact before request), then inserts the request.
 func (s *Service) insertRequest(ctx context.Context, tx db.Tx, actor reqctx.Actor, in RequestCreate, body requestBody, customer, id uuid.UUID) (RequestRow, error) {
-	if err := s.lockContact(ctx, tx, actor.WorkspaceID, customer, in.ContactID); err != nil {
-		return RequestRow{}, err
-	}
 	return s.store.RequestInsert(ctx, tx, RequestRow{ID: id, WorkspaceID: actor.WorkspaceID, CustomerID: customer, ContactID: in.ContactID, Source: in.Source, SourceRef: in.SourceRef,
 		Title: in.Title, BodyJSON: body.json, BodyText: body.text, NeedsPriority: in.NeedsPriority, CreatedByID: &actor.UserID})
+}
+
+// initialLinks locks the support rows of the issues named at create (ascending) and links them; it returns the created event first, then one linked event per issue.
+func (s *Service) initialLinks(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, r RequestRow, ids []uuid.UUID, write uuid.UUID) ([]events.Event, error) {
+	if err := s.lockSupport(ctx, tx, ws, ids); err != nil {
+		return nil, err
+	}
+	evl := evs(EventRequestWritten(evRequestCreated, requestSnap(r), write))
+	for _, i := range ids {
+		more, err := s.addLink(ctx, tx, actor, r, i, write)
+		if err != nil {
+			return nil, err
+		}
+		evl = append(evl, more...)
+	}
+	return evl, nil
 }

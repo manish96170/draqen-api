@@ -129,7 +129,7 @@ func (s *Service) respondRequest(ctx context.Context, q db.Querier, actor reqctx
 		return Request{}, err
 	}
 	if !ok {
-		return Request{ID: r.ID, CustomerID: r.CustomerID, Source: r.Source, State: r.State, LinkedIssues: []LinkedIssue{}, CreatedAt: r.CreatedAt, Version: r.Version}, nil
+		return Request{ID: r.ID, CustomerID: r.CustomerID, Source: r.Source, State: r.State, LinkedIssues: []LinkedIssue{}, CreatedAt: r.CreatedAt, Version: r.Version, minimal: true}, nil
 	}
 	li, err := s.store.LinkedIssues(ctx, q, s.vis, actor, ws, []uuid.UUID{r.ID})
 	return requestView(r, li[r.ID]), err

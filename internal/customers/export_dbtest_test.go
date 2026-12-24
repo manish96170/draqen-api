@@ -82,3 +82,6 @@ func ExplainCounter(t *testing.T, h db.DB, ws, customer uuid.UUID) (plan string)
 	}
 	return plan
 }
+
+// SetScanSeam installs the counter of raw request rows read by a list call.
+func (s *Service) SetScanSeam(f func(n int)) { s.scanned = f }

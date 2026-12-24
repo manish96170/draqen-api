@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/jobs"
 )
 
@@ -51,8 +52,8 @@ type demandRun struct {
 	p                 DemandPayload
 	run               jobs.Run
 	written, restrict int
-	pending           int
-	evented           bool // customer_demand.recomputed is staged (this attempt)
+	lostIDs           []uuid.UUID // pending: links but no issue_support row
+	pending           int         // of those, still unresolved at the end
 }
 
 func (j DemandReconcileJob) Run(ctx context.Context, run jobs.Run) error {
@@ -83,11 +84,14 @@ func (j DemandReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 	if locked, err = d.retry(ctx, locked, size); err != nil {
 		return err
 	}
-	if len(locked) > 0 {
-		slog.Error("customers: demand_reconcile: issues stayed locked; the job will retry", "workspace_id", d.ws, "unresolved", len(locked), "attempt", run.Attempt)
+	if err = d.heal(ctx, size, &locked); err != nil {
+		return err
+	}
+	if len(locked) > 0 || d.pending > 0 {
+		slog.Error("customers: demand_reconcile: issues stayed locked or have no support row; the job will retry", "workspace_id", d.ws, "locked", len(locked), "pending", d.pending, "attempt", run.Attempt)
 		return ErrDemandRetryLater
 	}
-	return nil
+	return d.finish(ctx)
 }
 
 func (d *demandRun) pages(ctx context.Context, size int) (locked []uuid.UUID, err error) {
@@ -156,4 +160,15 @@ func (d *demandRun) considered() int {
 		return 1
 	}
 	return 0
+}
+
+// finish stages customer_demand.recomputed ONCE, at the end of a COMPLETED run, with the run's committed totals (key demand:{job_id}). A run that stopped early
+// (a crash, a lost claim, retry-later) stages none; the retry recounts only what IT writes (rows repaired by an earlier attempt are not recounted: documented).
+func (d *demandRun) finish(ctx context.Context) error {
+	if d.written == 0 {
+		return nil
+	}
+	return d.j.DB.WithTx(ctx, db.TxOptions{Workspace: d.ws}, func(ctx context.Context, tx db.Tx) error {
+		return events.From(tx).Emit(ctx, EventDemandRecomputed(d.run.ID, d.written, d.considered(), d.p.Trigger, d.p.FXVersion))
+	})
 }

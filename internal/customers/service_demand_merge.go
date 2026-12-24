@@ -121,7 +121,7 @@ func (s *Service) moveLinks(ctx context.Context, tx db.Tx, ws, source, want uuid
 		return err
 	}
 	pair := sortIDs([]uuid.UUID{source, target})
-	if _, err = s.store.LockIssues(ctx, tx, ws, pair); err != nil {
+	if err = s.lockAllIssues(ctx, tx, ws, pair); err != nil {
 		return err
 	}
 	if again, err := s.resolveTarget(ctx, tx, ws, source, want); err != nil || again != target {
@@ -165,7 +165,7 @@ func (s *Service) MoveLinksHandler(ctx context.Context, run jobs.Run) error {
 func (s *Service) RecomputeIssues(ctx context.Context, ws uuid.UUID, issues []uuid.UUID) error {
 	issues = sortIDs(issues)
 	return s.db.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) error {
-		if _, err := s.store.LockIssues(ctx, tx, ws, issues); err != nil {
+		if err := s.lockAllIssues(ctx, tx, ws, issues); err != nil {
 			return err
 		}
 		if err := s.lockSupport(ctx, tx, ws, issues); err != nil {

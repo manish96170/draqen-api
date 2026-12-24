@@ -7,10 +7,12 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/customers"
 )
 
-// F7: a concurrent UNCOMMITTED insert of an issue_support row must not block the reconcile: the job never creates support rows; the issue without one is skipped and
-// reported as pending (a link write creates the row itself).
+// F7 (revised by R2): a concurrent UNCOMMITTED insert of an issue_support row never blocks a page: the issue without a committed row is pending and the run ends
+// with ErrDemandRetryLater after the bounded heal attempt (the platform lock timeout), reporting it through Pending.
 func TestReconcileNeverWaitsOnAnUncommittedSupportInsert(t *testing.T) {
 	q := newReqRig(t, "rj1", nil)
 	r := q.req(t, "admin", q.c1, "a")
@@ -32,8 +34,8 @@ DELETE FROM issue_support WHERE issue_id = '`+q.issue(2).String()+`'`)
 	go func() {
 		done <- j.Run(deadline(t, q.rig), (&runRec{}).run(q.ws, map[string]string{"trigger": "nightly"}))
 	}()
-	if err = <-done; err != nil {
-		t.Fatalf("the job must not wait on or fail because of an uncommitted insert: %v", err)
+	if err = <-done; !isErr(err, customers.ErrDemandRetryLater) {
+		t.Fatalf("the pages must not wait on an uncommitted insert, and the run must not succeed silently with a pending issue: %v", err)
 	}
 	if pending != 1 {
 		t.Fatalf("pending %d, want 1", pending)
@@ -66,7 +68,7 @@ func TestReconcilePublishesChangedIssuesPerPage(t *testing.T) {
 	}
 }
 
-// F10: customer_demand.recomputed is staged in the transaction of the page that first writes: a crash after that page loses nothing, a retry never doubles it
+// F10 (revised by review round 2, R3): customer_demand.recomputed is staged once at the END of a completed run: a crash mid-run stages none, a retry with nothing left stages none
 // (key demand:{job_id}); a retry with nothing left to repair stages none. The outbox key includes created_at, so more repairs on a retry would stage one more.
 func TestReconcileStagesTheEventInThePageTransactionAndSurvivesACrash(t *testing.T) {
 	q := newReqRig(t, "rj3", nil)
@@ -80,14 +82,14 @@ func TestReconcileStagesTheEventInThePageTransactionAndSurvivesACrash(t *testing
 	if err := j.Run(q.ctx, run); err == nil {
 		t.Fatal("the crash must surface")
 	}
-	if q.events(t, "customer_demand.recomputed") != 1 {
-		t.Fatal("the event of a committed page must not depend on a later transaction")
+	if q.events(t, "customer_demand.recomputed") != 0 {
+		t.Fatal("a run cut short by a crash must stage no event (the event describes a COMPLETED run)")
 	}
 	if err := q.job().Run(q.ctx, run); err != nil {
 		t.Fatal(err)
 	}
-	if n := q.events(t, "customer_demand.recomputed"); n != 1 {
-		t.Fatalf("a retry that found nothing left to change staged %d events in total, want 1", n)
+	if n := q.events(t, "customer_demand.recomputed"); n != 0 {
+		t.Fatalf("a retry with nothing left to repair staged %d events, want 0", n)
 	}
 }
 

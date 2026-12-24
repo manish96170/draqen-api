@@ -6,22 +6,20 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
-	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
 // pageOut is what one page transaction decided; the job adds it to its totals only after the transaction COMMITTED.
 type pageOut struct {
-	skipped                   []uuid.UUID // locked by others: retried
-	changed, restricted, lost int         // rows written; issues hidden from the role; issues with no issue_support row yet (pending)
-	evented                   bool        // this page staged customer_demand.recomputed
+	skipped             []uuid.UUID // locked by others: retried
+	changed, restricted int         // rows written; issues hidden from the role
+	lost                []uuid.UUID // issues with links and no committed issue_support row yet (pending: healed after the pages)
 }
 
 // apply classifies and writes one chunk in the transaction. The job NEVER creates issue_support rows (an INSERT would wait on another transaction's
 // uncommitted insert BEFORE the SKIP LOCKED statement and so break the nonblocking contract): an issue with no committed row is reported as pending (the
 // link write that creates demand creates the row itself). Existing rows are locked FOR UPDATE SKIP LOCKED in ONE statement and exactly those are rolled up in a
-// LATER statement; the others are skipped for the retry pass. The page that first changes rows stages customer_demand.recomputed IN its own transaction (event
-// last: audit.write follows every domain statement), so a crash after the commit loses nothing.
-func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID, withEvent bool) (out pageOut, err error) {
+// LATER statement; the others are skipped for the retry pass. The event is NOT staged here: heal and finish do it once, at the end of a completed run.
+func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID) (out pageOut, err error) {
 	seen, err := uuidsOf(ctx, tx, sqlDemandSeen, d.ws, ids)
 	if err != nil {
 		return out, err
@@ -31,7 +29,11 @@ func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID, withEv
 	if err != nil {
 		return out, err
 	}
-	out.lost = len(seen) - len(have)
+	for _, id := range seen {
+		if !idsHave(have, id) {
+			out.lost = append(out.lost, id)
+		}
+	}
 	held, err := uuidsOf(ctx, tx, sqlDemandLock, d.ws, have)
 	if err != nil {
 		return out, err
@@ -57,11 +59,7 @@ func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID, withEv
 			return out, err
 		}
 	}
-	if err = d.afterApply(); err != nil || !withEvent || len(rows) == 0 {
-		return out, err
-	}
-	out.evented = true
-	return out, events.From(tx).Emit(ctx, EventDemandRecomputed(d.run.ID, len(rows), d.considered(), d.p.Trigger, d.p.FXVersion))
+	return out, d.afterApply()
 }
 
 func (d *demandRun) afterApply() error {
@@ -72,11 +70,8 @@ func (d *demandRun) afterApply() error {
 }
 
 // page runs one page in its own transaction: ids come from the fixed chunk or, when read is set, from a keyset read in the same transaction (an empty read ends
-// the scan). It returns the COMMITTED result and adds it to the totals only then. customer_demand.recomputed is staged by the first page of THIS attempt that
-// changes rows (key demand:{job_id}): the outbox unique key includes created_at, so a later attempt cannot be deduplicated by the database; a retry that finds
-// nothing left to change stages none, a retry that repairs more rows stages one more (at-least-once, recorded as an ambiguity).
+// the scan). It returns the COMMITTED result and adds it to the totals only then.
 func (d *demandRun) page(ctx context.Context, chunk []uuid.UUID, read func(context.Context, db.Tx) ([]uuid.UUID, error)) (ids []uuid.UUID, out pageOut, err error) {
-	with := !d.evented
 	{
 		out = pageOut{}
 		err = d.j.DB.WithTx(ctx, db.TxOptions{Workspace: d.ws}, func(ctx context.Context, tx db.Tx) (err error) {
@@ -85,15 +80,14 @@ func (d *demandRun) page(ctx context.Context, chunk []uuid.UUID, read func(conte
 					return err
 				}
 			}
-			out, err = d.apply(ctx, tx, ids, with)
+			out, err = d.apply(ctx, tx, ids)
 			return err
 		})
 	}
 	if err == nil {
 		d.written += out.changed
 		d.restrict += out.restricted
-		d.pending += out.lost
-		d.evented = d.evented || out.evented
+		d.lostIDs = append(d.lostIDs, out.lost...)
 	}
 	return ids, out, err
 }

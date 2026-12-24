@@ -45,6 +45,8 @@ type Service struct {
 	opt   Options
 	// afterRead runs between the scope read and the row lock of an update (a test seam; nil in production).
 	afterRead func()
+	// scanned reports the raw request rows one list call read (a test seam; nil in production).
+	scanned func(n int)
 	// txRetry is the retry budget of a writer's transaction (a test seam: -1 disables the deadlock retry so a victim surfaces; 0 is the platform default).
 	txRetry int
 }

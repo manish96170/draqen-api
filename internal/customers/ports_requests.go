@@ -58,6 +58,9 @@ type RequestStore interface {
 	RequestSave(ctx context.Context, q db.Querier, r RequestRow) (RequestRow, error)
 	// RequestSetDeleted soft-deletes or restores (bumps version).
 	RequestSetDeleted(ctx context.Context, q db.Querier, ws, id uuid.UUID, deleted bool) (RequestRow, error)
+	// CustomerKeyShare locks the live customer row FOR KEY SHARE (the row the link insert references) BEFORE the issue, request and support locks. An ARCHIVED customer
+	// is still linkable (RULE-4 refuses new requests, F14 does not forbid linking an existing one); a deleted or merged-away customer is the 404 of a missing request.
+	CustomerKeyShare(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (bool, error)
 	// ContactLock locks the customer's contact FOR KEY SHARE; false when it does not exist (or was deleted while this call waited).
 	ContactLock(ctx context.Context, q db.Querier, ws, customer, contact uuid.UUID) (bool, error)
 	RequestsPage(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, limit int) ([]RequestRow, error)
@@ -92,6 +95,7 @@ type RequestStore interface {
 // RequestFilter is a validated request list filter.
 type RequestFilter struct {
 	Customer   uuid.UUID
+	Allowed    []uuid.UUID // customer ids the actor may read, pushed into SQL (nil: no scope filter)
 	State, Src string
 	Q          string
 	IssueID    uuid.UUID

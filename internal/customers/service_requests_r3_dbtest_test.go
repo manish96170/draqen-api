@@ -26,11 +26,12 @@ func TestDeleteWithAHiddenLinkedIssueFailsClosedOrLocksTheSupportRow(t *testing.
 	q.link(t, r, 1)
 	q.link(t, r, 2)
 	q.hideIssue(t, 2)
-	if err := q.svc.DeleteRequest(q.ctx, q.actor("admin"), r); err != nil {
-		t.Fatalf("a hidden issue WITH a support row is lockable: %v", err)
+	// round 2 (V3): an issue ROW the role cannot lock is never skipped, whatever its support row: the writer fails closed before any mutation
+	if err := q.svc.DeleteRequest(q.ctx, q.actor("admin"), r); !isErr(err, customers.ErrIssueNotLockable) {
+		t.Fatalf("got %v", err)
 	}
-	if q.demand(t, 2) != "0/0/0" || q.demand(t, 1) != "0/0/0" {
-		t.Fatalf("demand after delete: %s %s", q.demand(t, 1), q.demand(t, 2))
+	if q.demand(t, 1) != "1/1/1000" {
+		t.Fatalf("a refused delete changed demand: %s", q.demand(t, 1))
 	}
 	r2 := q.req(t, "admin", q.c1, "b")
 	q.owner(t, `INSERT INTO customer_request_issues (workspace_id, request_id, issue_id, customer_id) VALUES (':WS:', '`+r2.String()+`', '`+q.issue(5).String()+`', '`+q.c1.String()+`');

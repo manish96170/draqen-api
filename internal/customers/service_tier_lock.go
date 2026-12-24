@@ -8,30 +8,29 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
-// LOCK ORDER of every writer of this module that touches a tier, a tier choice or the creators' lock (one order, so no cycle can form):
+// LOCK ORDER of every writer of this module (one total order, so no cycle can form). A writer takes the steps it needs, never a lower step after a higher one,
+// and every set of rows of one step in ASCENDING id order. The database's implicit foreign-key locks count: an INSERT or UPDATE that references a row takes it
+// FOR KEY SHARE at that moment, so the referenced row must be locked at its own step first.
 //
-//	0. the FX advisory lock (FXLockKey): EXCLUSIVE for a rate-table save (PutFXRates), SHARED for a customer create or patch that sets arr_cents or currency
-//	   and for every batch of the rebase job, until commit (a save never interleaves with a conversion, and a row converted under table A is always seen by
-//	   the rebase of table B)
-//	0b. the health config lock (customers.health:<ws>, F14-U-11): EXCLUSIVE for a health config save (PutHealthConfig), SHARED for every batch of the health job until commit (a
-//	   save never interleaves with a batch, and a batch rechecks enabled and the config version under it); taken before any customer row of the job, never together with steps 1 to 3
-//	0c. the demand locks (F14-U-09, a writer of requests, links or the rollup; after step 0 and 0b when it needs them, before any of steps 1 to 4, which it never takes):
-//	   the affected ISSUE rows FOR SHARE ascending (through the IssueAccess port, or LockIssues for ids already authorized) -> the request rows FOR UPDATE ascending ->
-//	   the missing issue_support rows created -> the issue_support rows FOR UPDATE ascending -> the link mutation -> the rollup in a LATER statement (fresh snapshot) -> events.
-//	   A request writer that ASSIGNS A CONTACT locks that contact row FOR KEY SHARE first, before the request row (contact -> request): the hard delete of a contact holds the
-//	   contact and then updates the requests that name it (ON DELETE SET NULL), so the opposite order would be a cycle. A contact deleted while the writer waits ends the
-//	   wait with no row: a typed 422, never a raw foreign-key error. LANE A (QD-14/B96): an issue hidden from the role by row security cannot be locked FOR SHARE; its
-//	   issue_support row (no security level) is locked instead, and a hidden issue WITHOUT one stops the writer with ErrIssueNotLockable before any mutation.
-//	   Delete and restore pre-read the issue ids, lock in this order and re-read the links under the request lock; a grown set is ErrLinksChanged (fresh transaction).
-//	   The reconcile job takes only issue_support rows, FOR UPDATE SKIP LOCKED (never waits), so it closes no cycle.
-//	1. the tier advisory lock (LockTiers): tier writers (create, update, archive and its move) and every customer writer that names or defaults a tier
-//	2. the tier rows, FOR SHARE by a customer writer, FOR UPDATE by a tier writer; several rows in ascending id order
-//	3. the creators' advisory lock (LockCreate): limit, name and slug checks of create, patch (name or slug) and restore
-//	4. the customer row (FOR UPDATE), the moved customers last, in ascending id order
-//	5. the events (audit.write is the last step before the sync id)
+//	0.  the FX advisory lock (FXLockKey): EXCLUSIVE for a rate-table save, SHARED for ARR writes and every rebase batch
+//	0b. the health config advisory lock (customers.health:<ws>): EXCLUSIVE for a config save, SHARED for every health batch
+//	1.  the tier advisory lock (LockTiers)
+//	2.  the tier rows: FOR SHARE by a customer writer, FOR UPDATE by a tier writer (an archive: source and target together, ascending)
+//	3.  the creators' advisory lock (LockCreate): limit, name and slug checks
+//	4.  the customer rows: FOR UPDATE to write; FOR SHARE for a lifecycle guard (RequireAcceptsNew: no request on an archived customer); FOR KEY SHARE for a
+//	    referenced customer (a link names it). A request LINK on an archived customer is allowed (RULE-4 refuses only NEW requests); a deleted or merged one is a 404
+//	5.  the contact rows, FOR KEY SHARE, of a request that names a contact (the contact deleter holds the contact, then nulls the requests that name it)
+//	6.  the issue rows, ascending, FOR SHARE through the IssueAccess port or LockIssues. EVERY required issue must really be locked: a row the role cannot see (row
+//	    security, a security level) is never locked, so the writer fails closed with ErrIssueNotLockable BEFORE any mutation (lane A, QD-14/B96: the privileged read)
+//	7.  the request rows, ascending, FOR UPDATE; a delete or restore pre-reads its issue ids, locks 6 and 7, re-reads the links and retries on a grown set
+//	8.  the missing issue_support rows are created in ASCENDING issue id order, then the support rows are locked FOR UPDATE ascending
+//	9.  the link mutation, then the rollup in a LATER statement (fresh snapshot), then events and audit last (audit.write follows every domain statement)
 //
-// A writer that needs none of a step skips it; it never takes a lower step after a higher one. A customer patch that names no tier, and archive, delete
-// and restore of a customer, start at step 3 or 4 and so cannot meet the tier writers in a cycle.
+// The reconcile job takes only support rows, FOR UPDATE SKIP LOCKED, and never creates one inside a page: an issue with links and no row is healed afterwards in
+// its own small transaction (a lock timeout leaves it pending and the run ends with ErrDemandRetryLater, never a silent success).
+// PHYSICAL deletes and purges (customer, contact, issue) and the foreign-key cascades they fire (ON DELETE CASCADE / SET NULL on links, requests, support rows)
+// take row locks in the order of the cascade, not of this list: the units that own them (lane A purge jobs, lane B issue delete) MUST prelock the affected
+// children in the order above and revalidate their sets before deleting. This module only soft-deletes.
 
 // lockTier is step 1 and 2 of a customer write that names a new tier: the tier lock, then the tier row FOR SHARE (checkTier decides on it later).
 func (s *Service) lockTier(ctx context.Context, tx db.Tx, ws uuid.UUID, tier Field[*uuid.UUID]) error {

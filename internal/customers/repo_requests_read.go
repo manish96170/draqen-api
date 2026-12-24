@@ -14,22 +14,22 @@ import (
 )
 
 func (PgStore) RequestsPage(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, limit int) ([]RequestRow, error) {
-	// An issue_id or unlinked filter looks at links, so it sees only links to issues the actor may read (central issue.read predicate). Without the L1b provider
-	// (or a deny-all plan) no link is visible: issue_id matches nothing and every request counts as unlinked (fail closed, never a wider predicate).
 	var comp visibility.Composed
 	var seeIssues bool
 	if f.IssueID != uuid.Nil || f.Unlinked {
 		var err error
 		comp, err = vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.List})
-		if err != nil && !errors.Is(err, visibility.ErrLayerMissing) {
+		if seeIssues, err = linkVisible(comp, err); err != nil {
 			return nil, err
 		}
-		seeIssues = err == nil && !comp.DenyAll
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		where := "r.workspace_id = " + b.Arg(ws) + " AND r.deleted_at IS NULL"
 		if f.Customer != uuid.Nil {
 			where += " AND r.customer_id = " + b.Arg(f.Customer)
+		}
+		if f.Allowed != nil {
+			where += " AND r.customer_id = ANY(" + b.Arg(f.Allowed) + "::uuid[])"
 		}
 		if f.State != "" {
 			where += " AND r.state = " + b.Arg(f.State)
@@ -101,4 +101,13 @@ WHERE x.workspace_id = ` + b.Arg(ws) + ` AND x.request_id = ANY(` + b.Arg(ids) +
 		out[rid] = append(out[rid], li)
 	}
 	return out, rows.Err()
+}
+
+// linkVisible decides what a Compose result means for a link filter: an issue.read predicate to apply, or (no L1b provider, a deny-all plan) no visible link at all:
+// issue_id then matches nothing and every request counts as unlinked (fail closed, never a wider predicate).
+func linkVisible(comp visibility.Composed, err error) (bool, error) {
+	if err != nil && !errors.Is(err, visibility.ErrLayerMissing) {
+		return false, err
+	}
+	return err == nil && !comp.DenyAll, nil
 }

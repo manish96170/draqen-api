@@ -64,6 +64,27 @@ type Request struct {
 	CreatedBy     map[string]any `json:"created_by"`
 	CreatedAt     time.Time      `json:"created_at"`
 	Version       int            `json:"version"`
+	minimal       bool           // a write response for an actor without customer_request.read: serialized as RequestWriteResult (no object keys)
+}
+
+// requestMinimal is the contract RequestWriteResult for a writer who may not read: id and version always, the identity columns the writer already named, and nothing else.
+type requestMinimal struct {
+	ID         uuid.UUID `json:"id"`
+	Version    int       `json:"version"`
+	CustomerID uuid.UUID `json:"customer_id"`
+	Source     string    `json:"source"`
+	State      string    `json:"state"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+type requestFull Request
+
+// MarshalJSON writes the full Request, or the minimal RequestWriteResult of a write response the actor may not read.
+func (r Request) MarshalJSON() ([]byte, error) {
+	if r.minimal {
+		return json.Marshal(requestMinimal{ID: r.ID, Version: r.Version, CustomerID: r.CustomerID, Source: r.Source, State: r.State, CreatedAt: r.CreatedAt})
+	}
+	return json.Marshal(requestFull(r))
 }
 
 // RequestPage is the contract RequestPage.

@@ -60,6 +60,9 @@ func (s *Service) create(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if err := s.store.LockTiers(ctx, tx, ws); err != nil { // lock order step 1 (service_tier_lock.go): a create reads the default tier
 		return View{}, err
 	}
+	if err := s.lockTierRow(ctx, tx, ws, in.TierID); err != nil { // step 2: the tier row (S) BEFORE the creators' lock (step 3)
+		return View{}, err
+	}
 	if err := s.store.LockCreate(ctx, tx, ws); err != nil {
 		return View{}, err
 	}

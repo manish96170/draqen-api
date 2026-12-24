@@ -100,61 +100,6 @@ func (s *Service) requestAfter(ctx context.Context, tx db.Querier, actor reqctx.
 
 // requestsPage reads raw keyset batches and keeps only the requests the actor may read, until n+1 readable rows (or the end) are found: has_next_page and the
 // cursor therefore reflect readable rows only. The cursor holds just the id of the last RETURNED row; its position is re-read server-side.
-func (s *Service) requestsPage(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, n int) (RequestPage, error) {
-	p := RequestPage{Nodes: []Request{}}
-	var keep []RequestRow
-	allow := map[uuid.UUID]bool{}
-	for len(keep) <= n {
-		rows, err := s.store.RequestsPage(ctx, tx, s.vis, actor, ws, f, n+1)
-		if err != nil {
-			return p, err
-		}
-		for _, r := range rows {
-			ok, seen := allow[r.CustomerID]
-			if !seen {
-				if ok, err = s.canReadRequest(ctx, actor, r.CustomerID); err != nil {
-					return p, err
-				}
-				allow[r.CustomerID] = ok
-			}
-			if ok {
-				keep = append(keep, r)
-			}
-		}
-		if len(rows) < n+1 {
-			break
-		}
-		last := rows[len(rows)-1]
-		f.AfterAt = &RequestPos{ID: last.ID, At: last.CreatedAt}
-	}
-	if len(keep) > n {
-		keep, p.PageInfo.HasNextPage = keep[:n], true
-	}
-	var ids []uuid.UUID
-	for _, r := range keep {
-		ids = append(ids, r.ID)
-	}
-	li, err := s.store.LinkedIssues(ctx, tx, s.vis, actor, ws, ids)
-	if err != nil {
-		return p, err
-	}
-	for _, r := range keep {
-		p.Nodes = append(p.Nodes, requestView(r, li[r.ID]))
-	}
-	if len(keep) > 0 {
-		if s.opt.Ring == nil {
-			return RequestPage{}, ErrNoCursorKey
-		}
-		raw, _ := json.Marshal(requestCursor{I: keep[len(keep)-1].ID})
-		tok, err := s.opt.Ring.Seal(requestsPurpose, notesBind(actor, ws, uuid.Nil), raw)
-		if err != nil {
-			return RequestPage{}, err
-		}
-		p.PageInfo.EndCursor = &tok
-	}
-	return p, nil
-}
-
 func (s *Service) canReadRequest(ctx context.Context, actor reqctx.Actor, customer uuid.UUID) (bool, error) {
 	d, err := s.authz.Can(ctx, actor, AtomRequestRead, rowScope(customer))
 	return d.Allow, err

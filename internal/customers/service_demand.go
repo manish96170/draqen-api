@@ -33,6 +33,21 @@ func (s *Service) lockSupport(ctx context.Context, tx db.Tx, ws uuid.UUID, issue
 	return nil
 }
 
+// lockAllIssues takes the issue rows FOR SHARE (ascending) and fails closed unless EVERY id was locked: a row the role cannot see (row security, a security level) is
+// never locked, so the lock order cannot be honoured for it and the writer stops before any mutation. LANE A (QD-14/B96): the privileged read makes it lockable.
+func (s *Service) lockAllIssues(ctx context.Context, tx db.Tx, ws uuid.UUID, ids []uuid.UUID) error {
+	got, err := s.store.LockIssues(ctx, tx, ws, ids)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !idsHave(got, id) {
+			return ErrIssueNotLockable
+		}
+	}
+	return nil
+}
+
 // recompute is RULE-25/26 in a LATER statement than the locks (fresh snapshot). It raises the missing-rate notice for a currency without a rate and hands
 // the changed ids to the sync publisher (a port: PublishDenormalised does not exist on main).
 func (s *Service) recompute(ctx context.Context, tx db.Tx, ws uuid.UUID, issues []uuid.UUID) ([]uuid.UUID, error) {

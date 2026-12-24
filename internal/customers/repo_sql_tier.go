@@ -26,7 +26,7 @@ WHERE t.workspace_id = $1 AND t.is_default AND t.archived_at IS NULL AND t.id <>
 	sqlTierCount    = `SELECT count(*) FROM customers c WHERE c.workspace_id = $1 AND c.tier_id = $2`
 	sqlTierMoveLive = `UPDATE customers c SET tier_id = $3, version = c.version + 1 FROM (SELECT x.id FROM customers x WHERE x.workspace_id = $1 AND x.tier_id = $2
   AND x.deleted_at IS NULL ORDER BY x.id LIMIT $4 FOR UPDATE) b WHERE c.workspace_id = $1 AND c.id = b.id RETURNING ` + moveCols
-	sqlTierMoveGone = `UPDATE customers c SET tier_id = $3, version = c.version + 1 WHERE c.workspace_id = $1 AND c.tier_id = $2 AND c.deleted_at IS NOT NULL`
+	sqlTierMoveGone = `UPDATE customers c SET tier_id = $3, version = c.version + 1 FROM (SELECT x.id FROM customers x WHERE x.workspace_id = $1 AND x.tier_id = $2 AND x.deleted_at IS NOT NULL ORDER BY x.id FOR UPDATE) b WHERE c.workspace_id = $1 AND c.id = b.id`
 	sqlPolicyOK     = `SELECT EXISTS (SELECT 1 FROM sla_policies p WHERE p.workspace_id = $1 AND p.id = $2)`
 	sqlCalendarOK   = `SELECT EXISTS (SELECT 1 FROM calendars k WHERE k.workspace_id = $1 AND k.id = $2)`
 )

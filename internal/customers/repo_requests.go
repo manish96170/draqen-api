@@ -148,3 +148,8 @@ func (PgStore) MergedInto(ctx context.Context, q db.Querier, ws, issue uuid.UUID
 	}
 	return ids[0], nil
 }
+
+func (PgStore) CustomerKeyShare(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (bool, error) {
+	ids, err := uuidsOf(ctx, q, sqlCustKeyShare, ws, customer)
+	return len(ids) == 1, err
+}

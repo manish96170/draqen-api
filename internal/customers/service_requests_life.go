@@ -18,7 +18,7 @@ func (s *Service) lockLinked(ctx context.Context, tx db.Tx, ws, id uuid.UUID) (R
 	if err != nil {
 		return RequestRow{}, nil, err
 	}
-	if _, err = s.store.LockIssues(ctx, tx, ws, pre); err != nil {
+	if err = s.lockAllIssues(ctx, tx, ws, pre); err != nil {
 		return RequestRow{}, nil, err
 	}
 	rows, err := s.store.RequestLock(ctx, tx, ws, []uuid.UUID{id})

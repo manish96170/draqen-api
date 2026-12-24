@@ -13,7 +13,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10, 'user', $11) RETURNING `
 WHERE r.workspace_id = $1 AND r.id = $2 AND r.deleted_at IS NULL RETURNING ` + reqCols
 	sqlReqSetDeleted = `UPDATE customer_requests r SET deleted_at = CASE WHEN $3 THEN now() ELSE NULL END, version = r.version + 1
 WHERE r.workspace_id = $1 AND r.id = $2 RETURNING ` + reqCols
-	sqlReqContact = `SELECT c.id FROM customer_contacts c WHERE c.workspace_id = $1 AND c.customer_id = $2 AND c.id = $3 FOR KEY SHARE OF c`
+	sqlCustKeyShare = `SELECT c.id FROM customers c WHERE c.workspace_id = $1 AND c.id = $2 AND c.deleted_at IS NULL AND c.merged_into_customer_id IS NULL FOR KEY SHARE OF c`
+	sqlReqContact   = `SELECT c.id FROM customer_contacts c WHERE c.workspace_id = $1 AND c.customer_id = $2 AND c.id = $3 FOR KEY SHARE OF c`
 
 	sqlLinkIssues   = `SELECT issue_id FROM customer_request_issues WHERE workspace_id = $1 AND request_id = $2 ORDER BY issue_id`
 	sqlLinkRequests = `SELECT request_id FROM customer_request_issues WHERE workspace_id = $1 AND issue_id = $2 ORDER BY request_id`
@@ -33,8 +34,8 @@ AND EXISTS (SELECT 1 FROM issues i WHERE i.workspace_id = x.workspace_id AND i.i
 	// visibility:exempt lock only: the ids were authorized through the IssueAccess port or come from links; no column of the issue leaves
 	sqlIssueShare = `SELECT i.id FROM issues i WHERE i.workspace_id = $1 AND i.id = ANY($2::uuid[]) ORDER BY i.id FOR SHARE OF i`
 	// visibility:exempt creates the side row of a lazily created issue_support from the issue's own team
-	sqlSupportEnsure = `INSERT INTO issue_support (workspace_id, issue_id, team_id) SELECT i.workspace_id, i.id, i.team_id FROM issues i
-WHERE i.workspace_id = $1 AND i.id = ANY($2::uuid[]) ON CONFLICT DO NOTHING`
+	sqlSupportEnsure = `INSERT INTO issue_support (workspace_id, issue_id, team_id) SELECT o.workspace_id, o.id, o.team_id FROM (SELECT i.workspace_id, i.id, i.team_id FROM issues i
+WHERE i.workspace_id = $1 AND i.id = ANY($2::uuid[]) ORDER BY i.id) o ON CONFLICT DO NOTHING`
 	sqlSupportLock = `SELECT s.issue_id FROM issue_support s WHERE s.workspace_id = $1 AND s.issue_id = ANY($2::uuid[]) ORDER BY s.issue_id FOR UPDATE OF s`
 	sqlDemandOf    = `SELECT demand_request_count, demand_customer_count, demand_revenue_cents FROM issue_support WHERE workspace_id = $1 AND issue_id = $2`
 
