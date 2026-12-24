@@ -44,15 +44,22 @@ func ResolveDate(v string, c RelCtx) (DateValue, error) {
 		if err != nil {
 			return DateValue{}, ErrBadDate
 		}
-		return dayValue(day, loc, false, true), nil
+		out, ok := dayValue(day, loc, false, true)
+		if !ok {
+			return DateValue{}, ErrBadDate
+		}
+		return out, nil
 	}
 	if v != "" && (v[0] == 'P' || v[0] == '-' || v[0] == '+' || v[0] >= '0' && v[0] <= '9' && !isDatetime(v)) {
 		d, err := ParseDuration(v)
 		if err != nil {
 			return DateValue{}, err
 		}
-		v := dayValue(d.Add(c.Now, loc), loc, true, true)
-		if !inRange(v.Instant) || !inRange(v.DayStart) {
+		if !yearOK(c.Now.UTC()) || !yearOK(c.Now.In(loc)) {
+			return DateValue{}, ErrBadDuration
+		}
+		v, ok := dayValue(d.Add(c.Now, loc), loc, true, true)
+		if !ok {
 			return DateValue{}, ErrBadDuration
 		}
 		return v, nil
@@ -61,25 +68,28 @@ func ResolveDate(v string, c RelCtx) (DateValue, error) {
 	if err != nil {
 		return DateValue{}, ErrBadDate
 	}
-	out := dayValue(t.In(loc), loc, false, false)
-	out.Instant = t.UTC()
+	out, ok := dayValue(t.In(loc), loc, false, false)
+	if !ok {
+		return DateValue{}, ErrBadDate
+	}
 	return out, nil
 }
 
-// inRange is the one bound on a resolved relative value: the year (UTC and TZ) is in [1, 9999], which JSON (RFC 3339) and PostgreSQL
-// timestamptz both accept. Validate and QL cap only the years part, so P9999999999D validates and is answered with filter.bad_duration
-// here. DayEnd of 9999-12-31 is the first instant of year 10000: it is an exclusive bound for SQL and never serialised.
-func inRange(t time.Time) bool {
-	return t.UTC().Year() >= 1 && t.UTC().Year() <= 9999 && t.Year() >= 1 && t.Year() <= 9999
-}
+// yearOK is the bound on every emitted value: the year, in the zone of t, is in [1, 9999] (JSON/RFC 3339 and PostgreSQL timestamptz safe).
+// Validate and QL cap only the years part, so P9999999999D validates and is answered with filter.bad_duration here.
+func yearOK(t time.Time) bool { return t.Year() >= 1 && t.Year() <= 9999 }
 
 func isDatetime(v string) bool { return len(v) > 10 && v[4] == '-' }
 
 // dayValue fills the day fields from t, an instant (or the start of a date) in loc; wholeDay marks an eq/neq operand that covers the day.
-func dayValue(t time.Time, loc *time.Location, relative, wholeDay bool) DateValue {
+// It is the one final gate: the instant (UTC and loc), the civil date and the day start must all have a year in [1, 9999], else ok is
+// false. DayEnd may be the first instant of year 10000 (exclusive SQL bound, never serialised).
+func dayValue(t time.Time, loc *time.Location, relative, wholeDay bool) (DateValue, bool) {
 	t = t.In(loc)
 	y, m, d := t.Date()
 	start := time.Date(y, m, d, 0, 0, 0, 0, loc)
 	end := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
-	return DateValue{Instant: t.UTC(), Date: start.Format(time.DateOnly), DayStart: start.UTC(), DayEnd: end.UTC(), Day: wholeDay, Relative: relative}
+	v := DateValue{Instant: t.UTC(), Date: start.Format(time.DateOnly), DayStart: start.UTC(), DayEnd: end.UTC(), Day: wholeDay, Relative: relative}
+	ok := y >= 1 && y <= 9999 && yearOK(v.Instant) && yearOK(t) && yearOK(v.DayStart) && yearOK(start)
+	return v, ok
 }
