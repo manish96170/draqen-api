@@ -8,20 +8,6 @@ servers: [{url: /v1}]
 tags: [{name: fields}, {name: field-configs}, {name: field-jobs}, {name: field-resolution}, {name: role-defaults}]
 paths:
   /fields:
-    get:
-      tags: [fields]
-      operationId: listFields
-      x-permissions: [field.definition.read]
-      x-entitlement: null
-      x-cost: { base: 1, per_item: 1, item_param: first }
-      parameters:
-        - {name: kind, in: query, schema: {type: string, enum: [builtin, custom, role]}}
-        - {name: entity_type, in: query, schema: {type: string, enum: [issue, project], default: issue}}
-        - {name: include_archived, in: query, schema: {type: boolean, default: false}}
-        - {$ref: 'common.yaml#/components/parameters/First'}
-        - {$ref: 'common.yaml#/components/parameters/After'}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldPage'}}}}
     post:
       tags: [fields]
       operationId: createField
@@ -37,70 +23,6 @@ paths:
         '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /fields/{id}:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    get:
-      tags: [fields]
-      operationId: getField
-      x-permissions: [field.definition.read]
-      x-entitlement: null
-      x-cost: { base: 1 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-    patch:
-      tags: [fields]
-      operationId: updateField
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FieldPatch'}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /fields/{id}/options:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    put:
-      tags: [fields]
-      operationId: putFieldOptions
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 10 }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [expected_version, options]
-              properties:
-                expected_version: {type: integer}
-                options: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OptionInput'}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /fields/{id}/archive:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    post:
-      tags: [fields]
-      operationId: archiveField
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /fields/{id}/restore:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    post:
-      tags: [fields]
-      operationId: restoreField
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
   /fields/{id}/convert-preview:
     parameters: [{$ref: '#/components/parameters/FieldId'}]
     post:
@@ -150,16 +72,6 @@ paths:
         '200': {description: Dry run counts, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
         '202': {description: Queued, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /fields/{id}/usage:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    get:
-      tags: [fields]
-      operationId: getFieldUsage
-      x-permissions: [field.usage.read]
-      x-entitlement: null
-      x-cost: { base: 20 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldUsage'}}}}
   /field-change-jobs/{id}:
     parameters: [{$ref: '#/components/parameters/FieldId'}]
     get:
