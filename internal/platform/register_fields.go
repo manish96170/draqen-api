@@ -1,5 +1,11 @@
 package platform
 
-import "github.com/manish96170/draqen-api/internal/fieldcfg"
+import (
+	"github.com/manish96170/draqen-api/internal/fieldcfg"
+	fieldshttp "github.com/manish96170/draqen-api/internal/fields/http"
+)
 
-func init() { register(fieldcfg.Module{}) } // F06, lane C
+func init() { // F06, lane C
+	register(fieldcfg.Module{})
+	register(fieldshttp.DefsModule{})
+}
