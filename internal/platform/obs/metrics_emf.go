@@ -17,8 +17,7 @@ import (
 
 // metricDefaultLevel is the per-level default-enabled flag: the lowest level at which a metric is emitted. The 13 built metrics stay as they
 // are; six are on at Minimal (the six-core set of F27 12.1, confirmed by the owner), the other seven are available but off until Standard. A name not
-// listed here needs Standard. One minimum level per metric, no runtime override. The per-metric dimension table is still a proposal
-// (docs/build/lanes/A/DECISIONS.md, B81-METRICSET1).
+// listed here needs Standard. One minimum level per metric, no runtime override. The per-metric dimension table is metricSpecs (metric_dims.go).
 var metricDefaultLevel = map[string]Level{
 	"outbox_lag_seconds": Minimal, "outbox_unrelayed": Minimal, "db_connect_errors": Minimal,
 	"dlq_depth": Minimal, "migration_dirty": Minimal, "rls_violation_total": Minimal,
@@ -34,9 +33,10 @@ func DefaultEnabled(name string, l Level) bool {
 	return l.orDefault() >= from
 }
 
-// dimKeys are the only CloudWatch dimension keys (bounded enums or route templates); F00 U53 wants tier/ring/database for tenant metrics.
-// Any other key whose name ends in "id" or is a tenant/actor/workspace identifier becomes an EMF property, everything else is dropped.
-var dimKeys = map[string]bool{"route": true, "method": true, "statusclass": true, "tier": true, "ring": true, "database": true,
+// fallbackDimKeys are the CloudWatch dimension keys for metrics outside metricSpecs (bounded enums or route templates); F00 U53 wants
+// tier/ring/database for tenant metrics. Any other key whose name ends in "id" or is a tenant/actor/workspace identifier becomes an EMF property,
+// everything else is dropped. The 13 built metrics use their own row of metricSpecs instead.
+var fallbackDimKeys = map[string]bool{"route": true, "method": true, "statusclass": true, "tier": true, "ring": true, "database": true,
 	"queue": true, "jobtype": true, "outcome": true, "result": true, "stage": true, "service": true, "operation": true, "kind": true,
 	"type": true, "component": true, "provider": true, "event": true}
 
@@ -128,7 +128,7 @@ func (e *emf) emit(_ context.Context, name, unit string, v float64, dims []Dim) 
 		}
 		n := normKey(d.Key)
 		switch {
-		case dimKeys[n]:
+		case dimAllowed(name, n):
 			if _, seen := props[d.Key]; !seen {
 				keys = append(keys, d.Key)
 			}
