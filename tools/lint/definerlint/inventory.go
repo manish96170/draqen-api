@@ -56,6 +56,14 @@ func builtInventory() []entry {
 		{Name: "desk.resolve_csat_token", Shipped: true, Sig: "desk.resolve_csat_token(bytea)", PRE: true, Grantees: g(system)},
 		{Name: "email.resolve_inbound_address", Shipped: true, Sig: "email.resolve_inbound_address(text)", PRE: true, Grantees: g(system)},
 		{Name: "email.resolve_email_provider_message", Shipped: true, Sig: "email.resolve_email_provider_message(text,text)", PRE: true, Grantees: g(system)},
+		{Name: "billing.seat_ledger_begin", Shipped: true, Sig: "billing.seat_ledger_begin(uuid,text)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_ledger_append", Shipped: true, Sig: "billing.seat_ledger_append(uuid,uuid,uuid,text,text,timestamp with time zone,uuid,text,bigint,bigint,text,bigint,text,bigint,date,date,text,uuid)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_ledger_by_key", Shipped: true, Sig: "billing.seat_ledger_by_key(uuid,text)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_ledger_head", Shipped: true, Sig: "billing.seat_ledger_head(uuid)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_peak_between", Shipped: true, Sig: "billing.seat_peak_between(uuid,timestamp with time zone,timestamp with time zone)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_snapshot_put", Shipped: true, Sig: "billing.seat_snapshot_put(uuid,date,integer,integer,integer,integer,integer,bigint,bigint,text,jsonb,boolean)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_snapshots_between", Shipped: true, Sig: "billing.seat_snapshots_between(uuid,date,date)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "billing.seat_trueup_settle", Shipped: true, Sig: "billing.seat_trueup_settle(uuid,text,text,text)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
 	}
 }
 
