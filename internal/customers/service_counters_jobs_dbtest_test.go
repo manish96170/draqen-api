@@ -116,3 +116,20 @@ func TestConsumerBumpsActivityInTheDispatcherTransaction(t *testing.T) {
 type countEnq struct{ n int }
 
 func (e *countEnq) Enqueue(context.Context, uuid.UUID, uuid.UUID, string) error { e.n++; return nil }
+
+func TestCommentThroughTheConsumerBumpsActivityAndEnqueuesNoRefresh(t *testing.T) {
+	r, c := counterRig(t, "ccomm")
+	at := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	env := envFor(r.ws, "comment.created", map[string]any{"comment": map[string]any{"target_type": "issue", "visibility": "external", "issue_id": uuid.New(), "created_at": at}})
+	env.Meta.Scope.CustomerID = c
+	enq := &countEnq{}
+	err := r.h.WithTx(bg, db.TxOptions{Workspace: r.ws}, func(ctx context.Context, tx db.Tx) error {
+		return (&customers.CountersConsumer{Refresh: enq}).Handle(ctx, env)
+	})
+	if err != nil || enq.n != 0 {
+		t.Fatal(err, "refresh jobs:", enq.n)
+	}
+	if got := r.ownerStr(t, `SELECT to_char(last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM customers WHERE id = $1`, c); got != "2026-04-01" {
+		t.Fatal(got)
+	}
+}
