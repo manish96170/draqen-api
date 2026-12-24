@@ -13,7 +13,7 @@ func TestSweepCConditionalAtomsModes(t *testing.T) {
 			"patchWorkflowDraft": {"workflow.edit", "workflow.transitions.edit", "gate.manage", "sla.policy.manage"},
 			"putTeamIssueTypes":  {"issue_type.enable", "team.settings.workflow.edit"},
 		},
-		"fields.yaml":      {"createField": {"field.definition.manage", "role_field.manage"}},
+		"fields-defs.yaml": {"createField": {"field.definition.manage", "role_field.manage"}},
 		"issue-views.yaml": {"reorderIssues": {"issue.update", "issue.transition", "field.<key>.edit"}, "getTeamIssueTabs": {"issue.read", "issue.triage", "servicedesk.read"}},
 		"issue-detail.yaml": {
 			"putIssueContent":      {"issue.update", "field.<key>.edit"},

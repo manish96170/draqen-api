@@ -12,6 +12,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/fieldcfg"
 	fieldshttp "github.com/manish96170/draqen-api/internal/fields/http"
 	"github.com/manish96170/draqen-api/internal/gen"
+	"github.com/manish96170/draqen-api/internal/platform/config"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/router"
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
@@ -43,6 +44,19 @@ func (mxStore) Versions(context.Context, db.Querier, uuid.UUID, int, int) ([]fie
 	return nil, nil
 }
 
+func (mxStore) LockDraft(context.Context, db.Tx, uuid.UUID) (fieldcfg.DraftInfo, bool, error) {
+	return fieldcfg.DraftInfo{ID: uuid.New(), Version: 1, Doc: []byte(`{"v":1,"field_configs":[]}`)}, true, nil
+}
+func (mxStore) Version(context.Context, db.Querier, uuid.UUID, int) (fieldcfg.VersionRow, bool, error) {
+	return fieldcfg.VersionRow{Number: 1, Snapshot: []byte(`{"v":1,"field_configs":[]}`)}, true, nil
+}
+
+type mxEngine struct{ testkit.ConfigEngine }
+
+func (mxEngine) Restore(_ context.Context, _ db.Tx, s config.Subject, _ int, _ uuid.UUID) (config.Draft, error) {
+	return config.Draft{Subject: s, Version: 1, Document: []byte(`{"v":1,"field_configs":[]}`), Status: "open"}, nil
+}
+
 type mxDef struct{}
 
 func (mxDef) Check(context.Context, db.Querier, uuid.UUID, fieldcfg.FieldFact, json.RawMessage) (string, error) {
@@ -55,15 +69,15 @@ func TestMatrixContractConformance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := conformance.Operations(doc); n != 3 {
+	if n := conformance.Operations(doc); n != 6 {
 		t.Fatalf("operations = %d", n)
 	}
-	ent := &testkit.Entitlements{}
+	ent := &testkit.Entitlements{Keys: map[string]bool{"draft_publish": true}}
 	dom, err := fieldcfg.NewDomain(fieldcfg.DomainDeps{Store: mxStore{}, Defaults: mxDefaults{}, Jobs: mxJobs{}, Entitlements: ent})
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, err := fieldcfg.NewMatrixService(fieldcfg.MatrixDeps{Authz: allow{}, Domain: dom, Entitlements: ent})
+	svc, err := fieldcfg.NewMatrixService(fieldcfg.MatrixDeps{Authz: allow{}, Engine: mxEngine{}, Domain: dom, Entitlements: ent})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,14 +88,16 @@ func TestMatrixContractConformance(t *testing.T) {
 	var routes []router.Route
 	for _, r := range gen.Routes {
 		switch r.OperationID {
-		case "getFieldConfigMatrix", "validateFieldConfigDraft", "listFieldConfigVersions":
+		case "getFieldConfigMatrix", "validateFieldConfigDraft", "listFieldConfigVersions", "putFieldConfigCells", "discardFieldConfigDraft", "restoreFieldConfigVersion":
 			r.Entitlement, r.Idempotent = "", false
 			routes = append(routes, r)
 		}
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
 		"getFieldConfigMatrix": fieldshttp.GetFieldConfigMatrix(d), "validateFieldConfigDraft": fieldshttp.ValidateFieldConfigDraft(d),
-		"listFieldConfigVersions": fieldshttp.ListFieldConfigVersions(d)}})
+		"listFieldConfigVersions": fieldshttp.ListFieldConfigVersions(d), "putFieldConfigCells": fieldshttp.PutFieldConfigCells(d),
+		"discardFieldConfigDraft":   fieldshttp.DiscardFieldConfigDraft(d),
+		"restoreFieldConfigVersion": fieldshttp.RestoreFieldConfigVersion(d)}})
 	u, _ := url.Parse(s.URL)
 	member := s.Member(t, s.Workspace("alpha", "active"), "internal")
 	conformance.Run(t, doc, doer{u}, conformance.Options{Header: http.Header{"Authorization": {member.Token}, "X-Draqen-Workspace": {"alpha"}}, Headers: conformance.RequestIDOnly})
