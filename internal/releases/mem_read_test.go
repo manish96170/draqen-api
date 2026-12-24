@@ -15,6 +15,7 @@ import (
 func (m *memStore) List(_ context.Context, _ db.Querier, ws uuid.UUID, in releases.ListQuery) (releases.Page[releases.Version], error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.lastFirst = in.First
 	var all []releases.Version
 	for _, v := range m.rows {
 		hidden := v.TeamID != nil && m.private[*v.TeamID] && in.Viewer != nil
@@ -47,7 +48,8 @@ func (m *memStore) TeamVisible(_ context.Context, _ db.Querier, _, _, team uuid.
 	return !m.private[team], nil
 }
 
-func (m *memStore) ListIssues(context.Context, db.Querier, visibility.Composer, reqctx.Actor, releases.IssuesQuery) (releases.Page[releases.IssueRow], error) {
+func (m *memStore) ListIssues(_ context.Context, _ db.Querier, _ visibility.Composer, _ reqctx.Actor, in releases.IssuesQuery) (releases.Page[releases.IssueRow], error) {
+	m.lastFirst = in.First
 	return releases.Page[releases.IssueRow]{}, nil
 }
 

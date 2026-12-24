@@ -88,7 +88,11 @@ func (s *Versions) List(ctx context.Context, q db.Querier, in ListQuery) (Page[V
 		u := a.UserID
 		in.Viewer = &u
 	}
-	if in.First > s.capFor(ctx, q, a.WorkspaceID) {
+	capN := s.capFor(ctx, q, a.WorkspaceID)
+	if in.First == 0 {
+		in.First = min(DefaultPageSize, capN)
+	}
+	if in.First > capN {
 		return Page[Version]{}, ErrPageTooLarge
 	}
 	p, err := s.Store.List(ctx, q, a.WorkspaceID, in)

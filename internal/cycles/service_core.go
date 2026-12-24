@@ -115,7 +115,11 @@ func (s *Cycles) List(ctx context.Context, q db.Querier, in ListQuery) (Page[Cyc
 	if err := s.visible(ctx, q, a, in.TeamID); err != nil {
 		return Page[Cycle]{}, err
 	}
-	if in.First > s.capFor(ctx, q, a.WorkspaceID) {
+	capN := s.capFor(ctx, q, a.WorkspaceID)
+	if in.First == 0 {
+		in.First = min(DefaultPageSize, capN)
+	}
+	if in.First > capN {
 		return Page[Cycle]{}, ErrPageTooLarge
 	}
 	p, err := s.store.List(ctx, q, a.WorkspaceID, in)

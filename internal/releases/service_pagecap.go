@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/router"
 	"github.com/manish96170/draqen-api/internal/platform/settings"
 )
 
@@ -48,4 +49,12 @@ func (s *Versions) capFor(ctx context.Context, q db.Querier, ws uuid.UUID) int {
 		return DefaultPageCap
 	}
 	return s.pageCap.Cap(ctx, q, ws)
+}
+
+// askedFirst is the first the caller sent, 0 when it was omitted: Request.Page() materializes 50, which could exceed a workspace cap below 50.
+func askedFirst(r *router.Request, pg router.Pagination) int {
+	if _, ok := r.Query["first"]; !ok {
+		return 0
+	}
+	return *pg.First
 }
