@@ -35,7 +35,7 @@ WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND (health_score IS NOT NULL O
 WHERE i.workspace_id = $1 AND i.customer_id = ANY($2::uuid[]) AND i.deleted_at IS NULL AND i.status_category NOT IN ('completed', 'canceled')
   AND p.sla_state IN ('at_risk', 'breached') GROUP BY i.customer_id`
 	sqlSigBreaches = `SELECT i.customer_id, count(DISTINCT s.issue_id) FROM issue_sla s JOIN issues i ON i.workspace_id = s.workspace_id AND i.id = s.issue_id
-WHERE s.workspace_id = $1 AND s.breached_at >= $3 AND i.customer_id = ANY($2::uuid[]) GROUP BY i.customer_id`
+WHERE s.workspace_id = $1 AND s.breached_at >= $3 AND i.customer_id = ANY($2::uuid[]) AND i.deleted_at IS NULL GROUP BY i.customer_id`
 	sqlSigCSAT  = `SELECT customer_id, sum(score)::bigint, count(*) FROM csat_responses WHERE workspace_id = $1 AND customer_id = ANY($2::uuid[]) AND created_at >= $3 GROUP BY customer_id`
 	sqlSigTrend = `SELECT customer_id, (count(*) FILTER (WHERE created_at >= $4))::bigint, (count(*) FILTER (WHERE created_at < $4))::bigint FROM issues
 WHERE workspace_id = $1 AND customer_id = ANY($2::uuid[]) AND created_at >= $3 AND deleted_at IS NULL GROUP BY customer_id`

@@ -29,8 +29,8 @@ func ExtractHealth(env events.Envelope) (t HealthTouch, ok bool, err error) {
 		return HealthTouch{Customer: id}, id != uuid.Nil, nil
 	case "csat_response.submitted":
 		var b struct {
-			Response struct {
-				CustomerID *uuid.UUID `json:"customer_id"`
+			Response *struct {
+				CustomerID json.RawMessage `json:"customer_id"` // absent is malformed; an explicit null is a response without a customer
 			} `json:"response"`
 		}
 		if len(env.Payload) == 0 {
@@ -39,10 +39,17 @@ func ExtractHealth(env events.Envelope) (t HealthTouch, ok bool, err error) {
 		if err = json.Unmarshal(env.Payload, &b); err != nil {
 			return t, false, err
 		}
-		if b.Response.CustomerID == nil || *b.Response.CustomerID == uuid.Nil {
+		if b.Response == nil || b.Response.CustomerID == nil {
+			return t, false, fmt.Errorf("csat_response.submitted without response.customer_id")
+		}
+		var id *uuid.UUID
+		if err = json.Unmarshal(b.Response.CustomerID, &id); err != nil {
+			return t, false, err
+		}
+		if id == nil || *id == uuid.Nil {
 			return t, false, nil
 		}
-		return HealthTouch{Customer: *b.Response.CustomerID}, true, nil
+		return HealthTouch{Customer: *id}, true, nil
 	}
 	return t, false, nil
 }

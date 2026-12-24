@@ -116,6 +116,13 @@ type HealthConfigView struct {
 	Version       int               `json:"version"`
 }
 
+// HealthPutView is the body of a successful PUT: is_enabled and version always, the full configuration only for an actor who may read it (the GET decision).
+type HealthPutView struct {
+	IsEnabled bool `json:"is_enabled"`
+	Version   int  `json:"version"`
+	*HealthConfigView
+}
+
 // HealthExplain is the stored-data view of explainCustomerHealth (never recomputed on read; no monetary signal in v1). Only `enabled` is required: a
 // disabled workspace gets {"enabled": false}.
 type HealthExplain struct {

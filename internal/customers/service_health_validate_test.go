@@ -27,7 +27,6 @@ func TestHealthConfigValidation(t *testing.T) {
 	set("sum low", func(i *HealthConfigInput) { i.Weights["csat"] = "0.2" })
 	set("negative weight", func(i *HealthConfigInput) { i.Weights["csat"] = "-0.1" })
 	set("weight over one", func(i *HealthConfigInput) { i.Weights["csat"] = "1.5" })
-	set("weight exponent", func(i *HealthConfigInput) { i.Weights["csat"] = "2.5e-1" })
 	set("weight text", func(i *HealthConfigInput) { i.Weights["csat"] = "NaN" })
 	set("missing weight", func(i *HealthConfigInput) { delete(i.Weights, "csat") })
 	set("unknown weight", func(i *HealthConfigInput) { i.Weights["usage"] = "0" })
@@ -73,4 +72,23 @@ func errCode(err error) string {
 		return ae.Fields[0].Code
 	}
 	return string(ae.Code)
+}
+
+func TestHealthNumbersAreExactAndExponentsAccepted(t *testing.T) {
+	ok := okInput()
+	ok.Weights = map[string]json.Number{"open_escalations": "0.3000001", "sla_breaches": "0.2999999", "csat": "2.5e-1", "ticket_volume_trend": "0.15"}
+	if _, err := validateHealthInput(ok); err != nil {
+		t.Errorf("seven decimals / exponent refused: %v", err)
+	}
+	ok.SignalParams = json.RawMessage(`{"open_escalations":{"bad_at":2.5e0},"sla_breaches":{"bad_at":10.0000001},"ticket_volume_trend":{"bad_at":1000}}`)
+	if _, err := validateHealthInput(ok); err != nil {
+		t.Errorf("params refused: %v", err)
+	}
+	for _, w := range []json.Number{"1e99", "0.1234567890123", "1e-13", "-0.1", "0x1", "1/2", ".5", "1."} {
+		bad := okInput()
+		bad.Weights["csat"] = w
+		if _, err := validateHealthInput(bad); err == nil {
+			t.Errorf("%q accepted", w)
+		}
+	}
 }

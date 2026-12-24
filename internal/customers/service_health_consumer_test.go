@@ -88,3 +88,14 @@ func TestHealthChangedKeyIsUniquePerRevision(t *testing.T) {
 		t.Fatalf("%q %q change=%v audit=%v", k1, k2, e1.Change, e1.Audit)
 	}
 }
+
+func TestHealthCSATAbsentCustomerIsMalformedExplicitNullIsLegit(t *testing.T) {
+	for _, bad := range []string{`{}`, `{"response":{}}`, `{"response":null}`} {
+		if _, _, err := ExtractHealth(env("csat_response.submitted", bad, uuid.Nil)); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	if _, ok, err := ExtractHealth(env("csat_response.submitted", `{"response":{"customer_id":null}}`, uuid.Nil)); ok || err != nil {
+		t.Errorf("explicit null: %v %v", ok, err)
+	}
+}

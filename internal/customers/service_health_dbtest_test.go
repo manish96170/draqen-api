@@ -37,7 +37,7 @@ func cfgIn(enabled bool) customers.HealthConfigInput {
 		Weights: nums("open_escalations", "0.30", "sla_breaches", "0.30", "csat", "0.25", "ticket_volume_trend", "0.15")}
 }
 
-func (r *rig) put(t *testing.T, who string, in customers.HealthConfigInput) customers.HealthConfigView {
+func (r *rig) put(t *testing.T, who string, in customers.HealthConfigInput) customers.HealthPutView {
 	t.Helper()
 	v, err := r.svc.PutHealthConfig(r.ctx, r.actor(who), in)
 	if err != nil {

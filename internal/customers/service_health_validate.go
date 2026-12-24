@@ -11,7 +11,26 @@ const (
 	CodeHealthConfig = "invalid_health_config"
 )
 
-var decimalRe = regexp.MustCompile(`^(0|[1-9][0-9]{0,2})(\.[0-9]{1,6})?$`)
+// jsonNumRe is a JSON number (exponent allowed). Accepted values are parsed exactly (big.Rat, no float64) and must have at most MaxHealthDecimals decimals.
+var jsonNumRe = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
+
+// MaxHealthDecimals is the precision bound of weights and parameters: more than 12 decimals is refused (documented in the error message).
+const MaxHealthDecimals = 12
+
+const numMsg = "A JSON number with at most 12 decimals (exponent notation allowed)."
+
+// exactNumber parses n exactly or reports false (not a JSON number, too long, or more than MaxHealthDecimals decimals).
+func exactNumber(n json.Number) (*big.Rat, bool) {
+	if len(n) > 40 || !jsonNumRe.MatchString(string(n)) {
+		return nil, false
+	}
+	r, ok := new(big.Rat).SetString(string(n))
+	if !ok {
+		return nil, false
+	}
+	scaled := new(big.Rat).Mul(r, new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(MaxHealthDecimals), nil)))
+	return r, scaled.IsInt()
+}
 
 // healthDraft is a validated input: exact rationals plus the canonical JSON of the stored columns.
 type healthDraft struct {
@@ -38,12 +57,9 @@ func validateHealthInput(in HealthConfigInput) (healthDraft, error) {
 	}
 	for i, name := range SignalNames {
 		n, ok := in.Weights[name]
-		if !ok || !decimalRe.MatchString(string(n)) {
-			return d, badField("weights."+name, "A decimal number between 0 and 1.")
-		}
-		w := ratOf(string(n))
-		if w.Cmp(ratOne) > 0 {
-			return d, badField("weights."+name, "A decimal number between 0 and 1.")
+		w, exact := exactNumber(n)
+		if !ok || !exact || w.Sign() < 0 || w.Cmp(ratOne) > 0 {
+			return d, badField("weights."+name, "Between 0 and 1. "+numMsg)
 		}
 		d.cfg.Weights[i] = w
 		sum.Add(sum, w)

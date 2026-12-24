@@ -16,7 +16,7 @@ import (
 // HealthAPI is the health part of the customer interface (handlers are not wired).
 type HealthAPI interface {
 	GetHealthConfig(ctx context.Context, actor reqctx.Actor) (HealthConfigView, error)
-	PutHealthConfig(ctx context.Context, actor reqctx.Actor, in HealthConfigInput) (HealthConfigView, error)
+	PutHealthConfig(ctx context.Context, actor reqctx.Actor, in HealthConfigInput) (HealthPutView, error)
 	ExplainHealth(ctx context.Context, actor reqctx.Actor, ref string) (HealthExplain, error)
 }
 
@@ -54,7 +54,7 @@ func (s *Service) GetHealthConfig(ctx context.Context, actor reqctx.Actor) (out 
 // row, the event and the jobs; no customer row is locked here. A stale expected_version is 409 with the current config, shown only to a reader (the same
 // decision as GET); an unchanged configuration is a no-op. Enabling queues the full workspace recompute; disabling queues the clearing of every health_*
 // column, both pinned to the new config version.
-func (s *Service) PutHealthConfig(ctx context.Context, actor reqctx.Actor, in HealthConfigInput) (out HealthConfigView, err error) {
+func (s *Service) PutHealthConfig(ctx context.Context, actor reqctx.Actor, in HealthConfigInput) (out HealthPutView, err error) {
 	if err = staffOnly(actor); err != nil {
 		return out, err
 	}
@@ -76,39 +76,39 @@ func (s *Service) PutHealthConfig(ctx context.Context, actor reqctx.Actor, in He
 	return out, err
 }
 
-func (s *Service) putHealth(ctx context.Context, tx db.Tx, ws uuid.UUID, in HealthConfigInput, d healthDraft, canRead bool) (HealthConfigView, error) {
+func (s *Service) putHealth(ctx context.Context, tx db.Tx, ws uuid.UUID, in HealthConfigInput, d healthDraft, canRead bool) (HealthPutView, error) {
 	if err := lockHealth(ctx, tx, ws, false); err != nil {
-		return HealthConfigView{}, err
+		return HealthPutView{}, err
 	}
 	old, err := loadHealthConfig(ctx, tx, ws)
 	if err != nil {
-		return HealthConfigView{}, err
+		return HealthPutView{}, err
 	}
 	if in.ExpectedVersion != nil && *in.ExpectedVersion != old.Config.Version {
 		var cur any
 		if canRead {
 			cur = configView(old)
 		}
-		return HealthConfigView{}, VersionConflict(cur)
+		return HealthPutView{}, VersionConflict(cur)
 	}
 	if sameHealth(old, d) {
-		return configView(old), nil
+		return putView(old, canRead), nil
 	}
 	id, v, err := saveHealthConfig(ctx, tx, ws, s.newID(), d)
 	if err != nil {
-		return HealthConfigView{}, err
+		return HealthPutView{}, err
 	}
 	saved := StoredHealthConfig{ID: id, Config: d.cfg, ParamsRaw: d.paramsRaw}
 	saved.Config.Version = v
 	if err = s.queueHealthJob(ctx, tx, ws, old.Config, saved.Config); err != nil {
-		return HealthConfigView{}, err
+		return HealthPutView{}, err
 	}
 	snap := HealthConfigSnap{IsEnabled: d.cfg.Enabled, WindowDays: d.cfg.WindowDays, Weights: d.weights, Bands: d.bands, RecomputeCron: d.cfg.Cron}
 	ev := EventHealthConfigUpdated(id, v, snap, changedHealth(old, d))
 	if err = emitAll(ctx, tx, []events.Event{ev}); err != nil {
-		return HealthConfigView{}, err
+		return HealthPutView{}, err
 	}
-	return configView(saved), nil
+	return putView(saved, canRead), nil
 }
 
 // queueHealthJob queues what a saved configuration needs, in the transaction of the save: enabling, and any change of an enabled configuration (window,
@@ -126,4 +126,13 @@ func (s *Service) queueHealthJob(ctx context.Context, tx db.Tx, ws uuid.UUID, ol
 	key := HealthRecomputeKind + ":" + ws.String() + ":cfg:" + itoa(cur.Version)
 	_, err := s.enqueue()(ctx, tx, HealthRecomputeKind, p, jobs.JobOpts{DedupeKey: key, GroupKey: HealthRecomputeKind + ":" + ws.String()})
 	return err
+}
+
+func putView(c StoredHealthConfig, canRead bool) HealthPutView {
+	out := HealthPutView{IsEnabled: c.Config.Enabled, Version: c.Config.Version}
+	if canRead {
+		v := configView(c)
+		out.HealthConfigView = &v
+	}
+	return out
 }

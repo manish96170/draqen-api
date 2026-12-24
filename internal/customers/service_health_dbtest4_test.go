@@ -31,10 +31,28 @@ func TestHealthConfigConflictBodyIsGatedLikeGet(t *testing.T) {
 			t.Errorf("%s: current present = %v", who, has)
 		}
 	}
-	// the manager without read saves and gets a view: the same gate applies to the body of a success
-	if v := r.put(t, "manager", cfgIn(false)); v.Version != 1 {
-		t.Errorf("no-op version %d", v.Version)
+}
+
+// P1-2: every successful PUT body is gated by the GET read decision: a manager without customer.read gets only is_enabled and version.
+func TestHealthConfigPutBodiesAreGatedLikeGet(t *testing.T) {
+	r, _ := healthRig(t, "hgate")
+	only := func(what string, v any, want int) {
+		t.Helper()
+		m := keys(t, v)
+		_, a := m["is_enabled"]
+		_, b := m["version"]
+		if len(m) != want || !a || !b {
+			t.Errorf("%s: keys %v", what, m)
+		}
 	}
+	only("saved, manager", r.put(t, "manager", cfgIn(false)), 2)
+	only("no-op, manager", r.put(t, "manager", cfgIn(false)), 2)
+	in := cfgIn(false)
+	in.WindowDays = 30
+	only("saved again, manager", r.put(t, "manager", in), 2)
+	only("no-op, admin", r.put(t, "admin", in), 7)
+	in.WindowDays = 31
+	only("saved, admin", r.put(t, "admin", in), 7)
 }
 
 func TestHealthJobIdempotentScoresOnlyActiveLiveAndStampsNull(t *testing.T) {
@@ -108,33 +126,5 @@ func TestHealthLockedRowIsTypedRetryLaterAndRetriedOnce(t *testing.T) {
 	}}.Run(r.ctx, jobs.Run{Workspace: r.ws, Payload: b})
 	if err != nil || !strings.HasPrefix(r.hstate(t, c), "100/good") {
 		t.Fatalf("%v %s", err, r.hstate(t, c))
-	}
-}
-
-func TestHealthConfigWriteWaitsForARunningBatch(t *testing.T) {
-	r, _ := healthRig(t, "hrace")
-	r.put(t, "admin", cfgIn(true))
-	cn := r.ownerConn(t)
-	tx, err := cn.Begin(bg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(bg)
-	// a "batch" holds the SHARED config lock (the same key the job takes); the config save needs it exclusive
-	if _, err = tx.Exec(bg, `SELECT pg_advisory_xact_lock_shared(hashtextextended($1::text, 0))`, "customers.health:"+r.ws.String()); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	in := cfgIn(false)
-	go func() { _, e := r.svc.PutHealthConfig(r.ctx, r.actor("admin"), in); done <- e }()
-	waitAdvisoryWaiter(t, r)
-	select {
-	case e := <-done:
-		t.Fatalf("the save did not wait: %v", e)
-	default:
-	}
-	_ = tx.Rollback(bg)
-	if e := <-done; e != nil {
-		t.Fatal(e)
 	}
 }

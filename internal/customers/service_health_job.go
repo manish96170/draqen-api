@@ -27,6 +27,8 @@ type HealthJob struct {
 	Report func(written, crossed int)
 	// BeforeRetry is a test seam called before each retry pass.
 	BeforeRetry func(pass int)
+	// AfterConfigLock is a test seam called inside a batch transaction right after the shared config lock is taken (nil in production).
+	AfterConfigLock func()
 }
 
 // Register adds the handler to a registry (lane A registers it at start-up).

@@ -35,12 +35,16 @@ func (j HealthJob) batch(ctx context.Context, tx db.Tx, ws uuid.UUID, p HealthPa
 	if err := lockHealth(ctx, tx, ws, true); err != nil {
 		return o, err
 	}
+	if j.AfterConfigLock != nil {
+		j.AfterConfigLock()
+	}
 	cfg, err := loadHealthConfig(ctx, tx, ws)
 	if err != nil {
 		return o, err
 	}
 	clearing := p.Mode == HealthModeClear
-	if p.ConfigVersion != 0 && p.ConfigVersion != cfg.Config.Version || cfg.Config.Enabled == clearing {
+	// a CLEAR job is stale only when health is enabled again (a later edit while disabled must not cancel it); a compute job is also pinned to its config version
+	if clearing && cfg.Config.Enabled || !clearing && (!cfg.Config.Enabled || p.ConfigVersion != 0 && p.ConfigVersion != cfg.Config.Version) {
 		o.stale = true // an obsolete job, or health switched meanwhile: it writes nothing
 		return o, nil
 	}

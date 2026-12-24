@@ -64,18 +64,15 @@ func paramNumber(sig, field string, raw json.RawMessage, integer bool) (*big.Rat
 		return nil, badField(path, "Only "+field+" is allowed.")
 	}
 	n, ok := o[field]
-	if !ok || !decimalRe.MatchString(string(n)) {
-		return nil, badField(path, "A positive decimal number.")
-	}
-	r := ratOf(string(n))
-	if r.Sign() <= 0 || integer && !r.IsInt() || integer && r.Cmp(big.NewRat(1000, 1)) > 0 {
-		return nil, badField(path, "A positive number.")
+	r, exact := exactNumber(n)
+	if !ok || !exact || r.Sign() <= 0 || r.Cmp(big.NewRat(1000000000, 1)) > 0 || integer && (!r.IsInt() || r.Cmp(big.NewRat(1000, 1)) > 0) {
+		return nil, badField(path, "A positive number. "+numMsg)
 	}
 	return r, nil
 }
 
 func ratText(r *big.Rat) string {
-	s := r.FloatString(6)
+	s := r.FloatString(MaxHealthDecimals)
 	s = strings.TrimRight(s, "0")
 	return strings.TrimSuffix(s, ".")
 }
