@@ -17,15 +17,14 @@ const (
 	SeatConsumerQueue = "events-config"
 )
 
-// seatCauses are the member events this consumer handles: exactly the ones the catalogue routes to events-config (marker CI) today.
-// member.joined and member.placeholder_claimed (topic events-webhooks only) and member.type_changed (not in the catalogue; the addenda say
-// "ignore", member_type is immutable) are NOT listed: they are never delivered to this queue, so advertising them would be dead code. They join
-// this table when the catalogue gains the CI marker (see the PR body). Until then the live count still moves the ledger on the next delivered event
-// and the daily snapshot is the ground truth.
+// seatCauses are the member events this consumer handles: exactly the ones the catalogue routes to events-config (marker CI).
+// member.type_changed is not in the catalogue (the addenda say "ignore", member_type is immutable) and is never delivered here.
 var seatCauses = map[string]string{
-	"member.suspended":   "suspended",
-	"member.unsuspended": "unsuspended",
-	"member.removed":     "removed",
+	"member.joined":              "joined",
+	"member.placeholder_claimed": "claimed",
+	"member.suspended":           "suspended",
+	"member.unsuspended":         "unsuspended",
+	"member.removed":             "removed",
 }
 
 // SeatEventTypes lists the event types the consumer handles, sorted.
