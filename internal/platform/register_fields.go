@@ -8,4 +8,5 @@ import (
 func init() { // F06, lane C
 	register(fieldcfg.Module{})
 	register(fieldshttp.DefsModule{})
+	register(fieldshttp.MatrixModule{})
 }

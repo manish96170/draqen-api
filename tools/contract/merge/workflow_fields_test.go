@@ -32,8 +32,8 @@ func TestWorkflowAndFieldsFragments(t *testing.T) {
 			t.Errorf("%s: module %q, want %q", id, seen[id], module)
 		}
 	}
-	if count["workflow"] != 18 || count["fields"]+count["fields-defs"] != 28 {
-		t.Errorf("operations workflow %d (want 18), fields %d (want 28)", count["workflow"], count["fields"]+count["fields-defs"])
+	if count["workflow"] != 18 || count["fields"]+count["fields-defs"]+count["fields-matrix"] != 28 {
+		t.Errorf("operations workflow %d (want 18), fields %d (want 28)", count["workflow"], count["fields"]+count["fields-defs"]+count["fields-matrix"])
 	}
 	merged := string(out[FileOpenAPIYAML])
 	for _, f := range []string{"common.yaml#", "workflow.yaml#", "fields.yaml#", "issues.yaml#"} {

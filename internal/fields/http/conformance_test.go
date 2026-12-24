@@ -94,7 +94,7 @@ func TestDefsContractConformance(t *testing.T) {
 	}
 	var routes []router.Route
 	for _, r := range gen.Routes {
-		if r.Module == "fields" {
+		if r.Module == "fields" && (r.OperationID == "listFields" || r.OperationID == "getField" || r.OperationID == "getFieldUsage") {
 			r.Entitlement, r.Idempotent = "", false
 			routes = append(routes, r)
 		}
