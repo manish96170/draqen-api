@@ -22,6 +22,9 @@ func (s *Versions) ListIssues(ctx context.Context, q db.Querier, in IssuesQuery)
 	if err := s.visible(ctx, q, v); err != nil {
 		return Page[IssueRow]{}, err
 	}
+	if in.First > s.capFor(ctx, q, a.WorkspaceID) {
+		return Page[IssueRow]{}, ErrPageTooLarge
+	}
 	return s.Store.ListIssues(ctx, q, s.Vis, a, in)
 }
 

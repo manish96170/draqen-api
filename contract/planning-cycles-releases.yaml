@@ -27,7 +27,7 @@ paths:
         schema: {$ref: common.yaml#/components/schemas/Id}
       - name: first
         in: query
-        schema: {type: integer, minimum: 1, maximum: 250, default: 250}
+        schema: {type: integer, minimum: 1, maximum: 100, default: 100}
       - {$ref: common.yaml#/components/parameters/After}
       responses:
         '200':

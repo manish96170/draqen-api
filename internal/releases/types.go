@@ -42,7 +42,7 @@ const (
 	KindAffects Kind = "affects"
 )
 
-// MaxPageSize and DefaultPageSize bound a page (contract: first 1..250).
+// MaxPageSize is the hard ceiling of a page, also the schema maximum of releases.list_page_cap; the setting (default 100) is what a caller meets.
 const (
 	MaxPageSize     = 250
 	DefaultPageSize = 50

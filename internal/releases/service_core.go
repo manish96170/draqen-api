@@ -17,6 +17,8 @@ type Versions struct {
 	Store  Store
 	Events Events
 	Vis    visibility.Composer
+	// pageCap is set with WithPageCap; nil means DefaultPageCap.
+	pageCap PageCap
 }
 
 var _ Service = (*Versions)(nil)
@@ -85,6 +87,9 @@ func (s *Versions) List(ctx context.Context, q db.Querier, in ListQuery) (Page[V
 	if a.UserID != uuid.Nil {
 		u := a.UserID
 		in.Viewer = &u
+	}
+	if in.First > s.capFor(ctx, q, a.WorkspaceID) {
+		return Page[Version]{}, ErrPageTooLarge
 	}
 	p, err := s.Store.List(ctx, q, a.WorkspaceID, in)
 	if err != nil {

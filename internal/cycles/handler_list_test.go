@@ -2,6 +2,7 @@ package cycles_test
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"testing"
 
@@ -66,5 +67,21 @@ func TestDomainProblemsOnTheWire(t *testing.T) {
 	s.e.mem.issues[up.ID] = 1
 	if r := s.Do(t, s.me, "DELETE", "/v1/cycles/"+up.ID.String(), nil); r.Status != http.StatusConflict || !bytes.Contains(r.Body, []byte("cycle_has_issues")) {
 		t.Fatalf("has issues %d %s", r.Status, r.Body)
+	}
+}
+
+func TestListPageCapBoundary(t *testing.T) {
+	s := newServer(t)
+	team := teamA.String()
+	for first, want := range map[string]int{"100": http.StatusOK, "101": http.StatusBadRequest, "250": http.StatusBadRequest, "251": http.StatusBadRequest} {
+		if r := s.Do(t, s.me, "GET", "/v1/cycles?team_id="+team+"&first="+first, nil); r.Status != want {
+			t.Errorf("first=%s: %d, want %d", first, r.Status, want)
+		}
+	}
+}
+
+func TestSettingsPageCapFailsToTheDefault(t *testing.T) {
+	if got := (cycles.SettingsPageCap{}).Cap(context.Background(), nil, wsID); got != cycles.DefaultPageCap {
+		t.Fatalf("nil settings: %d", got)
 	}
 }

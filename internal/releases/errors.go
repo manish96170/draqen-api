@@ -25,6 +25,8 @@ var (
 	ErrBadCursor = errors.New("releases: invalid cursor")
 	// ErrBadQuery: the list query is invalid (page size, state, kind).
 	ErrBadQuery = errors.New("releases: invalid list query")
+	// ErrPageTooLarge: first is above the page cap of the workspace.
+	ErrPageTooLarge = errors.New("releases: first is above the page cap")
 )
 
 // ConflictError wraps ErrVersionConflict with the row as it is stored now.

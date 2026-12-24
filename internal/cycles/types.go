@@ -70,7 +70,7 @@ const (
 	OrderStartsAsc  Order = "starts_at_asc"
 )
 
-// MaxPageSize is the largest page a caller may ask for (contract: first 1..250).
+// MaxPageSize is the hard ceiling of a page, also the schema maximum of cycles.list_page_cap. The page cap setting (default 100) is what a caller meets.
 const (
 	MaxPageSize     = 250
 	DefaultPageSize = 50

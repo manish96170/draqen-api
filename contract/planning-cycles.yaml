@@ -35,7 +35,7 @@ paths:
       - name: include_deleted
         in: query
         schema: {type: boolean, default: false}
-      - {$ref: common.yaml#/components/parameters/First}
+      - {name: first, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}, description: "Page size, default 50, max 100 (page cap setting, default 100)."}
       - {$ref: common.yaml#/components/parameters/After}
       - {$ref: common.yaml#/components/parameters/Count}
       - name: order
