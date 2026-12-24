@@ -57,6 +57,15 @@ A release (a `versions` row, catalogue entity "release") can be scoped to the wo
 | `release.notes_unpublished` | | `E` |
 | `release.notes_announced` | | `E` |
 
+## A3. Consumer marker override: `member.joined` and `member.placeholder_claimed` (F25-U05, Michael's call derived from B93)
+
+The seat consumer of billing (06 section on `seat.changed`, F25 RULE-21) needs `member.joined` and `member.placeholder_claimed` on the `events-config` topic, like `member.suspended|unsuspended|removed`, which already carry `CI`. Only the Other consumers column changes: it gains the `CI` marker in front of the existing text; the emitter stays `identity`. `member.type_changed` stays ignored (section C: `member_type` is immutable).
+
+| Event | Emitter | Other consumers |
+|---|---|---|
+| `member.joined` | | `CI RT billing (seat count)` |
+| `member.placeholder_claimed` | | `CI billing` |
+
 ## B. Decisions
 
 | Subject | Decision | Rule applied |
