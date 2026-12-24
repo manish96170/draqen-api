@@ -31,6 +31,9 @@ func (w *wiring) idemOptions() (router.IdempotencyOptions, error) {
 	if routes == nil {
 		routes = router.Routes
 	}
+	// A pin is a function split of the route table (x-pin; "" is the api). The module list is shared by every binary (platform.Modules), so a
+	// module declares all its operations while a process serves one pin (boot sets no Deps.Pin, so "" today). A declaration for a route of
+	// another pin is therefore tolerated and not applied (idempotencyFor rejects a mode for a route that is not served); an id in no pin is an error.
 	served, known := map[string]bool{}, map[string]bool{}
 	for _, rt := range routes {
 		known[rt.OperationID] = true

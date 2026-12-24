@@ -114,3 +114,26 @@ func TestIdempotencyOptionsRoutesAreNotMutated(t *testing.T) {
 		t.Fatalf("caller map changed: %v", base)
 	}
 }
+
+func TestIdempotencyUnknownInAnyPinIsABootError(t *testing.T) {
+	decl := map[string]router.IdemRoute{"putThing": {Mode: router.IdemStoreBody, Authorize: authOK}, "ghost": {Mode: router.IdemWithhold}}
+	err := buildIdem(t, claimThing, idemMod{name: "things", decl: decl})
+	if err == nil || !strings.Contains(err.Error(), `module "things": idempotency route "ghost" is not in the route table`) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestIdempotencyModeOfAnotherPinIsNotApplied(t *testing.T) {
+	decl := map[string]router.IdemRoute{"putThing": {Mode: router.IdemStoreBody, Authorize: authOK}, "farThing": {Mode: router.IdemStoreBody, Authorize: authOK}}
+	w := &wiring{o: Options{Routes: idemTable}, a: &App{}, mods: []Module{idemMod{name: "things", decl: decl}}}
+	o, err := w.idemOptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := o.Routes["putThing"]; !ok {
+		t.Error("the served route keeps its declared mode")
+	}
+	if _, ok := o.Routes["farThing"]; ok {
+		t.Error("a route of a pin this process does not serve must not reach the registry")
+	}
+}
