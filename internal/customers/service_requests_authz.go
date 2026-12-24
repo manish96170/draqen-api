@@ -148,14 +148,14 @@ func (s *Service) canFinancialAggregate(ctx context.Context, actor reqctx.Actor)
 }
 
 // respondRequest is the response of every writer: the full view only when the actor holds customer_request.read on the customer (the decision of GET),
-// else the minimal view (no body, title, contact, source reference, links or creator).
-func (s *Service) respondRequest(ctx context.Context, q db.Querier, actor reqctx.Actor, ws uuid.UUID, r RequestRow) (Request, error) {
+// else the minimal view: id and version only (create also customer_id, which the creator named).
+func (s *Service) respondRequest(ctx context.Context, q db.Querier, actor reqctx.Actor, ws uuid.UUID, r RequestRow, created ...bool) (Request, error) {
 	ok, err := s.canReadRequest(ctx, actor, r.CustomerID)
 	if err != nil {
 		return Request{}, err
 	}
 	if !ok {
-		return Request{ID: r.ID, CustomerID: r.CustomerID, Source: r.Source, State: r.State, LinkedIssues: []LinkedIssue{}, CreatedAt: r.CreatedAt, Version: r.Version, minimal: true}, nil
+		return Request{ID: r.ID, CustomerID: r.CustomerID, Version: r.Version, minimal: true, minimalCustomer: len(created) > 0 && created[0]}, nil
 	}
 	li, err := s.store.LinkedIssues(ctx, q, s.vis, actor, ws, []uuid.UUID{r.ID})
 	return requestView(r, li[r.ID]), err

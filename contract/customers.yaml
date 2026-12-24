@@ -1727,7 +1727,7 @@ components:
       properties: {success: {type: "boolean"}, request: {"$ref": "#/components/schemas/Request"}, last_sync_id: {type: "integer"}}
     RequestWriteResult:
       type: "object"
-      description: "Body of a successful request write. For a caller who may read the request (the getCustomerRequest decision) it is the full request. Otherwise it carries exactly id, version, customer_id, source, state and created_at (the identity the writer already named plus the stamp) and no other field: body, title, contact_id, source_ref, needs_priority, linked_issues and created_by are absent, never null."
+      description: "Body of a successful request write. For a caller who may read the request (the getCustomerRequest decision) it is the full request. Otherwise it carries exactly id and version (createCustomerRequest also customer_id, which the creator named) and no other field: every other field is absent, never null."
       required: ["id", "version"]
       properties:
         id: {type: "string", format: "uuid"}
@@ -1776,7 +1776,8 @@ components:
         expected_version: {type: "integer"}
     LinkResult:
       type: "object"
-      required: ["success", "demand"]
+      description: "demand is present only for a caller whose customer_request.read plan is unrestricted (the counts aggregate every customer); otherwise only success."
+      required: ["success"]
       properties: {success: {type: "boolean"}, demand: {"$ref": "#/components/schemas/DemandCounters"}, last_sync_id: {type: "integer"}}
     DemandCounters:
       type: "object"

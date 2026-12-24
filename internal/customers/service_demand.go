@@ -103,7 +103,13 @@ func (s *Service) writeRetry(ctx context.Context, actor reqctx.Actor, fn func(ct
 	return err
 }
 
+// demandView is the response of link and unlink: the demand block is an AGGREGATE over every customer, so it needs the same unrestricted request-read plan as
+// GetIssueDemand; without it the response carries only success (what the writer named), and revenue additionally needs the unrestricted financial plan.
 func (s *Service) demandView(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws, issue uuid.UUID) (LinkResult, error) {
+	all, err := s.unrestricted(ctx, actor, AtomRequestRead)
+	if err != nil || !all {
+		return LinkResult{Success: true}, err
+	}
 	d, err := s.store.DemandOf(ctx, tx, ws, issue)
 	if err != nil {
 		return LinkResult{}, err

@@ -34,7 +34,7 @@ func (s *Service) UpdateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 			err = RequestNotFound()
 		}
 		if err == nil {
-			err = s.canEditRequest(ctx, actor, seen)
+			err = s.decideEdit(ctx, actor, seen)
 		}
 		if err != nil {
 			return err

@@ -51,30 +51,28 @@ type LinkedIssue struct {
 
 // Request is the contract Request: exactly these keys.
 type Request struct {
-	ID            uuid.UUID      `json:"id"`
-	CustomerID    uuid.UUID      `json:"customer_id"`
-	ContactID     *uuid.UUID     `json:"contact_id"`
-	Source        string         `json:"source"`
-	SourceRef     *string        `json:"source_ref"`
-	Title         *string        `json:"title"`
-	Body          NoteBody       `json:"body"`
-	State         string         `json:"state"`
-	NeedsPriority *int           `json:"needs_priority"`
-	LinkedIssues  []LinkedIssue  `json:"linked_issues"`
-	CreatedBy     map[string]any `json:"created_by"`
-	CreatedAt     time.Time      `json:"created_at"`
-	Version       int            `json:"version"`
-	minimal       bool           // a write response for an actor without customer_request.read: serialized as RequestWriteResult (no object keys)
+	ID              uuid.UUID      `json:"id"`
+	CustomerID      uuid.UUID      `json:"customer_id"`
+	ContactID       *uuid.UUID     `json:"contact_id"`
+	Source          string         `json:"source"`
+	SourceRef       *string        `json:"source_ref"`
+	Title           *string        `json:"title"`
+	Body            NoteBody       `json:"body"`
+	State           string         `json:"state"`
+	NeedsPriority   *int           `json:"needs_priority"`
+	LinkedIssues    []LinkedIssue  `json:"linked_issues"`
+	CreatedBy       map[string]any `json:"created_by"`
+	CreatedAt       time.Time      `json:"created_at"`
+	Version         int            `json:"version"`
+	minimalCustomer bool           // create only: the minimal view also names the customer
+	minimal         bool           // a write response for an actor without customer_request.read: serialized as RequestWriteResult (no object keys)
 }
 
-// requestMinimal is the contract RequestWriteResult for a writer who may not read: id and version always, the identity columns the writer already named, and nothing else.
+// requestMinimal is the contract RequestWriteResult for a writer who may not read: id and version, and customer_id only on create (the creator named it).
 type requestMinimal struct {
-	ID         uuid.UUID `json:"id"`
-	Version    int       `json:"version"`
-	CustomerID uuid.UUID `json:"customer_id"`
-	Source     string    `json:"source"`
-	State      string    `json:"state"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         uuid.UUID  `json:"id"`
+	Version    int        `json:"version"`
+	CustomerID *uuid.UUID `json:"customer_id,omitempty"`
 }
 
 type requestFull Request
@@ -82,7 +80,11 @@ type requestFull Request
 // MarshalJSON writes the full Request, or the minimal RequestWriteResult of a write response the actor may not read.
 func (r Request) MarshalJSON() ([]byte, error) {
 	if r.minimal {
-		return json.Marshal(requestMinimal{ID: r.ID, Version: r.Version, CustomerID: r.CustomerID, Source: r.Source, State: r.State, CreatedAt: r.CreatedAt})
+		m := requestMinimal{ID: r.ID, Version: r.Version}
+		if r.minimalCustomer {
+			m.CustomerID = &r.CustomerID
+		}
+		return json.Marshal(m)
 	}
 	return json.Marshal(requestFull(r))
 }
@@ -139,7 +141,7 @@ type DemandFin struct {
 // LinkResult is the contract LinkResult; Demand is a DemandBase or a DemandFin by the reader's grant.
 type LinkResult struct {
 	Success bool `json:"success"`
-	Demand  any  `json:"demand"`
+	Demand  any  `json:"demand,omitempty"` // absent for a caller without an unrestricted request-read plan
 }
 
 // TopNode is one ranked issue; Demand is DemandBase or DemandFin.

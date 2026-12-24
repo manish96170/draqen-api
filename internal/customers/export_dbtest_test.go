@@ -104,3 +104,12 @@ func (s *Service) PlanDebug(ctx context.Context, a reqctx.Actor) (out string) {
 	})
 	return out
 }
+
+// CanFinancialForTest is the per-row financial decision of the service (in a read transaction).
+func (s *Service) CanFinancialForTest(ctx context.Context, a reqctx.Actor, customer uuid.UUID) (ok bool) {
+	_ = s.db.Read(reqctx.WithActor(ctx, a), func(ctx context.Context, tx db.Querier) (err error) {
+		ok, err = s.canFinancialRead(ctx, a, customer)
+		return err
+	})
+	return ok
+}

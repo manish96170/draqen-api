@@ -60,7 +60,7 @@ func (s *Service) CreateRequest(ctx context.Context, actor reqctx.Actor, in Requ
 		if err != nil {
 			return err
 		}
-		if out, err = s.respondRequest(ctx, tx, actor, ws, r); err != nil {
+		if out, err = s.respondRequest(ctx, tx, actor, ws, r, true); err != nil {
 			return err
 		}
 		return emitAll(ctx, tx, evl)
