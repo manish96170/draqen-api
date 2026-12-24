@@ -36,7 +36,7 @@ ANALYZE customers; ANALYZE issues`)
 	}
 	took := time.Since(start)
 	t.Logf("job duration (10k customers, 300k issues, seeding excluded): %v; budget 60s", took)
-	if took > 180*time.Second {
+	if took > 60*time.Second {
 		t.Fatalf("%v", took)
 	}
 	if n := r.ownerInt(t, `SELECT count(*) FROM customers WHERE workspace_id = $1 AND health_computed_at IS NOT NULL`, r.ws); n < 10000 {

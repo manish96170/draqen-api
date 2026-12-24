@@ -76,26 +76,29 @@ func saveHealthConfig(ctx context.Context, q db.Querier, ws, id uuid.UUID, d hea
 	return gotID, v, err
 }
 
-// HealthRow is a locked customer of a batch with its previous state.
+// HealthRow is a locked customer of a page with its state AT LOCK TIME.
 type HealthRow struct {
-	ID       uuid.UUID
-	Slug     string
-	Version  int
-	OwnerID  *uuid.UUID
-	Score    *int
-	Band     *string
-	Revision int64
+	ID        uuid.UUID
+	Slug      string
+	Version   int
+	OwnerID   *uuid.UUID
+	Score     *int
+	Band      *string
+	Revision  int64
+	Scoreable bool
+	HasHealth bool
 }
 
-func lockHealthRows(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (rows []HealthRow, skipped []uuid.UUID, err error) {
-	rs, err := q.Query(ctx, sqlHealthLockRows, ws, ids)
+// lockPage is the ONLY row-lock statement of a page. skipped are the page ids that were not returned and still exist (locked by others).
+func lockPage(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (rows []HealthRow, skipped []uuid.UUID, err error) {
+	rs, err := q.Query(ctx, sqlHealthLockPage, ws, ids)
 	if err != nil {
 		return nil, nil, err
 	}
 	have := map[uuid.UUID]bool{}
 	for rs.Next() {
 		var r HealthRow
-		if err = rs.Scan(&r.ID, &r.Slug, &r.Version, &r.OwnerID, &r.Score, &r.Band, &r.Revision); err != nil {
+		if err = rs.Scan(&r.ID, &r.Slug, &r.Version, &r.OwnerID, &r.Score, &r.Band, &r.Revision, &r.Scoreable, &r.HasHealth); err != nil {
 			rs.Close()
 			return nil, nil, err
 		}
@@ -106,14 +109,17 @@ func lockHealthRows(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.
 	if err = rs.Err(); err != nil {
 		return nil, nil, err
 	}
-	live, err := uuidsOf(ctx, q, sqlHealthLive, ws, ids) // a later statement: rows that left the live set meanwhile are not "locked by others"
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, id := range live {
+	var missing []uuid.UUID
+	for _, id := range ids {
 		if !have[id] {
-			skipped = append(skipped, id)
+			missing = append(missing, id)
 		}
+	}
+	if len(missing) == 0 {
+		return rows, nil, nil
+	}
+	if skipped, err = uuidsOf(ctx, q, sqlHealthExisting, ws, missing); err != nil {
+		return nil, nil, err
 	}
 	return rows, skipped, nil
 }

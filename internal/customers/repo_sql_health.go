@@ -21,17 +21,15 @@ RETURNING id, version`
 	// the clear pass covers every customer that holds a health value, whatever its state
 	sqlHealthNextAll = `SELECT id FROM customers WHERE workspace_id = $1 AND id > $2 ORDER BY id LIMIT $3`
 
-	sqlHealthLockRows = `SELECT id, slug, version, owner_id, health_score, health_band, health_revision FROM customers
-WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active' ORDER BY id FOR UPDATE SKIP LOCKED`
-	sqlHealthLive = `SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active'`
-
-	sqlHealthLockAll = `SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE SKIP LOCKED`
-	// rows of the batch that cannot be scored any more (archived, merged away, deleted) lose a stale score; locked rows are skipped (the next run repairs them)
-	sqlHealthClearUnscoreable = `WITH l AS (SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND NOT (deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active')
-  AND (health_score IS NOT NULL OR health_band IS NOT NULL OR health_signals IS NOT NULL OR health_computed_at IS NOT NULL) ORDER BY id FOR UPDATE SKIP LOCKED)
-UPDATE customers c SET health_score = NULL, health_band = NULL, health_signals = NULL, health_computed_at = NULL FROM l WHERE c.workspace_id = $1 AND c.id = l.id`
-	sqlHealthClear = `UPDATE customers SET health_score = NULL, health_band = NULL, health_signals = NULL, health_computed_at = NULL
-WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND (health_score IS NOT NULL OR health_band IS NOT NULL OR health_signals IS NOT NULL OR health_computed_at IS NOT NULL)`
+	// THE row-lock statement of a page: its result is the authoritative state of the rows at lock time (READ COMMITTED returns the current committed version
+	// of a locked row). scoreable = RULE-30 (active, live, not merged away).
+	sqlHealthLockPage = `SELECT id, slug, version, owner_id, health_score, health_band, health_revision,
+  (deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active') AS scoreable,
+  (health_score IS NOT NULL OR health_band IS NOT NULL OR health_signals IS NOT NULL OR health_computed_at IS NOT NULL) AS has_health
+FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE SKIP LOCKED`
+	// ids that still exist (a physically deleted row is gone, not locked)
+	sqlHealthExisting = `SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[])`
+	sqlHealthClear    = `UPDATE customers SET health_score = NULL, health_band = NULL, health_signals = NULL, health_computed_at = NULL WHERE workspace_id = $1 AND id = ANY($2::uuid[])`
 
 	// visibility:exempt derived signal over all issues of the customers by design (like the counters)
 	sqlSigEscalations = `SELECT i.customer_id, count(*) FROM issues i JOIN issue_support p ON p.workspace_id = i.workspace_id AND p.issue_id = i.id

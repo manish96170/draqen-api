@@ -51,24 +51,19 @@ type healthRecord struct {
 	Crossed bool            `json:"crossed"`
 }
 
-func saveHealth(ctx context.Context, q db.Querier, ws uuid.UUID, recs []healthRecord, at time.Time) error {
+func saveHealth(ctx context.Context, q db.Querier, ws uuid.UUID, recs []healthRecord, at time.Time) (int, error) {
 	raw, err := json.Marshal(recs)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, err = q.Exec(ctx, sqlHealthSave, ws, string(raw), at)
-	return err
+	tag, err := q.Exec(ctx, sqlHealthSave, ws, string(raw), at)
+	return int(tag.RowsAffected()), err
 }
 
-func clearUnscoreable(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) error {
-	_, err := q.Exec(ctx, sqlHealthClearUnscoreable, ws, ids)
-	return err
-}
-
-// clearHealth nulls the four health_* columns of the locked ids.
-func clearHealth(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) error {
-	_, err := q.Exec(ctx, sqlHealthClear, ws, ids)
-	return err
+// clearHealth nulls the four health_* columns of the locked ids and returns how many rows were written.
+func clearHealth(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (int, error) {
+	tag, err := q.Exec(ctx, sqlHealthClear, ws, ids)
+	return int(tag.RowsAffected()), err
 }
 
 type storedHealth struct {

@@ -31,6 +31,8 @@ type HealthJob struct {
 	AfterConfigLock func()
 	// AfterApply is a test seam called after a batch applied its writes and before the commit; an error rolls the batch back (nil in production).
 	AfterApply func() error
+	// AfterPage is a test seam called inside a page transaction after the page ids were read and before the rows are locked (nil in production).
+	AfterPage func()
 }
 
 // Register adds the handler to a registry (lane A registers it at start-up).

@@ -18,6 +18,9 @@ func (j HealthJob) page(ctx context.Context, tx db.Tx, ws uuid.UUID, p HealthPay
 	if err != nil || len(ids) == 0 {
 		return ids, batchOut{}, err
 	}
+	if j.AfterPage != nil {
+		j.AfterPage()
+	}
 	o, err := j.batch(ctx, tx, ws, p, ids)
 	if o.stale {
 		return nil, o, err
@@ -44,51 +47,50 @@ func (j HealthJob) batch(ctx context.Context, tx db.Tx, ws uuid.UUID, p HealthPa
 		o.stale = true // an obsolete job, or health switched meanwhile: it writes nothing
 		return o, nil
 	}
-	if clearing {
-		return j.clear(ctx, tx, ws, ids)
-	}
-	o, err = j.compute(ctx, tx, ws, cfg.Config, ids)
+	o, err = j.process(ctx, tx, ws, cfg.Config, clearing, ids)
 	if err == nil && j.AfterApply != nil {
 		err = j.AfterApply()
 	}
 	return o, err
 }
 
-func (j HealthJob) clear(ctx context.Context, tx db.Tx, ws uuid.UUID, ids []uuid.UUID) (batchOut, error) {
+// process is the one-statement-lock protocol of a page: lockPage is the ONLY lock statement and its rows are the authoritative state at lock time (row
+// locks are held to commit, so no lifecycle change can follow). Held rows are classified: scoreable (and not clearing) rows are scored from signals read
+// AFTER the lock; every other row with a stored health value is cleared (no revision bump, no event). Ids that exist but were not returned are skipped and
+// stay in the result next to the applied rows. A restore AFTER the page committed is not revisited by this run: the next recompute scores it.
+func (j HealthJob) process(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg HealthConfig, clearing bool, ids []uuid.UUID) (batchOut, error) {
 	var o batchOut
-	held, err := uuidsOf(ctx, tx, sqlHealthLockAll, ws, ids)
-	if err != nil {
-		return o, err
-	}
-	have := map[uuid.UUID]bool{}
-	for _, id := range held {
-		have[id] = true
-	}
-	for _, id := range ids {
-		if !have[id] {
-			o.skipped = append(o.skipped, id)
-		}
-	}
-	if len(held) == 0 {
-		return o, nil
-	}
-	o.written = len(held)
-	return o, clearHealth(ctx, tx, ws, held)
-}
-
-func (j HealthJob) compute(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg HealthConfig, ids []uuid.UUID) (batchOut, error) {
-	var o batchOut
-	if err := clearUnscoreable(ctx, tx, ws, ids); err != nil {
-		return o, err
-	}
-	rows, skipped, err := lockHealthRows(ctx, tx, ws, ids)
+	rows, skipped, err := lockPage(ctx, tx, ws, ids)
 	if err != nil {
 		return o, err
 	}
 	o.skipped = skipped
-	if len(rows) == 0 {
+	var score []HealthRow
+	var clear []uuid.UUID
+	for _, r := range rows {
+		switch {
+		case r.Scoreable && !clearing:
+			score = append(score, r)
+		case r.HasHealth:
+			clear = append(clear, r.ID)
+		}
+	}
+	if len(clear) > 0 {
+		if o.written, err = clearHealth(ctx, tx, ws, clear); err != nil {
+			return o, err
+		}
+	}
+	if len(score) == 0 {
 		return o, nil
 	}
+	sc, err := j.compute(ctx, tx, ws, cfg, score)
+	o.written += sc.written
+	o.crossed = sc.crossed
+	return o, err
+}
+
+func (j HealthJob) compute(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg HealthConfig, rows []HealthRow) (batchOut, error) {
+	var o batchOut
 	held := make([]uuid.UUID, len(rows))
 	for i, r := range rows {
 		held[i] = r.ID
@@ -96,7 +98,7 @@ func (j HealthJob) compute(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg Heal
 	now := clock.From(ctx).Now().UTC()
 	window := time.Duration(cfg.WindowDays) * 24 * time.Hour
 	since := now.Add(-window)
-	sig, err := loadSignals(ctx, tx, ws, held, since, since.Add(window/2)) // a LATER statement than the locks: a fresh snapshot
+	sig, err := loadSignals(ctx, tx, ws, held, since, since.Add(window/2)) // after the lock: a fresh snapshot
 	if err != nil {
 		return o, err
 	}

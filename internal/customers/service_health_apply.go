@@ -47,10 +47,11 @@ func (j HealthJob) apply(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg Health
 		}
 		recs = append(recs, rec)
 	}
-	if err := saveHealth(ctx, tx, ws, recs, now); err != nil {
+	n, err := saveHealth(ctx, tx, ws, recs, now)
+	if err != nil {
 		return o, err
 	}
-	o.written, o.crossed = len(recs), len(cross)
+	o.written, o.crossed = n, len(cross)
 	for _, c := range cross {
 		cust := Customer{ID: c.row.ID, WorkspaceID: ws, Slug: c.row.Slug, Version: c.row.Version}
 		ev := EventHealthChanged(cust, c.row.Revision+1, c.score, c.prev, c.band, c.snapshot, cfg.WindowDays, nil, c.res.Missing)
