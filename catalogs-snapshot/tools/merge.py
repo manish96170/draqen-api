@@ -652,7 +652,8 @@ class Events:
                 continue
             if src.is_fix and len(h) >= 2 and h[1] == "emitter" and "trigger" not in " ".join(h):
                 cols = {"emitter": "emitter", "visibility": "visibility", "ordering": "ordering",
-                        "idempotency": "idempotency", "store": "store"}
+                        "idempotency": "idempotency", "store": "store",
+                        "other consumers": "consumers_other"}
                 for ln, cells in t.rows:
                     ids = entity_ids(cells[0])
                     vals = {}

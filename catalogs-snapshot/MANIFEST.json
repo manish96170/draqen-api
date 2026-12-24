@@ -1,10 +1,10 @@
 {
-  "docs_commit": "291ae00e22fd6c33371eebe9cf0512f89b89b4ab",
+  "docs_commit": "7dade8f0c9709a418fc62c3fb37ab74c1083d513",
   "source": "docs/catalogs of the private docs repository",
   "files": {
-    "MERGE-REPORT.md": "09ea4de2421cdb7628cd11f64f33f411fbb21b593d4e814053887fac705fe242",
+    "MERGE-REPORT.md": "d26831794662c14d2e7613600bd775d74bb878541b6abfb661f8ef57186cdad1",
     "README.md": "da73bcd6e0aa67f4017702b87414e9bfa134f573333eba6cab7860941391622c",
-    "addenda/00-merge-fixes-events.md": "352dd6f591385b740aec1abf32de5d1155a6f2c7bdc027740e3f1cd079e8b27c",
+    "addenda/00-merge-fixes-events.md": "2720df0c6e9a33e5f0efd720304c378e76a6ddd3d5528582c19800541ee2634c",
     "addenda/00-merge-fixes-permissions.md": "d96fd338c1d9620a1b30c24bd899df09e3d50cb853702a0a9088b02063de6e85",
     "addenda/01-events.md": "816f729f260c6b16122e1de6b57b40c1f825399918894e0fb20d329cc00f663d",
     "addenda/01-permissions.md": "609c1353cb427709e657a4fd175e94bb9887b622354fa244b1c3b73072980ef5",
@@ -74,11 +74,11 @@
     "addenda/Z6-events.md": "9af1ba665c9e92c3393cfca12936a285bc68c1f0992b9c801c1484c521cbc770",
     "addenda/Z6-permissions.md": "8192f0191a10c191e9f3d30a711653ca35639df92c00b406c47a5d7c7784cda3",
     "events.md": "da326974313ac86264033f40958ce8dfaecfb6d0c862979055b1dd4d362278ed",
-    "events.merged.md": "e03cbeb0b6fdd88b04b708c8836e11c8ecb60999dbc725536f0645b7a3927f55",
-    "events.merged.yaml": "1986d92c9e709421a6c153ffc2f57ab3af683b92bfc8b4509910827e664984ec",
+    "events.merged.md": "99bdcd4590acee559a48736eda71e68048b2ed68f9f8a18a77e843d2268b3a6a",
+    "events.merged.yaml": "ead6581f0e8d9ff06a8503fdfc77bc66b150025d1f7cd22d5f63626a2346cc04",
     "permissions.md": "c64ead73c552a012ad5563b81986473c658e3c6c7356e47b124e3eca1b7bb47e",
     "permissions.merged.md": "338b943fb4fcfafdb6eef194fcb0bf281a711ef088e0debb8465a92369917f5c",
     "permissions.merged.yaml": "e10ccf619faafb4ddaf0a7eb45e77cacb680232fe760e8795e1dc47fd24bda2f",
-    "tools/merge.py": "ba3bbdae03f21036902c09f7f6654abe34c8701aab3559b5cb075df5d1bd8408"
+    "tools/merge.py": "69c1c1b91fd085768f1e06cac1efc4c011587c9e3f18138c486b89a17ae330bf"
   }
 }

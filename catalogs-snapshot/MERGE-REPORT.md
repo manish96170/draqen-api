@@ -118,7 +118,7 @@ None.
 | `rule.enable` | grants (override) | permissions.md: `DL=C:o SL=C:o`; fix: `DL=- SL=-` |
 | `rule.publish` | grants (override) | permissions.md: `DL=C:o SL=C:o`; fix: `DL=- SL=-` |
 
-Event field overrides applied from `Event | Emitter | ...` tables of the fix files (41): `user_prefs.updated` (emitter=platform), `ai_suggestion.created` (emitter=platform), `ai_suggestion.accepted` (emitter=platform), `ai_suggestion.dismissed` (emitter=platform), `loop_run.started` (emitter=platform), `loop_run.completed` (emitter=platform), `loop_run.failed` (emitter=platform), `user.disabled` (emitter=identity), `auth_identity.linked` (emitter=identity), `auth_identity.unlinked` (emitter=identity), `domain_join_rule.created` (emitter=identity), `domain_join_rule.updated` (emitter=identity), `domain_join_rule.deleted` (emitter=identity), `organization.created` (emitter=identity), `organization.linked` (emitter=identity), `organization.unlinked` (emitter=identity), `instance_admin.granted` (emitter=identity), `instance_admin.revoked` (emitter=identity), `customer_fx_rates.updated` (emitter=desk), `customer_demand.recomputed` (emitter=desk), `queue_config.updated` (emitter=desk), `queue.round_robin_assigned` (emitter=desk), `csat_config.updated` (emitter=desk), `chat_interaction.received` (emitter=integrations), `chat_link.unfurled` (emitter=integrations), `bi_credential.created` (emitter=dashboards), `bi_credential.rotated` (emitter=dashboards), `bi_credential.revoked` (emitter=dashboards), `analytics.rebuild_requested` (emitter=dashboards), `security_level.preview_viewed` (emitter=issues, visibility=I), `sync_connector.reauth_required` (emitter=syncer, visibility=I), `release.created` (ordering=E), `release.updated` (ordering=E), `release.state_changed` (ordering=E), `release.released` (ordering=E), `release.issues_moved` (ordering=E), `release.notes_updated` (ordering=E), `release.notes_published` (ordering=E), `release.deleted` (ordering=E), `release.notes_unpublished` (ordering=E), `release.notes_announced` (ordering=E).
+Event field overrides applied from `Event | Emitter | ...` tables of the fix files (43): `user_prefs.updated` (emitter=platform), `ai_suggestion.created` (emitter=platform), `ai_suggestion.accepted` (emitter=platform), `ai_suggestion.dismissed` (emitter=platform), `loop_run.started` (emitter=platform), `loop_run.completed` (emitter=platform), `loop_run.failed` (emitter=platform), `user.disabled` (emitter=identity), `auth_identity.linked` (emitter=identity), `auth_identity.unlinked` (emitter=identity), `domain_join_rule.created` (emitter=identity), `domain_join_rule.updated` (emitter=identity), `domain_join_rule.deleted` (emitter=identity), `organization.created` (emitter=identity), `organization.linked` (emitter=identity), `organization.unlinked` (emitter=identity), `instance_admin.granted` (emitter=identity), `instance_admin.revoked` (emitter=identity), `customer_fx_rates.updated` (emitter=desk), `customer_demand.recomputed` (emitter=desk), `queue_config.updated` (emitter=desk), `queue.round_robin_assigned` (emitter=desk), `csat_config.updated` (emitter=desk), `chat_interaction.received` (emitter=integrations), `chat_link.unfurled` (emitter=integrations), `bi_credential.created` (emitter=dashboards), `bi_credential.rotated` (emitter=dashboards), `bi_credential.revoked` (emitter=dashboards), `analytics.rebuild_requested` (emitter=dashboards), `security_level.preview_viewed` (emitter=issues, visibility=I), `sync_connector.reauth_required` (emitter=syncer, visibility=I), `release.created` (ordering=E), `release.updated` (ordering=E), `release.state_changed` (ordering=E), `release.released` (ordering=E), `release.issues_moved` (ordering=E), `release.notes_updated` (ordering=E), `release.notes_published` (ordering=E), `release.deleted` (ordering=E), `release.notes_unpublished` (ordering=E), `release.notes_announced` (ordering=E), `member.joined` (consumers_other=CI RT billing (seat count)), `member.placeholder_claimed` (consumers_other=CI billing).
 
 Emitter inferred from other events of the same entity (not stated in the source row): 48 events.
 
@@ -240,7 +240,7 @@ Heuristic: backticked dotted names whose resource prefix and last segment are kn
 
 | Kind | Name | First locations |
 |---|---|---|
-| atom | `role.assign` | data-model/01-identity-access.md:1696 |
+| atom | `role.assign` | data-model/01-identity-access.md:1698 |
 
 Draft names skipped because the doc itself maps them with `old -> new` (206 distinct): `(workspace_id, base_role_id, member_type)`, `(ws, customer_id?)`, `(ws, user_id, approve bool, decided_by_id) -> void`, `30 s`, `DQ-12`, `INSERT ... ON CONFLICT DO NOTHING RETURNING`, `access.elevate.approve|revoke`, `access.explain.any`, `access.request.decide`, `access.request.review`, `access.review.*`, `access.tools`, `access.view_as`, `access_review.*`, `admin.user_prefs.reset_layout`, `agent_first_name_from_workspace`, `ai.byo_key`, `api_key.*`, `apikey.*`, `app_user.manage`, `applied`, `audit.enabled`, `audit.siem`, `auth.realms`, `auth.resolve_realm(iss, aud, hint)`, `auth_realm.*`, `authz.explain.any`, `automation`, `banned`, `bi.read`, `blocked_*`, `blueprint_apply`, `branding.manage`, `channel_route`, `closed`, `comments`, `config.draft_publish`, `config.restore`, `contains*`, `csat`, `customer.org.read`, `customer_merges.source_snapshot`, `customers`, `cycles`, `dashboard.report`, `dashboards.advanced`, `dashboards.widget.flow|sla|customer`, `decide_pending_member`, `defaults`, `degraded`, `doc.comment`, `doc.mention`, `docs`, `docs.collab`, `docs_collab`, `documents`, `domain.manage`, `dry_run`, `elevation.grant`, `elevation.revoke` ...
 
@@ -249,23 +249,23 @@ Decided names (from the `Cited name` tables of `00-merge-fixes-*`):
 | Name | Decision | Target or reason | Hits in scanned docs |
 |---|---|---|---|
 | `blueprint.version_created` | ignore | 03: dropped from first draft, no longer emitted. | data-model/03-workflow-fields-config.md:1727 |
-| `comment.read` | ignore | comment.read.external | data-model/01-identity-access.md:1529 |
+| `comment.read` | ignore | comment.read.external | data-model/01-identity-access.md:1531 |
 | `config.draft.edit` | ignore | 03 section 9: removed, domain edit atoms apply to drafts. | data-model/03-workflow-fields-config.md:1732 |
 | `config_draft.created` | ignore | 03: drafts emit nothing. | data-model/03-workflow-fields-config.md:1727 |
 | `config_draft.updated` | ignore | 03: drafts emit nothing. | data-model/03-workflow-fields-config.md:1727 |
-| `customer.members.manage` | alias | customer.org.member.manage | data-model/01-identity-access.md:1991 |
+| `customer.members.manage` | alias | customer.org.member.manage | data-model/01-identity-access.md:1993 |
 | `cycle.ended` | alias | cycle.cooldown_started | data-model/04-planning-views-content.md:829 |
 | `document.moved` | ignore | document.moved | data-model/04-planning-views-content.md:2246 |
-| `field.edit` | alias | field.<key>.edit | data-model/01-identity-access.md:1879, data-model/06-automation-integrations-platform.md:3031 |
-| `field.read` | alias | field.<key>.view | data-model/01-identity-access.md:1879, data-model/06-automation-integrations-platform.md:3031 |
+| `field.edit` | alias | field.<key>.edit | data-model/01-identity-access.md:1881, data-model/06-automation-integrations-platform.md:3031 |
+| `field.read` | alias | field.<key>.view | data-model/01-identity-access.md:1881, data-model/06-automation-integrations-platform.md:3031 |
 | `field_config.recomputed` | ignore | 03: dropped from first draft, no longer emitted. | data-model/03-workflow-fields-config.md:1727 |
 | `field_config.reset` | ignore | 03: dropped from first draft, no longer emitted. | data-model/03-workflow-fields-config.md:1727 |
-| `instance.config.manage` | alias | instance.settings.manage | data-model/01-identity-access.md:1377, data-model/01-identity-access.md:1879 |
+| `instance.config.manage` | alias | instance.settings.manage | data-model/01-identity-access.md:1379, data-model/01-identity-access.md:1881 |
 | `issue.comment.internal.read` | alias | comment.read.internal | data-model/00-conventions.md:42, data-model/06-automation-integrations-platform.md:1778 |
-| `issue.removed` | ignore | issue.share_added | data-model/01-identity-access.md:1893 |
+| `issue.removed` | ignore | issue.share_added | data-model/01-identity-access.md:1895 |
 | `issue.share` | alias | issue.share.guest | data-model/99-reconciliation.md:53 |
-| `issue.share.manage` | ignore | issue.share.manage | data-model/01-identity-access.md:1893 |
-| `issue_sla.started` | alias | issue_sla.set | data-model/05-service-desk.md:750, data-model/05-service-desk.md:1449 |
+| `issue.share.manage` | ignore | issue.share.manage | data-model/01-identity-access.md:1895 |
+| `issue_sla.started` | alias | issue_sla.set | data-model/05-service-desk.md:750, data-model/05-service-desk.md:1450 |
 | `member.type_changed` | ignore | member_type | data-model/06-automation-integrations-platform.md:2364, data-model/06-automation-integrations-platform.md:2946 |
 | `release.published` | ignore | release_notes | data-model/06-automation-integrations-platform.md:3053 |
 | `rule.archived` | ignore | rules | data-model/06-automation-integrations-platform.md:163, data-model/06-automation-integrations-platform.md:3565 |
@@ -274,11 +274,11 @@ Decided names (from the `Cited name` tables of `00-merge-fixes-*`):
 | `sla.manage` | ignore | sla.manage | data-model/05-service-desk.md:575, data-model/99-reconciliation.md:50 |
 | `status_deletion.completed` | alias | status.deleted | data-model/03-workflow-fields-config.md:1727 |
 | `status_deletion.started` | alias | status.deleted | data-model/03-workflow-fields-config.md:1727 |
-| `team.inherit.access` | ignore | Team setting key (03 registry), not an atom. | data-model/01-identity-access.md:767, data-model/01-identity-access.md:767 |
-| `user.created` | ignore | user.created | data-model/01-identity-access.md:295 |
-| `user.updated` | ignore | user.created | data-model/01-identity-access.md:295 |
+| `team.inherit.access` | ignore | Team setting key (03 registry), not an atom. | data-model/01-identity-access.md:769, data-model/01-identity-access.md:769 |
+| `user.created` | ignore | user.created | data-model/01-identity-access.md:297 |
+| `user.updated` | ignore | user.created | data-model/01-identity-access.md:297 |
 | `workflow.published` | alias | config_version.published | data-model/03-workflow-fields-config.md:304, data-model/03-workflow-fields-config.md:1727 |
-| `workflow.transition.use` | alias | workflow.transition.<from>.<to> | data-model/01-identity-access.md:1879, data-model/06-automation-integrations-platform.md:3031 |
+| `workflow.transition.use` | alias | workflow.transition.<from>.<to> | data-model/01-identity-access.md:1881, data-model/06-automation-integrations-platform.md:3031 |
 
 ## 7. Addendum atoms and default grants for the 12 roles
 
