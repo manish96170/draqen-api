@@ -19,9 +19,9 @@ func newEMF(l Level) (Metrics, *bytes.Buffer) {
 
 func TestEMFGolden(t *testing.T) {
 	m, b := newEMF(Standard)
-	m.Timing(context.Background(), "latency_ms", 1500*time.Microsecond, Dim{"tier", "pro"}, Dim{"ring", "a"}, Dim{"workspace_id", wsID.String()})
-	want := `{"_aws":{"CloudWatchMetrics":[{"Dimensions":[["ring","tier"]],"Metrics":[{"Name":"latency_ms","Unit":"Milliseconds"}],"Namespace":"Draqen"}],` +
-		`"Timestamp":1767323045006},"latency_ms":1.5,"ring":"a","tier":"pro","workspace_id":"11111111-1111-4111-8111-111111111111"}` + "\n"
+	m.Timing(context.Background(), "http_p95_ms", 1500*time.Microsecond, Dim{"route", "/v1/x"}, Dim{"ring", "a"}, Dim{"workspace_id", wsID.String()})
+	want := `{"_aws":{"CloudWatchMetrics":[{"Dimensions":[["route"]],"Metrics":[{"Name":"http_p95_ms","Unit":"Milliseconds"}],"Namespace":"Draqen"}],` +
+		`"Timestamp":1767323045006},"http_p95_ms":1.5,"route":"/v1/x","workspace_id":"11111111-1111-4111-8111-111111111111"}` + "\n"
 	if b.String() != want {
 		t.Fatalf("got  %s\nwant %s", b.String(), want)
 	}
@@ -29,7 +29,7 @@ func TestEMFGolden(t *testing.T) {
 
 func TestEMFStructureValid(t *testing.T) {
 	m, b := newEMF(Full)
-	m.Count(context.Background(), "requests", 3, Dim{"route", "/v1/x"}, Dim{"route", "/v1/y"}, Dim{"empty", ""}, Dim{"_aws", "evil"}, Dim{"requests", "x"}, Dim{"user_id", "u"})
+	m.Count(context.Background(), "http_5xx_rate", 3, Dim{"route", "/v1/x"}, Dim{"route", "/v1/y"}, Dim{"empty", ""}, Dim{"_aws", "evil"}, Dim{"http_5xx_rate", "x"}, Dim{"user_id", "u"})
 	var rec map[string]any
 	if err := json.Unmarshal(b.Bytes(), &rec); err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestEMFStructureValid(t *testing.T) {
 			t.Errorf("dimension %v has no value property", d)
 		}
 	}
-	if rec["route"] != "/v1/y" || rec["empty"] != nil || rec["requests"] != float64(3) || rec["user_id"] != "u" {
+	if rec["route"] != "/v1/y" || rec["empty"] != nil || rec["http_5xx_rate"] != float64(3) || rec["user_id"] != "u" {
 		t.Fatalf("record: %v", rec)
 	}
 }

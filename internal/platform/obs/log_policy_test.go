@@ -103,7 +103,7 @@ func TestMinimalKeepsInfoAndErrors(t *testing.T) {
 
 func TestEMFBypassesAndSpanNames(t *testing.T) {
 	m, b := newEMF(Full)
-	m.Count(context.Background(), "x", 1, Dim{"API_KEY", canary}, Dim{"Tenant-ID", "t1"}, Dim{"WorkspaceId", "w"}, Dim{"route", "/a/42/9f"},
+	m.Count(context.Background(), "http_5xx_rate", 1, Dim{"API_KEY", canary}, Dim{"Tenant-ID", "t1"}, Dim{"WorkspaceId", "w"}, Dim{"route", "/a/42/9f"},
 		Dim{"title", canary}, Dim{"free", canary})
 	m.Count(context.Background(), "token_"+canary, 1)
 	if strings.Contains(b.String(), canary) || strings.Contains(b.String(), `"Dimensions":[["route"]]`) == false {
