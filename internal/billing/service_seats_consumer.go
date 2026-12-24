@@ -18,6 +18,10 @@ const (
 )
 
 // seatCauses are the member events this consumer handles: exactly the ones the catalogue routes to events-config (marker CI).
+// member.placeholder_claimed carries only {placeholder_user_id, user_id} (no member_type) and the claim also emits member.joined with
+// source=placeholder_claimed, which carries the type. The claimed event is therefore acknowledged without a ledger row: writing one would
+// record member_type ” (no port returns a member's type) or a second delta for one seat. The joined event moves the ledger and the daily
+// snapshot stays the ground truth.
 // member.type_changed is not in the catalogue (the addenda say "ignore", member_type is immutable) and is never delivered here.
 var seatCauses = map[string]string{
 	"member.joined":              "joined",
@@ -63,6 +67,15 @@ type seatPayload struct {
 func (c *SeatConsumer) Handle(ctx context.Context, env events.Envelope) error {
 	cause, ok := seatCauses[env.Type]
 	if !ok {
+		return nil
+	}
+	if cause == "claimed" {
+		var c struct {
+			UserID uuid.UUID `json:"user_id"`
+		}
+		if err := json.Unmarshal(env.Payload, &c); err != nil || c.UserID == uuid.Nil {
+			return fmt.Errorf("%w: %w: %s", events.ErrPermanent, ErrSeatPayload, env.Type)
+		}
 		return nil
 	}
 	var p seatPayload
