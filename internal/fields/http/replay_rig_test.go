@@ -54,7 +54,7 @@ type replayRig struct {
 }
 
 var writeOps = map[string]bool{"createField": true, "updateField": true, "putFieldOptions": true, "archiveField": true, "restoreField": true,
-	"putFieldConfigCells": true, "restoreFieldConfigVersion": true}
+	"putFieldConfigCells": true, "publishFieldConfigDraft": true, "restoreFieldConfigVersion": true}
 
 func newReplayRig(t *testing.T) *replayRig {
 	t.Helper()
