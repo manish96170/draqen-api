@@ -38,7 +38,15 @@ func TestBootAgainstGeneratedRoutes(t *testing.T) {
 	for _, m := range gen.Meta {
 		claim[m.OperationID], reveal[m.OperationID] = m.IdempotentClaimOnly, m.RevealOnce
 	}
-	idem := &router.IdempotencyConfig{Store: &testkit.Idempotency{}, Options: router.IdempotencyOptions{
+	// Every idempotent route that is neither claim-only nor reveal-once is a stored-body route of some module (fields writes): the boot check
+	// needs its mode, so the test declares the mode the module would declare.
+	stored := map[string]router.IdemRoute{}
+	for _, rt := range gen.Routes {
+		if rt.Idempotent && !claim[rt.OperationID] && !reveal[rt.OperationID] {
+			stored[rt.OperationID] = router.IdemRoute{Mode: router.IdemStoreBody, Authorize: func(context.Context, *router.Request) error { return nil }}
+		}
+	}
+	idem := &router.IdempotencyConfig{Store: &testkit.Idempotency{}, Options: router.IdempotencyOptions{Routes: stored,
 		RevealOnce: func(op string) bool { return reveal[op] }, ClaimOnly: func(op string) bool { return claim[op] }}}
 	reg, err := router.NewRegistry(gen.Routes, router.Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Idempotency: idem})
 	if err != nil {

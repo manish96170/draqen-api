@@ -7,77 +7,6 @@ info: {title: Draqen fields API (F06), version: 1.0.0}
 servers: [{url: /v1}]
 tags: [{name: fields}, {name: field-configs}, {name: field-jobs}, {name: field-resolution}, {name: role-defaults}]
 paths:
-  /fields:
-    post:
-      tags: [fields]
-      operationId: createField
-      x-permissions: [field.definition.manage, role_field.manage]
-      x-permissions-mode: all
-      x-entitlement: custom_fields
-      x-cost: { base: 5 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FieldInput'}}}}
-      responses:
-        '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /fields/{id}:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    patch:
-      tags: [fields]
-      operationId: updateField
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FieldPatch'}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /fields/{id}/options:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    put:
-      tags: [fields]
-      operationId: putFieldOptions
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 10 }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [expected_version, options]
-              properties:
-                expected_version: {type: integer}
-                options: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OptionInput'}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /fields/{id}/archive:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    post:
-      tags: [fields]
-      operationId: archiveField
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /fields/{id}/restore:
-    parameters: [{$ref: '#/components/parameters/FieldId'}]
-    post:
-      tags: [fields]
-      operationId: restoreField
-      x-permissions: [field.definition.manage]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
   /fields/{id}/convert-preview:
     parameters: [{$ref: '#/components/parameters/FieldId'}]
     post:
@@ -162,21 +91,6 @@ paths:
       x-cost: { base: 5 }
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
-  /field-configs:
-    put:
-      tags: [field-configs]
-      operationId: putFieldConfigCells
-      description: Edits cells of the open draft at one scope. Below the draft_publish plan the draft is published in the same transaction.
-      x-permissions: [field.config.edit]
-      x-entitlement: null
-      x-cost: { base: 10 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CellsPatch'}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/MatrixDraftResult'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /field-configs/publish:
     post:
       tags: [field-configs]
@@ -204,26 +118,6 @@ paths:
         '202': {description: Backfill jobs running; publish continues automatically, content: {application/json: {schema: {type: object, required: [status, job_ids], properties: {status: {type: string, enum: [waiting_backfill]}, job_ids: {type: array, items: {type: string, format: uuid}}}}}}}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /field-configs/draft:
-    delete:
-      tags: [field-configs]
-      operationId: discardFieldConfigDraft
-      x-permissions: [field.config.edit]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '204': {description: Discarded}
-  /field-configs/versions/{number}/restore:
-    parameters: [{name: number, in: path, required: true, schema: {type: integer, minimum: 1}}]
-    post:
-      tags: [field-configs]
-      operationId: restoreFieldConfigVersion
-      x-permissions: [config.version.restore, field.config.publish]
-      x-permissions-mode: all
-      x-entitlement: draft_publish
-      x-cost: { base: 50 }
-      responses:
-        '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: '#/components/schemas/MatrixDraftResult'}}}}
   /field-configs/role-access:
     get:
       tags: [field-configs]

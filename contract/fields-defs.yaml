@@ -1,6 +1,6 @@
 # Owner feature: F06 (F06-12). The field definition operations of F06 section 4.5 that have a production happy path, split out of fields.yaml because that
 # fragment is marked x-draqen-stability: designed as a whole and the routes generator reads the marker per file. Schemas and the other operations stay in
-# fields.yaml (referenced as fields.yaml#/components/...). Only the three reads are mounted. Every write (createField, updateField, putFieldOptions, archiveField, restoreField) stays in fields.yaml, designed, until Idempotency-Key replay (IdemStoreBody, lane A) is wired for field writes.
+# fields.yaml (referenced as fields.yaml#/components/...). The five writes are mounted with stored-body Idempotency-Key replay.
 # Merge module name is the file name; x-module: fields keeps the generated routes in module fields.
 openapi: 3.1.0
 info: {title: Draqen field definitions (F06), version: 1.0.0}
@@ -26,6 +26,23 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldPage'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
         '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+    post:
+      tags: [fields]
+      operationId: createField
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.definition.manage, role_field.manage]
+      x-permissions-mode: all
+      x-entitlement: custom_fields
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {example: {key: env, type: text, name_i18n: {en: Env}}, schema: {$ref: 'fields.yaml#/components/schemas/FieldInput'}}}}
+      responses:
+        '201': {description: Created, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
+        '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /fields/{id}:
     get:
       tags: [fields]
@@ -41,6 +58,21 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
         '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+    patch:
+      tags: [fields]
+      operationId: updateField
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}, {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {example: {expected_version: 1, name_i18n: {en: Env}}, schema: {$ref: 'fields.yaml#/components/schemas/FieldPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /fields/{id}/usage:
     get:
       tags: [fields]
@@ -56,3 +88,58 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldUsage'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
         '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+  /fields/{id}/options:
+    parameters: [{name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}]
+    put:
+      tags: [fields]
+      operationId: putFieldOptions
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {expected_version: 1, options: []}
+            schema:
+              type: object
+              required: [expected_version, options]
+              properties:
+                expected_version: {type: integer}
+                options: {type: array, maxItems: 200, items: {$ref: 'fields.yaml#/components/schemas/OptionInput'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/archive:
+    parameters: [{name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}]
+    post:
+      tags: [fields]
+      operationId: archiveField
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/restore:
+    parameters: [{name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}]
+    post:
+      tags: [fields]
+      operationId: restoreField
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}

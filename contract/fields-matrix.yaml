@@ -1,7 +1,6 @@
 # Owner feature: F06 (F06-13). The field config operations of F06 section 4.5 that have a production happy path and need no Idempotency-Key, split out of fields.yaml
 # because that fragment is marked x-draqen-stability: designed as a whole. Schemas and the other operations stay in fields.yaml (referenced as fields.yaml#/components/...).
-# Only getFieldConfigMatrix, validateFieldConfigDraft and listFieldConfigVersions are mounted (reads and a dry validation). putFieldConfigCells and publishFieldConfigDraft are
-# idempotent writes, and every draft write needs the config engine with the domain "fields", which boot does not pass yet: they stay in fields.yaml, designed.
+# All operations of this fragment are mounted (publishFieldConfigDraft stays in fields.yaml, designed). The idempotent writes replay a stored body; every draft write needs the config domain "fields", which the module declares.
 # listFieldConfigVersions answers 503 until the deployment sets CURSOR_KEY_REF.
 openapi: 3.1.0
 info: {title: Draqen field configuration (F06), version: 1.0.0}
@@ -26,6 +25,22 @@ paths:
         - {name: q, in: query, schema: {type: string, maxLength: 100}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/Matrix'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+    put:
+      tags: [field-configs]
+      operationId: putFieldConfigCells
+      x-auth: bearer
+      x-module: fields
+      description: Edits cells of the open draft at one scope. Below the draft_publish plan the draft is published in the same transaction.
+      x-permissions: [field.config.edit]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: true, content: {application/json: {example: {expected_draft_version: 0, scope: {scope: workspace}, cells: [{field: 'builtin:description', set: {is_visible: false}}]}, schema: {$ref: 'fields.yaml#/components/schemas/CellsPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/MatrixDraftResult'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /field-configs/validate:
     post:
@@ -53,3 +68,29 @@ paths:
         - {$ref: 'common.yaml#/components/parameters/After'}
       responses:
         '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes, page_info], properties: {nodes: {type: array, items: {type: object}}, page_info: {$ref: 'common.yaml#/components/schemas/PageInfo'}}}}}}
+  /field-configs/draft:
+    delete:
+      tags: [field-configs]
+      operationId: discardFieldConfigDraft
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.config.edit]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '204': {description: Discarded}
+  /field-configs/versions/{number}/restore:
+    parameters: [{name: number, in: path, required: true, example: 1, schema: {type: integer, minimum: 1}}]
+    post:
+      tags: [field-configs]
+      operationId: restoreFieldConfigVersion
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [config.version.restore, field.config.publish]
+      x-permissions-mode: all
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      responses:
+        '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/MatrixDraftResult'}}}}
