@@ -55,6 +55,7 @@ func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
 		size = HealthBatchSize
 	}
 	var locked []uuid.UUID
+	var err error
 	w, x := 0, 0
 	defer func() {
 		if j.Report != nil {
@@ -77,33 +78,19 @@ func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
 		if p.CustomerID == uuid.Nil {
 			return ErrBadHealth
 		}
-		o, err := step([]uuid.UUID{p.CustomerID})
+		var o batchOut
+		o, err = step([]uuid.UUID{p.CustomerID})
 		locked = o.skipped
 		if err != nil || o.stale {
 			return err
 		}
 	} else {
-		for after := uuid.Nil; ; {
-			var ids []uuid.UUID
-			var o batchOut
-			err := j.DB.WithTx(ctx, db.TxOptions{Workspace: run.Workspace}, func(ctx context.Context, tx db.Tx) (err error) {
-				if ids, o, err = j.page(ctx, tx, run.Workspace, p, after, size); err != nil {
-					return err
-				}
-				return nil
-			})
-			if err != nil {
-				return err
-			}
-			w, x = w+o.written, x+o.crossed
-			if o.stale {
-				return nil
-			}
-			if len(ids) == 0 {
-				break
-			}
-			locked = append(locked, o.skipped...)
-			after = ids[len(ids)-1]
+		var stale bool
+		var o batchOut
+		locked, o, stale, err = j.pages(ctx, run.Workspace, p, size)
+		w, x = w+o.written, x+o.crossed
+		if err != nil || stale {
+			return err
 		}
 	}
 	return j.retry(ctx, run, step, locked, size)
@@ -129,4 +116,29 @@ func (j HealthJob) retry(ctx context.Context, run jobs.Run, step func([]uuid.UUI
 		return fmt.Errorf("%w (%d customers)", ErrHealthRetryLater, len(locked))
 	}
 	return nil
+}
+
+// pages walks the workspace in keyset batches, one transaction each; it returns the ids that were locked, the totals of the COMMITTED batches, and whether
+// a batch found the job obsolete. A failed batch contributes nothing.
+func (j HealthJob) pages(ctx context.Context, ws uuid.UUID, p HealthPayload, size int) (locked []uuid.UUID, total batchOut, stale bool, err error) {
+	for after := uuid.Nil; ; {
+		var ids []uuid.UUID
+		var o batchOut
+		err = j.DB.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) (err error) {
+			ids, o, err = j.page(ctx, tx, ws, p, after, size)
+			return err
+		})
+		if err != nil {
+			return nil, total, false, err
+		}
+		total.written, total.crossed = total.written+o.written, total.crossed+o.crossed
+		if o.stale {
+			return nil, total, true, nil
+		}
+		if len(ids) == 0 {
+			return locked, total, false, nil
+		}
+		locked = append(locked, o.skipped...)
+		after = ids[len(ids)-1]
+	}
 }
