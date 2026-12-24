@@ -2,6 +2,7 @@ package customers
 
 import (
 	"encoding/json"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -69,9 +70,9 @@ func EventHealthConfigUpdated(id uuid.UUID, version int, cfg HealthConfigSnap, c
 	return e
 }
 
-// EventFXRatesUpdated is customer_fx_rates.updated (IK `fx:{workspace_id}:{fx_version}`). The rate values are never in the payload. updated_from carries the PREVIOUS base and fx_version.
-func EventFXRatesUpdated(ws uuid.UUID, base, asOf string, currencyCount int, fxVersion string, missingForCustomers int, previousBase, previousFXVersion string) events.Event {
-	e := internalEvent(evFXRatesUpdated, events.EntityRef{Type: "workspace", ID: ws}, uuid.Nil, "fx:"+ws.String()+":"+fxVersion, map[string]any{
+// EventFXRatesUpdated is customer_fx_rates.updated (IK `fx:{workspace_id}:{settings_version}`: the monotonic version of the settings write, because the content hash fx_version repeats on A, B, A). The rate values are never in the payload. updated_from carries the PREVIOUS base and fx_version.
+func EventFXRatesUpdated(ws uuid.UUID, settingsVersion int, base, asOf string, currencyCount int, fxVersion string, missingForCustomers int, previousBase, previousFXVersion string) events.Event {
+	e := internalEvent(evFXRatesUpdated, events.EntityRef{Type: "workspace", ID: ws}, uuid.Nil, "fx:"+ws.String()+":"+strconv.Itoa(settingsVersion), map[string]any{
 		"base": base, "as_of": asOf, "currency_count": currencyCount, "fx_version": fxVersion, "missing_for_customers": missingForCustomers})
 	e.UpdatedFrom = map[string]any{"base": previousBase, "fx_version": previousFXVersion}
 	return withAudit(e, "log", catConf, nil)

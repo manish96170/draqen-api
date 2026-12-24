@@ -74,7 +74,7 @@ func (PgStore) SlugsTaken(ctx context.Context, q db.Querier, ws uuid.UUID, cands
 func (PgStore) Insert(ctx context.Context, q db.Querier, c Customer) (Customer, bool, error) {
 	js, text := descArgs(c.Description)
 	out, err := scanRow(q.QueryRow(ctx, sqlInsert, c.ID, c.WorkspaceID, c.Name, c.Slug, c.Status, c.TierID, c.OrganizationID, c.OwnerID, js, text,
-		c.WebsiteURL, c.ContractPlan, c.ContractStart, c.ContractEnd, c.ARRCents, c.Currency, c.ARRBaseCents))
+		c.WebsiteURL, c.ContractPlan, c.ContractStart, c.ContractEnd, c.ARRCents, c.Currency, c.ARRBaseCents, c.ARRBaseFX))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Customer{}, false, nil
 	}

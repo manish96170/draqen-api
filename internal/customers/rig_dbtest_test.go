@@ -79,6 +79,18 @@ func catalogue(typ string) (events.CatEvent, bool) {
 // REAL authorizer and the REAL visibility composer over the personas of the loader.
 func newRig(t *testing.T, tag string, personas map[string][]authz.Cell) *rig {
 	t.Helper()
+	return newRigOpts(t, tag, personas, nil)
+}
+
+// newRigOpts is newRig with a hook on the service options (the FX port and the job enqueue seam of F14-U-10).
+func newRigOpts(t *testing.T, tag string, personas map[string][]authz.Cell, mut func(*customers.Options)) *rig {
+	t.Helper()
+	return newRigStore(t, tag, personas, mut, customers.PgStore{})
+}
+
+// newRigStore is newRigOpts over a wrapped Store (a failure injected after a real write).
+func newRigStore(t *testing.T, tag string, personas map[string][]authz.Cell, mut func(*customers.Options), st customers.Store) *rig {
+	t.Helper()
 	tdb := testkit.NewDB(t)
 	h, err := db.Open(bg, db.Config{Mode: db.ModePG, Profile: db.ProfileTest, AppDSN: tdb.DSN(), PoolMax: 12, ConnectTimeout: 5 * time.Second}, clock.System())
 	if err != nil {
@@ -101,7 +113,11 @@ func newRig(t *testing.T, tag string, personas map[string][]authz.Cell) *rig {
 		return uuid.NewSHA1(uuid.NameSpaceOID, append([]byte("f14u04/id/"+t.Name()), b[:]...))
 	}
 	ent := &limitEnt{Entitlements: testkit.Entitlements{Keys: map[string]bool{"customers": true}}, max: &r.limit}
-	if r.svc, err = customers.New(h, az, vis, ent, customers.PgStore{}, next, customers.Options{Ring: r.ring}); err != nil {
+	opt := customers.Options{Ring: r.ring}
+	if mut != nil {
+		mut(&opt)
+	}
+	if r.svc, err = customers.New(h, az, vis, ent, st, next, opt); err != nil {
 		t.Fatal(err)
 	}
 	tdb.OwnerExec(t, strings.NewReplacer(":WS:", ws.String(), ":T1:", uid("t1/"+tag).String(), ":T2:", uid("t2/"+tag).String()).Replace(seedTmpl))

@@ -37,7 +37,7 @@ func TestCustomerVisibilityEventPassesEmitValidation(t *testing.T) {
 }
 
 func TestFXRatesUpdatedFromCarriesThePreviousBase(t *testing.T) {
-	ev := EventFXRatesUpdated(uuid.New(), "USD", "2026-11-01", 3, "fx2", 0, "EUR", "fx1")
+	ev := EventFXRatesUpdated(uuid.New(), 3, "USD", "2026-11-01", 3, "fx2", 0, "EUR", "fx1")
 	if ev.UpdatedFrom["base"] != "EUR" || ev.UpdatedFrom["fx_version"] != "fx1" || ev.Payload.(map[string]any)["base"] != "USD" {
 		t.Fatalf("updated_from %v payload %v", ev.UpdatedFrom, ev.Payload)
 	}

@@ -22,8 +22,8 @@ const (
 )
 
 const sqlInsert = `INSERT INTO customers AS c (id, workspace_id, name, slug, status, tier_id, organization_id, owner_id, description_json, description_text,
-  website_url, contract_plan, contract_start, contract_end, arr_cents, currency, arr_base_cents)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::date, $14::date, $15, $16, $17)
+  website_url, contract_plan, contract_start, contract_end, arr_cents, currency, arr_base_cents, arr_base_fx_version)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13::date, $14::date, $15, $16, $17, $18)
 ON CONFLICT DO NOTHING RETURNING ` + cols
 
 const sqlUpdate = `UPDATE customers AS c SET name = $3, slug = $4, status = $5, tier_id = $6, owner_id = $7, description_json = $8::jsonb, description_text = $9,

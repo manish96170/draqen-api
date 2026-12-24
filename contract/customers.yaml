@@ -867,6 +867,7 @@ paths:
       operationId: putFxRates
       tags: ["customers"]
       x-permissions: ["customer.tier.manage"]
+      description: "Needs customer.tier.manage only. The table in the response body and in the current of a 409 is returned only to a caller who also holds customer.read (as getFxRates); without it exactly these fields are withheld: rates (empty object), as_of (absent) and missing_currencies (empty array); base, fx_version, stale and expected_version are still returned."
       x-entitlement: "customers"
       x-audit: "log"
       x-cost: {base: 1}
@@ -1848,8 +1849,8 @@ components:
           type: "object"
           additionalProperties: {type: "number", exclusiveMinimum: 0}
           maxProperties: 170
-          description: "units of that currency per 1 unit of base"
-        as_of: {type: "string", format: "date"}
+          description: "units of that currency per 1 unit of base. Each rate is a plain positive decimal: no exponent notation (1e-2 is refused, write 0.01), at most 12 integer digits and at most 8 decimals; a violation is a 422 on rates.<currency> (code invalid_rate) stating this rule. The base is not a key of rates."
+        as_of: {type: "string", format: "date", description: "the date of the rates; absent (never null) in the response while no table was saved; defaults to today on write"}
         fx_version: {type: "string", readOnly: true, maxLength: 255}
         stale: {type: "boolean", readOnly: true, description: "as_of older than 90 days"}
         missing_currencies:
@@ -1858,7 +1859,8 @@ components:
           items: {type: "string", maxLength: 255}
           description: "customer currencies with no rate"
           maxItems: 100
-        expected_version: {type: "integer"}
+        expected_version: {type: "integer", description: "version of the stored table (0 before the first save); a stale value on PUT is a 409 with the current table"}
+        confirm_rebase: {type: "boolean", default: false, writeOnly: true, description: "required (true) on PUT when base differs from the stored base: every ARR is rebased; else 422 rebase_confirmation_required"}
     DisplaySettings:
       type: "object"
       properties:
