@@ -205,6 +205,7 @@ customers	health_score	smallint	null
 customers	health_band	text	null		
 customers	health_signals	jsonb	null		
 customers	health_computed_at	timestamp with time zone	null		
+customers	health_revision	bigint	not null	0	
 customers	open_issue_count	integer	not null	0	
 customers	breached_open_count	integer	not null	0	
 customers	last_activity_at	timestamp with time zone	null		
