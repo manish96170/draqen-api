@@ -15,6 +15,11 @@ import (
 //	   the rebase of table B)
 //	0b. the health config lock (customers.health:<ws>, F14-U-11): EXCLUSIVE for a health config save (PutHealthConfig), SHARED for every batch of the health job until commit (a
 //	   save never interleaves with a batch, and a batch rechecks enabled and the config version under it); taken before any customer row of the job, never together with steps 1 to 3
+//	0c. the demand locks (F14-U-09, a writer of requests, links or the rollup; after step 0 and 0b when it needs them, before any of steps 1 to 4, which it never takes):
+//	   the affected ISSUE rows FOR SHARE ascending (through the IssueAccess port, or LockIssues for ids already authorized) -> the request rows FOR UPDATE ascending ->
+//	   the missing issue_support rows created -> the issue_support rows FOR UPDATE ascending -> the link mutation -> the rollup in a LATER statement (fresh snapshot) -> events.
+//	   Delete and restore pre-read the issue ids, lock in this order and re-read the links under the request lock; a grown set is ErrLinksChanged (fresh transaction).
+//	   The reconcile job takes only issue_support rows, FOR UPDATE SKIP LOCKED (never waits), so it closes no cycle.
 //	1. the tier advisory lock (LockTiers): tier writers (create, update, archive and its move) and every customer writer that names or defaults a tier
 //	2. the tier rows, FOR SHARE by a customer writer, FOR UPDATE by a tier writer; several rows in ascending id order
 //	3. the creators' advisory lock (LockCreate): limit, name and slug checks of create, patch (name or slug) and restore

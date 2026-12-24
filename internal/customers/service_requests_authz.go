@@ -1,0 +1,94 @@
+package customers
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"slices"
+	"strconv"
+
+	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/events"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
+)
+
+// mayAny is the cheap deny of a request write or read: no grant at all for the atom is 403 before any row is read.
+func (s *Service) mayAny(ctx context.Context, actor reqctx.Actor, atom string) error {
+	var p authz.Plan
+	var err error
+	switch atom {
+	case AtomRequestRead:
+		p, err = s.authz.Plan(ctx, actor, AtomRequestRead)
+	case AtomRequestCreate:
+		p, err = s.authz.Plan(ctx, actor, AtomRequestCreate)
+	case AtomRequestEdit:
+		p, err = s.authz.Plan(ctx, actor, AtomRequestEdit)
+	case AtomRequestDelete:
+		p, err = s.authz.Plan(ctx, actor, AtomRequestDelete)
+	case AtomRequestLink:
+		p, err = s.authz.Plan(ctx, actor, AtomRequestLink)
+	case AtomIssueUpdate:
+		p, err = s.authz.Plan(ctx, actor, AtomIssueUpdate)
+	default:
+		return forbidden()
+	}
+	return denyAll(p, err)
+}
+
+// requireOn is the decision of an atom on a request's customer: no grant on that customer is the 404 of a missing request.
+func (s *Service) requireOn(ctx context.Context, actor reqctx.Actor, atom string, customer uuid.UUID) error {
+	var d authz.Decision
+	var err error
+	switch atom {
+	case AtomRequestRead:
+		d, err = s.authz.Can(ctx, actor, AtomRequestRead, rowScope(customer))
+	case AtomRequestCreate:
+		d, err = s.authz.Can(ctx, actor, AtomRequestCreate, rowScope(customer))
+	case AtomRequestDelete:
+		d, err = s.authz.Can(ctx, actor, AtomRequestDelete, rowScope(customer))
+	case AtomRequestLink:
+		d, err = s.authz.Can(ctx, actor, AtomRequestLink, rowScope(customer))
+	default:
+		return forbidden()
+	}
+	if err != nil {
+		return err
+	}
+	if !d.Allow {
+		return RequestNotFound()
+	}
+	return nil
+}
+
+// canEditRequest is customer_request.edit with own_only: the creator is both the creator and the only assignee (decided, never unknown), else 403.
+func (s *Service) canEditRequest(ctx context.Context, actor reqctx.Actor, r RequestRow) error {
+	author := uuid.Nil
+	if r.CreatedByID != nil {
+		author = *r.CreatedByID
+	}
+	d, err := s.authz.Can(ctx, actor, AtomRequestEdit, authz.Scope{CustomerID: r.CustomerID, Attrs: authz.Attrs{CreatorID: author, AssigneeIDs: []uuid.UUID{author}}})
+	if err != nil {
+		return err
+	}
+	if !d.Allow {
+		return forbidden()
+	}
+	return nil
+}
+
+func sortIDs(ids []uuid.UUID) []uuid.UUID {
+	out := slices.Clone(ids)
+	slices.SortFunc(out, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	return slices.Compact(out)
+}
+
+func idsHave(set []uuid.UUID, id uuid.UUID) bool { return slices.Contains(set, id) }
+
+func evs(e ...events.Event) []events.Event { return e }
+
+func asAppErr(err error, target **apperr.Error) bool { return errors.As(err, target) }
+
+func itoa64(n int64) string { return strconv.FormatInt(n, 10) }

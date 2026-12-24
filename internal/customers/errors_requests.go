@@ -1,0 +1,37 @@
+package customers
+
+import (
+	"errors"
+
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+)
+
+var (
+	// ErrDemandRetryLater: issues stayed locked through the retry passes; every other page is committed. The queue's bounded retries apply (QD-12 is lane A).
+	ErrDemandRetryLater = errors.New("customers: demand_reconcile: rows are locked, retry later")
+	// ErrBadDemand: a demand job without a workspace or with an unreadable payload, or a consumer without its ports.
+	ErrBadDemand = errors.New("customers: bad demand job")
+	// ErrLinksChanged: the link set of a request grew between the pre-read and the locks; the writer retries in a fresh transaction.
+	ErrLinksChanged = errors.New("customers: the links of the request changed, retry")
+)
+
+const (
+	CodeRequestLinkLimit = "link_limit"
+	KeyRequestLinkLimit  = "customers.error.link_limit"
+	KeyRequestNotFound   = "customers.error.request_not_found"
+)
+
+// RequestNotFound is the 404 of a request that is absent, deleted or not readable: the same error for all three.
+func RequestNotFound() *apperr.Error {
+	e := apperr.NotFound("request")
+	e.MessageKey = KeyRequestNotFound
+	return e
+}
+
+// IssueNotFound is the 404 of an issue that is absent, deleted or not visible to the actor: the same error for all three.
+func IssueNotFound() *apperr.Error { return apperr.NotFound("issue") }
+
+// RequestLinkLimit is the 422 of a request at 50 issues or an issue at 2000 requests.
+func RequestLinkLimit(path string) *apperr.Error {
+	return unprocessable(path, CodeRequestLinkLimit, KeyRequestLinkLimit, "A request links at most 50 issues, an issue at most 2000 requests.")
+}

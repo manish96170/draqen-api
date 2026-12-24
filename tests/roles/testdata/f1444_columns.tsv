@@ -292,6 +292,7 @@ customer_requests	archived_at	timestamp with time zone	null
 customer_requests	deleted_at	timestamp with time zone	null		
 customer_requests	created_at	timestamp with time zone	not null	now()	
 customer_requests	updated_at	timestamp with time zone	not null	now()	
+customer_requests	version	bigint	not null	1	
 customer_request_issues	id	uuid	not null	gen_random_uuid()	
 customer_request_issues	workspace_id	uuid	not null		
 customer_request_issues	request_id	uuid	not null		

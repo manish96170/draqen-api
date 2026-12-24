@@ -26,6 +26,10 @@ type Options struct {
 	FX FXSettings
 	// Notifier raises the missing-rate system_notice from the write path of a customer (P2-1); nil raises none.
 	Notifier FXNotifier
+	// Issues is the transactional access to the issue rows for link and unlink; nil DENIES every link (fail closed, lane A/B adapter).
+	Issues IssueAccess
+	// Demand publishes the demand sync packets (fake only until lane B).
+	Demand DemandPublisher
 	// Enqueue queues a job in the writer's transaction; nil is jobs.EnqueueKind.
 	Enqueue EnqueueFunc
 }
