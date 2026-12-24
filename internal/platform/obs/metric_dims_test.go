@@ -88,10 +88,15 @@ func TestEmitOnlyOwnDimensionsAndUnit(t *testing.T) {
 	}
 }
 
-func TestUnknownMetricKeepsFallbackList(t *testing.T) {
-	keys, _ := emitDims(t, "http.requests", false, Dim{"operation", "o"}, Dim{"method", "GET"}, Dim{"status", "200"}, Dim{"code", "x"})
-	if !reflect.DeepEqual(keys, []string{"method", "operation"}) {
-		t.Fatalf("fallback dimensions: %v", keys)
+func TestUnknownMetricIsDimensionless(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		timing bool
+	}{{"http.requests", false}, {"made_up_metric", true}} {
+		keys, _ := emitDims(t, tc.name, tc.timing, Dim{"operation", "o"}, Dim{"method", "GET"}, Dim{"queue", "q"}, Dim{"tier", "pro"})
+		if len(keys) != 0 {
+			t.Errorf("%s: dimensions %v want none", tc.name, keys)
+		}
 	}
 }
 

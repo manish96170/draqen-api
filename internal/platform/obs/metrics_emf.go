@@ -33,13 +33,7 @@ func DefaultEnabled(name string, l Level) bool {
 	return l.orDefault() >= from
 }
 
-// fallbackDimKeys are the CloudWatch dimension keys for metrics outside metricSpecs (bounded enums or route templates); F00 U53 wants
-// tier/ring/database for tenant metrics. Any other key whose name ends in "id" or is a tenant/actor/workspace identifier becomes an EMF property,
-// everything else is dropped. The 13 built metrics use their own row of metricSpecs instead.
-var fallbackDimKeys = map[string]bool{"route": true, "method": true, "statusclass": true, "tier": true, "ring": true, "database": true,
-	"queue": true, "jobtype": true, "outcome": true, "result": true, "stage": true, "service": true, "operation": true, "kind": true,
-	"type": true, "component": true, "provider": true, "event": true}
-
+// Dimension keys come only from metricSpecs; a key whose name ends in "id" or is a tenant/actor/workspace identifier becomes an EMF property.
 var reDimValue = regexp.MustCompile(`^[A-Za-z0-9_./{}:\-]{1,128}$`)
 var reVersion = regexp.MustCompile(`^v[0-9]+$`)
 var reIDSegment = regexp.MustCompile(`^[A-Za-z0-9_\-]*[0-9][A-Za-z0-9_\-]*$`)

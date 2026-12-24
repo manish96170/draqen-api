@@ -25,12 +25,12 @@ var metricSpecs = map[string]MetricSpec{
 	"authz_cache_hit_ratio":   {"Count", nil, 1},
 }
 
-// dimAllowed reports whether the normalised key n may be a CloudWatch dimension of metric. Metrics outside the table (not one of the 13)
-// keep the former global list, so existing callers of other metrics are unchanged.
+// dimAllowed reports whether the normalised key n may be a CloudWatch dimension of metric. A metric outside the table (not one of the 13)
+// is dimensionless: every dimension key is dropped.
 func dimAllowed(metric, n string) bool {
 	spec, ok := metricSpecs[metric]
 	if !ok {
-		return fallbackDimKeys[n]
+		return false
 	}
 	for _, d := range spec.Dims {
 		if d == n {
