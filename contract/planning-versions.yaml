@@ -36,7 +36,7 @@ paths:
         in: query
         schema: {type: string, maxLength: 100}
       - {$ref: common.yaml#/components/parameters/IncludeArchived}
-      - {$ref: common.yaml#/components/parameters/First}
+      - {name: first, in: query, schema: {type: integer, minimum: 1, maximum: 250, default: 50}, description: "Page size, default 50; default per-workspace cap is 100 (setting releases.list_page_cap, bounds 1..250); values above the workspace cap answer 400 first out_of_range."}
       - {$ref: common.yaml#/components/parameters/After}
       responses:
         '200':
@@ -198,7 +198,7 @@ paths:
         in: query
         schema: {type: string, maxLength: 8192}
         description: URL-encoded filter AST (12-api-conventions 5)
-      - {$ref: common.yaml#/components/parameters/First}
+      - {name: first, in: query, schema: {type: integer, minimum: 1, maximum: 250, default: 50}, description: "Page size, default 50; default per-workspace cap is 100 (setting releases.list_page_cap, bounds 1..250); values above the workspace cap answer 400 first out_of_range."}
       - {$ref: common.yaml#/components/parameters/After}
       responses:
         '200':

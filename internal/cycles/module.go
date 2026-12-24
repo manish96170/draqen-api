@@ -46,6 +46,7 @@ func (m Module) Register(app *bootstrap.App) error {
 	if err != nil {
 		return err
 	}
+	svc.WithPageCap(SettingsPageCap{Settings: app.Settings})
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
 	app.Router.Handle("listCycles", ListCycles(d))
 	app.Router.Handle("getCycle", GetCycle(d))

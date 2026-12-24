@@ -114,6 +114,8 @@ func mapErr(err error) error {
 		return apperr.Validation(apperr.FieldError{Path: "team_id", Code: "unknown_reference", Message: "The team or project does not exist."})
 	case errors.Is(err, ErrNoCursorKey):
 		return apperr.New(apperr.CodeServiceUnavailable, "")
+	case errors.Is(err, ErrPageTooLarge):
+		return apperr.Validation(apperr.FieldError{Path: "first", Code: "out_of_range", Message: "first is above the page cap."})
 	case errors.Is(err, ErrBadCursor), errors.Is(err, ErrBadQuery):
 		return apperr.Validation(apperr.FieldError{Path: "after", Code: "invalid", Message: "The page parameters are invalid."})
 	}

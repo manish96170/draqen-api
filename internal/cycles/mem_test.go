@@ -15,14 +15,15 @@ import (
 
 // memStore is an in-memory Store with the semantics of PgStore the service relies on: numbering, the overlap rule, optimistic versions, soft delete.
 type memStore struct {
-	mu      sync.Mutex
-	rows    map[uuid.UUID]cycles.Cycle
-	issues  map[uuid.UUID]int
-	hidden  map[uuid.UUID]bool // teams invisible to every user
-	locked  map[uuid.UUID]int  // LockTeam calls per team
-	takeOne bool               // the next InsertNumbered fails once with ErrNumberTaken
-	live    int                // LiveCounts calls
-	noKey   bool               // List fails like a store without a cursor key
+	mu        sync.Mutex
+	rows      map[uuid.UUID]cycles.Cycle
+	issues    map[uuid.UUID]int
+	hidden    map[uuid.UUID]bool // teams invisible to every user
+	locked    map[uuid.UUID]int  // LockTeam calls per team
+	takeOne   bool               // the next InsertNumbered fails once with ErrNumberTaken
+	live      int                // LiveCounts calls
+	lastFirst int
+	noKey     bool // List fails like a store without a cursor key
 }
 
 func newMem() *memStore {
@@ -58,6 +59,7 @@ func (m *memStore) List(ctx context.Context, _ db.Querier, ws uuid.UUID, in cycl
 	if m.noKey {
 		return cycles.Page[cycles.Cycle]{}, cycles.ErrNoCursorKey
 	}
+	m.lastFirst = in.First
 	var p cycles.Page[cycles.Cycle]
 	for _, c := range m.rows {
 		if c.WorkspaceID == ws && c.TeamID == in.TeamID && (c.DeletedAt == nil || in.IncludeDeleted) {

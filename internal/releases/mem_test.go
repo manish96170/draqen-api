@@ -22,6 +22,7 @@ type memStore struct {
 	private   map[uuid.UUID]bool // teams hidden from everyone
 	links     map[uuid.UUID]int  // issue_versions rows per version
 	seq       int
+	lastFirst int // the first of the last list call
 }
 
 type issueScope struct {

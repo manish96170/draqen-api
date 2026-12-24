@@ -63,7 +63,7 @@ func decodeCursor(key []byte, s string, bind []byte) (*cursor, error) {
 	return &c, nil
 }
 
-// pageSize applies the default and the bounds of the contract (first 1..250).
+// pageSize applies the default and the bounds of the contract (hard ceiling 1..MaxPageSize; the page cap setting is checked by the service).
 func pageSize(first int) (int, error) {
 	if first == 0 {
 		return DefaultPageSize, nil

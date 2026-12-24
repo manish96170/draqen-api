@@ -97,7 +97,7 @@ func listQuery(r *router.Request) (ListQuery, bool, error) {
 			}
 		}
 	}
-	in.IncludeDeleted, in.Order, in.First, in.After = r.Query.Get("include_deleted") == "true", Order(r.Query.Get("order")), *pg.First, pg.After
+	in.IncludeDeleted, in.Order, in.First, in.After = r.Query.Get("include_deleted") == "true", Order(r.Query.Get("order")), askedFirst(r, pg), pg.After
 	picker := r.Query.Get("fields") == "picker"
 	if f := r.Query.Get("fields"); f != "" && f != "full" && !picker {
 		return in, false, invalid("fields", "invalid", "fields is full or picker.")

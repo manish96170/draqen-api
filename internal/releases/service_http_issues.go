@@ -28,7 +28,7 @@ func issuesQuery(r *router.Request, id uuid.UUID) (IssuesQuery, error) {
 	if err != nil {
 		return IssuesQuery{}, err
 	}
-	in := IssuesQuery{VersionID: id, Kind: Kind(r.Query.Get("kind")), First: *pg.First, After: pg.After}
+	in := IssuesQuery{VersionID: id, Kind: Kind(r.Query.Get("kind")), First: askedFirst(r, pg), After: pg.After}
 	switch in.Kind {
 	case "":
 		in.Kind = KindFix

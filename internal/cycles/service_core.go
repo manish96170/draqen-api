@@ -21,12 +21,13 @@ const (
 // Cycles implements Service over a Store. Gate decides the permission atoms (it is mandatory: there is no service path without it), Vis is the
 // composer of the viewer predicate (RULE-30), Events stages cycle.* events and Policy resolves the team settings.
 type Cycles struct {
-	db     db.DB
-	store  Store
-	events Events
-	gate   authz.Authorizer
-	vis    visibility.Composer
-	policy Policy
+	db      db.DB
+	store   Store
+	events  Events
+	gate    authz.Authorizer
+	vis     visibility.Composer
+	policy  Policy
+	pageCap PageCap
 }
 
 var _ Service = (*Cycles)(nil)
@@ -113,6 +114,13 @@ func (s *Cycles) List(ctx context.Context, q db.Querier, in ListQuery) (Page[Cyc
 	}
 	if err := s.visible(ctx, q, a, in.TeamID); err != nil {
 		return Page[Cycle]{}, err
+	}
+	capN := s.capFor(ctx, q, a.WorkspaceID)
+	if in.First == 0 {
+		in.First = min(DefaultPageSize, capN)
+	}
+	if in.First > capN {
+		return Page[Cycle]{}, ErrPageTooLarge
 	}
 	p, err := s.store.List(ctx, q, a.WorkspaceID, in)
 	if err != nil {

@@ -21,6 +21,8 @@ var (
 	ErrNoCursorKey = errors.New("cycles: cursor key not configured")
 	// ErrBadQuery: the list query is invalid (page size, state, order).
 	ErrBadQuery = errors.New("cycles: invalid list query")
+	// ErrPageTooLarge: first is above the page cap of the workspace.
+	ErrPageTooLarge = errors.New("cycles: first is above the page cap")
 	// ErrBadDeps: New was called without a required collaborator.
 	ErrBadDeps = errors.New("cycles: missing dependency")
 	// ErrPolicyUnavailable: the team settings cannot be read (a key missing from the settings registry, or an unusable value); the generic 503 service_unavailable (no feature code).

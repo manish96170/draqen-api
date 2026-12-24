@@ -1,0 +1,8 @@
+settings:
+  - key: releases.list_page_cap
+    category: releases
+    value_type: int
+    json_schema: {type: integer, minimum: 1, maximum: 250}
+    default_value: 100
+    scopes: [workspace]
+    lockable: false
