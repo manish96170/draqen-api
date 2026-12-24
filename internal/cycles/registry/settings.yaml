@@ -22,3 +22,10 @@ settings:
     default_value: UTC
     scopes: [team]
     lockable: false
+  - key: cycles.list_page_cap
+    category: cycles
+    value_type: int
+    json_schema: {type: integer, minimum: 1, maximum: 250}
+    default_value: 100
+    scopes: [workspace]
+    lockable: false

@@ -66,6 +66,8 @@ func mapErr(err error) error {
 		return apperr.Validation(apperr.FieldError{Path: "team_id", Code: "unknown_reference", Message: "The team does not exist."})
 	case errors.Is(err, ErrNumberTaken):
 		return apperr.Conflict(nil)
+	case errors.Is(err, ErrPageTooLarge):
+		return apperr.Validation(apperr.FieldError{Path: "first", Code: "out_of_range", Message: "first is above the page cap."})
 	case errors.Is(err, ErrBadCursor), errors.Is(err, ErrBadQuery):
 		return apperr.Validation(apperr.FieldError{Path: "after", Code: "invalid", Message: "The page parameters are invalid."})
 	case errors.Is(err, ErrPolicyUnavailable), errors.Is(err, ErrNoCursorKey):

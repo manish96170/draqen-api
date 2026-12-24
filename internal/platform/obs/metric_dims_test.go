@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// docTable is the confirmed table of docs lane A DECISIONS (Dec 17 2026, M03), one row per metric: unit, allowed dimensions, cardinality bound.
+// docTable is the confirmed table of docs lane A DECISIONS (Dec 17 2026, M03, extended Dec 24 2026 by QA-11; the docs table is extended by the companion docs PR), one row per metric: unit, allowed dimensions, cardinality bound.
 var docTable = map[string]MetricSpec{
 	"outbox_lag_seconds":      {"Count", nil, 1},
 	"outbox_unrelayed":        {"Count", nil, 1},
@@ -24,14 +24,41 @@ var docTable = map[string]MetricSpec{
 	"ratelimit_store_errors":  {"Count", nil, 1},
 	"db_pool_in_use":          {"Count", []string{"service"}, 8},
 	"authz_cache_hit_ratio":   {"Count", nil, 1},
+
+	"http.requests":                              {"Count", []string{"status"}, 40},
+	"consumer_events_total":                      {"Count", []string{"consumer", "outcome"}, 120},
+	"consumer_catchup_needed_total":              {"Count", []string{"queue"}, 12},
+	"consumer_catchup_bootstrap_replayed_total":  {"Count", []string{"queue"}, 12},
+	"consumer_catchup_permanent_total":           {"Count", []string{"queue"}, 12},
+	"consumer_catchup_abandoned_total":           {"Count", []string{"queue"}, 12},
+	"consumer_catchup_signal_dropped_total":      {"Count", []string{"queue"}, 12},
+	"consumer_catchup_unresolved_total":          {"Count", []string{"queue"}, 12},
+	"consumer_catchup_abandoned_rows_total":      {"Count", []string{"queue"}, 12},
+	"consumer_catchup_abandoned_overflow_total":  {"Count", []string{"queue"}, 12},
+	"consumer_catchup_recovered_total":           {"Count", []string{"queue"}, 12},
+	"consumer_catchup_abandoned_forgotten_total": {"Count", []string{"queue"}, 12},
+	"consumer_catchup_poison_total":              {"Count", []string{"queue"}, 12},
+	"consumer_catchup_orphans_leaked_total":      {"Count", []string{"queue"}, 12},
+	"consumer_catchup_rejected_total":            {"Count", []string{"queue"}, 12},
+	"ratelimit.denied":                           {"Count", []string{"code", "kind"}, 18},
+	"entitlement_denied":                         {"Count", []string{"reason"}, 7},
+	"flag_evaluations":                           {"Count", []string{"result"}, 2},
+	"events_detached_failed_total":               {"Count", []string{"code"}, 7},
+	"queue_claimed_total":                        {"Count", []string{"queue"}, 12},
+	"queue_lease_lost_total":                     {"Count", []string{"queue"}, 12},
+	"queue_poison_total":                         {"Count", []string{"queue"}, 12},
+	"queue_claim_errors_total":                   {"Count", []string{"queue"}, 12},
+	"queue_reaped_total":                         {"Count", []string{"queue"}, 12},
 }
 
 var docLevel = map[string]Level{"outbox_lag_seconds": Minimal, "outbox_unrelayed": Minimal, "db_connect_errors": Minimal, "dlq_depth": Minimal,
 	"rls_violation_total": Minimal, "migration_dirty": Minimal, "http_5xx_rate": Standard, "http_p95_ms": Standard, "job_dead_total": Standard,
 	"rate_limit_store_errors": Standard, "ratelimit_store_errors": Standard, "db_pool_in_use": Standard, "authz_cache_hit_ratio": Standard}
 
+var core13 = docLevel
+
 func TestMetricSpecsEqualDocTable(t *testing.T) {
-	if len(metricSpecs) != len(docTable) || len(metricDefaultLevel) != len(docTable) {
+	if len(metricSpecs) != len(docTable) || len(metricDefaultLevel) != len(core13) {
 		t.Fatalf("rows: specs %d, doc %d, levels %d", len(metricSpecs), len(docTable), len(metricDefaultLevel))
 	}
 	for name, want := range docTable {
@@ -40,8 +67,12 @@ func TestMetricSpecsEqualDocTable(t *testing.T) {
 			t.Errorf("%s: missing from metricSpecs", name)
 			continue
 		}
-		if lvl, ok := metricDefaultLevel[name]; !ok || lvl != docLevel[name] {
-			t.Errorf("%s: default level %v want %v", name, lvl, docLevel[name])
+		if want, ok := docLevel[name]; ok {
+			if lvl, ok := metricDefaultLevel[name]; !ok || lvl != want {
+				t.Errorf("%s: default level %v want %v", name, lvl, want)
+			}
+		} else if _, ok := metricDefaultLevel[name]; ok {
+			t.Errorf("%s: extra row must stay at the default minimum level Standard", name)
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: got %+v want %+v", name, got, want)
@@ -73,7 +104,7 @@ func emitDims(t *testing.T, name string, timing bool, dims ...Dim) (dimKeys []st
 }
 
 func TestEmitOnlyOwnDimensionsAndUnit(t *testing.T) {
-	all := []Dim{{"route", "/v1/x"}, {"method", "GET"}, {"queue", "q"}, {"service", "api"}, {"tier", "pro"}, {"outcome", "ok"}, {"user_id", "u"}}
+	all := []Dim{{"route", "/v1/x"}, {"method", "GET"}, {"queue", "q"}, {"service", "api"}, {"tier", "pro"}, {"outcome", "ok"}, {"user_id", "u"}, {"operation", "o"}, {"status", "200"}, {"consumer", "c"}, {"code", "x"}, {"kind", "ip"}, {"reason", "gap"}, {"result", "on"}}
 	for name, spec := range docTable {
 		timing := spec.Unit == "Milliseconds"
 		keys, unit := emitDims(t, name, timing, all...)
@@ -92,7 +123,7 @@ func TestUnknownMetricIsDimensionless(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		timing bool
-	}{{"http.requests", false}, {"made_up_metric", true}} {
+	}{{"http.request_duration", true}, {"queue_reap_errors_total", false}, {"usage_flush_rows", false}, {"SyncAllocMs", true}, {"made_up_metric", true}} {
 		keys, _ := emitDims(t, tc.name, tc.timing, Dim{"operation", "o"}, Dim{"method", "GET"}, Dim{"queue", "q"}, Dim{"tier", "pro"})
 		if len(keys) != 0 {
 			t.Errorf("%s: dimensions %v want none", tc.name, keys)

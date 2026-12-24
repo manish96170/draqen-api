@@ -54,6 +54,9 @@ func (m Module) Register(app *bootstrap.App) error {
 		store = m.storeFor(st.CursorKey)
 	}
 	svc := &Versions{Store: store, Events: unitEvents{}, Vis: app.Visibility}
+	if app.Settings != nil {
+		svc.WithPageCap(SettingsPageCap{Settings: app.Settings})
+	}
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
 	app.Router.Handle("listVersions", ListVersions(d))
 	app.Router.Handle("createVersion", CreateVersion(d))

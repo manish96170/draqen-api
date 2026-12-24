@@ -60,3 +60,12 @@ func TestFeatureProblems(t *testing.T) {
 		t.Fatalf("first 251 %d", r.Status)
 	}
 }
+
+func TestListPageCapBoundary(t *testing.T) {
+	s := newServer(t)
+	for first, want := range map[string]int{"100": 200, "101": 400, "250": 400, "251": 400} {
+		if r := s.Do(t, s.me, "GET", "/v1/versions?first="+first, nil); r.Status != want {
+			t.Errorf("first=%s: %d, want %d", first, r.Status, want)
+		}
+	}
+}
