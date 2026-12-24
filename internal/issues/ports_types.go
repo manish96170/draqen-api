@@ -36,9 +36,10 @@ type ChangeInput struct {
 	ToStatusID                   uuid.UUID
 	Before, After                IssueState
 	// Changed lists field keys explicitly present in the update or transition payload, including null and empty values. Updates must
-	// supply a non-nil slice (empty when no fields were included); nil means unknown and keeps requirement checks strict. On create it is nil.
+	// supply a non-nil slice (empty when no fields were included); nil means unknown. On create it is nil. When field requirements are
+	// evaluated, unknown Changed keeps that check strict; the current workflow engine skips evaluation for same-status updates.
 	// Built-ins may use payload aliases or registry keys. Custom keys use a field ID or a custom-prefixed slug; preserve IDs for the field
-	// resolver, rather than normalizing them with NormalizeKeys alone. An unresolved custom reference makes the requirement check strict.
+	// resolver, rather than normalizing them with NormalizeKeys alone. An unresolved custom reference is unknown to the requirement check.
 	// Before is value-typed: an adapter must not treat a zero value as proof that the previous state was known.
 	Changed             []string
 	Actor               reqctx.Actor
