@@ -1,6 +1,11 @@
 package customers
 
 // SQL of the counters. The statements name workspace_id; RLS isolates the workspace as well.
+//
+// KNOWN UNDERCOUNT (review round 1, P1): the jobs run as the app role, and the restrictive policy issues.security_level_guard hides issues with a
+// security level from them, so the cached counters exclude those issues. The module has no sanctioned way to read them (no TxOptions option, no definer
+// function; GUCs and SET ROLE are forbidden). Fail-safe: count what the role sees; TestCountersUndercountRestrictedIssuesAsTheAppRole pins it. Lane A must
+// provide an elevated issue read (a TxOptions option or a definer counter function owned by the security module); then this test flips to the true value.
 const (
 	sqlCounterLock = `SELECT id FROM customers WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE SKIP LOCKED`
 	sqlCounterLive = `SELECT EXISTS (SELECT 1 FROM customers WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL)`

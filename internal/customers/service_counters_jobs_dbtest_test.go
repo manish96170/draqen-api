@@ -96,3 +96,23 @@ func TestCounterStatementOn50kIssues(t *testing.T) {
 		t.Fatal("counter not set")
 	}
 }
+
+func TestConsumerBumpsActivityInTheDispatcherTransaction(t *testing.T) {
+	r, c := counterRig(t, "cbump")
+	at := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	env := envFor(r.ws, "issue.created", map[string]any{"issue": map[string]any{"customer_id": c, "created_at": at}})
+	enq := &countEnq{}
+	err := r.h.WithTx(bg, db.TxOptions{Workspace: r.ws}, func(ctx context.Context, tx db.Tx) error {
+		return (&customers.CountersConsumer{Refresh: enq}).Handle(ctx, env)
+	})
+	if err != nil || enq.n != 1 {
+		t.Fatal(err, enq.n)
+	}
+	if got := r.ownerStr(t, `SELECT to_char(last_activity_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') FROM customers WHERE id = $1`, c); got != "2026-03-01" {
+		t.Fatal(got)
+	}
+}
+
+type countEnq struct{ n int }
+
+func (e *countEnq) Enqueue(context.Context, uuid.UUID, uuid.UUID, string) error { e.n++; return nil }

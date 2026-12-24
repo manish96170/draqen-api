@@ -81,3 +81,21 @@ func TestRefreshUnderRowSecurityIgnoresAnotherWorkspace(t *testing.T) {
 		t.Fatal("cross-workspace write")
 	}
 }
+
+// P1 (review round 1): the counters are computed as the app role, so the restrictive policy issues.security_level_guard hides restricted issues from the
+// job: the cached counters UNDERCOUNT them. No sanctioned bypass exists for this module (no TxOptions option, no definer function; GUCs and SET ROLE are
+// forbidden), so this test pins the fail-safe behaviour: lane A must provide an elevated read for the counters.
+func TestCountersUndercountRestrictedIssuesAsTheAppRole(t *testing.T) {
+	r, c := counterRig(t, "csec")
+	r.addIssue(t, 1, q(c), "started", "", "")
+	r.addIssue(t, 2, q(c), "started", "", "breached")
+	r.owner(t, `INSERT INTO security_levels (id, workspace_id, key, name, created_by_id) VALUES (md5(':WS:sl')::uuid, ':WS:', 'secret', '{"en":"S"}', '`+r.user("admin").String()+`');
+ALTER TABLE issues DISABLE TRIGGER issues_security_guard; UPDATE issues SET security_level_id = md5(':WS:sl')::uuid WHERE id = md5(':WS:ci2')::uuid; ALTER TABLE issues ENABLE TRIGGER issues_security_guard`)
+	r.refresh(t, c)
+	if got := r.pair(t, c); got != "1/0" {
+		t.Fatalf("the job role sees only unrestricted issues: got %s, want 1/0 (true value 2/1)", got)
+	}
+	if r.ownerInt(t, `SELECT count(*) FROM issues WHERE customer_id = $1 AND deleted_at IS NULL`, c) != 2 {
+		t.Fatal("fixture")
+	}
+}

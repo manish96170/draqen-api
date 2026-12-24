@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
 func TestConsumerEnqueuesOnePerCustomerKeyedByEventAndHealthOnBreach(t *testing.T) {
@@ -62,5 +64,40 @@ func TestRefreshKeysDelayAndRaceKeysDiffer(t *testing.T) {
 	}
 	if o.GroupKey != RefreshJobOpts(ws, c, "ev2").GroupKey {
 		t.Fatal("same group per customer")
+	}
+}
+
+func TestCommentWithoutIssueIDFallsBackToTheIssueTarget(t *testing.T) {
+	at := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
+	e := envOf("comment.created", map[string]any{"comment": map[string]any{"target_type": "issue", "target_id": cid("tgt"), "visibility": "external", "created_at": at}}, uuid.Nil)
+	e.Entity = events.EntityRef{Type: "comment", ID: cid("cm")}
+	tc, ok, _ := Extract(e)
+	if !ok || !slices.Equal(tc.Issues, []uuid.UUID{cid("tgt")}) {
+		t.Fatalf("%+v", tc)
+	}
+}
+
+func TestActivityNeedsTransactionInfoAndFailsClosed(t *testing.T) {
+	at := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
+	r := &fakeEnq{}
+	e := envOf("issue.created", map[string]any{"issue": map[string]any{"customer_id": cid("a"), "created_at": at}}, uuid.Nil)
+	if err := (&CountersConsumer{Refresh: r}).Handle(context.Background(), e); !errors.Is(err, ErrBadCounters) {
+		t.Fatalf("no tx info must fail: %v", err)
+	}
+}
+
+func TestBreachWithoutHealthPortFailsClosed(t *testing.T) {
+	c := &CountersConsumer{Refresh: &fakeEnq{}}
+	if err := c.Handle(context.Background(), envOf("issue_sla.breached", map[string]any{}, cid("a"))); !errors.Is(err, ErrBadCounters) {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestCommentEnqueuesNoRefresh(t *testing.T) {
+	at := time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)
+	e := envOf("comment.created", map[string]any{"comment": map[string]any{"target_type": "issue", "visibility": "external", "issue_id": cid("issue"), "created_at": at}}, cid("a"))
+	tc, ok, _ := Extract(e)
+	if !ok || tc.Refresh {
+		t.Fatalf("a comment changes no counter: %+v", tc)
 	}
 }

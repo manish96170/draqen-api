@@ -14,6 +14,7 @@ type Touch struct {
 	Customers []uuid.UUID // refresh these (nulls and duplicates removed, order of first appearance)
 	Issues    []uuid.UUID // customer unknown from the envelope: resolve through IssueCustomers
 	Activity  *time.Time  // bump last_activity_at of Customers to this (the creation time of the issue or comment, never the delivery time)
+	Refresh   bool        // enqueue the counters refresh (false for a comment: it only bumps activity)
 	Health    bool        // also enqueue the delayed health recompute
 }
 
@@ -44,6 +45,7 @@ type snapBody struct {
 	} `json:"issue"`
 	Comment struct {
 		TargetType string    `json:"target_type"`
+		TargetID   uuid.UUID `json:"target_id"`
 		IssueID    uuid.UUID `json:"issue_id"`
 		Visibility string    `json:"visibility"`
 		CreatedAt  time.Time `json:"created_at"`
@@ -87,7 +89,11 @@ func Extract(env events.Envelope) (t Touch, ok bool, err error) {
 		t.Activity = &at
 		t.Customers, t.Issues = scoped(env), nil
 		if len(t.Customers) == 0 {
-			t.Issues = []uuid.UUID{b.Comment.IssueID}
+			// issue_id is optional in CommentSnap; target_id (an issue here) is required
+			t.Issues = add(nil, &b.Comment.IssueID)
+			if len(t.Issues) == 0 {
+				t.Issues = add(nil, &b.Comment.TargetID)
+			}
 		}
 	default:
 		t.Customers = scoped(env)
@@ -96,6 +102,7 @@ func Extract(env events.Envelope) (t Touch, ok bool, err error) {
 		}
 		t.Health = env.Type == "issue_sla.breached"
 	}
+	t.Refresh = env.Type != "comment.created"
 	return t, true, nil
 }
 

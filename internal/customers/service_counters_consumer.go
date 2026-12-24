@@ -57,23 +57,32 @@ func (c *CountersConsumer) Handle(ctx context.Context, env events.Envelope) erro
 			ids = add(ids, &id)
 		}
 	}
+	if t.Health && c.Health == nil || t.Activity != nil && len(ids) > 0 && !hasTx(ctx) {
+		return ErrBadCounters // fail closed: never claim the event without the health recompute or the activity bump it requires
+	}
 	trigger := env.ID.String()
 	for _, id := range ids {
 		if t.Activity != nil {
-			if ti, ok := db.TxInfoFrom(ctx); ok {
-				if _, err = BumpLastActivity(ctx, ti.Q, env.WorkspaceID, id, *t.Activity); err != nil {
-					return err
-				}
+			ti, _ := db.TxInfoFrom(ctx)
+			if _, err = BumpLastActivity(ctx, ti.Q, env.WorkspaceID, id, *t.Activity); err != nil {
+				return err
 			}
 		}
-		if err = c.Refresh.Enqueue(ctx, env.WorkspaceID, id, trigger); err != nil {
-			return err
+		if t.Refresh {
+			if err = c.Refresh.Enqueue(ctx, env.WorkspaceID, id, trigger); err != nil {
+				return err
+			}
 		}
-		if t.Health && c.Health != nil {
+		if t.Health {
 			if err = c.Health.Enqueue(ctx, env.WorkspaceID, id, trigger); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+func hasTx(ctx context.Context) bool {
+	ti, ok := db.TxInfoFrom(ctx)
+	return ok && ti.Q != nil
 }
