@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/customers"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/jobs"
 )
 
@@ -96,5 +97,71 @@ func TestReconcileRetryChunksRenewAndCheckTheContext(t *testing.T) {
 	err = j.Run(ctx, rr.run(q.ws, map[string]string{"trigger": "nightly"}))
 	if err == nil || isErr(err, customers.ErrDemandRetryLater) {
 		t.Fatalf("a cancel inside the retry pass must surface the context error: %v", err)
+	}
+}
+
+// countDB counts the transactions a job begins, so a missing ctx.Err() check is visible even though the driver also refuses a cancelled context.
+type countDB struct {
+	db.DB
+	n       int
+	onBegin func(n int)
+}
+
+func (c *countDB) WithTx(ctx context.Context, o db.TxOptions, fn func(context.Context, db.Tx) error) error {
+	c.n++
+	if c.onBegin != nil {
+		c.onBegin(c.n)
+	}
+	return c.DB.WithTx(ctx, o, fn)
+}
+
+// After the claim is lost (the context is cancelled once page 1 committed) the job begins NO further transaction, in the page loop.
+func TestReconcileBeginsNoTransactionAfterCancelInThePageLoop(t *testing.T) {
+	q := newReqRig(t, "rc9", nil)
+	q.bulkIssues(t, 6)
+	r := q.req(t, "admin", q.c1, "a")
+	q.linkBulk(t, r, 6)
+	ctx, cancel := context.WithCancel(q.ctx)
+	defer cancel()
+	c := &countDB{DB: q.h}
+	j := customers.DemandReconcileJob{DB: c, Batch: 2}
+	rr := &runRec{cancel: cancel, after: 1}
+	if err := j.Run(ctx, rr.run(q.ws, map[string]string{"trigger": "nightly"})); err == nil {
+		t.Fatal("a cancelled claim must stop the job")
+	}
+	if c.n != 1 {
+		t.Fatalf("%d transactions begun, want 1 (none after the cancel)", c.n)
+	}
+}
+
+// The same in the retry pass: with every row locked, the first retry chunk renews and cancels; no further chunk transaction begins.
+func TestReconcileBeginsNoTransactionAfterCancelInTheRetryPass(t *testing.T) {
+	q := newReqRig(t, "rc10", nil)
+	r := q.req(t, "admin", q.c1, "a")
+	for n := 1; n <= 3; n++ {
+		q.link(t, r, n)
+	}
+	tx, err := q.ownerConn(t).Begin(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(bg) }()
+	if _, err = tx.Exec(bg, `SELECT 1 FROM issue_support WHERE issue_id = ANY($1) FOR UPDATE`, []uuid.UUID{q.issue(1), q.issue(2), q.issue(3)}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(q.ctx)
+	defer cancel()
+	c := &countDB{DB: q.h}
+	j := customers.DemandReconcileJob{DB: c, Batch: 1}
+	var atRetry int
+	rr := &runRec{cancel: cancel}
+	j.BeforeRetry = func(pass int) {
+		if pass == 0 {
+			atRetry, rr.after = c.n, rr.progress+1 // the first retry chunk commits, renews the claim and the context is gone
+		}
+	}
+	_ = j.Run(ctx, rr.run(q.ws, map[string]string{"trigger": "nightly"}))
+	if atRetry == 0 || c.n != atRetry+1 {
+		t.Fatalf("retry began at %d, total %d: want exactly one chunk transaction (none after the cancel)", atRetry, c.n)
 	}
 }

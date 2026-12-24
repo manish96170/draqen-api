@@ -92,3 +92,13 @@ func TestRevenueSumOverflowFailsTheTransaction(t *testing.T) {
 		t.Fatalf("state after the failed link: %s", q.demand(t, 1))
 	}
 }
+
+// Two requests of ONE customer on one issue are two requests and ONE customer, and the revenue counts that customer once.
+func TestDistinctCustomersAreCountedOnce(t *testing.T) {
+	q := newReqRig(t, "dc1", nil)
+	q.link(t, q.req(t, "admin", q.c1, "a"), 1)
+	q.link(t, q.req(t, "admin", q.c1, "b"), 1)
+	if got := q.demand(t, 1); got != "2/1/1000" {
+		t.Fatalf("demand %s, want 2/1/1000", got)
+	}
+}

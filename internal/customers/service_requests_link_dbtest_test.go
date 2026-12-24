@@ -3,6 +3,7 @@
 package customers_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -97,5 +98,20 @@ ALTER TABLE issues DISABLE TRIGGER issues_security_guard; UPDATE issues SET secu
 	r1 := q.req(t, "admin", q.c1, "a")
 	if _, err := q.svc.LinkRequest(q.ctx, q.actor("admin"), r1, q.issue(5).String()); httpStatus(err) != "404" {
 		t.Fatalf("restricted issue link: %v", err)
+	}
+}
+
+// Revenue is absent BY KEY from a link result without customer.financial.read and present with it.
+func TestLinkResultRevenueFollowsTheFinancialAtom(t *testing.T) {
+	q := newReqRig(t, "lk6", nil)
+	r1 := q.req(t, "admin", q.c1, "a")
+	for who, want := range map[string]bool{"nofin": false, "admin": true} {
+		res, err := q.svc.LinkRequest(q.ctx, q.actor(who), r1, q.issue(1).String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if has := strings.Contains(jsonOf(t, res), "revenue"); has != want {
+			t.Errorf("%s: revenue present=%v want %v: %s", who, has, want, jsonOf(t, res))
+		}
 	}
 }
