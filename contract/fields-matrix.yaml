@@ -1,6 +1,6 @@
-# Owner feature: F06 (F06-13). The field config operations of F06 section 4.5 that have a production happy path and need no Idempotency-Key, split out of fields.yaml
+# Owner feature: F06 (F06-13). The field config operations of F06 section 4.5 that have a production happy path, split out of fields.yaml
 # because that fragment is marked x-draqen-stability: designed as a whole. Schemas and the other operations stay in fields.yaml (referenced as fields.yaml#/components/...).
-# All operations of this fragment are mounted (publishFieldConfigDraft stays in fields.yaml, designed). The idempotent writes replay a stored body; every draft write needs the config domain "fields", which the module declares.
+# All operations of this fragment are mounted. The idempotent writes replay a stored body; every draft write needs the config domain "fields", which the module declares.
 # listFieldConfigVersions answers 503 until the deployment sets CURSOR_KEY_REF.
 openapi: 3.1.0
 info: {title: Draqen field configuration (F06), version: 1.0.0}
@@ -40,6 +40,35 @@ paths:
       requestBody: {required: true, content: {application/json: {example: {expected_draft_version: 0, scope: {scope: workspace}, cells: [{field: 'builtin:description', set: {is_visible: false}}]}, schema: {$ref: 'fields.yaml#/components/schemas/CellsPatch'}}}}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/MatrixDraftResult'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /field-configs/publish:
+    post:
+      tags: [field-configs]
+      operationId: publishFieldConfigDraft
+      x-auth: bearer
+      x-module: fields
+      x-permissions: [field.config.publish]
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {expected_draft_version: 1, comment: Publish}
+            schema:
+              type: object
+              required: [expected_draft_version]
+              properties:
+                expected_draft_version: {type: integer}
+                comment: {type: string, maxLength: 500}
+                backfills:
+                  type: array
+                  items: {$ref: 'fields.yaml#/components/schemas/BackfillChoice'}
+      responses:
+        '200': {description: Published, content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}, diff_summary: {type: object}}}}}}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /field-configs/validate:

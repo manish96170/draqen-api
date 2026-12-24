@@ -91,33 +91,6 @@ paths:
       x-cost: { base: 5 }
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldChangeJob'}}}}
-  /field-configs/publish:
-    post:
-      tags: [field-configs]
-      operationId: publishFieldConfigDraft
-      x-permissions: [field.config.publish]
-      x-entitlement: draft_publish
-      x-cost: { base: 50 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [expected_draft_version]
-              properties:
-                expected_draft_version: {type: integer}
-                comment: {type: string, maxLength: 500}
-                backfills:
-                  type: array
-                  items: {$ref: '#/components/schemas/BackfillChoice'}
-      responses:
-        '200': {description: Published, content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}, diff_summary: {type: object}}}}}}
-        '202': {description: Backfill jobs running; publish continues automatically, content: {application/json: {schema: {type: object, required: [status, job_ids], properties: {status: {type: string, enum: [waiting_backfill]}, job_ids: {type: array, items: {type: string, format: uuid}}}}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /field-configs/role-access:
     get:
       tags: [field-configs]
