@@ -21,6 +21,13 @@ type Options struct {
 	// BaseCurrency is the workspace currency of arr_base (RULE-55, setting customers.currency); nil means USD, the default of the setting. The
 	// setting is not in the registry yet (F14-U-10), so the production wiring supplies it.
 	BaseCurrency func(ctx context.Context, q db.Querier, ws uuid.UUID) (string, error)
+	// FX is the access to customers.fx_rates and customers.currency (F14-U-10); nil makes GetFXRates and PutFXRates fail with ErrNoFXSettings. The production adapter
+	// waits for the registry rows of both keys (lane A or B). Its base is the base of BaseCurrency.
+	FX FXSettings
+	// Notifier raises the missing-rate system_notice from the write path of a customer (P2-1); nil raises none.
+	Notifier FXNotifier
+	// Enqueue queues a job in the writer's transaction; nil is jobs.EnqueueKind.
+	Enqueue EnqueueFunc
 }
 
 // Service is the customer service. A writer runs in one transaction: names lock, row lock, writes and events commit together.

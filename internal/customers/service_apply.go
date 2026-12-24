@@ -29,7 +29,7 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old C
 		return s.respond(ctx, tx, actor, old)
 	}
 	if slices.Contains(changed, "arr_cents") || slices.Contains(changed, "currency") {
-		if err = s.rebase(ctx, tx, &c); err != nil {
+		if err = s.rebase(ctx, tx, &c, true); err != nil {
 			return View{}, err
 		}
 	}

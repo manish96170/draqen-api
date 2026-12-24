@@ -10,6 +10,9 @@ import (
 
 // LOCK ORDER of every writer of this module that touches a tier, a tier choice or the creators' lock (one order, so no cycle can form):
 //
+//	0. the FX advisory lock (FXLockKey): EXCLUSIVE for a rate-table save (PutFXRates), SHARED for a customer create or patch that sets arr_cents or currency
+//	   and for every batch of the rebase job, until commit (a save never interleaves with a conversion, and a row converted under table A is always seen by
+//	   the rebase of table B)
 //	1. the tier advisory lock (LockTiers): tier writers (create, update, archive and its move) and every customer writer that names or defaults a tier
 //	2. the tier rows, FOR SHARE by a customer writer, FOR UPDATE by a tier writer; several rows in ascending id order
 //	3. the creators' advisory lock (LockCreate): limit, name and slug checks of create, patch (name or slug) and restore

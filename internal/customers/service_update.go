@@ -41,6 +41,9 @@ func (s *Service) update(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws u
 	if s.afterRead != nil {
 		s.afterRead()
 	}
+	if err = s.lockFXShared(ctx, tx, ws, in.ARRCents.Set || in.Currency.Set); err != nil { // lock order step 0
+		return View{}, err
+	}
 	if err = s.lockTier(ctx, tx, ws, in.Tier); err != nil {
 		return View{}, err
 	}

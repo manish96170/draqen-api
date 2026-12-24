@@ -30,6 +30,7 @@ type Store interface {
 	ProjectStore
 	TierStore
 	LifeStore
+	FXStore
 	ReportStore
 	DomainStore
 	DefaultTier(ctx context.Context, q db.Querier, ws uuid.UUID) (*uuid.UUID, error)

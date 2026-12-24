@@ -55,7 +55,7 @@ func constructorCases() []events.Event {
 		EventMerged(m, MergeMoved{}, MergeSkipped{}, nil, now),
 		EventMergeReverted(m, MergeRestored{}, 0),
 		EventMergeFinalized(m, now),
-		EventFXRatesUpdated(id, "USD", "2026-11-01", 3, "fx1", 0, "EUR", "fx0"),
+		EventFXRatesUpdated(id, 2, "USD", "2026-11-01", 3, "fx1", 0, "EUR", "fx0"),
 		EventDemandRecomputed(write, 1, 1, "nightly", "fx1"),
 	}
 }

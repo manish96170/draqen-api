@@ -36,13 +36,17 @@ func (s *Service) build(ctx context.Context, tx db.Tx, ws uuid.UUID, in CreateIn
 	c := Customer{ID: s.newID(), WorkspaceID: ws, Name: in.Name, Slug: slug, Status: in.Status, TierID: tier, OrganizationID: in.OrganizationID, OwnerID: in.OwnerID,
 		Description: in.Description, WebsiteURL: in.WebsiteURL, ContractPlan: in.ContractPlan, ContractStart: in.ContractStart, ContractEnd: in.ContractEnd,
 		ARRCents: in.ARRCents, Currency: in.Currency}
-	return c, s.rebase(ctx, tx, &c)
+	return c, s.rebase(ctx, tx, &c, c.ARRCents != nil)
 }
 
-// rebase maintains arr_base_cents (F14 8.4): the ARR itself when its currency is the workspace currency, else null until the rebase job
-// (F14-U-10) sets it; a cleared ARR clears it too.
-func (s *Service) rebase(ctx context.Context, tx db.Tx, c *Customer) error {
+// rebase maintains arr_base_cents (F14 8.4). With the FX port it converts with the stored table in the same transaction and stamps arr_base_fx_version
+// (a currency without a rate gives NULL, RULE-56); without it, it is the ARR itself when its currency is the workspace currency, else null until
+// the rebase job. A cleared ARR clears both.
+func (s *Service) rebase(ctx context.Context, tx db.Tx, c *Customer, trigger bool) error {
 	c.ARRBaseCents, c.ARRBaseFX = nil, nil
+	if s.opt.FX != nil {
+		return s.rebaseFX(ctx, tx, c, trigger)
+	}
 	if c.ARRCents == nil || c.Currency == nil {
 		return nil
 	}
@@ -53,6 +57,42 @@ func (s *Service) rebase(ctx context.Context, tx db.Tx, c *Customer) error {
 	if *c.Currency == base {
 		v := *c.ARRCents
 		c.ARRBaseCents = &v
+	}
+	return nil
+}
+
+// rebaseFX converts with the stored table, stamps the version and, when trigger is set (any write that sets or clears the ARR), queues the edit-mode job.
+func (s *Service) rebaseFX(ctx context.Context, tx db.Tx, c *Customer, trigger bool) error {
+	if c.ARRCents == nil || c.Currency == nil { // nothing to convert: a clear needs no table, and the edit job does not read the version
+		if trigger && c.ARRCents == nil && c.Currency == nil {
+			return s.queueEditRebase(ctx, tx, *c, 0)
+		}
+		return nil
+	}
+	st, err := s.opt.FX.LoadFX(ctx, tx, c.WorkspaceID, false)
+	if err != nil {
+		return err
+	}
+	{
+		ver := st.Table.Version()
+		c.ARRBaseFX = &ver
+		base, out, err := ConvertOutcome(st.Table, *c.ARRCents, *c.Currency)
+		if err != nil {
+			return err
+		}
+		c.ARRBaseCents = base
+		switch out {
+		case ConvMissingRate:
+			if err = s.noteMissingRate(ctx, tx, *c); err != nil {
+				return err
+			}
+		case ConvOverflow:
+			ws := c.WorkspaceID
+			tx.OnCommit(func(context.Context) { logOverflow(ws, 1, "write") }) // only a committed write is reported
+		}
+	}
+	if trigger {
+		return s.queueEditRebase(ctx, tx, *c, st.Version)
 	}
 	return nil
 }
