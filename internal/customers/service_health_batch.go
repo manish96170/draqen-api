@@ -14,11 +14,7 @@ import (
 func (j HealthJob) page(ctx context.Context, tx db.Tx, ws uuid.UUID, p HealthPayload, after uuid.UUID, size int) ([]uuid.UUID, batchOut, error) {
 	var ids []uuid.UUID
 	var err error
-	if p.Mode == HealthModeClear {
-		ids, err = uuidsOf(ctx, tx, sqlHealthNextAll, ws, after, size)
-	} else {
-		ids, err = uuidsOf(ctx, tx, sqlHealthNext, ws, after, size)
-	}
+	ids, err = uuidsOf(ctx, tx, sqlHealthNextAll, ws, after, size) // every customer: a compute pass also clears the ones that can no longer be scored
 	if err != nil || len(ids) == 0 {
 		return ids, batchOut{}, err
 	}
@@ -51,7 +47,11 @@ func (j HealthJob) batch(ctx context.Context, tx db.Tx, ws uuid.UUID, p HealthPa
 	if clearing {
 		return j.clear(ctx, tx, ws, ids)
 	}
-	return j.compute(ctx, tx, ws, cfg.Config, ids)
+	o, err = j.compute(ctx, tx, ws, cfg.Config, ids)
+	if err == nil && j.AfterApply != nil {
+		err = j.AfterApply()
+	}
+	return o, err
 }
 
 func (j HealthJob) clear(ctx context.Context, tx db.Tx, ws uuid.UUID, ids []uuid.UUID) (batchOut, error) {
@@ -78,6 +78,9 @@ func (j HealthJob) clear(ctx context.Context, tx db.Tx, ws uuid.UUID, ids []uuid
 
 func (j HealthJob) compute(ctx context.Context, tx db.Tx, ws uuid.UUID, cfg HealthConfig, ids []uuid.UUID) (batchOut, error) {
 	var o batchOut
+	if err := clearUnscoreable(ctx, tx, ws, ids); err != nil {
+		return o, err
+	}
 	rows, skipped, err := lockHealthRows(ctx, tx, ws, ids)
 	if err != nil {
 		return o, err

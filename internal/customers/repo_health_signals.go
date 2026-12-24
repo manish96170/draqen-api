@@ -60,6 +60,11 @@ func saveHealth(ctx context.Context, q db.Querier, ws uuid.UUID, recs []healthRe
 	return err
 }
 
+func clearUnscoreable(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) error {
+	_, err := q.Exec(ctx, sqlHealthClearUnscoreable, ws, ids)
+	return err
+}
+
 // clearHealth nulls the four health_* columns of the locked ids.
 func clearHealth(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) error {
 	_, err := q.Exec(ctx, sqlHealthClear, ws, ids)

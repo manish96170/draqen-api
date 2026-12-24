@@ -55,3 +55,36 @@ func TestHealthConfigStoresWeightsExactly(t *testing.T) {
 		t.Fatalf("%+v %v", v.Weights, err)
 	}
 }
+
+// P1 (round 2): a customer scored, archived, then health disabled and re-enabled before the clear ran: the workspace recompute must clear it.
+func TestHealthRecomputeClearsCustomersThatAreNoLongerScoreable(t *testing.T) {
+	r, c := healthRig(t, "hunscore")
+	arch := r.insertRaw(t, "Later", "")
+	r.put(t, "admin", cfgIn(true)) // v1
+	if err := r.runHealth(t, customers.HealthPayload{Mode: "workspace", ConfigVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.hstate(t, arch); got[0] == '-' {
+		t.Fatalf("not scored: %s", got)
+	}
+	r.owner(t, `UPDATE customers SET status = 'archived' WHERE id = '`+arch.String()+`'`)
+	r.put(t, "admin", cfgIn(false)) // v2: clear queued, not run
+	r.put(t, "admin", cfgIn(true))  // v3
+	if err := r.runHealth(t, customers.HealthPayload{Mode: "workspace", ConfigVersion: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.hstate(t, arch); got != "-/-/false/false/r0" {
+		t.Fatalf("the archived customer kept its health: %s", got)
+	}
+	if got := r.hstate(t, c); got[0] == '-' {
+		t.Fatalf("the active one lost its score: %s", got)
+	}
+	// restore: the next recompute scores it again
+	r.owner(t, `UPDATE customers SET status = 'active' WHERE id = '`+arch.String()+`'`)
+	if err := r.runHealth(t, customers.HealthPayload{Mode: "workspace", ConfigVersion: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.hstate(t, arch); got[0] == '-' {
+		t.Fatalf("a restored customer is not scored: %s", got)
+	}
+}

@@ -826,7 +826,7 @@ paths:
       x-cost: {base: 1}
       requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthConfig"}}}}
       responses:
-        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthConfig"}}}}
+        "200": {description: "saved; the full configuration is present only for callers who may read it (customer.read)", content: {"application/json": {schema: {"$ref": "#/components/schemas/HealthConfigWriteResult"}}}}
         "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
         "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
         "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
@@ -1824,6 +1824,18 @@ components:
         recompute_cron: {type: "string", default: "0 3 * * *", maxLength: 255}
         version: {type: "integer"}
         expected_version: {type: "integer"}
+    HealthConfigWriteResult:
+      type: "object"
+      description: "Body of a successful putHealthConfig. is_enabled and version are always present; the other fields only for callers who may read the configuration (the getHealthConfig decision)."
+      required: ["is_enabled", "version"]
+      properties:
+        is_enabled: {type: "boolean"}
+        version: {type: "integer"}
+        window_days: {type: "integer", minimum: 7, maximum: 365}
+        weights: {type: "object", additionalProperties: {type: "number"}}
+        bands: {type: "object", properties: {healthy_min: {type: "integer"}, watch_min: {type: "integer"}}}
+        signal_params: {type: "object", additionalProperties: true}
+        recompute_cron: {type: "string"}
     HealthExplain:
       type: "object"
       required: ["enabled"]

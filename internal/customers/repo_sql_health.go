@@ -18,7 +18,6 @@ ON CONFLICT (workspace_id) DO UPDATE SET is_enabled = EXCLUDED.is_enabled, windo
 RETURNING id, version`
 
 	// RULE-30: only live, active customers are scored; merged-away ones never.
-	sqlHealthNext = `SELECT id FROM customers WHERE workspace_id = $1 AND id > $2 AND deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active' ORDER BY id LIMIT $3`
 	// the clear pass covers every customer that holds a health value, whatever its state
 	sqlHealthNextAll = `SELECT id FROM customers WHERE workspace_id = $1 AND id > $2 ORDER BY id LIMIT $3`
 
@@ -27,7 +26,11 @@ WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND merg
 	sqlHealthLive = `SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active'`
 
 	sqlHealthLockAll = `SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE SKIP LOCKED`
-	sqlHealthClear   = `UPDATE customers SET health_score = NULL, health_band = NULL, health_signals = NULL, health_computed_at = NULL
+	// rows of the batch that cannot be scored any more (archived, merged away, deleted) lose a stale score; locked rows are skipped (the next run repairs them)
+	sqlHealthClearUnscoreable = `WITH l AS (SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND NOT (deleted_at IS NULL AND merged_into_customer_id IS NULL AND status = 'active')
+  AND (health_score IS NOT NULL OR health_band IS NOT NULL OR health_signals IS NOT NULL OR health_computed_at IS NOT NULL) ORDER BY id FOR UPDATE SKIP LOCKED)
+UPDATE customers c SET health_score = NULL, health_band = NULL, health_signals = NULL, health_computed_at = NULL FROM l WHERE c.workspace_id = $1 AND c.id = l.id`
+	sqlHealthClear = `UPDATE customers SET health_score = NULL, health_band = NULL, health_signals = NULL, health_computed_at = NULL
 WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND (health_score IS NOT NULL OR health_band IS NOT NULL OR health_signals IS NOT NULL OR health_computed_at IS NOT NULL)`
 
 	// visibility:exempt derived signal over all issues of the customers by design (like the counters)

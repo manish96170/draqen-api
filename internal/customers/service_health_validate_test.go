@@ -3,6 +3,7 @@ package customers
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
@@ -90,5 +91,37 @@ func TestHealthNumbersAreExactAndExponentsAccepted(t *testing.T) {
 		if _, err := validateHealthInput(bad); err == nil {
 			t.Errorf("%q accepted", w)
 		}
+	}
+}
+
+func TestHealthExponentLeadingZerosAndHugeExponentsBounded(t *testing.T) {
+	good := okInput()
+	good.SignalParams = json.RawMessage(`{"open_escalations":{"bad_at":1e-012},"sla_breaches":{"bad_at":1E+0003}}`)
+	if _, err := validateHealthInput(good); err != nil {
+		t.Errorf("leading zeros in the exponent refused: %v", err)
+	}
+	for _, n := range []string{"1e1000000", "1e-1000000", "1e0031", "1e-031", "1" + strings.Repeat("0", 70)} {
+		bad := okInput()
+		bad.Weights["csat"] = json.Number(n)
+		if _, err := validateHealthInput(bad); err == nil {
+			t.Errorf("%.20s accepted", n)
+		}
+	}
+}
+
+func TestHealthQuotedNumbersAreRefused(t *testing.T) {
+	bad := okInput()
+	bad.Weights["csat"] = json.Number(`"0.25"`)
+	if _, err := validateHealthInput(bad); err == nil {
+		t.Error("quoted weight accepted")
+	}
+	in := okInput()
+	in.SignalParams = json.RawMessage(`{"open_escalations":{"bad_at":"2.5"}}`)
+	if _, err := validateHealthInput(in); err == nil {
+		t.Error("quoted bad_at accepted")
+	}
+	var body HealthConfigInput
+	if err := decodeHealthInput([]byte(`{"is_enabled":true,"window_days":90,"weights":{"open_escalations":"0.3","sla_breaches":0.3,"csat":0.25,"ticket_volume_trend":0.15},"bands":{"healthy_min":70,"watch_min":40}}`), &body); err == nil {
+		t.Error("quoted weight in a body accepted by the decoder")
 	}
 }

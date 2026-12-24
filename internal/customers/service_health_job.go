@@ -29,6 +29,8 @@ type HealthJob struct {
 	BeforeRetry func(pass int)
 	// AfterConfigLock is a test seam called inside a batch transaction right after the shared config lock is taken (nil in production).
 	AfterConfigLock func()
+	// AfterApply is a test seam called after a batch applied its writes and before the commit; an error rolls the batch back (nil in production).
+	AfterApply func() error
 }
 
 // Register adds the handler to a registry (lane A registers it at start-up).
@@ -65,8 +67,11 @@ func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
 			o, err = j.batch(ctx, tx, run.Workspace, p, ids)
 			return err
 		})
+		if err != nil {
+			return batchOut{}, err
+		}
 		w, x = w+o.written, x+o.crossed
-		return o, err
+		return o, nil
 	}
 	if p.Mode == HealthModeCustomer {
 		if p.CustomerID == uuid.Nil {
@@ -87,9 +92,12 @@ func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
 				}
 				return nil
 			})
-			w, x = w+o.written, x+o.crossed
-			if err != nil || o.stale {
+			if err != nil {
 				return err
+			}
+			w, x = w+o.written, x+o.crossed
+			if o.stale {
+				return nil
 			}
 			if len(ids) == 0 {
 				break

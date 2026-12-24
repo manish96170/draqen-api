@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"math/big"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -12,7 +14,13 @@ const (
 )
 
 // jsonNumRe is a JSON number (exponent allowed). Accepted values are parsed exactly (big.Rat, no float64) and must have at most MaxHealthDecimals decimals.
-var jsonNumRe = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]{1,2})?$`)
+var jsonNumRe = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
+
+// maxNumLen and maxExp bound a token before big.Rat sees it (1e1000000 never reaches it).
+const (
+	maxNumLen = 64
+	maxExp    = 30
+)
 
 // MaxHealthDecimals is the precision bound of weights and parameters: more than 12 decimals is refused (documented in the error message).
 const MaxHealthDecimals = 12
@@ -21,7 +29,7 @@ const numMsg = "A JSON number with at most 12 decimals (exponent notation allowe
 
 // exactNumber parses n exactly or reports false (not a JSON number, too long, or more than MaxHealthDecimals decimals).
 func exactNumber(n json.Number) (*big.Rat, bool) {
-	if len(n) > 40 || !jsonNumRe.MatchString(string(n)) {
+	if len(n) > maxNumLen || !jsonNumRe.MatchString(string(n)) || !expInBounds(string(n)) {
 		return nil, false
 	}
 	r, ok := new(big.Rat).SetString(string(n))
@@ -94,4 +102,14 @@ func knownSignal(k string) bool {
 		}
 	}
 	return false
+}
+
+// expInBounds checks |exponent| <= maxExp (leading zeros allowed).
+func expInBounds(n string) bool {
+	i := strings.IndexAny(n, "eE")
+	if i < 0 {
+		return true
+	}
+	e, err := strconv.Atoi(strings.TrimPrefix(n[i+1:], "+"))
+	return err == nil && e >= -maxExp && e <= maxExp
 }

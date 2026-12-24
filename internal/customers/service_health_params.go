@@ -57,13 +57,12 @@ func indexOf(name string) int {
 
 func paramNumber(sig, field string, raw json.RawMessage, integer bool) (*big.Rat, error) {
 	path := "signal_params." + sig + "." + field
-	var o map[string]json.Number
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.UseNumber()
-	if d.Decode(&o) != nil || len(o) != 1 {
+	var o map[string]json.RawMessage
+	if json.Unmarshal(raw, &o) != nil || len(o) != 1 {
 		return nil, badField(path, "Only "+field+" is allowed.")
 	}
-	n, ok := o[field]
+	tok, ok := o[field]
+	n := json.Number(bytes.TrimSpace(tok)) // the raw token: a quoted string never matches the number grammar
 	r, exact := exactNumber(n)
 	if !ok || !exact || r.Sign() <= 0 || r.Cmp(big.NewRat(1000000000, 1)) > 0 || integer && (!r.IsInt() || r.Cmp(big.NewRat(1000, 1)) > 0) {
 		return nil, badField(path, "A positive number. "+numMsg)

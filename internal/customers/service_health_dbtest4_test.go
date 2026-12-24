@@ -4,6 +4,7 @@ package customers_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -126,5 +127,17 @@ func TestHealthLockedRowIsTypedRetryLaterAndRetriedOnce(t *testing.T) {
 	}}.Run(r.ctx, jobs.Run{Workspace: r.ws, Payload: b})
 	if err != nil || !strings.HasPrefix(r.hstate(t, c), "100/good") {
 		t.Fatalf("%v %s", err, r.hstate(t, c))
+	}
+}
+
+// P3: the report counts only committed batches.
+func TestHealthReportExcludesRolledBackBatches(t *testing.T) {
+	r, _ := healthRig(t, "hrep")
+	r.put(t, "admin", cfgIn(true))
+	var w, x int
+	b, _ := json.Marshal(customers.HealthPayload{Mode: "workspace"})
+	err := customers.HealthJob{DB: r.h, Report: func(a, c int) { w, x = a, c }, AfterApply: func() error { return errors.New("injected") }}.Run(r.ctx, jobs.Run{Workspace: r.ws, Payload: b})
+	if err == nil || w != 0 || x != 0 {
+		t.Fatalf("err %v reported %d/%d for a rolled-back batch", err, w, x)
 	}
 }
