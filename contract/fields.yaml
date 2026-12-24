@@ -23,6 +23,61 @@ paths:
         '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
         '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /fields/{id}:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    patch:
+      tags: [fields]
+      operationId: updateField
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/FieldPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /fields/{id}/options:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    put:
+      tags: [fields]
+      operationId: putFieldOptions
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 10 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, options]
+              properties:
+                expected_version: {type: integer}
+                options: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OptionInput'}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/archive:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [fields]
+      operationId: archiveField
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /fields/{id}/restore:
+    parameters: [{$ref: '#/components/parameters/FieldId'}]
+    post:
+      tags: [fields]
+      operationId: restoreField
+      x-permissions: [field.definition.manage]
+      x-entitlement: null
+      x-cost: { base: 5 }
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/FieldDef'}}}}
   /fields/{id}/convert-preview:
     parameters: [{$ref: '#/components/parameters/FieldId'}]
     post:

@@ -1,6 +1,6 @@
 # Owner feature: F06 (F06-12). The field definition operations of F06 section 4.5 that have a production happy path, split out of fields.yaml because that
 # fragment is marked x-draqen-stability: designed as a whole and the routes generator reads the marker per file. Schemas and the other operations stay in
-# fields.yaml (referenced as fields.yaml#/components/...). createField stays designed: it is x-idempotent and the Idempotency-Key replay is not wired (lane A).
+# fields.yaml (referenced as fields.yaml#/components/...). Only the three reads are mounted. Every write (createField, updateField, putFieldOptions, archiveField, restoreField) stays in fields.yaml, designed, until Idempotency-Key replay (IdemStoreBody, lane A) is wired for field writes.
 # Merge module name is the file name; x-module: fields keeps the generated routes in module fields.
 openapi: 3.1.0
 info: {title: Draqen field definitions (F06), version: 1.0.0}
@@ -41,73 +41,6 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
         '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-    patch:
-      tags: [fields]
-      operationId: updateField
-      x-permissions: [field.definition.manage]
-      x-auth: bearer
-      x-module: fields
-      x-entitlement: null
-      x-cost: { base: 5 }
-      parameters:
-        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
-      requestBody: {required: true, content: {application/json: {example: {expected_version: 1, name_i18n: {en: Environment}}, schema: {$ref: 'fields.yaml#/components/schemas/FieldPatch'}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /fields/{id}/options:
-    put:
-      tags: [fields]
-      operationId: putFieldOptions
-      x-permissions: [field.definition.manage]
-      x-auth: bearer
-      x-module: fields
-      x-entitlement: null
-      x-cost: { base: 10 }
-      parameters:
-        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
-      requestBody: {required: true, content: {application/json: {example: {expected_version: 1, options: [{key: production, label_i18n: {en: Production}}]}, schema: {type: object, required: [expected_version, options], properties: {expected_version: {type: integer}, options: {type: array, maxItems: 200, items: {$ref: 'fields.yaml#/components/schemas/OptionInput'}}}}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /fields/{id}/archive:
-    post:
-      tags: [fields]
-      operationId: archiveField
-      x-permissions: [field.definition.manage]
-      x-auth: bearer
-      x-module: fields
-      x-entitlement: null
-      x-cost: { base: 5 }
-      parameters:
-        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /fields/{id}/restore:
-    post:
-      tags: [fields]
-      operationId: restoreField
-      x-permissions: [field.definition.manage]
-      x-auth: bearer
-      x-module: fields
-      x-entitlement: null
-      x-cost: { base: 5 }
-      parameters:
-        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: 'fields.yaml#/components/schemas/FieldDef'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /fields/{id}/usage:
     get:
       tags: [fields]

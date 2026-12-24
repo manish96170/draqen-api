@@ -6,11 +6,11 @@ import (
 )
 
 // DefsModule (name fields-defs, the merge module of contract/fields-defs.yaml) registers the field definition operations that have a production
-// happy path: listFields, getField, updateField, putFieldOptions, archiveField, restoreField and getFieldUsage.
+// happy path and need no Idempotency-Key: listFields, getField and getFieldUsage.
 //
-// createField is built and tested (CreateField) but not mounted: it is x-idempotent and no IdemStoreBody route is wired in boot, so a retry
-// could not replay its response (lane A). Its operation stays in the designed fragment contract/fields.yaml. listFields answers 503 until the
-// deployment sets CURSOR_KEY_REF.
+// Every write (createField, updateField, putFieldOptions, archiveField, restoreField) is built and tested but not mounted: the generated routes
+// are idempotent and no IdemStoreBody mode is wired in boot (lane A), so the registry would refuse to start; they stay in the designed fragment
+// contract/fields.yaml. listFields answers 503 until the deployment sets CURSOR_KEY_REF (it does not block boot).
 type DefsModule struct{}
 
 // Name is the module name.
@@ -33,9 +33,5 @@ func (DefsModule) Register(app *bootstrap.App) error {
 	app.Router.Handle("listFields", ListFields(d))
 	app.Router.Handle("getField", GetField(d))
 	app.Router.Handle("getFieldUsage", GetFieldUsage(d))
-	app.Router.Handle("updateField", PatchField(d))
-	app.Router.Handle("putFieldOptions", PutOptions(d))
-	app.Router.Handle("archiveField", ArchiveField(d))
-	app.Router.Handle("restoreField", RestoreField(d))
 	return nil
 }

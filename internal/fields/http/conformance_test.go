@@ -74,13 +74,13 @@ func (d doer) Do(req *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(req)
 }
 
-// The seven mounted operations of contract/fields-defs.yaml answer as the contract says for their derived example requests.
+// The three mounted operations of contract/fields-defs.yaml answer as the contract says for their derived example requests.
 func TestDefsContractConformance(t *testing.T) {
 	doc, err := conformance.Load("../../../contract/fields-defs.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := conformance.Operations(doc); n != 7 {
+	if n := conformance.Operations(doc); n != 3 {
 		t.Fatalf("operations = %d", n)
 	}
 	st := none{}
@@ -100,9 +100,8 @@ func TestDefsContractConformance(t *testing.T) {
 		}
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
-		"listFields": fieldshttp.ListFields(d), "getField": fieldshttp.GetField(d), "getFieldUsage": fieldshttp.GetFieldUsage(d),
-		"updateField": fieldshttp.PatchField(d), "putFieldOptions": fieldshttp.PutOptions(d), "archiveField": fieldshttp.ArchiveField(d),
-		"restoreField": fieldshttp.RestoreField(d)}})
+		"listFields": fieldshttp.ListFields(d), "getField": fieldshttp.GetField(d),
+		"getFieldUsage": fieldshttp.GetFieldUsage(d)}})
 	u, _ := url.Parse(s.URL)
 	member := s.Member(t, s.Workspace("alpha", "active"), "internal")
 	conformance.Run(t, doc, doer{u}, conformance.Options{Header: http.Header{"Authorization": {member.Token}, "X-Draqen-Workspace": {"alpha"}}, Headers: conformance.RequestIDOnly})
