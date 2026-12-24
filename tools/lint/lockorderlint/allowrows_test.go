@@ -28,7 +28,7 @@ func TestObsAllowRowsHaveNoDirectLockCalls(t *testing.T) {
 		}
 		want[strings.TrimSuffix(strings.TrimPrefix(f[1], pkg), " closure")] = false
 	}
-	for _, n := range []string{"redactValue", "redactReflect", "errSummary", "safeText", "redactEntry", "redactField"} {
+	for _, n := range []string{"redactValue", "redactReflect", "errSummary", "safeText", "redactEntry", "redactField", "HashEmail", "RedactString", "redactJSONText"} {
 		if _, ok := want[n]; !ok {
 			t.Errorf("allow file lacks a row for obs.%s", n)
 		}
