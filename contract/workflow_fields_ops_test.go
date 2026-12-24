@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-// F06-17: operations per fragment (fields.yaml keeps 14 of 28: the definition operations live in fields-defs.yaml (F06-12, mounted) and the config operations in fields-matrix.yaml (F06-13, mounted)). workflow.yaml omits listIssueTypes, createIssueType, updateIssueType and archiveIssueType, which issues.yaml (F04-U01) already owns.
+// F06-17: operations per fragment (fields.yaml keeps 13 of 28: the definition operations live in fields-defs.yaml (F06-12, mounted) and the config operations in fields-matrix.yaml (F06-13, mounted)). workflow.yaml omits listIssueTypes, createIssueType, updateIssueType and archiveIssueType, which issues.yaml (F04-U01) already owns.
 var f06Fragments = map[string]struct {
 	count int
 	tags  []string
 }{
 	"workflow.yaml": {18, []string{"issue-types", "workflows", "statuses", "team-workflow", "gates"}},
-	"fields.yaml":   {14, []string{"fields", "field-configs", "field-jobs", "field-resolution", "role-defaults"}},
+	"fields.yaml":   {13, []string{"fields", "field-configs", "field-jobs", "field-resolution", "role-defaults"}},
 }
 
 func f06Ops(t *testing.T, file string) []opRef {

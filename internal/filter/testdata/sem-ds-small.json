@@ -1,0 +1,174 @@
+{
+ "note": "sem-cases dataset ds-small: complete issue snapshots; ids u1..u3 users, l1 bug, l2 Feature",
+ "viewer_teams": [
+  "00000000-0000-4000-8000-000000000201"
+ ],
+ "issues": [
+  {
+   "id": "i1",
+   "title": "Fix Login Bug",
+   "priority": 1,
+   "assignee": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Ann"
+    }
+   ],
+   "labels": [
+    {
+     "id": "00000000-0000-4000-8000-000000000101",
+     "name": "bug"
+    }
+   ],
+   "state": {
+    "id": "s-started",
+    "type": "started"
+   },
+   "team": {
+    "id": "00000000-0000-4000-8000-000000000201"
+   },
+   "due_date": "2026-12-20",
+   "created_at": "2026-12-01T10:00:00Z",
+   "project": {
+    "id": "00000000-0000-4000-8000-000000000301"
+   },
+   "has_sla": true,
+   "estimate": 3,
+   "description": null,
+   "origin": "native",
+   "channel": null
+  },
+  {
+   "id": "i2",
+   "title": "Ärger mit STRASSE",
+   "priority": 2,
+   "assignee": [
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "name": "Bo"
+    }
+   ],
+   "labels": [
+    {
+     "id": "00000000-0000-4000-8000-000000000101",
+     "name": "bug"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000102",
+     "name": "Feature"
+    }
+   ],
+   "state": {
+    "id": "s-started",
+    "type": "started"
+   },
+   "team": {
+    "id": "00000000-0000-4000-8000-000000000201"
+   },
+   "due_date": null,
+   "created_at": "2026-12-10T22:00:00Z",
+   "project": null,
+   "has_sla": false,
+   "estimate": null,
+   "description": null,
+   "origin": "native",
+   "channel": null
+  },
+  {
+   "id": "i3",
+   "title": "straße docs",
+   "priority": 0,
+   "assignee": [],
+   "labels": [],
+   "state": {
+    "id": "s-backlog",
+    "type": "backlog"
+   },
+   "team": {
+    "id": "00000000-0000-4000-8000-000000000202"
+   },
+   "due_date": "2026-12-25",
+   "created_at": "2026-12-24T20:00:00Z",
+   "project": null,
+   "has_sla": false,
+   "estimate": 1,
+   "description": null,
+   "origin": "native",
+   "channel": null
+  },
+  {
+   "id": "i4",
+   "title": "Plan Q1",
+   "priority": 3,
+   "assignee": [
+    {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "name": "Ann"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000002",
+     "name": "Bo"
+    }
+   ],
+   "labels": [
+    {
+     "id": "00000000-0000-4000-8000-000000000102",
+     "name": "Feature"
+    }
+   ],
+   "state": {
+    "id": "s-completed",
+    "type": "completed"
+   },
+   "team": {
+    "id": "00000000-0000-4000-8000-000000000202"
+   },
+   "due_date": "2026-12-26",
+   "created_at": "2026-11-01T00:00:00Z",
+   "project": null,
+   "has_sla": true,
+   "estimate": null,
+   "description": null,
+   "origin": "native",
+   "channel": null
+  },
+  {
+   "id": "i5",
+   "title": "50% off_sale",
+   "priority": 4,
+   "assignee": [
+    {
+     "id": "00000000-0000-4000-8000-000000000003",
+     "name": "Cy"
+    }
+   ],
+   "labels": [
+    {
+     "id": "00000000-0000-4000-8000-000000000101",
+     "name": "bug"
+    },
+    {
+     "id": "00000000-0000-4000-8000-000000000102",
+     "name": "Feature"
+    }
+   ],
+   "state": {
+    "id": "s-canceled",
+    "type": "canceled"
+   },
+   "team": {
+    "id": "00000000-0000-4000-8000-000000000201"
+   },
+   "due_date": "2027-01-05",
+   "created_at": "2026-12-25T00:30:00Z",
+   "project": {
+    "id": "00000000-0000-4000-8000-000000000301"
+   },
+   "has_sla": false,
+   "estimate": 8,
+   "description": null,
+   "origin": "native",
+   "channel": null
+  }
+ ]
+}

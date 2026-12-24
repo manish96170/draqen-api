@@ -16,6 +16,7 @@ func TestReplayAuthorizeAsksTheHandlerAtoms(t *testing.T) {
 		{"POST", "/v1/fields/018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91/archive", ``, []string{"field.definition.manage"}},
 		{"POST", "/v1/fields/018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91/restore", ``, []string{"field.definition.manage"}},
 		{"PUT", "/v1/field-configs", `{"scope":{"scope":"workspace"},"cells":[]}`, []string{"field.config.edit"}},
+		{"POST", "/v1/field-configs/publish", `{"expected_draft_version":1}`, []string{"field.config.publish"}},
 		{"POST", "/v1/field-configs/versions/1/restore", ``, []string{"config.version.restore", "field.config.publish"}},
 	}
 	for _, c := range cases {

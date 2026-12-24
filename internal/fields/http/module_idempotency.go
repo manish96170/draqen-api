@@ -46,6 +46,10 @@ func versionRestore(ctx context.Context, g authz.Authorizer, a reqctx.Actor, _ *
 	return g.Require(ctx, a, "field.config.publish", authz.Scope{}, false)
 }
 
+func publish(ctx context.Context, g authz.Authorizer, a reqctx.Actor, _ *router.Request) error {
+	return g.Require(ctx, a, "field.config.publish", authz.Scope{}, false)
+}
+
 func stored(app *bootstrap.App, f func(context.Context, authz.Authorizer, reqctx.Actor, *router.Request) error) router.IdemRoute {
 	return router.IdemRoute{Mode: router.IdemStoreBody, Authorize: replayAuth(app, f)}
 }
@@ -66,5 +70,6 @@ func (MatrixModule) IdempotencyRoutes(app *bootstrap.App) map[string]router.Idem
 	return map[string]router.IdemRoute{
 		"putFieldConfigCells":       stored(app, configEdit),
 		"restoreFieldConfigVersion": stored(app, versionRestore),
+		"publishFieldConfigDraft":   stored(app, publish),
 	}
 }
