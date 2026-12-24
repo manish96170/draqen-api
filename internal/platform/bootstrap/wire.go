@@ -20,7 +20,7 @@ import (
 
 // assemble builds the App in dependency order; it stops at the first failure and returns the partly built App so the caller can Close it.
 // The migrate profile gets the database (MigrateDSN only), the clock and observability, and no service that needs the application tables.
-func assemble(ctx context.Context, o Options, st Settings, pools Pools) (*App, error) {
+func assemble(ctx context.Context, o Options, st Settings, pools Pools, mods []Module) (*App, error) {
 	a := &App{Clock: o.Clock, Cursors: o.cursors}
 	core, met := newObs(o, st)
 	a.Obs = met
@@ -33,7 +33,7 @@ func assemble(ctx context.Context, o Options, st Settings, pools Pools) (*App, e
 	if st.Profile == db.ProfileMigrate {
 		return a, nil
 	}
-	w := &wiring{o: o, st: st, a: a, core: core, hasSys: systemPool(st, pools)}
+	w := &wiring{o: o, st: st, a: a, core: core, hasSys: systemPool(st, pools), mods: mods}
 	for _, step := range []func(context.Context) error{w.entitlements, w.settings, w.authz, w.queue, w.consumers, w.events, w.usage, w.flags, w.limiter, w.idem, w.router, w.config} {
 		if err := step(ctx); err != nil {
 			return a, err
@@ -48,6 +48,7 @@ type wiring struct {
 	a      *App
 	core   *obs.Core
 	hasSys bool
+	mods   []Module
 	epochs *settings.LocalEpochs
 }
 
@@ -78,7 +79,11 @@ func (w *wiring) authz(context.Context) (err error) {
 }
 
 func (w *wiring) config(context.Context) (err error) {
-	w.a.Config, err = config.New(config.Deps{Domains: w.o.Domains, Entitlements: w.a.Entitlements})
+	doms, err := w.configDomains()
+	if err != nil {
+		return err
+	}
+	w.a.Config, err = config.New(config.Deps{Domains: doms, Entitlements: w.a.Entitlements})
 	return err
 }
 
@@ -103,7 +108,10 @@ func (w *wiring) router(context.Context) (err error) {
 	if routes == nil {
 		routes = router.Routes
 	}
-	idem := w.o.Idempotency
+	idem, err := w.idemOptions()
+	if err != nil {
+		return err
+	}
 	if idem.RevealOnce == nil {
 		idem.RevealOnce = never
 	}
