@@ -94,6 +94,9 @@ func (j *RebaseJob) Run(ctx context.Context, run jobs.Run) error {
 		}
 	}()
 	for {
+		if err := ctx.Err(); err != nil { // a lost claim cancels the context: no further batch
+			return err
+		}
 		r, err := j.batch(ctx, ws, p)
 		bad += r.bad
 		if errors.Is(err, ErrRebaseRetryLater) {

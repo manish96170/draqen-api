@@ -113,9 +113,9 @@ func (j HealthJob) retry(ctx context.Context, run jobs.Run, step func([]uuid.UUI
 				return err
 			}
 			left = append(left, o.skipped...)
+			beat(run, 0) // renew per chunk
 		}
 		locked = left
-		beat(run, 0)
 	}
 	if len(locked) > 0 {
 		slog.Error("customers: health_recompute: customers stayed locked; the job will retry", "workspace_id", run.Workspace, "job_kind", HealthRecomputeKind, "unresolved", len(locked), "attempt", run.Attempt)
