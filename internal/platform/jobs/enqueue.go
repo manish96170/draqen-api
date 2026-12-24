@@ -118,3 +118,16 @@ func EnqueueKind(ctx context.Context, tx db.Tx, kind string, payload any, opts J
 	}
 	return Enqueue(ctx, tx, Job{Kind: kind, Payload: payload, RunAt: runAt, GroupKey: opts.GroupKey, DedupeKey: opts.DedupeKey, Priority: opts.Priority})
 }
+
+// GroupKey is the serialization group of one job kind in one workspace: kind + ":" + workspace. Set it as JobOpts.GroupKey (or Job.GroupKey) and the
+// queue runs at most one job of the group at a time, oldest first (queue.groupGate); the group is already scoped to the queue and the workspace of the
+// row, so the workspace part only makes the key readable and unique across workspaces in logs. A nil workspace gives the instance-wide group of the kind.
+func GroupKey(kind string, workspace uuid.UUID) string {
+	if workspace == uuid.Nil {
+		return kind
+	}
+	return kind + ":" + workspace.String()
+}
+
+// Defer is the handler result "not now, and this attempt does not count" (queue.Defer): see there.
+func Defer(until time.Time) error { return queue.Defer(until) }

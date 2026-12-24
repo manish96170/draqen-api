@@ -12,7 +12,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/tenancy"
 )
 
-// Life is a state transition of a claimed row, reported after it committed. Event is "started", "completed", "failed" (will retry)
+// Life is a state transition of a claimed row, reported after it committed. Event is "started", "completed", "deferred" (re-queued by Defer, attempt returned), "failed" (will retry)
 // or "dead". Err is a type name only, never a message (handler errors may carry personal data).
 type Life struct {
 	Event       string
@@ -41,6 +41,8 @@ type PGConfig struct {
 	// OnLife runs INSIDE the transaction of a state transition, after the job.* and DLQ events were staged, with the same tx: an error
 	// rolls the transition back. It is an extension point for tests and extra bookkeeping; the events themselves are never optional.
 	OnLife func(ctx context.Context, tx db.Tx, l Life) error
+	// MaxDeferAge bounds total deferral (Defer): see DefaultMaxDeferAge. Zero keeps the default.
+	MaxDeferAge time.Duration
 	// Placement binds the adapter to one database (F00 16.1 rule 5, ADR-013): every transaction it opens carries it. Nil is right for
 	// tenancy.mode = single_db; a routed DB without it makes Subscribe, Reap and Publish fail with db.ErrNoPlacement at the first call.
 	Placement *tenancy.Placement

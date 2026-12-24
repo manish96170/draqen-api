@@ -46,7 +46,7 @@ func safeLife(ctx context.Context, f func(context.Context, db.Tx, Life) error, t
 }
 
 func (p *PG) emitLife(ctx context.Context, tx db.Tx, l Life) error {
-	if l.Event == "failed" {
+	if l.Event == "failed" || l.Event == "deferred" {
 		return nil
 	}
 	var eventKind string
