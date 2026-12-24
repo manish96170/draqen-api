@@ -40,3 +40,5 @@
 {"id":"garbage-today-sugar","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"today","column_type":"date","expected":{"error":"filter.bad_value"}}
 {"id":"cap-1201m-ok","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P1201M","column_type":"date","expected":{"instant":"2127-01-24T10:00:00Z","date":"2127-01-24","day":true,"day_start":"2127-01-24T00:00:00Z","day_end":"2127-01-25T00:00:00Z"}}
 {"id":"cap-101y-minus","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"-P101Y","column_type":"date","expected":{"error":"filter.bad_duration"}}
+{"id":"range-huge-days","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P9999999999D","column_type":"date","expected":{"error":"filter.bad_duration"}}
+{"id":"range-year-10000","now":"9999-12-30T12:00:00Z","tz":"UTC","value":"P2D","column_type":"date","expected":{"error":"filter.bad_duration"}}

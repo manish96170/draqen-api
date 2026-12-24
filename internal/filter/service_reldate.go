@@ -51,7 +51,11 @@ func ResolveDate(v string, c RelCtx) (DateValue, error) {
 		if err != nil {
 			return DateValue{}, err
 		}
-		return dayValue(d.Add(c.Now, loc), loc, true, true), nil
+		v := dayValue(d.Add(c.Now, loc), loc, true, true)
+		if !inRange(v.Instant) || !inRange(v.DayStart) {
+			return DateValue{}, ErrBadDuration
+		}
+		return v, nil
 	}
 	t, err := time.Parse(time.RFC3339Nano, v)
 	if err != nil {
@@ -60,6 +64,13 @@ func ResolveDate(v string, c RelCtx) (DateValue, error) {
 	out := dayValue(t.In(loc), loc, false, false)
 	out.Instant = t.UTC()
 	return out, nil
+}
+
+// inRange is the one bound on a resolved relative value: the year (UTC and TZ) is in [1, 9999], which JSON (RFC 3339) and PostgreSQL
+// timestamptz both accept. Validate and QL cap only the years part, so P9999999999D validates and is answered with filter.bad_duration
+// here. DayEnd of 9999-12-31 is the first instant of year 10000: it is an exclusive bound for SQL and never serialised.
+func inRange(t time.Time) bool {
+	return t.UTC().Year() >= 1 && t.UTC().Year() <= 9999 && t.Year() >= 1 && t.Year() <= 9999
 }
 
 func isDatetime(v string) bool { return len(v) > 10 && v[4] == '-' }
