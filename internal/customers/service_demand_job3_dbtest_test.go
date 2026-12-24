@@ -68,31 +68,6 @@ func TestReconcilePublishesChangedIssuesPerPage(t *testing.T) {
 	}
 }
 
-// F10 (revised by review round 2, R3): customer_demand.recomputed is staged once at the END of a completed run: a crash mid-run stages none, a retry with nothing left stages none
-// (key demand:{job_id}); a retry with nothing left to repair stages none. The outbox key includes created_at, so more repairs on a retry would stage one more.
-func TestReconcileStagesTheEventInThePageTransactionAndSurvivesACrash(t *testing.T) {
-	q := newReqRig(t, "rj3", nil)
-	q.link(t, q.req(t, "admin", q.c1, "a"), 1)
-	q.owner(t, `UPDATE issue_support SET demand_request_count = 9`)
-	job := uuid.New()
-	run := (&runRec{}).run(q.ws, map[string]string{"trigger": "nightly"})
-	run.ID = job
-	j := q.job()
-	j.AfterCommit = func(int) error { return errors.New("crash after the first page commit") }
-	if err := j.Run(q.ctx, run); err == nil {
-		t.Fatal("the crash must surface")
-	}
-	if q.events(t, "customer_demand.recomputed") != 0 {
-		t.Fatal("a run cut short by a crash must stage no event (the event describes a COMPLETED run)")
-	}
-	if err := q.job().Run(q.ctx, run); err != nil {
-		t.Fatal(err)
-	}
-	if n := q.events(t, "customer_demand.recomputed"); n != 0 {
-		t.Fatalf("a retry with nothing left to repair staged %d events, want 0", n)
-	}
-}
-
 // F14: the restricted counter and the written count reach Report only for pages that COMMITTED.
 func TestReconcileReportsOnlyCommittedPages(t *testing.T) {
 	q := newReqRig(t, "rj4", nil)

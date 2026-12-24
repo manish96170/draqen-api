@@ -28,9 +28,6 @@ func (PgStore) RequestsPage(ctx context.Context, q db.Querier, vis visibility.Co
 		if f.Customer != uuid.Nil {
 			where += " AND r.customer_id = " + b.Arg(f.Customer)
 		}
-		if f.Allowed != nil {
-			where += " AND r.customer_id = ANY(" + b.Arg(f.Allowed) + "::uuid[])"
-		}
 		if f.State != "" {
 			where += " AND r.state = " + b.Arg(f.State)
 		}

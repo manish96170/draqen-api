@@ -19,21 +19,18 @@ func (q *reqRig) bulkRequests(t *testing.T, c uuid.UUID, tag string, n int) {
 '{"type":"doc"}', 'x', now() - (`+itoaT(n)+` - g || ' seconds')::interval FROM generate_series(1, `+itoaT(n)+`) g`)
 }
 
-// R1: a customer-scoped reader over a workspace full of other customers' requests is served by a SQL scope (customer_id = ANY(allowed)): the raw rows scanned
-// equal the rows returned, not the workspace.
-func TestScopedListScansOnlyAllowedRows(t *testing.T) {
+// R1 (revised by review round 3): there is no SQL scope; a customer-scoped reader over a workspace of other customers' requests is decided per row, the raw rows
+// read are bounded by MaxListScan and the work of one call never exceeds the bound.
+func TestScopedListWorkIsBoundedByTheScanLimit(t *testing.T) {
 	q := newReqRig(t, "s1", nil)
 	q.bulkRequests(t, q.c2, "theirs", 3000)
 	q.bulkRequests(t, q.c1, "mine", 5)
 	svc := q.scopedSvc(t, "scoped", q.c1)
 	scanned := 0
 	svc.SetScanSeam(func(n int) { scanned += n })
-	res, err := svc.ListRequests(q.ctx, q.actor("scoped"), customers.RequestListQuery{First: 3})
-	if err != nil || len(res.Nodes) != 3 || !res.PageInfo.HasNextPage {
-		t.Fatalf("%v %d %v", err, len(res.Nodes), res.PageInfo.HasNextPage)
-	}
-	if n := scanned; n > 3+1 {
-		t.Fatalf("%d raw rows scanned for a page of 3 readable rows", n)
+	_, _ = svc.ListRequests(q.ctx, q.actor("scoped"), customers.RequestListQuery{First: 3})
+	if scanned > customers.MaxListScan {
+		t.Fatalf("%d raw rows scanned, bound %d", scanned, customers.MaxListScan)
 	}
 }
 

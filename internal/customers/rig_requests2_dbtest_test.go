@@ -83,7 +83,13 @@ func jsonOf(t *testing.T, v any) string {
 // scopedSvc is a second service over the same database whose actor tag has a customer-scoped read grant (persona set of scopedReader).
 func (q *reqRig) scopedSvc(t *testing.T, tag string, c uuid.UUID) *customers.Service {
 	t.Helper()
-	pp := map[string][]authz.Cell{tag: {cRead, scoped(customers.AtomRequestRead, c), scoped(customers.AtomRequestCreate, c)}}
+	return q.cellsSvc(t, tag, []authz.Cell{cRead, scoped(customers.AtomRequestRead, c), scoped(customers.AtomRequestCreate, c)})
+}
+
+// cellsSvc is a second service over the same database whose actor tag holds exactly these cells (the real authorizer decides every read).
+func (q *reqRig) cellsSvc(t *testing.T, tag string, cells []authz.Cell) *customers.Service {
+	t.Helper()
+	pp := map[string][]authz.Cell{tag: cells}
 	q.owner(t, `ALTER TABLE users NO FORCE ROW LEVEL SECURITY;
 INSERT INTO users (id, kind, email, name, claimed_at) VALUES ('`+q.user(tag).String()+`', 'human', '`+tag+`-s-:WS:@example.test', 'u', now()) ON CONFLICT DO NOTHING;
 ALTER TABLE users FORCE ROW LEVEL SECURITY;

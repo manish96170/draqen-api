@@ -26,8 +26,10 @@ import (
 //	8.  the missing issue_support rows are created in ASCENDING issue id order, then the support rows are locked FOR UPDATE ascending
 //	9.  the link mutation, then the rollup in a LATER statement (fresh snapshot), then events and audit last (audit.write follows every domain statement)
 //
-// The reconcile job takes only support rows, FOR UPDATE SKIP LOCKED, and never creates one inside a page: an issue with links and no row is healed afterwards in
-// its own small transaction (a lock timeout leaves it pending and the run ends with ErrDemandRetryLater, never a silent success).
+// The reconcile job takes only support rows, FOR UPDATE SKIP LOCKED, and never creates one inside a page: an issue with links and no row is healed afterwards, one small
+// transaction per issue: the ISSUE row FOR SHARE first (step 6, a writer that holds the issue and then creates the support row must not wait on an uncommitted healer
+// insert), then the insert, which also references the workspace and the team (rows nothing locks exclusively here). An issue the role cannot lock stays pending, a lock
+// timeout leaves it pending too, and the run ends with ErrDemandRetryLater, never a silent success.
 // PHYSICAL deletes and purges (customer, contact, issue) and the foreign-key cascades they fire (ON DELETE CASCADE / SET NULL on links, requests, support rows)
 // take row locks in the order of the cascade, not of this list: the units that own them (lane A purge jobs, lane B issue delete) MUST prelock the affected
 // children in the order above and revalidate their sets before deleting. This module only soft-deletes.

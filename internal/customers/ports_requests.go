@@ -95,7 +95,6 @@ type RequestStore interface {
 // RequestFilter is a validated request list filter.
 type RequestFilter struct {
 	Customer   uuid.UUID
-	Allowed    []uuid.UUID // customer ids the actor may read, pushed into SQL (nil: no scope filter)
 	State, Src string
 	Q          string
 	IssueID    uuid.UUID

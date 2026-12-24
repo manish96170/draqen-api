@@ -40,34 +40,58 @@ DELETE FROM issue_support WHERE issue_id = '`+q.issue(2).String()+`'`)
 	}
 }
 
-// R3: customer_demand.recomputed is staged ONCE at the end of a completed run with the run's totals across pages (and none when a run is cut short).
-func TestReconcileEventCarriesTheRunTotalsAcrossPages(t *testing.T) {
+// P1-3 (replaces R3): customer_demand.recomputed is staged IN the transaction of every page that writes rows, keyed demand:{job_id}:{page}: a crash after a committed page
+// still has that page's event, a retry of the same job does not re-emit it (nothing left to repair), and the payloads sum to the run total.
+func TestReconcileStagesOneEventPerWritingPageInItsTransaction(t *testing.T) {
 	q := newReqRig(t, "rp2", nil)
 	q.bulkIssues(t, 6)
 	r := q.req(t, "admin", q.c1, "a")
 	q.linkBulk(t, r, 6)
 	q.owner(t, `INSERT INTO issue_support (workspace_id, issue_id, team_id) SELECT workspace_id, id, team_id FROM issues ON CONFLICT DO NOTHING`)
+	job := uuid.New()
+	run := (&runRec{}).run(q.ws, map[string]string{"trigger": "nightly"})
+	run.ID = job
 	j := q.job()
 	j.Batch = 2
-	run := (&runRec{}).run(q.ws, map[string]string{"trigger": "nightly"})
 	if err := j.Run(q.ctx, run); err != nil {
 		t.Fatal(err)
 	}
 	envs, _ := q.envelopes(t, "customer_demand.recomputed")
-	if len(envs) != 1 {
-		t.Fatalf("%d events", len(envs))
+	total := 0
+	for _, e := range envs {
+		var n int
+		_ = json.Unmarshal(e.Payload["issues_changed"], &n)
+		total += n
 	}
-	var n int
-	_ = json.Unmarshal(envs[0].Payload["issues_changed"], &n)
-	if n != 6 {
-		t.Fatalf("issues_changed %d, want the run total 6", n)
+	if len(envs) < 2 || total != 6 {
+		t.Fatalf("%d events summing to %d, want one per writing page summing to the 6 changed rows", len(envs), total)
 	}
-	// a run cut short by a crash after the first page stages no event
+	// a crash after the FIRST committed page: that page's event exists; the retry stages the others and never the first again
 	q.owner(t, `DELETE FROM outbox WHERE type = 'customer_demand.recomputed'; UPDATE issue_support SET demand_request_count = 9`)
-	j.AfterCommit = func(int) error { return errCrash }
-	_ = j.Run(q.ctx, (&runRec{}).run(q.ws, map[string]string{"trigger": "nightly"}))
-	if q.events(t, "customer_demand.recomputed") != 0 {
-		t.Fatal("a run that did not complete staged the event")
+	changed := q.ownerInt(t, `SELECT count(*) FROM issue_support`)
+	crash := q.job()
+	crash.Batch = 2
+	crash.AfterCommit = func(int) error { return errCrash }
+	run2 := (&runRec{}).run(q.ws, map[string]string{"trigger": "nightly"})
+	run2.ID = uuid.New()
+	_ = crash.Run(q.ctx, run2)
+	if q.events(t, "customer_demand.recomputed") != 1 {
+		t.Fatalf("the committed page lost its event: %d", q.events(t, "customer_demand.recomputed"))
+	}
+	retry := q.job()
+	retry.Batch = 2
+	if err := retry.Run(q.ctx, run2); err != nil {
+		t.Fatal(err)
+	}
+	envs, _ = q.envelopes(t, "customer_demand.recomputed")
+	total = 0
+	for _, e := range envs {
+		var n int
+		_ = json.Unmarshal(e.Payload["issues_changed"], &n)
+		total += n
+	}
+	if n := q.ownerInt(t, `SELECT count(DISTINCT idempotency_key) FROM outbox WHERE type = 'customer_demand.recomputed'`); n != len(envs) || total != changed {
+		t.Fatalf("%d distinct keys for %d events; payloads sum to %d, want %d changed rows across crash and retry", n, len(envs), total, changed)
 	}
 }
 

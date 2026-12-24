@@ -10,20 +10,16 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// requestsPage serves a page of the requests the actor may read. The read scope is IN THE QUERY when the plan is unrestricted or a customer id list (the common
-// cases: no inaccessible row is ever read); otherwise rows are filtered one by one and the call reads at most MaxListScan raw rows (the SCAN LIMIT): a page cut
-// short by the bound is returned as it is, has_next_page reflects readable rows only and the cursor names only the last RETURNED row, so a repeated call cannot
-// amplify the work beyond the bound. A page with no readable row within the bound has no cursor (a documented limit of an inexpressible scope).
+// requestsPage serves a page of the requests the actor may read. The per-row authorizer decides every row (see pageShape); an unconditional workspace allow skips the
+// per-row call. The call reads at most MaxListScan raw rows; when that bound is reached before n+1 readable rows were found AND more rows exist, the plan cannot
+// be paged safely and the call is refused with 422 scope_too_complex (never a cursor that names a row the actor cannot read).
 func (s *Service) requestsPage(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, n int) (RequestPage, error) {
 	p := RequestPage{Nodes: []Request{}}
-	ids, all, sql, err := s.readScope(ctx, actor)
+	trivial, err := s.pageShape(ctx, actor)
 	if err != nil {
 		return p, err
 	}
-	if sql && !all {
-		f.Allowed = ids
-	}
-	keep, err := s.scanReadable(ctx, tx, actor, ws, f, n, sql)
+	keep, err := s.scanReadable(ctx, tx, actor, ws, f, n, trivial)
 	if err != nil {
 		return p, err
 	}
@@ -60,13 +56,18 @@ func (s *Service) renderPage(ctx context.Context, tx db.Querier, actor reqctx.Ac
 	return p, nil
 }
 
-// scanReadable reads raw keyset batches and keeps the readable rows until n+1 are found, the end is reached or MaxListScan raw rows were read.
-func (s *Service) scanReadable(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, n int, sql bool) ([]RequestRow, error) {
+// scanReadable reads raw keyset batches and keeps the rows the authorizer allows until n+1 are found or the rows end; reaching MaxListScan raw rows first is
+// scope_too_complex.
+func (s *Service) scanReadable(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, n int, trivial bool) ([]RequestRow, error) {
 	var keep []RequestRow
 	allow := map[uuid.UUID]bool{}
 	scanned := 0
-	for len(keep) <= n && scanned < MaxListScan {
-		rows, err := s.store.RequestsPage(ctx, tx, s.vis, actor, ws, f, min(n+1, MaxListScan-scanned))
+	for len(keep) <= n {
+		if scanned >= MaxListScan {
+			return nil, ScopeTooComplex()
+		}
+		want := min(n+1, MaxListScan-scanned)
+		rows, err := s.store.RequestsPage(ctx, tx, s.vis, actor, ws, f, want)
 		if err != nil {
 			return nil, err
 		}
@@ -75,8 +76,8 @@ func (s *Service) scanReadable(ctx context.Context, tx db.Querier, actor reqctx.
 			s.scanned(len(rows))
 		}
 		for _, r := range rows {
-			ok := sql
-			if !sql {
+			ok := trivial
+			if !trivial {
 				var seen bool
 				if ok, seen = allow[r.CustomerID]; !seen {
 					if ok, err = s.canReadRequest(ctx, actor, r.CustomerID); err != nil {
@@ -89,7 +90,7 @@ func (s *Service) scanReadable(ctx context.Context, tx db.Querier, actor reqctx.
 				keep = append(keep, r)
 			}
 		}
-		if len(rows) < n+1 && scanned < MaxListScan {
+		if len(rows) < want { // fewer rows than asked for: the rows really ended (a batch clamped by the scan budget is full)
 			break
 		}
 		last := rows[len(rows)-1]

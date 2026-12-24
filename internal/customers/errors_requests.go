@@ -39,3 +39,9 @@ func IssueNotFound() *apperr.Error { return apperr.NotFound("issue") }
 func RequestLinkLimit(path string) *apperr.Error {
 	return unprocessable(path, CodeRequestLinkLimit, KeyRequestLinkLimit, "A request links at most 50 issues, an issue at most 2000 requests.")
 }
+
+// ScopeTooComplex is the 422 of a list whose read plan (customer-scoped grants, deny groups, intersections) could not fill a page within MaxListScan raw rows: the
+// list refuses a plan it cannot page safely instead of returning a short page, a stranded cursor or a cursor that would name an unreadable row.
+func ScopeTooComplex() *apperr.Error {
+	return unprocessable("customer_id", "scope_too_complex", "customers.error.scope_too_complex", "The read scope is too complex to list; filter by customer_id.")
+}

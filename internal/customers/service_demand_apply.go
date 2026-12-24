@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
 // pageOut is what one page transaction decided; the job adds it to its totals only after the transaction COMMITTED.
@@ -59,7 +60,13 @@ func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID) (out p
 			return out, err
 		}
 	}
-	return out, d.afterApply()
+	if err = d.afterApply(); err != nil || len(rows) == 0 {
+		return out, err
+	}
+	// the page's event, in the page's own transaction, AFTER its last domain statement (audit.write follows every domain statement): a crash after the commit keeps
+	// it, and a retry that finds nothing left to repair stages none. The catalogue describes one event per run; per-page events with distinct keys are the only
+	// crash-safe shape without a durable run counter (jobs.Run has none). Flagged for the owner.
+	return out, events.From(tx).Emit(ctx, EventDemandRecomputed(d.run.ID, len(rows), d.considered(), d.p.Trigger, d.p.FXVersion, held[0].String()))
 }
 
 func (d *demandRun) afterApply() error {

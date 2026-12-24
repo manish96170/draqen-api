@@ -1727,7 +1727,7 @@ components:
       properties: {success: {type: "boolean"}, request: {"$ref": "#/components/schemas/Request"}, last_sync_id: {type: "integer"}}
     RequestWriteResult:
       type: "object"
-      description: "Body of a successful request write. id and version are always present; the other fields only for callers who may read the request (the getCustomerRequest decision), absent (never null) otherwise."
+      description: "Body of a successful request write. For a caller who may read the request (the getCustomerRequest decision) it is the full request. Otherwise it carries exactly id, version, customer_id, source, state and created_at (the identity the writer already named plus the stamp) and no other field: body, title, contact_id, source_ref, needs_priority, linked_issues and created_by are absent, never null."
       required: ["id", "version"]
       properties:
         id: {type: "string", format: "uuid"}
