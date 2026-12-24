@@ -30,11 +30,13 @@
 {"id":"abs-datetime-kolkata","now":"2026-12-24T10:00:00Z","tz":"Asia/Kolkata","value":"2026-12-24T20:00:00Z","column_type":"timestamptz","expected":{"instant":"2026-12-24T20:00:00Z","date":"2026-12-25","day":false}}
 {"id":"cap-100y-ok","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P100Y","column_type":"date","expected":{"instant":"2126-12-24T10:00:00Z","date":"2126-12-24","day":true,"day_start":"2126-12-24T00:00:00Z","day_end":"2126-12-25T00:00:00Z"}}
 {"id":"cap-100y-minus-ok","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"-P1200M","column_type":"date","expected":{"instant":"1926-12-24T10:00:00Z","date":"1926-12-24","day":true,"day_start":"1926-12-24T00:00:00Z","day_end":"1926-12-25T00:00:00Z"}}
-{"id":"cap-100y-plus-1d","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P100Y1D","column_type":"date","expected":{"error":"filter.bad_duration"}}
+{"id":"cap-100y-plus-1d-ok","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P100Y1D","column_type":"date","expected":{"instant":"2126-12-25T10:00:00Z","date":"2126-12-25","day":true,"day_start":"2126-12-25T00:00:00Z","day_end":"2126-12-26T00:00:00Z"}}
 {"id":"cap-101y","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P101Y","column_type":"date","expected":{"error":"filter.bad_duration"}}
-{"id":"cap-overflow","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P99999999999999999999Y","column_type":"date","expected":{"error":"filter.bad_duration"}}
+{"id":"cap-overflow","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P999999999999Y","column_type":"date","expected":{"error":"filter.bad_duration"}}
 {"id":"garbage-p","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P","column_type":"date","expected":{"error":"filter.bad_duration"}}
 {"id":"garbage-trailing-t","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P1DT","column_type":"date","expected":{"error":"filter.bad_duration"}}
 {"id":"garbage-order","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P1DT1H1Y","column_type":"date","expected":{"error":"filter.bad_duration"}}
 {"id":"garbage-bad-date","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"2026-02-30","column_type":"date","expected":{"error":"filter.bad_value"}}
 {"id":"garbage-today-sugar","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"today","column_type":"date","expected":{"error":"filter.bad_value"}}
+{"id":"cap-1201m-ok","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"P1201M","column_type":"date","expected":{"instant":"2127-01-24T10:00:00Z","date":"2127-01-24","day":true,"day_start":"2127-01-24T00:00:00Z","day_end":"2127-01-25T00:00:00Z"}}
+{"id":"cap-101y-minus","now":"2026-12-24T10:00:00Z","tz":"UTC","value":"-P101Y","column_type":"date","expected":{"error":"filter.bad_duration"}}

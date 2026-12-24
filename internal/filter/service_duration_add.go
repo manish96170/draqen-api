@@ -24,7 +24,7 @@ func (d Duration) Add(t time.Time, loc *time.Location) time.Time {
 		t = time.Date(y, m, dd+int(days), h, mi, s, t.Nanosecond(), loc)
 	}
 	secs := (d.Hours*3600 + d.Minutes*60 + d.Seconds) * sign
-	return t.Add(time.Duration(secs) * time.Second)
+	return time.Unix(t.Unix()+secs, int64(t.Nanosecond())).In(loc)
 }
 
 // addMonths moves t by n months keeping the day of month when the target month has it and the last day of the month otherwise.

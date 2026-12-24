@@ -9,7 +9,7 @@ import (
 func TestParseDuration(t *testing.T) {
 	ok := map[string]string{
 		"P0D": "P0D", "-P2W": "-P2W", "+P3D": "P3D", "P1Y2M3W4DT5H6M7S": "P1Y2M3W4DT5H6M7S", "PT90M": "PT90M", "P14M": "P14M",
-		"-2w": "-P2W", "+3d": "P3D", "5m": "PT5M", "2h": "PT2H", "1mo": "P1M", "100y": "P100Y", "-0d": "P0D", "P100Y": "P100Y", "P1200M": "P1200M",
+		"-2w": "-P2W", "+3d": "P3D", "5m": "PT5M", "2h": "PT2H", "1mo": "P1M", "100y": "P100Y", "-0d": "P0D", "P100Y": "P100Y", "P1200M": "P1200M", "P100Y1D": "P100Y1D", "P1201M": "P1201M", "PT3155760001S": "PT3155760001S", "P99999999999999D": "P9999999999D",
 	}
 	for in, want := range ok {
 		d, err := ParseDuration(in)
@@ -18,7 +18,7 @@ func TestParseDuration(t *testing.T) {
 		}
 	}
 	bad := []string{"", "P", "-P", "+", "PT", "P1DT", "P1", "1", "d", "2x", "1D", "P1H", "PT1D", "P1M1Y", "P1Y1Y", "PT1S1M", "P-1D", "P1.5D", "--P1D",
-		"P101Y", "101y", "P100Y1D", "P1201M", "PT3155760001S", "P99999999999Y", "P1e3D", "P 1D", "p1d", "\x00", "２d"}
+		"P101Y", "101y", "P999999999999Y", "P99999999999Y", "P1e3D", "P 1D", "p1d", "\x00", "２d"}
 	for _, in := range bad {
 		if _, err := ParseDuration(in); err != ErrBadDuration {
 			t.Errorf("%q accepted (%v)", in, err)
@@ -81,6 +81,30 @@ func TestDurationProperties(t *testing.T) {
 	}
 }
 
+// The one cap rule: whatever Validate accepts as a duration resolves, whatever it rejects with bad_duration does not.
+func TestDurationConsistentWithValidate(t *testing.T) {
+	for _, in := range []string{"P100Y", "P100Y1D", "P1201M", "P101Y", "-P101Y", "P1Y", "P0D", "PT0S", "P99999999999999D", "P999999999999Y", "PT99999999999999H", "P1DT", "P", "-P", "P1M1Y", "P18446744073709551616Y"} {
+		if got, want := validateDuration(in), resolvable(in); got != want {
+			t.Errorf("%q: Validate accepts=%v, resolution accepts=%v", in, got, want)
+		}
+	}
+}
+
+func validateDuration(s string) bool {
+	_, ps := Validate(Ctx{MemberType: "internal"}, EntityIssue, AST{"due_date": map[string]any{"lt": s}})
+	for _, p := range ps {
+		if p.Code == CodeBadDuration {
+			return false
+		}
+	}
+	return true
+}
+
+func resolvable(s string) bool {
+	_, err := ResolveDate(s, RelCtx{Now: time.Date(2026, 1, 31, 9, 0, 0, 0, time.UTC)})
+	return err == nil
+}
+
 func FuzzDuration(f *testing.F) {
 	for _, s := range []string{"P1Y", "-P2W", "PT5M", "2w", "P100Y", "P1DT", "", "P99999999999Y", "-1mo", "P1M1D"} {
 		f.Add(s)
@@ -95,5 +119,20 @@ func FuzzDuration(f *testing.F) {
 			t.Fatalf("%q -> %q does not round trip (%v)", s, d.String(), err)
 		}
 		d.Add(time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC), time.UTC)
+	})
+}
+
+// Validate only takes ISO durations in the AST; whatever it accepts as one must resolve.
+func FuzzDurationValidateResolves(f *testing.F) {
+	for _, s := range []string{"P100Y1D", "P1201M", "-P2W", "P0D", "PT1H", "P101Y", "P", "P999999999999Y"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if len(s) < 2 || s[0] != 'P' && s[:2] != "-P" || !validateDuration(s) {
+			return
+		}
+		if _, err := ResolveDate(s, RelCtx{Now: time.Date(2026, 1, 31, 0, 0, 0, 0, time.UTC)}); err != nil && err != ErrBadDate {
+			t.Fatalf("%q: Validate accepts, resolution fails: %v", s, err)
+		}
 	})
 }

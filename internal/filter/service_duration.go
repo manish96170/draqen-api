@@ -16,14 +16,17 @@ type Duration struct {
 	Neg                                                 bool
 }
 
-const (
-	maxDigits   = 10
-	secPerMonth = 2629800 // 30.4375 days, so that 1200 months are exactly 100 Julian years
-	capSeconds  = int64(MaxDurationYears) * 12 * secPerMonth
-)
+// maxComponent bounds every part but years. Validate and the query language accept longer digit runs there (only the years part is
+// capped, see YearsWithinCap), so a longer run saturates here instead of failing: 1e10 days or 1e10 hours is about 27 million
+// years or 1.1 million years, which Add computes in int64 seconds without overflow or panic.
+const maxComponent = int64(9999999999)
+
+// YearsWithinCap is the one cap rule of F07 4.4 shared by validation, the query language and resolution: the years part is at most
+// MaxDurationYears; months, weeks, days and the T part are not capped beyond maxComponent (the docs name no measure for a total span).
+func YearsWithinCap(years int64) bool { return years >= 0 && years <= MaxDurationYears }
 
 // ParseDuration accepts an ISO-8601 duration `[+-]P[nY][nM][nW][nD][T[nH][nM][nS]]` or a short form `[+-]<n>(m|h|d|w|mo|y)` (`m` is
-// minutes, `mo` months). Anything else, an empty designator list, a trailing `T` and a span above 100 years return ErrBadDuration.
+// minutes, `mo` months). Anything else, an empty designator list, a trailing `T` and a years part above 100 return ErrBadDuration.
 func ParseDuration(s string) (Duration, error) {
 	var d Duration
 	if s != "" && (s[0] == '+' || s[0] == '-') {
@@ -36,7 +39,7 @@ func ParseDuration(s string) (Duration, error) {
 	} else {
 		ok = d.parseShort(s)
 	}
-	if !ok || d.seconds() > capSeconds {
+	if !ok || !YearsWithinCap(d.Years) {
 		return Duration{}, ErrBadDuration
 	}
 	return d, nil
@@ -45,13 +48,12 @@ func ParseDuration(s string) (Duration, error) {
 func digits(s string) (n int64, rest string, ok bool) {
 	i := 0
 	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		if n < maxComponent {
+			n = min(n*10+int64(s[i]-'0'), maxComponent)
+		}
 		i++
 	}
-	if i == 0 || i > maxDigits {
-		return 0, s, false
-	}
-	n, _ = strconv.ParseInt(s[:i], 10, 64)
-	return n, s[i:], true
+	return n, s[i:], i > 0
 }
 
 func (d *Duration) parseISO(s string) bool {
@@ -106,9 +108,9 @@ func (d *Duration) parseShort(s string) bool {
 	return true
 }
 
-// seconds is the span with calendar parts at their mean length, used only for the 100 year cap.
+// seconds is the span with calendar parts at their mean length (30.4375 day months); at most about 1e18 and only used for IsZero.
 func (d Duration) seconds() int64 {
-	return (d.Years*12+d.Months)*secPerMonth + d.Weeks*604800 + d.Days*86400 + d.Hours*3600 + d.Minutes*60 + d.Seconds
+	return (d.Years*12+d.Months)*2629800 + d.Weeks*604800 + d.Days*86400 + d.Hours*3600 + d.Minutes*60 + d.Seconds
 }
 
 // IsZero reports P0D (and any all-zero duration).
