@@ -39,7 +39,7 @@ type DateValue struct {
 // like a duration and ErrBadDate otherwise; never a silent default.
 func ResolveDate(v string, c RelCtx) (DateValue, error) {
 	loc := c.loc()
-	if len(v) == 10 && v[4] == '-' {
+	if absShape(v) && len(v) == 10 && v[4] == '-' {
 		day, err := time.ParseInLocation(time.DateOnly, v, loc)
 		if err != nil {
 			return DateValue{}, ErrBadDate
@@ -50,7 +50,7 @@ func ResolveDate(v string, c RelCtx) (DateValue, error) {
 		}
 		return out, nil
 	}
-	if v != "" && (v[0] == 'P' || v[0] == '-' || v[0] == '+' || v[0] >= '0' && v[0] <= '9' && !isDatetime(v)) {
+	if !absShape(v) && v != "" && (v[0] == 'P' || v[0] == '-' || v[0] == '+' || v[0] >= '0' && v[0] <= '9') {
 		d, err := ParseDuration(v)
 		if err != nil {
 			return DateValue{}, err
@@ -79,7 +79,20 @@ func ResolveDate(v string, c RelCtx) (DateValue, error) {
 // Validate and QL cap only the years part, so P9999999999D validates and is answered with filter.bad_duration here.
 func yearOK(t time.Time) bool { return t.Year() >= 1 && t.Year() <= 9999 }
 
-func isDatetime(v string) bool { return len(v) > 10 && v[4] == '-' }
+// absShape classifies the value shape first: an absolute date or datetime starts with an optional sign, a run of digits of any length
+// and a '-' then a digit (2026-12-24, 10000-01-01, -0001-01-01, 2026-12-24T10:00:00Z). A duration has a letter (P or a unit) after the
+// first digit run, so the two shapes never overlap. An absolute-shaped value that is out of range is bad_value, never bad_duration.
+func absShape(v string) bool {
+	i := 0
+	if i < len(v) && (v[i] == '-' || v[i] == '+') {
+		i++
+	}
+	j := i
+	for j < len(v) && v[j] >= '0' && v[j] <= '9' {
+		j++
+	}
+	return j > i && j+1 < len(v) && v[j] == '-' && v[j+1] >= '0' && v[j+1] <= '9'
+}
 
 // dayValue fills the day fields from t, an instant (or the start of a date) in loc; wholeDay marks an eq/neq operand that covers the day.
 // It is the one final gate: the instant (UTC and loc), the civil date and the day start must all have a year in [1, 9999], else ok is

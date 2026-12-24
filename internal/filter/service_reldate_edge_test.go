@@ -3,6 +3,7 @@ package filter
 import (
 	"encoding/json"
 	"math/rand"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -53,10 +54,15 @@ func TestResolveDateZoneEdges(t *testing.T) {
 	}
 }
 
+func indepYear(t time.Time) bool {
+	y, err := strconv.Atoi(t.Format("2006"))
+	return err == nil && y >= 1 && y <= 9999
+}
+
 func checkInRange(t *testing.T, v DateValue, what string) {
 	t.Helper()
 	d, err := time.Parse(time.DateOnly, v.Date)
-	if err != nil || d.Year() < 1 || d.Year() > 9999 || !yearOK(v.Instant) || !yearOK(v.DayStart) {
+	if err != nil || len(v.Date) != 10 || !indepYear(d) || !indepYear(v.Instant) || !indepYear(v.DayStart) {
 		t.Fatalf("%s: out of range %+v (%v)", what, v, err)
 	}
 	if _, err := json.Marshal([]any{v.Date, v.Instant, v.DayStart}); err != nil {
@@ -88,5 +94,24 @@ func TestResolveDateAlwaysInRange(t *testing.T) {
 			continue
 		}
 		checkInRange(t, got, v)
+	}
+}
+
+func TestResolveDateShapeFirst(t *testing.T) {
+	now := RelCtx{Now: time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC)}
+	for _, v := range []string{"10000-01-01", "0000-12-31", "99999-01-01", "-0001-01-01", "+2026-01-01", "0000-01-01T00:00:00Z", "10000-01-01T00:00:00Z", "2026-02-30"} {
+		if _, err := ResolveDate(v, now); err != ErrBadDate {
+			t.Errorf("%q: %v, want bad_value", v, err)
+		}
+	}
+	for _, v := range []string{"2026-12-24", "9999-12-31", "1d", "-2w", "+3d", "P1D", "-P1D", "2026-12-24T10:00:00Z"} {
+		if _, err := ResolveDate(v, now); err != nil {
+			t.Errorf("%q: %v", v, err)
+		}
+	}
+	for _, v := range []string{"1x", "P", "2026-W52", "-"} {
+		if _, err := ResolveDate(v, now); err == nil {
+			t.Errorf("%q accepted", v)
+		}
 	}
 }
