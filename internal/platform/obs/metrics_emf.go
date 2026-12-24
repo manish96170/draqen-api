@@ -122,6 +122,8 @@ func (e *emf) emit(_ context.Context, name, unit string, v float64, dims []Dim) 
 		}
 		n := normKey(d.Key)
 		switch {
+		case dimAllowed(name, n) && d.Value == "":
+			// an empty value (a queue metric with no queue known) is a dropped dimension, never a series named empty
 		case dimAllowed(name, n):
 			if _, seen := props[d.Key]; !seen {
 				keys = append(keys, d.Key)
