@@ -49,3 +49,36 @@ func ExplainSummary(t *testing.T, cn db.Querier, ws, customer uuid.UUID) (string
 
 // SetTxRetry sets the retry budget of the writers' transactions (-1: none).
 func (s *Service) SetTxRetry(n int) { s.txRetry = n }
+
+// ExplainCounter returns the plan of the counter statement as the app role (row security on). The planner is steered to indexes (enable_seqscan off) because
+// the seed is tiny; the statement is the one the refresh runs. The transaction is read-write (EXPLAIN of an UPDATE starts the executor) and rolled back.
+func ExplainCounter(t *testing.T, h db.DB, ws, customer uuid.UUID) (plan string) {
+	t.Helper()
+	errStop := fmt.Errorf("rollback")
+	err := h.WithTx(context.Background(), db.TxOptions{Workspace: ws, Retry: 0}, func(ctx context.Context, tx db.Tx) error {
+		plan = ""
+		if _, err := tx.Exec(ctx, "SET LOCAL enable_seqscan = off"); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, "EXPLAIN "+sqlCounterRefresh, ws, customer)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var l string
+			if err = rows.Scan(&l); err != nil {
+				return err
+			}
+			plan += l + "\n"
+		}
+		if err = rows.Err(); err != nil {
+			return err
+		}
+		return errStop
+	})
+	if err != nil && err != errStop {
+		t.Fatal(err)
+	}
+	return plan
+}
