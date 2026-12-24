@@ -153,3 +153,7 @@ func (PgStore) CustomerKeyShare(ctx context.Context, q db.Querier, ws, customer 
 	ids, err := uuidsOf(ctx, q, sqlCustKeyShare, ws, customer)
 	return len(ids) == 1, err
 }
+
+func (PgStore) DistinctCustomers(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (n int, err error) {
+	return n, q.QueryRow(ctx, sqlDistinctCustomers, ws, ids).Scan(&n)
+}

@@ -38,7 +38,7 @@ func (s *Service) TopRequested(ctx context.Context, actor reqctx.Actor, q TopQue
 		if err := s.canReadAll(ctx, actor); err != nil { // the aggregates cover every customer: a customer-scoped grant is refused
 			return err
 		}
-		fin, err := s.canFinancialAll(ctx, actor)
+		fin, err := s.canFinancialAggregate(ctx, actor)
 		if err != nil {
 			return err
 		}

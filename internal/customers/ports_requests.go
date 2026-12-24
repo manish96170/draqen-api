@@ -82,6 +82,8 @@ type RequestStore interface {
 	LockSupport(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
 	Rollup(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) ([]uuid.UUID, error)
 	DemandOf(ctx context.Context, q db.Querier, ws, issue uuid.UUID) (DemandRow, error)
+	// DistinctCustomers counts the distinct customers behind the live linked requests of the issues (customers_considered of the reconcile event).
+	DistinctCustomers(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) (int, error)
 	MissingCurrencies(ctx context.Context, q db.Querier, ws uuid.UUID, ids []uuid.UUID) ([]string, error)
 	// IssueVisibleRead resolves an issue (uuid or identifier) the actor may read through the central issue.read predicate; fail closed without the L1b provider.
 	IssueVisibleRead(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, ref string) (uuid.UUID, bool, error)

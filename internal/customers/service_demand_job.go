@@ -153,10 +153,3 @@ func (d *demandRun) retry(ctx context.Context, locked []uuid.UUID, size int) ([]
 	}
 	return locked, nil
 }
-
-func (d *demandRun) considered() int {
-	if d.p.CustomerID != uuid.Nil {
-		return 1
-	}
-	return 0
-}

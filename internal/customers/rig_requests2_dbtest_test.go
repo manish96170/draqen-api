@@ -89,14 +89,25 @@ func (q *reqRig) scopedSvc(t *testing.T, tag string, c uuid.UUID) *customers.Ser
 // cellsSvc is a second service over the same database whose actor tag holds exactly these cells (the real authorizer decides every read).
 func (q *reqRig) cellsSvc(t *testing.T, tag string, cells []authz.Cell) *customers.Service {
 	t.Helper()
-	pp := map[string][]authz.Cell{tag: cells}
-	q.owner(t, `ALTER TABLE users NO FORCE ROW LEVEL SECURITY;
+	return q.personasSvc(t, map[string][]authz.Cell{tag: cells}, false)
+}
+
+// personasSvc is a second service over the same database with one internal member per persona tag; l1b adds the (pass-through) security-layer stand-in so issue
+// reads work.
+func (q *reqRig) personasSvc(t *testing.T, pp map[string][]authz.Cell, l1b bool) *customers.Service {
+	t.Helper()
+	for tag := range pp {
+		q.owner(t, `ALTER TABLE users NO FORCE ROW LEVEL SECURITY;
 INSERT INTO users (id, kind, email, name, claimed_at) VALUES ('`+q.user(tag).String()+`', 'human', '`+tag+`-s-:WS:@example.test', 'u', now()) ON CONFLICT DO NOTHING;
 ALTER TABLE users FORCE ROW LEVEL SECURITY;
 INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_id, status, joined_at) VALUES (gen_random_uuid(), ':WS:', '`+q.user(tag).String()+`', 'internal', md5(':WS:' || 'r')::uuid, 'active', now()) ON CONFLICT DO NOTHING`)
+	}
 	az, ld := realAuth(q.ws, pp)
-	vis := visibility.NewComposerWith(az, visibility.Options{Clock: clock.System(), Snapshots: ld}, visibility.NewL1Teams(ld, nil), visibility.NewL1cOrg(nil),
-		visibility.NewL2MemberType(nil, nil, nil), visibility.NewL3Permission(nil))
+	layers := []visibility.LayerProvider{visibility.NewL1Teams(ld, nil), visibility.NewL1cOrg(nil), visibility.NewL2MemberType(nil, nil, nil), visibility.NewL3Permission(nil)}
+	if l1b {
+		layers = append(layers, l1bStub{})
+	}
+	vis := visibility.NewComposerWith(az, visibility.Options{Clock: clock.System(), Snapshots: ld}, layers...)
 	svc, err := customers.New(q.h, az, vis, q.rig.entFor(), customers.PgStore{}, uuid.New, customers.Options{Ring: q.ring, Issues: q.iss, Demand: q.pub})
 	if err != nil {
 		t.Fatal(err)

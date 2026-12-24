@@ -112,10 +112,10 @@ func (s *Service) demandView(ctx context.Context, tx db.Tx, actor reqctx.Actor, 
 	return LinkResult{Success: true, Demand: out}, err
 }
 
-// demandOut is the serialized demand: DemandFin only for customer.financial.read over the workspace, else DemandBase (no revenue key by type).
+// demandOut is the serialized demand: DemandFin only under an UNRESTRICTED customer.financial.read plan (an aggregate: a customer-scoped grant or a customer deny withholds it), else DemandBase (no revenue key by type).
 func (s *Service) demandOut(ctx context.Context, q db.Querier, actor reqctx.Actor, ws uuid.UUID, d DemandRow) (any, error) {
 	b := DemandBase{RequestCount: d.Requests, CustomerCount: d.Customers}
-	fin, err := s.canFinancialAll(ctx, actor)
+	fin, err := s.canFinancialAggregate(ctx, actor)
 	if err != nil || !fin {
 		return b, err
 	}

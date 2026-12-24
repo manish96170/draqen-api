@@ -109,16 +109,42 @@ func (s *Service) requireLinkGrant(ctx context.Context, actor reqctx.Actor, cust
 	return nil
 }
 
-// canReadAll is the workspace-wide customer_request.read: needed where the answer aggregates across customers (top-requested, the per-issue demand).
+// unrestricted is true only for a PROVABLY unrestricted plan of the atom: exactly one unconditional workspace allow, no deny group and no intersection (Plan.Trivial).
+// Can with an empty scope is NOT enough: a workspace allow passes it although a customer-specific deny exists for some customer, so an aggregate over every customer
+// (names, counts, revenue) could include a denied one. Aggregates therefore need this, never a per-scope Can.
+func (s *Service) unrestricted(ctx context.Context, actor reqctx.Actor, atom string) (bool, error) {
+	var p authz.Plan
+	var err error
+	switch atom {
+	case AtomRequestRead:
+		p, err = s.authz.Plan(ctx, actor, AtomRequestRead)
+	case AtomFinancialRead:
+		p, err = s.authz.Plan(ctx, actor, AtomFinancialRead)
+	default:
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	all, _ := p.Trivial()
+	return all, nil
+}
+
+// canReadAll gates every aggregate read (top-requested, the per-issue demand): the request-read plan must be unrestricted, else 403.
 func (s *Service) canReadAll(ctx context.Context, actor reqctx.Actor) error {
-	d, err := s.authz.Can(ctx, actor, AtomRequestRead, authz.Scope{})
+	ok, err := s.unrestricted(ctx, actor, AtomRequestRead)
 	if err != nil {
 		return err
 	}
-	if !d.Allow {
+	if !ok {
 		return forbidden()
 	}
 	return nil
+}
+
+// canFinancialAggregate: revenue of an aggregate is returned only under an unrestricted customer.financial.read plan (else withheld like without the atom).
+func (s *Service) canFinancialAggregate(ctx context.Context, actor reqctx.Actor) (bool, error) {
+	return s.unrestricted(ctx, actor, AtomFinancialRead)
 }
 
 // respondRequest is the response of every writer: the full view only when the actor holds customer_request.read on the customer (the decision of GET),

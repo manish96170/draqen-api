@@ -2,6 +2,7 @@ package customers
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -19,7 +20,7 @@ type pageOut struct {
 // apply classifies and writes one chunk in the transaction. The job NEVER creates issue_support rows (an INSERT would wait on another transaction's
 // uncommitted insert BEFORE the SKIP LOCKED statement and so break the nonblocking contract): an issue with no committed row is reported as pending (the
 // link write that creates demand creates the row itself). Existing rows are locked FOR UPDATE SKIP LOCKED in ONE statement and exactly those are rolled up in a
-// LATER statement; the others are skipped for the retry pass. The event is NOT staged here: heal and finish do it once, at the end of a completed run.
+// LATER statement; the others are skipped for the retry pass. The page that changes rows stages customer_demand.recomputed in the same transaction (see the end).
 func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID) (out pageOut, err error) {
 	seen, err := uuidsOf(ctx, tx, sqlDemandSeen, d.ws, ids)
 	if err != nil {
@@ -66,7 +67,14 @@ func (d *demandRun) apply(ctx context.Context, tx db.Tx, ids []uuid.UUID) (out p
 	// the page's event, in the page's own transaction, AFTER its last domain statement (audit.write follows every domain statement): a crash after the commit keeps
 	// it, and a retry that finds nothing left to repair stages none. The catalogue describes one event per run; per-page events with distinct keys are the only
 	// crash-safe shape without a durable run counter (jobs.Run has none). Flagged for the owner.
-	return out, events.From(tx).Emit(ctx, EventDemandRecomputed(d.run.ID, len(rows), d.considered(), d.p.Trigger, d.p.FXVersion, held[0].String()))
+	// Key: demand:{job}:{attempt}:{first CHANGED issue id}. A retry of a partial page ([A,B] with B locked, then [A,B] again with only B changed) names a different first
+	// changed issue, and a later attempt another attempt number, so two events of one job never share a key and a repair is never rolled back by a duplicate.
+	changed := sortIDs(rows)
+	considered, err := d.st.DistinctCustomers(ctx, tx, d.ws, changed)
+	if err != nil {
+		return out, err
+	}
+	return out, events.From(tx).Emit(ctx, EventDemandRecomputed(d.run.ID, len(rows), considered, d.p.Trigger, d.p.FXVersion, itoaInt(d.run.Attempt)+":"+changed[0].String()))
 }
 
 func (d *demandRun) afterApply() error {
@@ -123,3 +131,5 @@ func (d *demandRun) noteRates(ctx context.Context, tx db.Tx, ids []uuid.UUID) er
 	}
 	return d.j.Notifier.MissingRates(ctx, tx, d.ws, missing, FXNoticeKey(d.ws), FXNoticeWindow)
 }
+
+func itoaInt(n int) string { return strconv.Itoa(n) }

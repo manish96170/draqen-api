@@ -13,6 +13,8 @@ import (
 // requestsPage serves a page of the requests the actor may read. The per-row authorizer decides every row (see pageShape); an unconditional workspace allow skips the
 // per-row call. The call reads at most MaxListScan raw rows; when that bound is reached before n+1 readable rows were found AND more rows exist, the plan cannot
 // be paged safely and the call is refused with 422 scope_too_complex (never a cursor that names a row the actor cannot read).
+// OWNER-VISIBLE LIMIT (accepted, B93 default): that 422 tells the caller that at least MaxListScan raw rows match its filters beyond the readable ones, a COUNT
+// THRESHOLD about rows it may not read; it names no row, customer or value. A filter can probe that threshold only; no other pagination is invented.
 func (s *Service) requestsPage(ctx context.Context, tx db.Querier, actor reqctx.Actor, ws uuid.UUID, f RequestFilter, n int) (RequestPage, error) {
 	p := RequestPage{Nodes: []Request{}}
 	trivial, err := s.pageShape(ctx, actor)
@@ -64,6 +66,14 @@ func (s *Service) scanReadable(ctx context.Context, tx db.Querier, actor reqctx.
 	scanned := 0
 	for len(keep) <= n {
 		if scanned >= MaxListScan {
+			// the budget is spent: is there ANOTHER raw row? Exactly MaxListScan rows that end the list are a complete (short) page, not scope_too_complex.
+			more, err := s.store.RequestsPage(ctx, tx, s.vis, actor, ws, f, 1)
+			if err != nil {
+				return nil, err
+			}
+			if len(more) == 0 {
+				break
+			}
 			return nil, ScopeTooComplex()
 		}
 		want := min(n+1, MaxListScan-scanned)

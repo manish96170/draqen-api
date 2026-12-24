@@ -62,6 +62,9 @@ UNION SELECT issue_id FROM issue_support WHERE workspace_id = $1 AND issue_id > 
 // visibility:exempt reads only the merge pointer of an issue the caller already holds a link for
 const sqlMergedInto = `SELECT merged_into_issue_id FROM issues WHERE workspace_id = $1 AND id = $2 AND merged_into_issue_id IS NOT NULL`
 
+const sqlDistinctCustomers = `SELECT count(DISTINCT x.customer_id) FROM customer_request_issues x JOIN customer_requests r ON (r.workspace_id, r.id) = (x.workspace_id, x.request_id)
+WHERE x.workspace_id = $1 AND x.issue_id = ANY($2::uuid[]) AND r.deleted_at IS NULL`
+
 const sqlDemandCustomers = `SELECT c.id, c.name, t.key, count(*)::int, c.arr_base_cents FROM customer_request_issues x
 JOIN customer_requests r ON (r.workspace_id, r.id) = (x.workspace_id, x.request_id) JOIN customers c ON (c.workspace_id, c.id) = (x.workspace_id, x.customer_id)
 LEFT JOIN customer_tiers t ON (t.workspace_id, t.id) = (c.workspace_id, c.tier_id)

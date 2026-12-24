@@ -91,9 +91,10 @@ func ownCell(atom string) authz.Cell {
 
 type reqRig struct {
 	*rig
-	iss    *issueFake
-	pub    *pubFake
-	c1, c2 uuid.UUID
+	iss     *issueFake
+	svcOnly *customers.Service // the service of the last shapeSvc (a per-persona service over the same database)
+	pub     *pubFake
+	c1, c2  uuid.UUID
 }
 
 // newReqRig seeds two customers with an ARR in the base currency (1000 and 250 cents) and the five issues of seedIssues (team SUM).
