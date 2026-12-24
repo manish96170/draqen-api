@@ -30,7 +30,7 @@ func constructorCases() []events.Event {
 		EventSLABindingChanged(old, c),
 		EventContractUpdated(c, []string{"arr_cents"}),
 		EventCustomerDeleted(c),
-		EventHealthChanged(c, 40, 80, "watch", []byte(`{}`), 90, &fx, nil),
+		EventHealthChanged(c, 3, 40, 80, "watch", []byte(`{}`), 90, &fx, nil),
 		EventVisibilityChanged(VisibilityChange{CustomerID: id, Mode: &mode, AssigneeDisplay: &disp}),
 		EventContact(evContactAdded, "create", "log", contact, "manual", "active", write),
 		EventContact(evContactUpdated, "update", "log", contact, "manual", "active", write),

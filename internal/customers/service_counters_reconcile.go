@@ -43,6 +43,9 @@ func (j ReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 		}
 	}()
 	for after := uuid.Nil; ; {
+		if err := ctx.Err(); err != nil { // a lost claim cancels the context: no further writes
+			return err
+		}
 		var ids, skipped []uuid.UUID
 		var n int64
 		err := j.DB.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) (err error) {
@@ -61,10 +64,13 @@ func (j ReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 		repaired += int(n)
 		locked = append(locked, skipped...)
 		after = ids[len(ids)-1]
+		if run.Progress != nil {
+			run.Progress(repaired, 0)
+		}
 	}
 	var n int
 	var err error
-	locked, n, err = j.retry(ctx, ws, locked, size)
+	locked, n, err = j.retry(ctx, run, locked, size)
 	repaired += n
 	if err != nil {
 		return err
@@ -77,18 +83,21 @@ func (j ReconcileJob) Run(ctx context.Context, run jobs.Run) error {
 }
 
 // retry is the verified second pass: two rounds over the ids that were locked; it returns the ids still locked and the customers repaired.
-func (j ReconcileJob) retry(ctx context.Context, ws uuid.UUID, locked []uuid.UUID, size int) (left []uuid.UUID, repaired int, err error) {
+func (j ReconcileJob) retry(ctx context.Context, run jobs.Run, locked []uuid.UUID, size int) (left []uuid.UUID, repaired int, err error) {
 	for pass := 0; pass < 2 && len(locked) > 0; pass++ {
 		if j.BeforeRetry != nil {
 			j.BeforeRetry(pass)
 		}
 		left = nil
 		for i := 0; i < len(locked); i += size {
+			if err = ctx.Err(); err != nil { // a lost claim cancels the context
+				return nil, repaired, err
+			}
 			chunk := locked[i:min(i+size, len(locked))]
 			var skipped []uuid.UUID
 			var n int64
-			err = j.DB.WithTx(ctx, db.TxOptions{Workspace: ws}, func(ctx context.Context, tx db.Tx) (err error) {
-				skipped, n, err = lockAndRecompute(ctx, tx, ws, chunk)
+			err = j.DB.WithTx(ctx, db.TxOptions{Workspace: run.Workspace}, func(ctx context.Context, tx db.Tx) (err error) {
+				skipped, n, err = lockAndRecompute(ctx, tx, run.Workspace, chunk)
 				return err
 			})
 			if err != nil {
@@ -96,6 +105,9 @@ func (j ReconcileJob) retry(ctx context.Context, ws uuid.UUID, locked []uuid.UUI
 			}
 			repaired += int(n)
 			left = append(left, skipped...)
+			if run.Progress != nil {
+				run.Progress(repaired, 0)
+			}
 		}
 		locked = left
 	}
