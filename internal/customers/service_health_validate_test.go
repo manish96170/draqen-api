@@ -1,0 +1,76 @@
+package customers
+
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+)
+
+func okInput() HealthConfigInput {
+	return HealthConfigInput{IsEnabled: true, WindowDays: 90, Bands: HealthBandsInput{HealthyMin: 70, WatchMin: 40},
+		Weights: map[string]json.Number{"open_escalations": "0.30", "sla_breaches": "0.30", "csat": "0.25", "ticket_volume_trend": "0.15"}}
+}
+
+func TestHealthConfigValidation(t *testing.T) {
+	w := func(m map[string]json.Number) HealthConfigInput { i := okInput(); i.Weights = m; return i }
+	str := func(s string) *string { return &s }
+	bad := map[string]HealthConfigInput{}
+	set := func(name string, f func(*HealthConfigInput)) { i := okInput(); f(&i); bad[name] = i }
+	set("window low", func(i *HealthConfigInput) { i.WindowDays = 6 })
+	set("window high", func(i *HealthConfigInput) { i.WindowDays = 366 })
+	set("equal bands", func(i *HealthConfigInput) { i.Bands = HealthBandsInput{HealthyMin: 70, WatchMin: 70} })
+	set("healthy over 100", func(i *HealthConfigInput) { i.Bands.HealthyMin = 101 })
+	set("negative watch", func(i *HealthConfigInput) { i.Bands.WatchMin = -1 })
+	set("sum high", func(i *HealthConfigInput) { i.Weights["csat"] = "0.252" })
+	set("sum low", func(i *HealthConfigInput) { i.Weights["csat"] = "0.2" })
+	set("negative weight", func(i *HealthConfigInput) { i.Weights["csat"] = "-0.1" })
+	set("weight over one", func(i *HealthConfigInput) { i.Weights["csat"] = "1.5" })
+	set("weight exponent", func(i *HealthConfigInput) { i.Weights["csat"] = "2.5e-1" })
+	set("weight text", func(i *HealthConfigInput) { i.Weights["csat"] = "NaN" })
+	set("missing weight", func(i *HealthConfigInput) { delete(i.Weights, "csat") })
+	set("unknown weight", func(i *HealthConfigInput) { i.Weights["usage"] = "0" })
+	set("bad cron", func(i *HealthConfigInput) { i.RecomputeCron = str("61 * * * *") })
+	set("params zero", func(i *HealthConfigInput) {
+		i.SignalParams = json.RawMessage(`{"v":1,"open_escalations":{"bad_at":0}}`)
+	})
+	set("params unknown key", func(i *HealthConfigInput) { i.SignalParams = json.RawMessage(`{"v":1,"usage":{"bad_at":1}}`) })
+	set("params unknown field", func(i *HealthConfigInput) { i.SignalParams = json.RawMessage(`{"csat":{"bad_at":1}}`) })
+	set("params min fraction", func(i *HealthConfigInput) { i.SignalParams = json.RawMessage(`{"csat":{"min_responses":2.5}}`) })
+	for name, in := range bad {
+		if _, err := validateHealthInput(in); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := validateHealthInput(w(map[string]json.Number{"open_escalations": "0.3005", "sla_breaches": "0.3", "csat": "0.25", "ticket_volume_trend": "0.15"})); err != nil {
+		t.Errorf("sum within tolerance refused: %v", err)
+	}
+	if _, err := validateHealthInput(okInput()); err != nil {
+		t.Errorf("defaults refused: %v", err)
+	}
+	if c := errCode(mustErr(validateHealthInput(w(map[string]json.Number{"open_escalations": "0.5", "sla_breaches": "0.3", "csat": "0.25", "ticket_volume_trend": "0.15"})))); c != "weights_sum" {
+		t.Errorf("code %q", c)
+	}
+}
+
+func mustErr(_ healthDraft, err error) error { return err }
+
+func TestHealthCron(t *testing.T) {
+	for s, want := range map[string]bool{"0 3 * * *": true, "*/15 0-6 1,15 * 1-5": true, "61 * * * *": false, "* * * *": false, "@daily": false, "0 24 * * *": false, "a b c d e": false, "0 3 * * * *": false, "5/10 * * * *": true, "*/0 * * * *": false} {
+		if validCron(s) != want {
+			t.Errorf("%q: want %v", s, want)
+		}
+	}
+}
+
+func errCode(err error) string {
+	var ae *apperr.Error
+	if !errors.As(err, &ae) {
+		return ""
+	}
+	if len(ae.Fields) > 0 {
+		return ae.Fields[0].Code
+	}
+	return string(ae.Code)
+}

@@ -1,0 +1,122 @@
+package customers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+
+	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/jobs"
+)
+
+// HealthJob is customer.health_recompute (RULE-30..34). Payload {mode: workspace|customer|clear, customer_id?, config_version, trigger}; an empty mode is
+// workspace (the F14-U-10 follow-ups queue {trigger, fx_version, customer_id?}: a customer_id means customer mode). The workspace is the one of the job
+// row. Work is keyset batches of HealthBatchSize ids, ONE transaction each (platform wall 25 s), the four signal queries as GROUP BY per batch and set-based
+// writes. LOCK ORDER (service_tier_lock.go): every batch takes the health config lock SHARED first, re-reads the configuration (a job of an older config
+// version, or one that finds health disabled, writes nothing), then the customer rows ascending with FOR UPDATE SKIP LOCKED: locked ids are collected and
+// retried in HealthRetryPasses passes, then ErrHealthRetryLater (queue retries; QD-12 is lane A). It bumps no customer version; the touch trigger moves
+// updated_at (accepted). A source error fails the batch: it is never counted as a missing signal.
+type HealthJob struct {
+	DB       db.DB
+	Notifier HealthNotifier // optional: the owner's system_notice (fake only until lane A)
+	Batch    int
+	// Report receives (customers written, crossings) of committed batches. Optional.
+	Report func(written, crossed int)
+	// BeforeRetry is a test seam called before each retry pass.
+	BeforeRetry func(pass int)
+}
+
+// Register adds the handler to a registry (lane A registers it at start-up).
+func (j HealthJob) Register(r jobs.Registry) { r.Register(HealthRecomputeKind, j.Run) }
+
+type batchOut struct {
+	skipped          []uuid.UUID
+	written, crossed int
+	stale            bool
+}
+
+func (j HealthJob) Run(ctx context.Context, run jobs.Run) error {
+	var p HealthPayload
+	if run.Workspace == uuid.Nil || j.DB == nil || len(run.Payload) > 0 && json.Unmarshal(run.Payload, &p) != nil {
+		return ErrBadHealth
+	}
+	if p.Mode == "" && p.CustomerID != uuid.Nil {
+		p.Mode = HealthModeCustomer
+	}
+	size := j.Batch
+	if size <= 0 {
+		size = HealthBatchSize
+	}
+	var locked []uuid.UUID
+	w, x := 0, 0
+	defer func() {
+		if j.Report != nil {
+			j.Report(w, x)
+		}
+	}()
+	step := func(ids []uuid.UUID) (batchOut, error) {
+		var o batchOut
+		err := j.DB.WithTx(ctx, db.TxOptions{Workspace: run.Workspace}, func(ctx context.Context, tx db.Tx) (err error) {
+			o, err = j.batch(ctx, tx, run.Workspace, p, ids)
+			return err
+		})
+		w, x = w+o.written, x+o.crossed
+		return o, err
+	}
+	if p.Mode == HealthModeCustomer {
+		if p.CustomerID == uuid.Nil {
+			return ErrBadHealth
+		}
+		o, err := step([]uuid.UUID{p.CustomerID})
+		locked = o.skipped
+		if err != nil || o.stale {
+			return err
+		}
+	} else {
+		for after := uuid.Nil; ; {
+			var ids []uuid.UUID
+			var o batchOut
+			err := j.DB.WithTx(ctx, db.TxOptions{Workspace: run.Workspace}, func(ctx context.Context, tx db.Tx) (err error) {
+				if ids, o, err = j.page(ctx, tx, run.Workspace, p, after, size); err != nil {
+					return err
+				}
+				return nil
+			})
+			w, x = w+o.written, x+o.crossed
+			if err != nil || o.stale {
+				return err
+			}
+			if len(ids) == 0 {
+				break
+			}
+			locked = append(locked, o.skipped...)
+			after = ids[len(ids)-1]
+		}
+	}
+	return j.retry(ctx, run, step, locked, size)
+}
+
+func (j HealthJob) retry(ctx context.Context, run jobs.Run, step func([]uuid.UUID) (batchOut, error), locked []uuid.UUID, size int) error {
+	for pass := 0; pass < HealthRetryPasses && len(locked) > 0; pass++ {
+		if j.BeforeRetry != nil {
+			j.BeforeRetry(pass)
+		}
+		var left []uuid.UUID
+		for i := 0; i < len(locked); i += size {
+			o, err := step(locked[i:min(i+size, len(locked))])
+			if err != nil || o.stale {
+				return err
+			}
+			left = append(left, o.skipped...)
+		}
+		locked = left
+	}
+	if len(locked) > 0 {
+		slog.Error("customers: health_recompute: customers stayed locked; the job will retry", "workspace_id", run.Workspace, "job_kind", HealthRecomputeKind, "unresolved", len(locked), "attempt", run.Attempt)
+		return fmt.Errorf("%w (%d customers)", ErrHealthRetryLater, len(locked))
+	}
+	return nil
+}

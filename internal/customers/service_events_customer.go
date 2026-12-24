@@ -2,6 +2,7 @@ package customers
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -91,10 +92,16 @@ func EventCustomerDeleted(c Customer) events.Event {
 	return withAudit(customerEvent(evDeleted, c, "remove", map[string]any{"customer_id": c.ID}), "security", "security", nil)
 }
 
-// EventHealthChanged is customer.health_changed when a recompute crosses a band. signals is the stored JSON of the signals; missing names the signals dropped.
-func EventHealthChanged(c Customer, score, previous int, band string, signals []byte, windowDays int, fxVersion *string, missing []string) events.Event {
-	return customerEvent(evHealthChanged, c, "update", map[string]any{"score": score, "previous": previous, "band": band, "signals": rawOrNull(signals),
-		"window_days": windowDays, "fx_version": fxVersion, "missing": nonNilStrings(missing)})
+// EventHealthChanged is customer.health_changed when a recompute moves an ESTABLISHED band. The catalogue marks it NT and AN only (no RT, no AU), so it stages
+// no change row and no audit row. revision is customers.health_revision after the crossing: the idempotency key is customer:revision because the recompute does not bump
+// customers.version, so a repeated crossing (good, watch, good) must not repeat a key. signals is the stored JSON of the signals; missing names the signals dropped.
+func EventHealthChanged(c Customer, revision int64, score, previous int, band string, signals []byte, windowDays int, fxVersion *string, missing []string) events.Event {
+	return internalEvent(evHealthChanged, custEnt(c), c.ID, healthChangedKey(c.ID, revision), map[string]any{"score": score, "previous": previous, "band": band,
+		"signals": rawOrNull(signals), "window_days": windowDays, "fx_version": fxVersion, "missing": nonNilStrings(missing)})
+}
+
+func healthChangedKey(id uuid.UUID, revision int64) string {
+	return id.String() + ":" + strconv.FormatInt(revision, 10)
 }
 
 var contractFields = []string{"contract_plan", "contract_start", "contract_end", "arr_cents", "currency"}
