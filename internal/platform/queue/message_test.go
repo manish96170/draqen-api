@@ -35,3 +35,20 @@ func TestBackoffDoublesAndCapsAtOneHour(t *testing.T) {
 		t.Fatal("a non-positive base has no backoff")
 	}
 }
+
+func TestDeferCarriesTheTimeAndPermanentWins(t *testing.T) {
+	at := time.Unix(1000, 0)
+	if _, ok := DeferredUntil(nil); ok {
+		t.Fatal("nil is not a defer")
+	}
+	if _, ok := DeferredUntil(errors.New("x")); ok {
+		t.Fatal("a plain error is not a defer")
+	}
+	got, ok := DeferredUntil(fmt.Errorf("wrapped: %w", Defer(at)))
+	if !ok || !got.Equal(at) {
+		t.Fatalf("got %v %v", got, ok)
+	}
+	if IsPermanent(Defer(at)) {
+		t.Fatal("a defer is not permanent")
+	}
+}
