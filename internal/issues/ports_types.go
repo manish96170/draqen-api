@@ -35,9 +35,15 @@ type ChangeInput struct {
 	FromStatusID                 *uuid.UUID
 	ToStatusID                   uuid.UUID
 	Before, After                IssueState
-	Actor                        reqctx.Actor
-	Via, OverrideReason          string
-	BypassGates                  bool
+	// Changed lists field keys explicitly present in the update or transition payload, including null and empty values. Updates must
+	// supply a non-nil slice (empty when no fields were included); nil means unknown and keeps requirement checks strict. On create it is nil.
+	// Built-ins may use payload aliases or registry keys. Custom keys use a field ID or a custom-prefixed slug; preserve IDs for the field
+	// resolver, rather than normalizing them with NormalizeKeys alone. An unresolved custom reference makes the requirement check strict.
+	// Before is value-typed: an adapter must not treat a zero value as proof that the previous state was known.
+	Changed             []string
+	Actor               reqctx.Actor
+	Via, OverrideReason string
+	BypassGates         bool
 }
 
 // GateFailure is one failed gate.
