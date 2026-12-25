@@ -114,3 +114,22 @@ INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_id, 
 	}
 	return svc
 }
+
+// hidingPersonaSvc is personasSvc whose composed issue.read predicate hides one issue (an L1b stand-in).
+func (q *reqRig) hidingPersonaSvc(t *testing.T, pp map[string][]authz.Cell, hide uuid.UUID) *customers.Service {
+	t.Helper()
+	for tag := range pp {
+		q.owner(t, `ALTER TABLE users NO FORCE ROW LEVEL SECURITY;
+INSERT INTO users (id, kind, email, name, claimed_at) VALUES ('`+q.user(tag).String()+`', 'human', '`+tag+`-s-:WS:@example.test', 'u', now()) ON CONFLICT DO NOTHING;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
+INSERT INTO workspace_members (id, workspace_id, user_id, member_type, role_id, status, joined_at) VALUES (gen_random_uuid(), ':WS:', '`+q.user(tag).String()+`', 'internal', md5(':WS:' || 'r')::uuid, 'active', now()) ON CONFLICT DO NOTHING`)
+	}
+	az, ld := realAuth(q.ws, pp)
+	vis := visibility.NewComposerWith(az, visibility.Options{Clock: clock.System(), Snapshots: ld}, visibility.NewL1Teams(ld, nil), visibility.NewL1cOrg(nil),
+		visibility.NewL2MemberType(nil, nil, nil), visibility.NewL3Permission(nil), hideStub{id: hide})
+	svc, err := customers.New(q.h, az, vis, q.rig.entFor(), customers.PgStore{}, uuid.New, customers.Options{Ring: q.ring, Issues: q.iss, Demand: q.pub})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}

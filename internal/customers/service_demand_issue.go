@@ -57,6 +57,9 @@ func (s *Service) GetIssueDemand(ctx context.Context, actor reqctx.Actor, ref st
 		if err := s.canReadAll(ctx, actor); err != nil {
 			return err
 		}
+		if err := s.canReadAllCustomers(ctx, actor); err != nil {
+			return err
+		}
 		out, err = s.issueDemand(ctx, tx, actor, ws, ref)
 		return err
 	})

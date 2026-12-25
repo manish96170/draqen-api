@@ -25,7 +25,7 @@ var financialKeys = map[string]bool{"arr": true, "arr_base": true, "arr_cents": 
 // projectPayload is what the feed shows of one stored payload: a customer_request.* event keeps its payload only for an actor with customer_request.read
 // (it carries the request body); every other family needs only customer.read (checked by the feed). Financial keys are removed at every depth. A payload that
 // is not a JSON object is returned as an empty object.
-func projectPayload(typ string, raw json.RawMessage, mayRequests bool) json.RawMessage {
+func projectPayload(typ string, raw json.RawMessage, mayRequests bool, link ...linkView) json.RawMessage {
 	empty := json.RawMessage(`{}`)
 	if strings.HasPrefix(typ, "customer_request.") && !mayRequests {
 		return empty
@@ -36,12 +36,25 @@ func projectPayload(typ string, raw json.RawMessage, mayRequests bool) json.RawM
 	if dec.Decode(&v) != nil {
 		return empty
 	}
+	if len(link) > 0 && (typ == evRequestLinked || typ == evRequestUnlinked) {
+		// the issue-wide demand_count counts denied customers too (unrestricted request-read plan only); the issue id needs the issue read decision (fail closed)
+		if !link[0].counts {
+			delete(v, "demand_count")
+		}
+		if !link[0].issue {
+			delete(v, "issue_id")
+			delete(v, "previous_issue_id")
+		}
+	}
 	out, err := json.Marshal(stripFinancial(v))
 	if err != nil {
 		return empty
 	}
 	return out
 }
+
+// linkView says what of a link or unlink event the actor may see: the aggregate count, and the issue ids.
+type linkView struct{ counts, issue bool }
 
 func stripFinancial(v any) any {
 	switch x := v.(type) {

@@ -123,13 +123,22 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 		return ActivityPage{}, err
 	}
 	seen := map[uuid.UUID]bool{}
+	counts, err := s.unrestricted(ctx, actor, AtomRequestRead)
+	if err != nil {
+		return ActivityPage{}, err
+	}
+	seenIssue := map[uuid.UUID]bool{}
 	for _, r := range rows {
 		if hide, err := s.hiddenLink(ctx, tx, actor, r, seen); err != nil {
 			return ActivityPage{}, err
 		} else if hide {
 			continue // filtered AFTER the keyset selection: the cursor below is the last raw row, so paging stays stable (a page may hold fewer than first nodes)
 		}
-		p.Nodes = append(p.Nodes, activityNode(r, may))
+		lv, err := s.linkViewOf(ctx, tx, actor, r, may, counts, seenIssue)
+		if err != nil {
+			return ActivityPage{}, err
+		}
+		p.Nodes = append(p.Nodes, activityNode(r, may, lv))
 	}
 	if len(rows) == 0 {
 		return p, nil

@@ -120,6 +120,8 @@ func (s *Service) unrestricted(ctx context.Context, actor reqctx.Actor, atom str
 		p, err = s.authz.Plan(ctx, actor, AtomRequestRead)
 	case AtomFinancialRead:
 		p, err = s.authz.Plan(ctx, actor, AtomFinancialRead)
+	case AtomRead:
+		p, err = s.authz.Plan(ctx, actor, AtomRead)
 	default:
 		return false, nil
 	}
@@ -133,6 +135,18 @@ func (s *Service) unrestricted(ctx context.Context, actor reqctx.Actor, atom str
 // canReadAll gates every aggregate read (top-requested, the per-issue demand): the request-read plan must be unrestricted, else 403.
 func (s *Service) canReadAll(ctx context.Context, actor reqctx.Actor) error {
 	ok, err := s.unrestricted(ctx, actor, AtomRequestRead)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return forbidden()
+	}
+	return nil
+}
+
+// canReadAllCustomers gates a view that LISTS customers (id, name, tier): the customer.read plan must be unrestricted too, else 403.
+func (s *Service) canReadAllCustomers(ctx context.Context, actor reqctx.Actor) error {
+	ok, err := s.unrestricted(ctx, actor, AtomRead)
 	if err != nil {
 		return err
 	}

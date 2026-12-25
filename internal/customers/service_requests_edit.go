@@ -6,8 +6,10 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// decideEdit is the decision of an edit on a request, uniform with the other request operations: a request the actor can neither read nor edit is the identical 404
-// of a missing one (no oracle for ids outside the scope); 403 is for a request in the actor's scope (readable, or editable at all) whose edit is refused (own_only).
+// decideEdit is the decision of an edit on a request, uniform with the other request operations: a request outside the scope the actor can PROVE is the identical 404 of
+// a missing one (no oracle for ids outside the scope); 403 is for a request inside it whose edit is refused. The scope is "the actor can read the customer's requests,
+// or holds an edit grant that covers the customer". editInScope asks Can WITHOUT the creator attributes, so an OWN-ONLY edit grant cannot be proven from here: for a
+// foreign request with no read grant it stays a 404 (the more private answer), never a 403.
 func (s *Service) decideEdit(ctx context.Context, actor reqctx.Actor, r RequestRow) error {
 	err := s.canEditRequest(ctx, actor, r)
 	if err == nil {
@@ -22,7 +24,7 @@ func (s *Service) decideEdit(ctx context.Context, actor reqctx.Actor, r RequestR
 	return RequestNotFound()
 }
 
-// editInScope: some customer_request.edit grant covers the customer (own_only ignored: the row's creator is not asked), so the request is not outside the scope.
+// editInScope: some customer_request.edit grant that needs no row attribute covers the customer.
 func (s *Service) editInScope(ctx context.Context, actor reqctx.Actor, r RequestRow) (bool, error) {
 	d, err := s.authz.Can(ctx, actor, AtomRequestEdit, rowScope(r.CustomerID))
 	return d.Allow, err
