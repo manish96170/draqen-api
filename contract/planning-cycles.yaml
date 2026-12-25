@@ -92,6 +92,37 @@ paths:
         '409': {$ref: common.yaml#/components/responses/Conflict}
         '422': {$ref: common.yaml#/components/responses/ValidationFailed}
         '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /cycles/{id}/complete-preview:
+    get:
+      tags: [cycles]
+      x-module: cycles
+      operationId: previewCycleCompletion
+      summary: Unfinished issues, suggested target cycle, default action
+      x-permissions: [cycle.complete]
+      x-entitlement: core
+      x-cost: {base: 10}
+      parameters:
+      - name: id
+        in: path
+        required: true
+        example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b92
+        schema: {$ref: common.yaml#/components/schemas/Id}
+      - name: first
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 250, default: 100}
+        description: "Default 100; default per-workspace cap is 100 (setting cycles.list_page_cap, bounds 1..250); values above the workspace cap answer 400 first out_of_range."
+      - {$ref: common.yaml#/components/parameters/After}
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: 'planning-cycles-releases.yaml#/components/schemas/CycleCompletionPreview'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '404': {$ref: common.yaml#/components/responses/NotFound}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
   /cycles/{id}:
     get:
       tags: [cycles]

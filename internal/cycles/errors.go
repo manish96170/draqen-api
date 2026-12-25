@@ -59,3 +59,12 @@ func (e *ConflictError) Unwrap() error { return ErrVersionConflict }
 type FieldError struct{ Path, Code, Message string }
 
 func (e *FieldError) Error() string { return "cycles: " + e.Path + ": " + e.Code }
+
+var (
+	// ErrCompleted: the cycle is already completed, or a completion job of it is running (RULE-9: 409 conflict, also for a double click).
+	ErrCompleted = errors.New("cycles: cycle already completed")
+	// ErrNotStarted: an upcoming cycle cannot be completed (409 conflict).
+	ErrNotStarted = errors.New("cycles: cycle not started")
+	// ErrNoMover: the completion collaborators (issue mover, completion store, job enqueuer) are not wired; completion fails closed (503).
+	ErrNoMover = errors.New("cycles: completion is not wired")
+)
