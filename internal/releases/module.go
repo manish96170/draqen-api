@@ -21,7 +21,7 @@ func SyncOf(tx db.Tx) int64 {
 	return id
 }
 
-// Module (name releases, as x-module in contract/planning-versions.yaml) registers the version handlers and the counters consumer. The release artefact, notes and move
+// Module (name releases, as x-module in contract/planning-versions.yaml) registers the version handlers. The counters consumer is built but not registered (service_rollups_consumer.go). The release artefact, notes and move
 // operations are still designed (contract/planning-cycles-releases.yaml) and have no handler.
 type Module struct {
 	// storeFor replaces the Postgres store in tests (see export_test.go); it receives the ring Register resolved (nil without the server key).
@@ -59,8 +59,5 @@ func (m Module) Register(app *bootstrap.App) error {
 	app.Router.Handle("updateVersion", UpdateVersion(d))
 	app.Router.Handle("deleteVersion", DeleteVersion(d))
 	app.Router.Handle("listVersionIssues", ListVersionIssues(d))
-	if app.Consumers != nil {
-		return app.RegisterConsumer(&RollupConsumer{Store: PgRollups{}})
-	}
 	return nil
 }

@@ -78,10 +78,9 @@ func TestRollupEqualsLiveCountsAfterEventsRedeliveryAndOutOfOrder(t *testing.T) 
 	}
 	r.link(t, a, v2.ID, "affects") // an affects link never counts
 	r.deliver(t, c, "issue.created", a, "e1", nil)
-	r.wantEqualLive(t, "created", v1.ID, 0)
-	// KNOWN GAP (docs): the jobs run as the app role and issues.security_level_guard hides a restricted issue from it, so neither the stored counters nor
-	// restricted_count see it until the platform offers an elevated read (the same limit as the customers counters). The test records that value.
-	if got := r.stored(t, v1.ID); got != (releases.Counters{Issues: 2, Fixed: 1, Done: 1, Unresolved: 1}) {
+	r.wantEqualLive(t, "created", v1.ID, 1)
+	// The app role cannot read the restricted issue, so the counters omit it, but restricted_count (links minus readable issues) is 1: withLive serves live counts.
+	if got := r.stored(t, v1.ID); got != (releases.Counters{Issues: 2, Fixed: 1, Done: 1, Unresolved: 1, Restricted: 1}) {
 		t.Fatalf("%+v", got)
 	}
 	if got := r.stored(t, v2.ID); got != (releases.Counters{}) {
@@ -90,12 +89,12 @@ func TestRollupEqualsLiveCountsAfterEventsRedeliveryAndOutOfOrder(t *testing.T) 
 	// the fix version changes from v1 to v2 (the event names the old one): both are recomputed
 	r.owner(t, "DELETE FROM issue_versions WHERE issue_id = '%s' AND version_id = '%s'; INSERT INTO issue_versions (workspace_id, issue_id, version_id, kind) VALUES ('%s','%s','%s','fix')", a, v1.ID, r.ws, a, v2.ID)
 	r.deliver(t, c, "issue.updated", a, "e2", map[string]any{"fix_version_ids": []uuid.UUID{v1.ID}})
-	r.wantEqualLive(t, "moved", v1.ID, 0)
+	r.wantEqualLive(t, "moved", v1.ID, 1)
 	r.wantEqualLive(t, "moved", v2.ID, 0)
 	// redelivery and an older event delivered late recompute from live data: no change, no regression
 	r.deliver(t, c, "issue.updated", a, "e2", map[string]any{"fix_version_ids": []uuid.UUID{v1.ID}})
 	r.deliver(t, c, "issue.created", a, "e1", nil)
-	r.wantEqualLive(t, "redelivered", v1.ID, 0)
+	r.wantEqualLive(t, "redelivered", v1.ID, 1)
 	r.wantEqualLive(t, "redelivered", v2.ID, 0)
 	// status change and soft delete
 	r.owner(t, "UPDATE issues SET status_category = 'completed', status_id = '%s' WHERE id = '%s'", r.statusOf("completed"), a)
@@ -103,7 +102,7 @@ func TestRollupEqualsLiveCountsAfterEventsRedeliveryAndOutOfOrder(t *testing.T) 
 	r.wantEqualLive(t, "status", v2.ID, 0)
 	r.owner(t, "UPDATE issues SET deleted_at = now() WHERE id = '%s'", b)
 	r.deliver(t, c, "issue.deleted", b, "e4", nil)
-	r.wantEqualLive(t, "deleted", v1.ID, 0)
+	r.wantEqualLive(t, "deleted", v1.ID, 1)
 	// the restriction is lifted and set again
 	r.owner(t, "ALTER TABLE issues DISABLE TRIGGER issues_security_guard; UPDATE issues SET security_level_id = NULL WHERE id = '%s'; ALTER TABLE issues ENABLE TRIGGER issues_security_guard", s)
 	r.deliver(t, c, "issue.security_level_changed", s, "e5", nil)

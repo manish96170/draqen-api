@@ -18,13 +18,16 @@ const sqlRollupLock = `-- name: RollupLock :one
 SELECT id FROM versions WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE`
 
 // sqlRollupSet recomputes the counters of ONE version from its live fix links in one statement (the same count columns as LiveCounts) and writes only a
-// change, so a repeat is a no-op and touches nothing. $1 workspace, $2 version. restricted_count counts the links whose issue carries a security level.
-// KNOWN GAP: the job runs as the app role and issues.security_level_guard hides a restricted issue from it, so such an issue is in no counter, restricted_count
-// stays 0 and withLive never switches to the live path because of it. Closing it needs an elevated issue read from the platform (no migration in this unit).
+// change, so a repeat is a no-op and touches nothing. $1 workspace, $2 version.
+// The job runs as the app role and issues.security_level_guard hides restricted issues from it, while issue_versions (workspace isolation only) shows every
+// link. restricted_count is therefore links minus the issues the role can read (soft-deleted ones are readable, so they cancel out): a LOWER BOUND of the
+// hidden issues, > 0 whenever one exists, which makes withLive serve live counts (RULE-30: stored counters only when no restricted issue exists).
 const sqlRollupSet = `-- name: RollupSet :execrows
--- visibility:exempt counts every fix link of the version: the stored counters serve internal viewers of a version without a restricted issue (RULE-30)
+-- visibility:exempt counts every readable fix link of the version: the stored counters serve internal viewers of a version without a restricted issue (RULE-30)
 UPDATE versions v SET issue_count = c.n, fixed_count = c.fixed, done_count = c.done, unresolved_count = c.unresolved, restricted_count = c.restricted
-FROM (SELECT ` + countCols + `, count(*) FILTER (WHERE i.security_level_id IS NOT NULL)` + countFrom +
+FROM (SELECT ` + countCols + `, (SELECT count(*) FROM issue_versions l WHERE l.workspace_id = $1 AND l.version_id = $2 AND l.kind = 'fix')
+    - (SELECT count(*) FROM issue_versions l JOIN issues x ON x.workspace_id = l.workspace_id AND x.id = l.issue_id
+       WHERE l.workspace_id = $1 AND l.version_id = $2 AND l.kind = 'fix')` + countFrom +
 	`iv.workspace_id = $1 AND iv.version_id = $2 AND iv.kind = 'fix' AND i.deleted_at IS NULL) AS c(n, fixed, done, unresolved, restricted)
 WHERE v.workspace_id = $1 AND v.id = $2 AND v.deleted_at IS NULL
   AND (v.issue_count, v.fixed_count, v.done_count, v.unresolved_count, v.restricted_count) IS DISTINCT FROM (c.n, c.fixed, c.done, c.unresolved, c.restricted)`

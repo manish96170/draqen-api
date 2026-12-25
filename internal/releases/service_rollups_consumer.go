@@ -29,6 +29,12 @@ type RollupEnqueuer interface {
 	Enqueue(ctx context.Context, ws uuid.UUID, versions []uuid.UUID, trigger string) error
 }
 
+// BUILT, NOT REGISTERED: stored counters can only be maintained exactly once the platform provides an elevated (restricted-aware) issue read for system
+// consumers; until then the LiveCounts fallback serves counts. The recompute fails closed meanwhile: restricted_count is a lower bound of the hidden
+// restricted issues (see sqlRollupSet), so withLive never serves an undercount. Enabling it is the one call app.RegisterConsumer(NewRollupConsumer()) in
+// Module.Register, together with the lane A items: job kind planning.version_rollup, catalogue routes of issue.deleted|restored|purged|
+// security_level_changed|merged|moved|reopened|field_changed to events-rollups, and a planning.reconcile handler that calls ReconcileVersions.
+//
 // RollupConsumer keeps the stored counters of versions equal to the live fix links. Every handling RECOMPUTES from the links (never increments), so a
 // redelivery, a replay and any order of events end on the same counters. It is a system consumer: it calls no authz-gated service, the workspace is the one
 // of the event and the transaction, and a version id of a payload only counts when it is a live version of that workspace.
@@ -73,3 +79,6 @@ func (c *RollupConsumer) Handle(ctx context.Context, env events.Envelope) error 
 	}
 	return nil
 }
+
+// NewRollupConsumer is the consumer as the module would register it (recompute in the consumer transaction).
+func NewRollupConsumer() *RollupConsumer { return &RollupConsumer{Store: PgRollups{}} }
