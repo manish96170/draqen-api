@@ -251,6 +251,7 @@ paths:
       operationId: updateCustomerSettings
       tags: ["customers"]
       summary: "Visibility mode, filter, hide label, assignee display for one customer (null = inherit)"
+      description: "422 codes: invalid_filter (schema, whitelist, 20 conditions, depth 4, size cap), filter_too_expensive (planner estimate above 1,000,000 rows), label_not_found, team_scope_not_supported."
       x-permissions: ["customer.visibility.manage"]
       x-entitlement: "customers"
       x-audit: "security"

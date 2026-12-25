@@ -69,6 +69,7 @@ type Customer struct {
 	HealthBand                                   *string
 	HealthComputedAt, LastActivityAt, ArchivedAt *time.Time
 	OpenIssueCount, BreachedOpenCount, Version   int
+	VisibilityFilterVersion                      int
 	CreatedAt, UpdatedAt                         time.Time
 	// Domains are the customer's sender domains (customer_domains), sorted; filled by withDomains only where an event needs the CustomerSnap (events.md 247).
 	Domains []string

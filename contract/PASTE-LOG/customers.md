@@ -46,4 +46,5 @@ Also added with the paste (F14-U-03 files):
 
 Checked: canonical extension names only (`x-permissions`, `x-entitlement`, `x-cost`, `x-audit`, `x-draqen-stability`); no `x-internal`, YAML merge keys, aliases, `$dynamicRef`, `$anchor`, `externalValue` or `externalDocs`; `go test ./tools/contract/... ./tools/gen/routes/... ./contract/...`, `make contract-check` and `make gen-platform` (no diff).
 
+F14-U-13a: updateCustomerSettings description names its 422 codes (invalid_filter, filter_too_expensive, label_not_found, team_scope_not_supported); no schema change.
 F14-disclosure-fixes (M2, M4): `FxRates.missing_currencies` is now present only for a caller with an unrestricted `customer.read` and `customer.financial.read` plan (absent otherwise, in GET, PUT and the 409 current); it is not in `required`, so no schema shape change. The activity feed omits `customer_request.*` events for an actor without `customer_request.read`.
