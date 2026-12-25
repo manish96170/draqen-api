@@ -35,7 +35,9 @@ func (s *Service) Groups(ctx context.Context, actor reqctx.Actor, q GroupQuery) 
 }
 
 // Summary is getCustomerSummary: customer.read on the customer (the same read decision and identical 404 as getCustomer). The counters are computed
-// live from the issues (RULE-70), not read from the cached columns, so the numbers equal what a recount gives. It holds no financial value.
+// live from the issues (RULE-70), not read from the cached columns, so the numbers equal what a recount gives. It holds no financial value. open_requests
+// and linked_issue_count come from the customer's requests, so they need customer_request.read on the customer (the request list's decision); without it
+// both keys are absent, not zero.
 func (s *Service) Summary(ctx context.Context, actor reqctx.Actor, ref string) (out Summary, err error) {
 	if _, err = wsOf(actor); err != nil {
 		return out, err
@@ -51,7 +53,11 @@ func (s *Service) Summary(ctx context.Context, actor reqctx.Actor, ref string) (
 		if err != nil {
 			return err
 		}
-		out, err = s.store.Summary(ctx, tx, s.vis, actor, c.WorkspaceID, c.ID)
+		may, err := s.canReadRequest(ctx, actor, c.ID)
+		if err != nil {
+			return err
+		}
+		out, err = s.store.Summary(ctx, tx, s.vis, actor, c.WorkspaceID, c.ID, may)
 		return err
 	})
 	return out, err

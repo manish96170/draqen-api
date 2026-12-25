@@ -115,7 +115,7 @@ func TestU05SerializedKeysAreTheContractKeys(t *testing.T) {
 	}
 	all, _ = schemaKeys(t, "CustomerSummary")
 	all = slices.DeleteFunc(all, func(k string) bool { return k == "hidden_count" })
-	if got := jsonKeys(t, Summary{}); !slices.Equal(got, all) {
+	if got := jsonKeys(t, Summary{OpenRequests: new(int), LinkedIssueCount: new(int)}); !slices.Equal(got, all) {
 		t.Errorf("CustomerSummary: %v, contract %v", got, all)
 	}
 	if got := jsonKeys(t, TierView{}); slices.Contains(got, "customer_count") {
