@@ -85,6 +85,19 @@ const registrySQL = `SELECT parent_table, array_agg(DISTINCT class ORDER BY clas
 // Load reads the managed tables from the registry. A table with two classes, an unknown class, an unsafe name or a newest partition that is neither one UTC day
 // nor one calendar month wide is an error for the whole load: the job refuses to guess.
 func Load(ctx context.Context, q sender) ([]Table, error) {
+	out, err := LoadBounded(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	boot, err := loadDefaultOnly(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, boot...), nil
+}
+
+// LoadBounded is Load without the tables that have only their DEFAULT partition (rule H bootstrap).
+func LoadBounded(ctx context.Context, q sender) ([]Table, error) {
 	var out []Table
 	err := eachRow(ctx, q, registrySQL, nil, func(rows pgx.Rows) error {
 		var parent string
@@ -100,11 +113,7 @@ func Load(ctx context.Context, q sender) ([]Table, error) {
 	if err != nil {
 		return nil, fmt.Errorf("partitions: read the registry: %w", err)
 	}
-	boot, err := loadDefaultOnly(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	return append(out, boot...), nil
+	return out, nil
 }
 
 func build(parent string, classes []string, from, to time.Time) (Table, error) {
