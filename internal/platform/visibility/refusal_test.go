@@ -59,8 +59,8 @@ func TestRefusals(t *testing.T) {
 		if tc.mod != nil {
 			tc.mod(&r)
 		}
-		if got, err := tc.c.Compose(ctx, q, r); !errors.Is(err, tc.err) || got.Where != nil {
-			t.Errorf("%s: got %v (where set: %v), want %v", name, err, got.Where != nil, tc.err)
+		if got, err := tc.c.Compose(ctx, q, r); !errors.Is(err, tc.err) || got.pred.core != nil {
+			t.Errorf("%s: got %v (where set: %v), want %v", name, err, got.pred.core != nil, tc.err)
 		}
 	}
 }
@@ -105,7 +105,7 @@ func TestWriteIsReentrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	a, x := toSQL(t, got)
-	b, y := sqlb.Bind(got.Where, 5)
+	b, y := sqlb.Bind(got.Predicate(), 5)
 	if len(x) != len(y) || a == b || strings.Count(b, "$") != strings.Count(a, "$") {
 		t.Fatalf("a second Write (count after list) must renumber from its own start:\n%s\n%s", a, b)
 	}

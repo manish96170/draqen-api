@@ -70,7 +70,7 @@ func TestDegradeAboveTwentyFourClauses(t *testing.T) {
 		a := arche("developer")
 		got, err := c.Compose(txCtx(q, usr(a.n), epA), qq, Request{Actor: a.actor(), Atom: "issue.read", Entity: "issue", Alias: "i", Mode: List})
 		if !tx {
-			if !errors.Is(err, ErrNoTemp) || got.Where != nil {
+			if !errors.Is(err, ErrNoTemp) || got.pred.core != nil {
 				t.Fatalf("outside a transaction a large predicate must fail, not widen: %v", err)
 			}
 			continue

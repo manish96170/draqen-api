@@ -29,7 +29,7 @@ func topOrder(by string) (cond, order string) {
 // closed and the list is empty.
 func (PgStore) TopRequested(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, in TopQuery, limit int) ([]TopRow, error) {
 	comp, err := vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.List})
-	if errors.Is(err, visibility.ErrLayerMissing) || err == nil && comp.DenyAll {
+	if errors.Is(err, visibility.ErrLayerMissing) || err == nil && comp.DenyAll() {
 		return nil, nil // fail closed (lane A: no L1b provider)
 	}
 	if err != nil {
@@ -39,7 +39,7 @@ func (PgStore) TopRequested(ctx context.Context, q db.Querier, vis visibility.Co
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		return `SELECT i.id, i.team_id, t.key, i.number, i.title, i.status_category, s.demand_customer_count, s.demand_request_count, s.demand_revenue_cents
 FROM issue_support s JOIN issues i ON (i.workspace_id, i.id) = (s.workspace_id, s.issue_id) JOIN teams t ON (t.workspace_id, t.id) = (i.workspace_id, i.team_id)
-WHERE s.workspace_id = ` + b.Arg(ws) + ` AND ` + cond + ` AND ` + comp.Where.Write(b) +
+WHERE s.workspace_id = ` + b.Arg(ws) + ` AND ` + cond + ` AND ` + comp.Predicate().Write(b) +
 			pins(b, in) +
 			` ORDER BY ` + order + ` LIMIT ` + strconv.Itoa(limit)
 	}), 1)

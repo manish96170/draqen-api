@@ -15,14 +15,14 @@ import (
 // IssueVisibleRead reads the id of one issue (uuid, or TEAM-number) through the composed issue.read predicate.
 func (PgStore) IssueVisibleRead(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, ref string) (uuid.UUID, bool, error) {
 	comp, err := vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.Get})
-	if errors.Is(err, visibility.ErrLayerMissing) || err == nil && comp.DenyAll {
+	if errors.Is(err, visibility.ErrLayerMissing) || err == nil && comp.DenyAll() {
 		return uuid.Nil, false, nil
 	}
 	if err != nil {
 		return uuid.Nil, false, err
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		where := comp.Where.Write(b) // the composed predicate first: it numbers its own placeholders
+		where := comp.Predicate().Write(b) // the composed predicate first: it numbers its own placeholders
 		var by string
 		if id, perr := uuid.Parse(ref); perr == nil {
 			by = "i.id = " + b.Arg(id) + "::uuid"

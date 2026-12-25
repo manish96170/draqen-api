@@ -32,7 +32,7 @@ func BenchmarkRender(b *testing.B) {
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		sqlb.Bind(got.Where, 1)
+		sqlb.Bind(got.Predicate(), 1)
 	}
 }
 
