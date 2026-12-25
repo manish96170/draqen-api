@@ -122,16 +122,17 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 	if err != nil {
 		return ActivityPage{}, err
 	}
-	seen := map[uuid.UUID]bool{}
+	seen, seenIssue := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
 	counts, err := s.unrestricted(ctx, actor, AtomRequestRead)
 	if err != nil {
 		return ActivityPage{}, err
 	}
-	seenIssue := map[uuid.UUID]bool{}
 	for _, r := range rows {
-		if hide, err := s.hiddenLink(ctx, tx, actor, r, seen); err != nil {
+		hide, err := s.hiddenLink(ctx, tx, actor, r, seen)
+		if err != nil {
 			return ActivityPage{}, err
-		} else if hide {
+		}
+		if hide || hidesRequest(r, may) {
 			continue // filtered AFTER the keyset selection: the cursor below is the last raw row, so paging stays stable (a page may hold fewer than first nodes)
 		}
 		lv, hideLink, err := s.linkViewOf(ctx, tx, actor, r, may, counts, seenIssue)
@@ -149,8 +150,7 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 	if s.opt.Ring == nil {
 		return ActivityPage{}, ErrNoCursorKey
 	}
-	raw, _ := json.Marshal(cursorBody{I: rows[len(rows)-1].ID})
-	tok, err := s.opt.Ring.Seal(activityPurpose, bind, raw)
+	tok, err := s.opt.Ring.Seal(activityPurpose, bind, cursorRaw(rows[len(rows)-1].ID))
 	p.PageInfo.EndCursor = &tok
 	return p, err
 }

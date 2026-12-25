@@ -106,3 +106,13 @@ func (s *Service) hiddenLink(ctx context.Context, q db.Querier, actor reqctx.Act
 	seen[body.Project] = err == nil
 	return false, err
 }
+
+// hidesRequest drops a customer_request.* event, type, actor and time included, for an actor without customer_request.read.
+func hidesRequest(r ActivityRow, may bool) bool {
+	return !may && strings.HasPrefix(r.EventType, "customer_request.")
+}
+
+func cursorRaw(id uuid.UUID) []byte {
+	b, _ := json.Marshal(cursorBody{I: id})
+	return b
+}
