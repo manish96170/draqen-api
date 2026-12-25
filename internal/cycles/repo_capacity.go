@@ -51,9 +51,9 @@ func (PgCapacity) Current(ctx context.Context, q db.Querier, ws, cycle uuid.UUID
 // Upsert writes the rows in one statement; the caller holds the lock of the cycle and has validated every row, so the statement is all or nothing.
 func (PgCapacity) Upsert(ctx context.Context, q db.Querier, ws, cycle uuid.UUID, unit CapacityUnit, setBy *uuid.UUID, rows []CapacityRow) (map[uuid.UUID]uuid.UUID, error) {
 	n := len(rows)
-	ids, users, caps, avail, off, notes := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]float64, n), make([]int32, n), make([]float64, n), make([]string, n)
+	ids, users, caps, avail, off, notes := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]float64, n), make([]int, n), make([]float64, n), make([]string, n)
 	for i, r := range rows {
-		ids[i], users[i], caps[i], avail[i], off[i] = r.ID, r.UserID, r.Capacity, int32(r.Availability), r.TimeOffDays
+		ids[i], users[i], caps[i], avail[i], off[i] = r.ID, r.UserID, r.Capacity, r.Availability, r.TimeOffDays
 		if r.Note != nil {
 			notes[i] = *r.Note
 		}
@@ -103,9 +103,9 @@ func (PgCapacity) Source(ctx context.Context, q db.Querier, ws, from, team uuid.
 
 func (PgCapacity) InsertCopied(ctx context.Context, q db.Querier, ws, to uuid.UUID, unit CapacityUnit, rows []CapacityRow) (int, error) {
 	n := len(rows)
-	ids, users, caps, avail := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]float64, n), make([]int32, n)
+	ids, users, caps, avail := make([]uuid.UUID, n), make([]uuid.UUID, n), make([]float64, n), make([]int, n)
 	for i, r := range rows {
-		ids[i], users[i], caps[i], avail[i] = r.ID, r.UserID, r.Capacity, int32(r.Availability)
+		ids[i], users[i], caps[i], avail[i] = r.ID, r.UserID, r.Capacity, r.Availability
 	}
 	tag, err := q.Exec(ctx, sqlCapacityCopy, ws, to, string(unit), ids, users, caps, avail)
 	return int(tag.RowsAffected()), err

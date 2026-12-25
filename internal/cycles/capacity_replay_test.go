@@ -17,13 +17,12 @@ import (
 )
 
 type replayRig struct {
-	s           *testkit.Server
-	e           *env
-	gate        *ownGate
-	runs        int
-	alice, bob  testkit.TestActor
-	cycle       uuid.UUID
-	hiddenTeams map[uuid.UUID]bool
+	s          *testkit.Server
+	e          *env
+	gate       *ownGate
+	runs       int
+	alice, bob testkit.TestActor
+	cycle      uuid.UUID
 }
 
 func newReplayRig(t *testing.T) *replayRig {
@@ -82,7 +81,7 @@ func (r *replayRig) raw(t *testing.T, a testkit.TestActor, key, body string) (in
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	_ = resp.Body.Close()
 	return resp.StatusCode, resp.Header.Get("Idempotent-Replay")
 }
 

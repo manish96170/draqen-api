@@ -8,11 +8,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/cycles"
-	"github.com/manish96170/draqen-api/internal/platform/apperr"
-	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
-	"github.com/manish96170/draqen-api/internal/platform/testkit"
 	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
@@ -31,7 +28,6 @@ type memCap struct {
 	source   map[uuid.UUID][]cycles.CapacityRow
 	totals   map[uuid.UUID]float64
 	upserts  int
-	failNext bool
 }
 
 func newMemCap() *memCap {
@@ -159,29 +155,9 @@ func (m *memCap) InsertCopied(_ context.Context, _ db.Querier, _, to uuid.UUID, 
 }
 
 // capSetting answers the setting per team; a team that is not listed is enabled unless off is set.
-type capSetting struct {
-	off bool
-	err error
-}
-
 func (s capSetting) Enabled(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error) {
 	return !s.off, s.err
 }
 
 // ownGate decides cycle.capacity.edit like the engine does for a holder under own_only: every row of the request must be the caller's own (the attributes
 // the service sends name the foreign member otherwise). Other atoms go to the embedded fake.
-type ownGate struct {
-	*testkit.Authorizer
-	ownOnly bool
-	asked   []string
-	scopes  []authz.Scope
-}
-
-func (g *ownGate) Require(ctx context.Context, a reqctx.Actor, atom string, sc authz.Scope, hide bool) error {
-	g.asked = append(g.asked, atom)
-	g.scopes = append(g.scopes, sc)
-	if atom == "cycle.capacity.edit" && g.ownOnly && sc.Attrs.CreatorID != a.UserID {
-		return apperr.New(apperr.CodeForbidden, "")
-	}
-	return g.Authorizer.Require(ctx, a, atom, sc, hide)
-}
