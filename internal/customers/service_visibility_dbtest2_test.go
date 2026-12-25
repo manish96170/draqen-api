@@ -50,7 +50,8 @@ func TestVisibilityModeSaveNeedsNoCompilerAndConcurrentSaves(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
-	for i, m := range []*string{&org, &own} {
+	// Both concurrent saves change the mode own -> org, so neither is a no-op (a no-op skips the version check and would count as a second winner).
+	for i, m := range []*string{&org, &org} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
