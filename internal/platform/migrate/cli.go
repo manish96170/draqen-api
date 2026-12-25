@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/manish96170/draqen-api/internal/platform/partitions"
 	"io"
 	"os"
 	"time"
@@ -86,6 +87,7 @@ func (c CLI) Run(ctx context.Context, args []string) error {
 	if dsn == "" {
 		return ErrNoDSN
 	}
+	ra.autoDrop = getenv(partitions.EnvAutoDrop)
 	return c.execute(ctx, args[0], dsn, ra, out)
 }
 
@@ -95,6 +97,7 @@ type runArgs struct {
 	n            int
 	table        string
 	roles        *RolesParams
+	autoDrop     string // DRAQEN_PARTITION_AUTODROP
 }
 
 func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Writer) error {
@@ -102,11 +105,8 @@ func (c CLI) execute(ctx context.Context, cmd, dsn string, a runArgs, out io.Wri
 		return c.rehome(ctx, dsn, a.table, out)
 	}
 	if cmd == "partitions" {
-		res, err := Partitions(ctx, PartitionParams{DSN: dsn, Clock: c.Clock, open: c.Open})
-		for _, n := range res.Created {
-			_, _ = fmt.Fprintf(out, "partitions created %s\n", n)
-		}
-		_, _ = fmt.Fprintf(out, "partitions existing %d\n", res.Existing)
+		res, err := Partitions(ctx, PartitionParams{DSN: dsn, Clock: c.Clock, AutoDrop: a.autoDrop, open: c.Open})
+		printPartitions(out, res)
 		return err
 	}
 	if cmd == "up" {
