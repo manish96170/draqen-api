@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/audit"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/cursorkey"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -59,6 +60,8 @@ type Service struct {
 	scanned func(n int)
 	// txRetry is the retry budget of a writer's transaction (a test seam: -1 disables the deadlock retry so a victim surfaces; 0 is the platform default).
 	txRetry int
+	// auditWrite replaces audit.WritePayload (a test seam; nil in production).
+	auditWrite func(ctx context.Context, q db.Querier, e audit.Entry) error
 	// previews limits settings previews per member (visibility_preview.go).
 	previews previewLimiter
 }

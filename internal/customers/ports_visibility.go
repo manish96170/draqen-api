@@ -94,6 +94,8 @@ type VisibilityJobStore interface {
 	// FlipPage returns up to limit issues of the customer after the cursor, ascending id, with their org-shape visibility under both sides. Issues under a
 	// security level are never returned (the job has no elevated read: it understates and never discloses).
 	FlipPage(ctx context.Context, q db.Querier, ws, customer, after uuid.UUID, limit int, from, to VisSide) ([]FlipRow, error)
+	// CountRestricted counts the live issues of the customer under a security level: the ones FlipPage skips.
+	CountRestricted(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (int, error)
 }
 
 var _ VisibilityJobStore = PgStore{}

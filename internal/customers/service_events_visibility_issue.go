@@ -26,6 +26,9 @@ type IssueVisibility struct {
 	Version, Attempt    int
 }
 
+// The key holds the job attempt on purpose: the outbox refuses a repeated key and would roll the whole page back, so a retry after a crash between pages
+// emits the already announced issues of an earlier attempt AGAIN under a fresh key. Consumers see a repeated gain or loss with the same values (idempotent
+// by content: a webhook delivery of Issue/create twice, a sync row set twice); they do not dedupe by this key across attempts. Accepted, bounded by the 5 attempts.
 // EventIssueVisibilityChanged is issue.visibility_changed as the F14 recompute job emits it (events.md R14: origin system, notifications and rules
 // suppressed). The audience is the customer; the customer id lists (owner B94) are internal fields, stripped from the customer view. The payload holds no
 // issue content.
