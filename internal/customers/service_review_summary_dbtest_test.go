@@ -29,7 +29,10 @@ INSERT INTO customer_request_issues (workspace_id, request_id, issue_id, custome
 		if err != nil {
 			t.Fatalf("%s: %v", tag, err)
 		}
-		return s.LinkedIssueCount
+		if s.LinkedIssueCount == nil {
+			return 0
+		}
+		return *s.LinkedIssueCount
 	}
 	if got := count("issuer"); got != 0 {
 		t.Errorf("team-scoped issue.read counts %d, want 0 (the fallback cannot apply a team scope)", got)
