@@ -38,6 +38,10 @@ type Options struct {
 	Compiler     FilterCompiler
 	CustomFields CustomFieldLookup
 	Scopes       ScopeCache
+	// Display and DisplayEvents are the display-settings ports (F14-U-13b): nil Display makes both calls fail with ErrNoDisplaySettings; nil DisplayEvents emits
+	// no customer.visibility_changed for the workspace and team scope (QD-7).
+	Display       DisplaySettingsPort
+	DisplayEvents DisplayEmitter
 }
 
 // Service is the customer service. A writer runs in one transaction: names lock, row lock, writes and events commit together.
