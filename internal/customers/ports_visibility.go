@@ -87,3 +87,13 @@ type VisibilityStore interface {
 	PreviewCount(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID, from, to VisSide) (n int, capped bool, err error)
 	MemberCount(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (int, error)
 }
+
+// VisibilityJobStore is the SQL of the recompute job: the customer row FOR SHARE and the flip scan of its issues.
+type VisibilityJobStore interface {
+	LockShare(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (Customer, error)
+	// FlipPage returns up to limit issues of the customer after the cursor, ascending id, with their org-shape visibility under both sides. Issues under a
+	// security level are never returned (the job has no elevated read: it understates and never discloses).
+	FlipPage(ctx context.Context, q db.Querier, ws, customer, after uuid.UUID, limit int, from, to VisSide) ([]FlipRow, error)
+}
+
+var _ VisibilityJobStore = PgStore{}

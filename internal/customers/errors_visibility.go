@@ -42,3 +42,9 @@ func previewRateLimited(retry time.Duration) *apperr.Error {
 	e.Retry = retry
 	return e
 }
+
+// ErrBadVisibilityJob: a visibility recompute job without a workspace, a customer or a readable payload.
+var ErrBadVisibilityJob = errors.New("customers: bad visibility recompute job")
+
+// ErrNoDisplaySettings: the service was built without the DisplaySettingsPort (the registry rows are lane A).
+var ErrNoDisplaySettings = errors.New("customers: the display settings port is not configured")
