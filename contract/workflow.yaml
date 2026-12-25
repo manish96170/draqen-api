@@ -54,94 +54,6 @@ paths:
         '201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
         '402': {$ref: 'common.yaml#/components/responses/EntitlementRequired'}
         '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /workflows/{id}:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    patch:
-      tags: [workflows]
-      operationId: patchWorkflowDraft
-      description: Applies typed ops to the open draft (created if absent). Below the draft_publish plan the draft is validated and published in the same transaction and `published` is true.
-      x-permissions: [workflow.edit, workflow.transitions.edit, gate.manage, sla.policy.manage]
-      x-permissions-mode: all
-      x-entitlement: workflow_custom
-      x-cost: { base: 10 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DraftPatch'}}}}
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowDraftResult'}}}}
-        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /workflows/{id}/validate:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    post:
-      tags: [workflows]
-      operationId: validateWorkflowDraft
-      x-permissions: [workflow.edit]
-      x-entitlement: null
-      x-cost: { base: 20 }
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Validation'}}}}
-  /workflows/{id}/publish:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    post:
-      tags: [workflows]
-      operationId: publishWorkflowDraft
-      x-permissions: [workflow.publish]
-      x-entitlement: draft_publish
-      x-cost: { base: 50 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [expected_draft_version]
-              properties:
-                expected_draft_version: {type: integer}
-                comment: {type: string, maxLength: 500}
-      responses:
-        '200': {description: Published, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowPublishResult'}}}}
-        '409': {description: Draft conflicted or base version changed, content: {application/problem+json: {schema: {$ref: '#/components/schemas/DraftConflict'}}}}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
-  /workflows/{id}/draft:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    delete:
-      tags: [workflows]
-      operationId: discardWorkflowDraft
-      x-permissions: [workflow.edit]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      responses:
-        '204': {description: Discarded}
-  /workflows/{id}/archive:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    post:
-      tags: [workflows]
-      operationId: archiveWorkflow
-      description: Archives the workflow. A workflow that a team_issue_types row or a team default still uses cannot be archived (409, code workflow_in_use, extensions.code workflow.in_use).
-      x-permissions: [workflow.edit]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
-        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
-  /workflows/{id}/restore:
-    parameters: [{$ref: '#/components/parameters/WorkflowId'}]
-    post:
-      tags: [workflows]
-      operationId: restoreWorkflow
-      x-permissions: [workflow.edit]
-      x-entitlement: null
-      x-cost: { base: 5 }
-      x-idempotent: true
-      parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
-      responses:
-        '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Workflow'}}}}
   /workflows/{id}/versions:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:
@@ -155,20 +67,6 @@ paths:
         - {$ref: 'common.yaml#/components/parameters/After'}
       responses:
         '200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/VersionPage'}}}}
-  /workflows/{id}/versions/{number}/restore:
-    parameters:
-      - {$ref: '#/components/parameters/WorkflowId'}
-      - {name: number, in: path, required: true, schema: {type: integer, minimum: 1}}
-    post:
-      tags: [workflows]
-      operationId: restoreWorkflowVersion
-      x-permissions: [config.version.restore, workflow.publish]
-      x-permissions-mode: all
-      x-entitlement: draft_publish
-      x-cost: { base: 50 }
-      responses:
-        '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: '#/components/schemas/WorkflowDraftResult'}}}}
-        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /teams/{id}/issue-types:
     parameters: [{$ref: '#/components/parameters/WorkflowId'}]
     get:

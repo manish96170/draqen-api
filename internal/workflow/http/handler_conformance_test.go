@@ -33,13 +33,13 @@ func TestVisibilityContractConformance(t *testing.T) {
 	conformance.Run(t, doc, doer{u}, conformance.Options{Header: http.Header{"Authorization": {member.Token}, "X-Draqen-Workspace": {"alpha"}}, Headers: conformance.RequestIDOnly})
 }
 
-// The three operations of contract/workflow-lifecycle.yaml answer as the contract says for their derived example requests.
+// The ten operations of contract/workflow-lifecycle.yaml answer as the contract says for their derived example requests.
 func TestLifecycleContractConformance(t *testing.T) {
 	doc, err := conformance.Load("../../../contract/workflow-lifecycle.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := conformance.Operations(doc); n != 3 {
+	if n := conformance.Operations(doc); n != 10 {
 		t.Fatalf("operations = %d", n)
 	}
 	l := newLife()

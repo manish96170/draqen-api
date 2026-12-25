@@ -3,27 +3,25 @@ package workflowhttp
 import (
 	"github.com/manish96170/draqen-api/internal/gates"
 	"github.com/manish96170/draqen-api/internal/platform/bootstrap"
+	"github.com/manish96170/draqen-api/internal/platform/router"
+	"github.com/manish96170/draqen-api/internal/workflow/draft"
 	"github.com/manish96170/draqen-api/internal/workflow/lifecycle"
 	"github.com/manish96170/draqen-api/internal/workflow/publish"
 	"github.com/manish96170/draqen-api/internal/workflow/rebind"
 	"github.com/manish96170/draqen-api/internal/workflow/teamtypes"
 )
 
-// LifecycleModule (name workflow-lifecycle, the merge module of contract/workflow-lifecycle.yaml) registers the three F06-06 operations that
-// have a production happy path today and need no Idempotency-Key: getWorkflow, proposeStatusMapping and listGateTypes. They read and
-// write the workflows row, the usage tables, the status table and gate_types, and need nothing that boot does not wire.
+// LifecycleModule (name workflow-lifecycle, the merge module of contract/workflow-lifecycle.yaml) registers the F06-06 operations whose
+// dependencies all exist at boot: the reads getWorkflow, proposeStatusMapping and listGateTypes, and the writes archiveWorkflow, restoreWorkflow,
+// patchWorkflowDraft, validateWorkflowDraft, publishWorkflowDraft, discardWorkflowDraft and restoreWorkflowVersion. The idempotent writes replay a
+// stored body (IdempotencyRoutes); the draft writes use the config domain "workflow" that the module declares (ConfigDomains).
 //
-// The other F06-06 operations stay in the designed fragment contract/workflow.yaml. Their handlers are built and tested (patchWorkflowDraft,
-// validateWorkflowDraft, publishWorkflowDraft, discardWorkflowDraft, restoreWorkflowVersion) but cannot succeed in production yet:
-//   - no config.Domain "workflow" is passed to boot (bootstrap.Options.Domains is empty), so app.Config cannot open, validate or publish a
-//     workflow draft (config.ErrUnknownDomain);
-//   - the publish domain reads workflow.transition_mode for every team that uses the workflow, and no settings registry is wired in boot;
-//   - archiveWorkflow and restoreWorkflow are POSTs that must replay a stored response for an Idempotency-Key; boot wires no IdemStoreBody route
-//     for them (claim-only would not replay), so they mount when that replay is wired (lane A). Handlers and service are built and tested.
-//   - a publish that changes an SLA pause fails closed (publish.UnavailableSLA: module 05 has no applier).
+// Fail-closed paths of the publish (the transaction rolls back whole, nothing is written, and the answer is 503 service_unavailable):
+//   - a publish that changes an SLA pause flag: publish.UnavailableSLA (module 05 port of lane E does not exist; the F06-16 adapter is not wired);
+//   - a publish that changes a status category: publish.UnavailableRecompute (issues.recompute_status_category has no worker handler).
 //
-// createWorkflow has no service (seeds, clone and the workflows.max limit are not built). listWorkflows and listWorkflowVersions need a keyset
-// cursor, and main has no stable server cursor key to sign it with.
+// Still designed in contract/workflow.yaml: createWorkflow has no service (seeds, clone and the workflows.max limit are not built); listWorkflows
+// and listWorkflowVersions page with a keyset cursor, and boot has no cursor ring until CURSOR_KEY_REF is set; their handlers are not built.
 type LifecycleModule struct{}
 
 // Name is the module name.
@@ -31,7 +29,7 @@ func (LifecycleModule) Name() string { return "workflow-lifecycle" }
 
 // Register binds each mounted operation id to its handler.
 func (LifecycleModule) Register(app *bootstrap.App) error {
-	svc, err := lifecycle.New(lifecycle.Deps{Authz: app.Authz, Store: lifecycle.PgStore{}, Live: publish.PgStore{}, Drafts: publish.PgStore{},
+	svc, err := lifecycle.New(lifecycle.Deps{Authz: app.Authz, Store: lifecycle.PgStore{}, Live: publish.PgStore{}, Drafts: publish.PgStore{}, Config: app.Config,
 		Registry: lifecycle.GatesRegistry{R: gates.Launch(gates.Deps{})}, Emit: teamtypes.PgEmitter{}, Entitlements: app.Entitlements})
 	if err != nil {
 		return err
@@ -40,9 +38,25 @@ func (LifecycleModule) Register(app *bootstrap.App) error {
 	if err != nil {
 		return err
 	}
-	d := Deps{DB: app.DB, Gate: app.Authz, Lifecycle: svc, Mapper: planner}
-	app.Router.Handle("getWorkflow", GetWorkflow(d))
-	app.Router.Handle("proposeStatusMapping", ProposeStatusMapping(d))
-	app.Router.Handle("listGateTypes", ListGateTypes(d))
+	dom, err := domain(app)
+	if err != nil {
+		return err
+	}
+	pub, err := publish.New(app.Authz, app.Config, publish.PgStore{}, dom, draft.PgLive{}, nil)
+	if err != nil {
+		return err
+	}
+	drafts, err := draft.New(app.Authz, app.Config, draft.PgLive{}, nil)
+	if err != nil {
+		return err
+	}
+	d := Deps{DB: app.DB, Gate: app.Authz, Lifecycle: svc, Mapper: planner, Drafts: drafts, Publisher: pub, Ent: app.Entitlements}
+	for id, h := range map[string]router.Handler{
+		"getWorkflow": GetWorkflow(d), "proposeStatusMapping": ProposeStatusMapping(d), "listGateTypes": ListGateTypes(d),
+		"archiveWorkflow": ArchiveWorkflow(d), "restoreWorkflow": RestoreWorkflow(d), "patchWorkflowDraft": PatchWorkflowDraft(d),
+		"validateWorkflowDraft": ValidateWorkflowDraft(d), "publishWorkflowDraft": PublishWorkflowDraft(d),
+		"discardWorkflowDraft": DiscardWorkflowDraft(d), "restoreWorkflowVersion": RestoreWorkflowVersion(d)} {
+		app.Router.Handle(id, h)
+	}
 	return nil
 }
