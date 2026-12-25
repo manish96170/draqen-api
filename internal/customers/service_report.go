@@ -110,49 +110,7 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 			return ActivityPage{}, err
 		}
 	}
-	rows, err := s.store.ActivityPage(ctx, tx, ws, customer, after, n+1)
-	if err != nil {
-		return ActivityPage{}, err
-	}
-	p := ActivityPage{Nodes: []ActivityNode{}}
-	if len(rows) > n {
-		rows, p.PageInfo.HasNextPage = rows[:n], true
-	}
-	may, err := s.mayReadRequests(ctx, actor, customer)
-	if err != nil {
-		return ActivityPage{}, err
-	}
-	seen, seenIssue := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
-	counts, err := s.unrestricted(ctx, actor, AtomRequestRead)
-	if err != nil {
-		return ActivityPage{}, err
-	}
-	for _, r := range rows {
-		hide, err := s.hiddenLink(ctx, tx, actor, r, seen)
-		if err != nil {
-			return ActivityPage{}, err
-		}
-		if hide || hidesRequest(r, may) {
-			continue // filtered AFTER the keyset selection: the cursor below is the last raw row, so paging stays stable (a page may hold fewer than first nodes)
-		}
-		lv, hideLink, err := s.linkViewOf(ctx, tx, actor, r, may, counts, seenIssue)
-		if err != nil {
-			return ActivityPage{}, err
-		}
-		if hideLink {
-			continue // an event about an issue the actor cannot read is absent (the cursor is the last raw row, as above)
-		}
-		p.Nodes = append(p.Nodes, activityNode(r, may, lv))
-	}
-	if len(rows) == 0 {
-		return p, nil
-	}
-	if s.opt.Ring == nil {
-		return ActivityPage{}, ErrNoCursorKey
-	}
-	tok, err := s.opt.Ring.Seal(activityPurpose, bind, cursorRaw(rows[len(rows)-1].ID))
-	p.PageInfo.EndCursor = &tok
-	return p, err
+	return s.activityFill(ctx, tx, actor, ws, customer, after, n, bind)
 }
 
 func (s *Service) pos(ctx context.Context, tx db.Querier, ws, customer, id uuid.UUID) (*ActivityPos, error) {
