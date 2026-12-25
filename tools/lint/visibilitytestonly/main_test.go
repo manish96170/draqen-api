@@ -78,3 +78,32 @@ func TestLinknameAndNative(t *testing.T) {
 		t.Errorf("allow-listed: %v", got)
 	}
 }
+
+func TestSkippedDirectories(t *testing.T) {
+	lk := "package x\n\n//go:linkname f runtime.nanotime\nfunc f()\n"
+	for _, d := range []string{".internal/x", "_scratch", "vendor/x", "testdata/x", "node_modules/x", ".git/x"} {
+		if got := tree(t, map[string]string{d + "/a.go": lk}); len(got) != 0 {
+			t.Errorf("%s scanned: %v", d, got)
+		}
+	}
+	for name, files := range map[string]map[string]string{
+		"internal":   {"internal/x/a.go": lk},
+		"ignore tag": {"internal/x/a.go": "//go:build ignore\n\n" + lk},
+		"gen":        {"internal/x/a_gen.go": lk},
+		"dbtest tag": {"internal/x/a.go": "//go:build !dbtest\n\n" + lk},
+	} {
+		if got := tree(t, files); len(got) != 1 {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
+func TestSyntaxErrorIsAnError(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package ("), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(root); err == nil {
+		t.Fatal("syntax error must be an error (exit 2)")
+	}
+}

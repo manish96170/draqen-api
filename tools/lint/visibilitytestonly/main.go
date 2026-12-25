@@ -108,6 +108,11 @@ func scanFile(root, rel string) ([]finding, error) {
 	return out, nil
 }
 
+// ignoredDir lists the directories the Go tool itself ignores (a leading dot or underscore, testdata) plus vendor, node_modules and .git.
+func ignoredDir(n string) bool {
+	return strings.HasPrefix(n, ".") || strings.HasPrefix(n, "_") || n == "testdata" || n == "vendor" || n == "node_modules"
+}
+
 func run(root string) ([]finding, error) {
 	var out []finding
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -117,7 +122,7 @@ func run(root string) ([]finding, error) {
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == ".git" || d.Name() == "testdata" || d.Name() == "node_modules" {
+			if rel != "." && ignoredDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
