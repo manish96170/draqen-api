@@ -5,13 +5,14 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/manish96170/draqen-api/internal/platform/partitions"
 	"io"
 	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
 	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"github.com/manish96170/draqen-api/internal/platform/partitions"
 )
 
 // CLI backs `dq migrate up|down|status|repair|new|partitions|rehome` (F00 section 11; wired into cmd/dq by F28-U19).

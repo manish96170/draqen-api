@@ -11,13 +11,21 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
+// dropBeginner opens a transaction on the OWNER connection (same as the creator's).
+type dropBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
+// dropOneFn is set by drop_one.go (the one file that runs DROP TABLE, exempt from neonlint).
+var dropOneFn func(d *Dropper, ctx context.Context, c candidate, now time.Time, res *Result) error
+
 // Dropper drops expired partitions, on the same owner connection as the Creator (DROP needs the table owner; no new privilege, grant or definer function).
 // A partition is dropped only when range_to <= now - declared retention (RetentionDays), never the DEFAULT partition, never when its table has no declared
 // retention (class L, unknown class S table), never when a legal hold cannot be ruled out (Hold), and never before AlertWindow has passed since the first
 // notice of this environment (the first time any partition became droppable). Setting is the raw operator setting (EnvAutoDrop).
 type Dropper struct {
 	Clock       clock.Clock
-	DB          beginner
+	DB          dropBeginner
 	Setting     string
 	Hold        HoldChecker // nil means NoHoldSource: nothing is dropped until a real hold source exists
 	Budget      time.Duration
@@ -30,13 +38,6 @@ func (d *Dropper) step() time.Duration {
 		return 10 * time.Second
 	}
 	return d.Step
-}
-
-func (d *Dropper) lockMS() string {
-	if d.LockTimeout <= 0 {
-		return lockMillis(defaultLockTimeout)
-	}
-	return lockMillis(d.LockTimeout)
 }
 
 // inTx runs fn in its own transaction on the owner connection.
@@ -105,7 +106,7 @@ func (d *Dropper) drop(ctx context.Context, now time.Time, res Result) (Result, 
 		return res, errors.Join(append(errs, err)...)
 	}
 	for _, c := range due {
-		errs = append(errs, d.dropOne(ctx, c, now, &res))
+		errs = append(errs, dropOneFn(d, ctx, c, now, &res))
 	}
 	return res, errors.Join(errs...)
 }
@@ -138,6 +139,9 @@ func (d *Dropper) expired(ctx context.Context, tx pgx.Tx, t Table, now time.Time
 func (d *Dropper) windowOpen(ctx context.Context, now time.Time, due []candidate, res *Result) (bool, error) {
 	var open bool
 	err := d.inTx(ctx, func(tx pgx.Tx) error {
+		if err := exec(ctx, tx, jobLockSQL); err != nil {
+			return err
+		}
 		first, err := firstNotice(ctx, tx)
 		if err != nil {
 			return err

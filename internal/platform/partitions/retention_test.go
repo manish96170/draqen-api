@@ -45,3 +45,9 @@ func TestDroppableIsExactlyRangeToAtMostNowMinusRetention(t *testing.T) {
 		t.Fatal("boundary wrong")
 	}
 }
+
+func TestAutoDropEnvNameIsStable(t *testing.T) {
+	if EnvAutoDrop != "DRAQEN_PARTITION_AUTODROP" {
+		t.Fatal(EnvAutoDrop)
+	}
+}

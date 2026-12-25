@@ -90,8 +90,11 @@ type dropper interface {
 // Drops runs the drop job on this (owner) connection; it does nothing before partition_job_log exists.
 func (s *PgStore) Drops(ctx context.Context, clk clock.Clock, setting string, budget time.Duration) (partitions.Result, error) {
 	var have bool
-	if err := s.c.QueryRow(ctx, `SELECT to_regclass('public.partition_job_log') IS NOT NULL`).Scan(&have); err != nil || !have {
+	if err := s.c.QueryRow(ctx, `SELECT to_regclass('public.partition_job_log') IS NOT NULL`).Scan(&have); err != nil {
 		return partitions.Result{}, err
+	}
+	if !have {
+		return partitions.Result{Notices: []string{"partition_job_log does not exist: the drop job did not run (apply the migration 20261225020100)"}}, nil
 	}
 	return (&partitions.Dropper{Clock: clk, DB: connBeginner{s.c}, Setting: setting, Budget: budget}).Run(ctx)
 }

@@ -28,7 +28,7 @@ func inScope(rel string) bool {
 	for _, ex := range []string{"internal/gen/", "internal/platform/migrate/", "internal/platform/testkit/", "internal/testkit/", "cmd/dq/",
 		"internal/platform/partitions/create.go", "internal/platform/partitions/lock.go", "internal/platform/partitions/grants.go",
 		"internal/platform/partitions/ddl.go", "internal/platform/partitions/heal.go", "internal/platform/partitions/rehome.go", "internal/platform/partitions/rehome_place.go",
-		"internal/platform/partitions/drop.go", "internal/platform/partitions/drop_one.go", "internal/platform/partitions/drop_flip.go", "internal/platform/partitions/drop_log.go"} {
+		"internal/platform/partitions/drop_one.go"} {
 		if strings.HasPrefix(rel, ex) {
 			return false
 		}
