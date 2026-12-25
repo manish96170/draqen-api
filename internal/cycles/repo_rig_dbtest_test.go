@@ -18,8 +18,6 @@ import (
 
 func TestMain(m *testing.M) { testkit.Main(m) }
 
-var testKey = []byte("0123456789abcdef0123456789abcdef")
-
 var bg = context.Background()
 
 func id(tag string) uuid.UUID { return uuid.NewSHA1(uuid.NameSpaceOID, []byte(tag)) }
@@ -54,7 +52,7 @@ func newRig(t *testing.T, tag string) *rig {
 	}
 	t.Cleanup(h.Close)
 	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), team: id(tag + "t"), team2: id(tag + "t2"), clk: clock.Fake(t0.Add(30 * 24 * time.Hour)), tag: tag}
-	r.store = cycles.PgStore{CursorKey: testKey}
+	r.store = cycles.PgStore{Ring: ringOf(t, testKey)}
 	r.ctx = clock.WithContext(bg, r.clk)
 	tdb.OwnerExec(t, strings.NewReplacer(":WS:", r.ws.String(), ":T:", r.team.String(), ":T2:", r.team2.String()).Replace(seedTmpl))
 	return r

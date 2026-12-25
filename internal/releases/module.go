@@ -24,21 +24,16 @@ func SyncOf(tx db.Tx) int64 {
 // Module (name releases, as x-module in contract/planning-versions.yaml) registers the version handlers. The release artefact, notes and move
 // operations are still designed (contract/planning-cycles-releases.yaml) and have no handler.
 type Module struct {
-	// CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process). Empty: Register derives the key of purpose
-	// "releases" from the server key of the deployment (CURSOR_KEY_REF); without it the two list operations answer 503 (fail closed).
-	CursorKey []byte
-
-	// storeFor replaces the Postgres store in tests (see export_test.go); it receives the cursor key the module resolved.
-	storeFor func(key []byte) Store
+	// storeFor replaces the Postgres store in tests (see export_test.go); it receives the ring Register resolved (nil without the server key).
+	storeFor func(r Sealer) Store
 }
 
-// store builds the version store with its cursor key: the explicit one, else the key derived from the server key of the deployment. A failed
-// derivation leaves the key empty: the lists answer 503 until the deployment provides CURSOR_KEY_REF.
-func (m Module) store(app *bootstrap.App) PgStore {
+// store builds the version store with the shared cursor ring of the deployment. Without CURSOR_KEY_REF the ring is nil: boot succeeds and the
+// two lists answer 503 until the deployment provides the key.
+func (Module) store(app *bootstrap.App) PgStore {
 	st := PgStore{}
-	st.CursorKey = m.CursorKey
-	if len(st.CursorKey) == 0 {
-		st.CursorKey, _ = app.DeriveKey("releases")
+	if app.Cursors != nil { // a nil *Ring in the interface would not be nil
+		st.Ring = app.Cursors
 	}
 	return st
 }
@@ -51,7 +46,7 @@ func (m Module) Register(app *bootstrap.App) error {
 	st := m.store(app)
 	var store Store = st
 	if m.storeFor != nil {
-		store = m.storeFor(st.CursorKey)
+		store = m.storeFor(st.Ring)
 	}
 	svc := &Versions{Store: store, Events: unitEvents{}, Vis: app.Visibility}
 	if app.Settings != nil {
