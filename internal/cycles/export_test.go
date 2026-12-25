@@ -15,6 +15,6 @@ var (
 )
 
 // ReplayRoutes is IdempotencyRoutes over a given store, for the replay tests on the in-memory store.
-func ReplayRoutes(app *bootstrap.App, st Store) map[string]router.IdemRoute {
-	return replayRoutes(app, st)
+func ReplayRoutes(app *bootstrap.App, st Store, set CapacitySetting) map[string]router.IdemRoute {
+	return replayRoutes(app, st, set)
 }

@@ -20,6 +20,7 @@ type replayRig struct {
 	s          *testkit.Server
 	e          *env
 	gate       *ownGate
+	set        *capSetting
 	runs       int
 	alice, bob testkit.TestActor
 	cycle      uuid.UUID
@@ -29,11 +30,11 @@ func newReplayRig(t *testing.T) *replayRig {
 	t.Helper()
 	e := newEnv(t)
 	g := &ownGate{Authorizer: e.gate}
-	r := &replayRig{e: e, gate: g}
+	r := &replayRig{e: e, gate: g, set: &capSetting{}}
 	cy := e.create(t, teamA, 40, 7)
 	r.cycle = cy.ID
 	app := &bootstrap.App{Authz: g, DB: &testkit.DB{}}
-	decl := cycles.ReplayRoutes(app, e.mem)
+	decl := cycles.ReplayRoutes(app, e.mem, r.set)
 	var routes []router.Route
 	for _, rt := range gen.Routes {
 		if rt.OperationID == "putCycleCapacity" {
