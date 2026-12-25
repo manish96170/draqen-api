@@ -39,6 +39,9 @@ func (PgCompletions) UnfinishedOf(ctx context.Context, q db.Querier, ws, cycle u
 	if len(ids) == 0 {
 		return nil, nil
 	}
+	if len(ids) > MaxOverrides {
+		return nil, fieldErr("overrides", "too_many", "Too many overrides.")
+	}
 	rows, err := q.Query(ctx, sqlUnfinishedOf, ws, cycle, ids)
 	if err != nil {
 		return nil, err

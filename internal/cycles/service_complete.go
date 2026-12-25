@@ -70,6 +70,9 @@ func (s *Cycles) Complete(ctx context.Context, tx db.Tx, id uuid.UUID, in Comple
 	if !s.completeWired() {
 		return CompleteResult{}, ErrNoMover
 	}
+	if err := checkInput(in); err != nil {
+		return CompleteResult{}, err
+	}
 	r, err := s.gather(ctx, tx, a, id, in)
 	if err != nil {
 		return CompleteResult{}, err
@@ -88,9 +91,6 @@ func (s *Cycles) Complete(ctx context.Context, tx db.Tx, id uuid.UUID, in Comple
 	}
 	if r.cur.State == StateUpcoming {
 		return CompleteResult{}, ErrNotStarted
-	}
-	if err := checkInput(in); err != nil {
-		return CompleteResult{}, err
 	}
 	if len(r.unfinish) < ProbeLimit {
 		if err := checkOverrides(in, r.unfinish); err != nil {

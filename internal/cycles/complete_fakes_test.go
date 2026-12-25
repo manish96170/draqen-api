@@ -55,6 +55,7 @@ type memComps struct {
 	target    *cycles.TargetCycle
 	lastFirst int
 	maxRead   int
+	calls     int
 }
 
 func (m *memComps) sorted(ws, cycle uuid.UUID, unfinishedOnly bool) []*fakeIssue {
@@ -126,6 +127,7 @@ func (m *memComps) NextTarget(_ context.Context, _ db.Querier, _ uuid.UUID, _ cy
 }
 
 func (m *memComps) InProgress(context.Context, db.Querier, uuid.UUID, uuid.UUID) (bool, error) {
+	m.calls++
 	return m.running, nil
 }
 

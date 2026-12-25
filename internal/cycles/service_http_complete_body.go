@@ -24,8 +24,8 @@ func readComplete(r *router.Request) (CompleteInput, error) {
 	}
 	in := CompleteInput{DefaultAction: b.DefaultAction, TargetCycleID: b.TargetCycleID, CreateReviewNote: b.CreateReviewNote == nil || *b.CreateReviewNote,
 		Overrides: make(map[uuid.UUID]Action, len(b.Overrides))}
-	if len(b.Overrides) > 5000 {
-		return in, invalid("overrides", "too_many", "At most 5000 overrides.")
+	if len(b.Overrides) > MaxOverrides {
+		return in, invalid("overrides", "too_many", "Too many overrides.")
 	}
 	for _, o := range b.Overrides {
 		if _, dup := in.Overrides[o.IssueID]; dup {

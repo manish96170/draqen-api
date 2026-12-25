@@ -17,6 +17,9 @@ func checkInput(in CompleteInput) error {
 	if !in.DefaultAction.Valid() {
 		return fieldErr("default_action", "invalid", "default_action is rollover, backlog or keep.")
 	}
+	if len(in.Overrides) > MaxOverrides {
+		return fieldErr("overrides", "too_many", "Too many overrides.")
+	}
 	for id, a := range in.Overrides {
 		if !a.Valid() {
 			return fieldErr("overrides", "invalid", "Unknown action for issue "+id.String()+".")

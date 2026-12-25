@@ -65,3 +65,21 @@ func (e *syncEnq) Enqueue(context.Context, db.Tx, uuid.UUID, cycles.RolloverJob)
 	e.n++
 	return uuid.New(), nil
 }
+
+func TestUnfinishedOfRefusesAnOversizedIdList(t *testing.T) {
+	r := newRig(t, "v")
+	ids := make([]uuid.UUID, cycles.MaxOverrides+1)
+	for i := range ids {
+		ids[i] = uuid.New()
+	}
+	r.tx(t, func(ctx context.Context, q db.Querier) error {
+		var fe *cycles.FieldError
+		if _, err := (cycles.PgCompletions{}).UnfinishedOf(ctx, q, r.ws, uuid.New(), ids); !errors.As(err, &fe) {
+			t.Fatalf("oversized: %v", err)
+		}
+		if _, err := (cycles.PgCompletions{}).UnfinishedOf(ctx, q, r.ws, uuid.New(), ids[:cycles.MaxOverrides]); err != nil {
+			t.Fatalf("at the cap: %v", err)
+		}
+		return nil
+	})
+}
