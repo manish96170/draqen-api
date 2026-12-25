@@ -1,6 +1,7 @@
 package publish_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -23,7 +24,7 @@ func TestApplyUnavailableRecomputeFailsClosed(t *testing.T) {
 }
 
 func TestUnavailableAdaptersAnswerServiceUnavailable(t *testing.T) {
-	for name, err := range map[string]error{"sla": publish.UnavailableSLA{}.ApplyPause(nil, nil, publish.PauseChange{}, ""), "recompute": publish.UnavailableRecompute{}.EnqueueRecompute(nil, nil, [16]byte{}, nil)} {
+	for name, err := range map[string]error{"sla": publish.UnavailableSLA{}.ApplyPause(context.TODO(), nil, publish.PauseChange{}, ""), "recompute": publish.UnavailableRecompute{}.EnqueueRecompute(context.TODO(), nil, [16]byte{}, nil)} {
 		var ae *apperr.Error
 		if !errors.As(err, &ae) || ae.Code != apperr.CodeServiceUnavailable {
 			t.Fatalf("%s: %v", name, err)
