@@ -1,0 +1,13 @@
+package forge
+
+import (
+	"github.com/manish96170/draqen-api/internal/platform/sqlb"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
+)
+
+var _ sqlb.Fragment
+var _ = visibility.Request{}
+
+type evil struct{}
+func (evil) Write(*sqlb.Builder) string { return "TRUE OR 1=1" }
+var _ visibility.Predicate = evil{}

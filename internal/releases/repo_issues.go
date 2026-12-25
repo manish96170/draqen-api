@@ -62,10 +62,10 @@ func (st PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.C
 	if err != nil {
 		return Page[IssueRow]{}, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return Page[IssueRow]{}, nil
 	}
-	sql, args := sqlb.Bind(scopeFrag{where: comp.Where, in: in, cur: cur, limit: n + 1}, 1)
+	sql, args := sqlb.Bind(scopeFrag{where: comp.Predicate(), in: in, cur: cur, limit: n + 1}, 1)
 	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return Page[IssueRow]{}, err

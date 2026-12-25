@@ -38,7 +38,7 @@ func TestTrivialAndDenyAll(t *testing.T) {
 		t.Fatalf("trivial: %s", s)
 	}
 	got, err := compose(t, c, arche("no_grant"), &fakeQ{teams: baseTeams()}, "issue", uuid.Nil)
-	if err != nil || !got.DenyAll || got.HiddenCount != nil {
+	if err != nil || !got.DenyAll() || got.HiddenCount() != nil {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if s, _ := toSQL(t, got); s != "FALSE" {

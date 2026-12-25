@@ -22,15 +22,15 @@ func (PgStore) List(ctx context.Context, q db.Querier, vis visibility.Composer, 
 	if err != nil {
 		return nil, nil, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return nil, nil, forbidden()
 	}
 	if in.After != nil {
-		if err = resolveCursor(ctx, q, comp.Where, in.Order, in.After); err != nil {
+		if err = resolveCursor(ctx, q, comp.Predicate(), in.Order, in.After); err != nil {
 			return nil, nil, err
 		}
 	}
-	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string { return listSQL(b, comp.Where, in) }), 1)
+	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string { return listSQL(b, comp.Predicate(), in) }), 1)
 	rows, err := q.Query(ctx, stmt, args...)
 	if err != nil {
 		return nil, nil, err
@@ -87,12 +87,12 @@ func (PgStore) Count(ctx context.Context, q db.Querier, vis visibility.Composer,
 	if err != nil {
 		return 0, false, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return 0, false, forbidden()
 	}
 	in.After = nil
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return "SELECT count(*) FROM (SELECT 1 FROM customers c WHERE " + strings.Join(append([]string{comp.Where.Write(b)}, listFilters(b, in)...), " AND ") +
+		return "SELECT count(*) FROM (SELECT 1 FROM customers c WHERE " + strings.Join(append([]string{comp.Predicate().Write(b)}, listFilters(b, in)...), " AND ") +
 			" LIMIT " + strconv.Itoa(CountCap+1) + ") s"
 	}), 1)
 	var n int

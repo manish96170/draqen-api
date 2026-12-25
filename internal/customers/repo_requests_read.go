@@ -42,11 +42,11 @@ func (PgStore) RequestsPage(ctx context.Context, q db.Querier, vis visibility.Co
 			if !seeIssues {
 				where += " AND FALSE"
 			} else {
-				where += " AND EXISTS (" + link + "x.issue_id = " + b.Arg(f.IssueID) + " AND " + comp.Where.Write(b) + ")"
+				where += " AND EXISTS (" + link + "x.issue_id = " + b.Arg(f.IssueID) + " AND " + comp.Predicate().Write(b) + ")"
 			}
 		}
 		if f.Unlinked && seeIssues {
-			where += " AND NOT EXISTS (" + link + comp.Where.Write(b) + ")"
+			where += " AND NOT EXISTS (" + link + comp.Predicate().Write(b) + ")"
 		}
 		if f.AfterAt != nil {
 			where += " AND (r.created_at, r.id) < (" + b.Arg(f.AfterAt.At) + ", " + b.Arg(f.AfterAt.ID) + ")"
@@ -73,7 +73,7 @@ func (PgStore) RequestsPage(ctx context.Context, q db.Querier, vis visibility.Co
 func (PgStore) LinkedIssues(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]LinkedIssue, error) {
 	out := map[uuid.UUID][]LinkedIssue{}
 	comp, err := vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.List})
-	if errors.Is(err, visibility.ErrLayerMissing) || err == nil && (comp.DenyAll || len(ids) == 0) {
+	if errors.Is(err, visibility.ErrLayerMissing) || err == nil && (comp.DenyAll() || len(ids) == 0) {
 		return out, nil // fail closed (lane A: no L1b provider)
 	}
 	if err != nil {
@@ -82,7 +82,7 @@ func (PgStore) LinkedIssues(ctx context.Context, q db.Querier, vis visibility.Co
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		return `SELECT x.request_id, i.id, t.key || '-' || i.number, i.title, i.status_category FROM customer_request_issues x
 JOIN issues i ON (i.workspace_id, i.id) = (x.workspace_id, x.issue_id) JOIN teams t ON (t.workspace_id, t.id) = (i.workspace_id, i.team_id)
-WHERE x.workspace_id = ` + b.Arg(ws) + ` AND x.request_id = ANY(` + b.Arg(ids) + `::uuid[]) AND ` + comp.Where.Write(b) + ` ORDER BY x.request_id, i.number`
+WHERE x.workspace_id = ` + b.Arg(ws) + ` AND x.request_id = ANY(` + b.Arg(ids) + `::uuid[]) AND ` + comp.Predicate().Write(b) + ` ORDER BY x.request_id, i.number`
 	}), 1)
 	rows, err := q.Query(ctx, stmt, args...)
 	if err != nil {
@@ -106,5 +106,5 @@ func linkVisible(comp visibility.Composed, err error) (bool, error) {
 	if err != nil && !errors.Is(err, visibility.ErrLayerMissing) {
 		return false, err
 	}
-	return err == nil && !comp.DenyAll, nil
+	return err == nil && !comp.DenyAll(), nil
 }
