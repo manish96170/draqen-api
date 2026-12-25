@@ -135,7 +135,7 @@ func (s *Service) addLink(ctx context.Context, tx db.Tx, actor reqctx.Actor, r R
 	}
 	if n, err := s.store.RequestLinkCount(ctx, tx, r.WorkspaceID, r.ID); err != nil || n >= MaxRequestIssues {
 		if err == nil {
-			err = RequestLinkLimit("issue_id")
+			err = RequestLinkLimit("issue_id") // ACCEPTED owner-visible disclosure: the 2000 count includes requests of other customers, so a linker learns only that the issue is full (a count threshold; no row, request or customer is named), like scope_too_complex
 		}
 		return nil, err
 	}

@@ -127,7 +127,7 @@ func (s *Service) restoreLimits(ctx context.Context, tx db.Tx, ws, id uuid.UUID,
 	n, err := s.store.RequestLinkCount(ctx, tx, ws, id)
 	if err != nil || n > MaxRequestIssues {
 		if err == nil {
-			err = RequestLinkLimit("id")
+			err = RequestLinkLimit("id") // ACCEPTED owner-visible disclosure: a count threshold only (see service_requests_link.go), no row or customer is named
 		}
 		return err
 	}

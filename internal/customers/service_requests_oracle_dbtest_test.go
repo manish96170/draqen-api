@@ -88,6 +88,7 @@ func TestEveryReadPathHonoursThePerRowAuthorizer(t *testing.T) {
 		t.Run(sh.name, func(t *testing.T) {
 			e.listAndGet(t)
 			e.aggregates(t, sh.unrestraind)
+			e.feed(t, sh.unrestraind)
 			e.writes(t)
 		})
 	}

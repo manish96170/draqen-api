@@ -134,9 +134,12 @@ func (s *Service) activityPage(ctx context.Context, tx db.Querier, actor reqctx.
 		} else if hide {
 			continue // filtered AFTER the keyset selection: the cursor below is the last raw row, so paging stays stable (a page may hold fewer than first nodes)
 		}
-		lv, err := s.linkViewOf(ctx, tx, actor, r, may, counts, seenIssue)
+		lv, hideLink, err := s.linkViewOf(ctx, tx, actor, r, may, counts, seenIssue)
 		if err != nil {
 			return ActivityPage{}, err
+		}
+		if hideLink {
+			continue // an event about an issue the actor cannot read is absent (the cursor is the last raw row, as above)
 		}
 		p.Nodes = append(p.Nodes, activityNode(r, may, lv))
 	}

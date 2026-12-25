@@ -43,6 +43,8 @@ func projectPayload(typ string, raw json.RawMessage, mayRequests bool, link ...l
 		}
 		if !link[0].issue {
 			delete(v, "issue_id")
+		}
+		if !link[0].prev {
 			delete(v, "previous_issue_id")
 		}
 	}
@@ -53,8 +55,8 @@ func projectPayload(typ string, raw json.RawMessage, mayRequests bool, link ...l
 	return out
 }
 
-// linkView says what of a link or unlink event the actor may see: the aggregate count, and the issue ids.
-type linkView struct{ counts, issue bool }
+// linkView says what of a link or unlink event the actor may see: the aggregate count, the issue id and the previous issue id (each its own decision).
+type linkView struct{ counts, issue, prev bool }
 
 func stripFinancial(v any) any {
 	switch x := v.(type) {

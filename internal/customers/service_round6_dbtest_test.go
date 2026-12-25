@@ -72,8 +72,9 @@ func TestActivityDropsDemandCountForARestrictedReader(t *testing.T) {
 	}
 }
 
-// I3: the feed drops the issue id of a link event unless the actor can read that issue; without an issue provider it is dropped too. The event itself stays.
-func TestActivityDropsTheIssueIDOfAnInvisibleIssue(t *testing.T) {
+// Round 7 (supersedes I3): the WHOLE link/unlink row is absent when its issue cannot be read (a visible one is present with its id); without the issue-read provider
+// every such row is absent (fail closed).
+func TestActivityHidesTheLinkRowOfAnInvisibleIssue(t *testing.T) {
 	q := newReqRig(t, "g3", nil)
 	q.link(t, q.req(t, "admin", q.c1, "a"), 1)
 	q.link(t, q.req(t, "admin", q.c1, "b"), 2)
@@ -96,8 +97,8 @@ func TestActivityDropsTheIssueIDOfAnInvisibleIssue(t *testing.T) {
 			hidden++
 		}
 	}
-	if linked != 2 || visible != 1 || hidden != 0 {
-		t.Fatalf("%d link events, %d name the visible issue, %d name the invisible one", linked, visible, hidden)
+	if linked != 1 || visible != 1 || hidden != 0 {
+		t.Fatalf("%d link rows, %d name the visible issue, %d name the invisible one: want exactly the visible one", linked, visible, hidden)
 	}
 	// the default rig composer has NO L1b provider: the issue decision fails closed and the ids are dropped
 	p, err = q.svc.Activity(q.ctx, q.actor("admin"), customers.ActivityQuery{Ref: q.c1.String()})
@@ -105,8 +106,8 @@ func TestActivityDropsTheIssueIDOfAnInvisibleIssue(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range p.Nodes {
-		if strings.Contains(string(n.Data), q.issue(1).String()) {
-			t.Fatalf("without the issue-read provider the issue id must be dropped: %s", n.Data)
+		if n.Type == "customer_request.linked" {
+			t.Fatalf("without the issue-read provider the link rows must be absent: %s", n.Data)
 		}
 	}
 }
@@ -120,5 +121,31 @@ func TestForeignRequestWithoutReadIsA404EvenWithAnOwnOnlyEditGrant(t *testing.T)
 	title := "x"
 	if _, err := svc.UpdateRequest(q.ctx, q.actor("own"), customers.RequestUpdate{ID: foreign, Title: customers.Some(&title)}); httpStatus(err) != "404" {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// P2-1: previous_issue_id has its OWN decision: with a readable issue_id and a hidden previous issue the event stays and only that field is dropped.
+func TestActivityDropsAHiddenPreviousIssueID(t *testing.T) {
+	q := newReqRig(t, "g5", nil)
+	r := q.req(t, "admin", q.c1, "a")
+	q.link(t, r, 1)
+	q.owner(t, `INSERT INTO customer_events (id, workspace_id, customer_id, event_type, actor_type, payload) VALUES (gen_random_uuid(), ':WS:', '`+q.c1.String()+`', 'customer_request.linked', 'user',
+'{"request_id":"`+r.String()+`","issue_id":"`+q.issue(1).String()+`","previous_issue_id":"`+q.issue(2).String()+`","demand_count":1}')`)
+	svc := q.hidingPersonaSvc(t, map[string][]authz.Cell{"full": {cRead, cReq, cIss}}, q.issue(2))
+	p, err := svc.Activity(q.ctx, q.actor("full"), customers.ActivityQuery{Ref: q.c1.String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, n := range p.Nodes {
+		if n.Type == "customer_request.linked" && strings.Contains(string(n.Data), `"previous_issue_id"`) {
+			t.Errorf("the hidden previous issue id leaked: %s", n.Data)
+		}
+		if n.Type == "customer_request.linked" && strings.Contains(string(n.Data), q.issue(1).String()) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the event of the readable issue must stay")
 	}
 }
