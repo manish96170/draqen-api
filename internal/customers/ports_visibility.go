@@ -16,6 +16,7 @@ import (
 type VisibilityLimits struct {
 	MaxFilterBytes   int
 	PreviewPerMinute int
+	MaxPlanCost      float64
 }
 
 // SettingsPort reads the workspace settings of the visibility layer. The registry rows (customers.visibility_mode and the filter limits) are not seeded yet
@@ -54,10 +55,16 @@ type CustomFieldLookup interface {
 // ScopeCache caches CustomerScope keyed by (workspace, customer, customer version): a write moves the version, so a stale entry is never read; Invalidate
 // and InvalidateWorkspace drop entries early (setting changes, the event consumer of lane A). TTL is ScopeTTL.
 type ScopeCache interface {
-	Get(ws, customer uuid.UUID, version int) (CustomerScope, bool)
+	Get(ws, customer uuid.UUID, version int, workspaceMode string) (CustomerScope, bool)
 	Put(ws, customer uuid.UUID, sc CustomerScope)
 	Invalidate(ws, customer uuid.UUID)
 	InvalidateWorkspace(ws uuid.UUID)
+}
+
+// PlanEstimate is the planner row estimate and total cost of a statement.
+type PlanEstimate struct {
+	Rows int64
+	Cost float64
 }
 
 // VisSide is one side of a preview: the hide label and the compiled filter (nil = no filter).
@@ -73,7 +80,9 @@ type VisibilityStore interface {
 	// SaveVisibility writes the four settings of c, version+1 and visibility_filter_version+bump, guarded by c.Version.
 	SaveVisibility(ctx context.Context, q db.Querier, c Customer, bump int) (Customer, error)
 	// ExplainRows is the planner's row estimate of the filter over the issues of one customer.
-	ExplainRows(ctx context.Context, q db.Querier, ws, customer uuid.UUID, f sqlb.Fragment) (int64, error)
+	ExplainRows(ctx context.Context, q db.Querier, ws, customer uuid.UUID, f sqlb.Fragment) (PlanEstimate, error)
+	// MissingIDs returns the ids of kind (teams, type, labels, components, project) that do not exist in the workspace.
+	MissingIDs(ctx context.Context, q db.Querier, ws uuid.UUID, kind string, ids []uuid.UUID) ([]uuid.UUID, error)
 	// PreviewCount counts issues visible under from and not under to, among those the actor may read, bounded by PreviewCap.
 	PreviewCount(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID, from, to VisSide) (n int, capped bool, err error)
 	MemberCount(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (int, error)

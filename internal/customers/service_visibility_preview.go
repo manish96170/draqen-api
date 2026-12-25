@@ -54,9 +54,16 @@ func (s *Service) preview(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws 
 		return SettingsPreview{}, err
 	}
 	next := mergeSettings(seen, in, filter)
+	if in.HideLabelID.Set && in.HideLabelID.Val != nil {
+		if missing, err := s.store.MissingIDs(ctx, tx, ws, "labels", []uuid.UUID{*in.HideLabelID.Val}); err != nil {
+			return SettingsPreview{}, err
+		} else if len(missing) > 0 {
+			return SettingsPreview{}, LabelNotFound()
+		}
+	}
 	out := SettingsPreview{FilterCost: FilterCost{Level: CostOK}}
 	if !sameJSON(seen.VisibilityFilter, next.VisibilityFilter) && len(next.VisibilityFilter) > 0 {
-		if out.FilterCost, err = s.filterCost(ctx, tx, ws, seen.ID, next.VisibilityFilter); err != nil {
+		if out.FilterCost, err = s.filterCost(ctx, tx, ws, seen.ID, next.VisibilityFilter, lim.MaxPlanCost); err != nil {
 			return out, err
 		}
 	}
@@ -70,6 +77,9 @@ func (s *Service) preview(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws 
 }
 
 func (s *Service) fillFlips(ctx context.Context, tx db.Querier, actor reqctx.Actor, old, next Customer, out SettingsPreview) (SettingsPreview, error) {
+	if sameJSON(old.VisibilityFilter, next.VisibilityFilter) && sameUUID(old.HideLabelID, next.HideLabelID) {
+		return out, nil // neither side differs for the org shape
+	}
 	from, to, err := s.sides(ctx, tx, old, next)
 	if err != nil {
 		return out, err

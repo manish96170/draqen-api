@@ -29,7 +29,7 @@ func EffectiveMode(customerMode *string, workspaceMode string, memberHasCustomer
 
 // ScopeOf is the CustomerScope of a stored customer.
 func ScopeOf(c Customer, workspaceMode string) CustomerScope {
-	return CustomerScope{Mode: EffectiveMode(c.VisibilityMode, workspaceMode, true), FilterVersion: c.VisibilityFilterVersion, Version: c.Version, HideLabelID: c.HideLabelID}
+	return CustomerScope{Mode: EffectiveMode(c.VisibilityMode, workspaceMode, true), WorkspaceMode: workspaceMode, FilterVersion: c.VisibilityFilterVersion, Version: c.Version, HideLabelID: c.HideLabelID}
 }
 
 type scopeKey struct {
@@ -58,13 +58,16 @@ func (c *MemScopeCache) now() time.Time {
 	return clock.System().Now()
 }
 
-func (c *MemScopeCache) Get(ws, customer uuid.UUID, version int) (CustomerScope, bool) {
+func (c *MemScopeCache) Get(ws, customer uuid.UUID, version int, workspaceMode string) (CustomerScope, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	k := scopeKey{ws, customer, version}
 	e, ok := c.m[k]
-	if !ok || !c.now().Before(e.exp) {
+	if ok && !c.now().Before(e.exp) {
 		delete(c.m, k)
+		ok = false
+	}
+	if !ok || e.sc.WorkspaceMode != workspaceMode { // a workspace mode flip is a miss; the next Put replaces the entry
 		return CustomerScope{}, false
 	}
 	return e.sc, true
@@ -76,7 +79,13 @@ func (c *MemScopeCache) Put(ws, customer uuid.UUID, sc CustomerScope) {
 	if c.m == nil {
 		c.m = map[scopeKey]scopeEntry{}
 	}
-	c.m[scopeKey{ws, customer, sc.Version}] = scopeEntry{sc, c.now().Add(ScopeTTL)}
+	now := c.now()
+	for k, e := range c.m {
+		if !now.Before(e.exp) {
+			delete(c.m, k)
+		}
+	}
+	c.m[scopeKey{ws, customer, sc.Version}] = scopeEntry{sc, now.Add(ScopeTTL)}
 }
 
 func (c *MemScopeCache) Invalidate(ws, customer uuid.UUID) {

@@ -86,7 +86,7 @@ func (s *Service) saveSettings(ctx context.Context, tx db.Tx, actor reqctx.Actor
 		v, err := s.respond(ctx, tx, actor, old)
 		return SettingsResult{Customer: v}, err
 	}
-	res, err := s.persistSettings(ctx, tx, actor, old, next, fchanged, names)
+	res, err := s.persistSettings(ctx, tx, actor, old, next, fchanged, names, lim)
 	if err == nil {
 		c := next
 		*changed = &c
@@ -94,7 +94,7 @@ func (s *Service) saveSettings(ctx context.Context, tx db.Tx, actor reqctx.Actor
 	return res, err
 }
 
-func (s *Service) persistSettings(ctx context.Context, tx db.Tx, actor reqctx.Actor, old, next Customer, fchanged bool, names []string) (SettingsResult, error) {
+func (s *Service) persistSettings(ctx context.Context, tx db.Tx, actor reqctx.Actor, old, next Customer, fchanged bool, names []string, lim VisibilityLimits) (SettingsResult, error) {
 	ws := old.WorkspaceID
 	if next.HideLabelID != nil && !sameUUID(old.HideLabelID, next.HideLabelID) {
 		ok, err := s.store.LabelKeyShare(ctx, tx, ws, *next.HideLabelID)
@@ -107,7 +107,7 @@ func (s *Service) persistSettings(ctx context.Context, tx db.Tx, actor reqctx.Ac
 	}
 	var cost *FilterCost
 	if fchanged && len(next.VisibilityFilter) > 0 {
-		c, err := s.filterCost(ctx, tx, ws, old.ID, next.VisibilityFilter)
+		c, err := s.filterCost(ctx, tx, ws, old.ID, next.VisibilityFilter, lim.MaxPlanCost)
 		if err != nil {
 			return SettingsResult{}, err
 		}
@@ -116,9 +116,12 @@ func (s *Service) persistSettings(ctx context.Context, tx db.Tx, actor reqctx.Ac
 		}
 		cost = &c
 	}
-	est, _, err := s.flipCount(ctx, tx, actor, old, next)
-	if err != nil {
-		return SettingsResult{}, err
+	est := 0
+	if fchanged || !sameUUID(old.HideLabelID, next.HideLabelID) { // a mode or display change flips nothing for the org shape, and needs no compiler
+		var err error
+		if est, _, err = s.flipCount(ctx, tx, actor, old, next); err != nil {
+			return SettingsResult{}, err
+		}
 	}
 	bump := 0
 	if fchanged {
@@ -133,6 +136,9 @@ func (s *Service) persistSettings(ctx context.Context, tx db.Tx, actor reqctx.Ac
 		return SettingsResult{}, err
 	}
 	if err = s.queueVisibility(ctx, tx, old, saved, names); err != nil {
+		return SettingsResult{}, err
+	}
+	if err := s.auditSettings(ctx, tx, old, next); err != nil {
 		return SettingsResult{}, err
 	}
 	ev := EventVisibilityChanged(VisibilityChange{CustomerID: saved.ID, Mode: saved.VisibilityMode, FilterChanged: fchanged, HideLabelID: saved.HideLabelID,

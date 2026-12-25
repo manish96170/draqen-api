@@ -14,6 +14,7 @@ const (
 	CodeInvalidFilter         = "invalid_filter"
 	CodeLabelNotFound         = "label_not_found"
 	CodeInvalidSetting        = "invalid_setting"
+	CodeFilterIDNotFound      = "filter_id_not_found"
 )
 
 // ErrNoFilterCompiler: a filter was sent and the service was built without the FilterCompiler port (fail closed, F07 compile entry missing).

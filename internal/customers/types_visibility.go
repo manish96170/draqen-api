@@ -23,6 +23,10 @@ const (
 	CostRefusedRows         = 1000000
 	// PreviewCap bounds every preview count (LIMIT PreviewCap+1).
 	PreviewCap = 100000
+	// MaxFilterBytesCap clamps the MaxFilterBytes setting so a recompute payload (previous filter plus fields) stays under queue.MaxPayload.
+	MaxFilterBytesCap = 28 << 10
+	// DefaultMaxPlanCost is the planner total-cost ceiling (a settings-backed limit): rows alone miss an expensive plan on few rows.
+	DefaultMaxPlanCost = 10e6
 )
 
 // Cost levels of a filter (RULE-51).
@@ -86,6 +90,7 @@ type VisibilitySettings struct {
 // CustomerScope is the resolved visibility of one customer (RULE-49): the effective mode and the inputs of the predicate. Version is the customer row version.
 type CustomerScope struct {
 	Mode          string
+	WorkspaceMode string // the workspace mode the Mode was resolved with: part of the cache validity
 	FilterVersion int
 	Version       int
 	HideLabelID   *uuid.UUID

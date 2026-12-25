@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 
@@ -50,8 +51,14 @@ func (s *Service) ValidateVisibilityFilter(ctx context.Context, q db.Querier, ws
 	if err := dec.Decode(&doc); err != nil || doc.SchemaVersion != FilterSchemaVersion || doc.Filter == nil {
 		return nil, fieldErr("visibility_filter", CodeInvalidFilter, "An object with schema_version 1 and a filter object.")
 	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, fieldErr("visibility_filter", CodeInvalidFilter, "Nothing may follow the document.")
+	}
 	w := &filterWalker{ctx: ctx, s: s, ws: ws, q: q}
 	w.object(doc.Filter, "visibility_filter.filter", 1)
+	if w.leaves == 0 {
+		w.errs.add("visibility_filter.filter", CodeInvalidFilter, "At least one condition.")
+	}
 	if w.leaves > MaxFilterLeaves {
 		w.errs.add("visibility_filter.filter", CodeInvalidFilter, "At most 20 conditions.")
 	}
@@ -79,6 +86,9 @@ func (w *filterWalker) object(m map[string]json.RawMessage, path string, depth i
 	if depth > MaxFilterDepth {
 		w.errs.add(path, CodeInvalidFilter, "Nested deeper than 4 levels.")
 		return
+	}
+	if len(m) == 0 {
+		w.errs.add(path, CodeInvalidFilter, "An empty condition.")
 	}
 	keys := make([]string, 0, len(m))
 	for k := range m {

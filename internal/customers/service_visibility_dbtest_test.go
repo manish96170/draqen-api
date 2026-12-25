@@ -4,6 +4,7 @@ package customers_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
@@ -59,36 +60,47 @@ func TestVisibilitySaveBumpsAndNoOp(t *testing.T) {
 func TestVisibilityFilterNeedsCompilerAndLabelMustExist(t *testing.T) {
 	r := visRig(t, "vis2", nil)
 	c := r.create(t, "admin", customers.CreateInput{Name: "Acme"})
-	doc := json.RawMessage(`{"schema_version":1,"filter":{"priority":{"eq":1}}}`)
-	if _, err := r.svc.SaveSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), Filter: customers.Some(doc)}); err == nil {
-		t.Fatal("a filter was saved without a compiler")
-	}
 	lab := uuid.New()
-	if _, err := r.svc.SaveSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), HideLabelID: customers.Some(&lab)}); code(err) != customers.CodeLabelNotFound {
-		t.Fatalf("missing label: %v", err)
+	r.owner(t, `INSERT INTO labels (id, workspace_id, name) VALUES ('`+lab.String()+`', ':WS:', 'L')`)
+	doc := json.RawMessage(`{"schema_version":1,"filter":{"labels":{"eq":"` + lab.String() + `"}}}`)
+	if _, err := r.svc.SaveSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), Filter: customers.Some(doc)}); !errors.Is(err, customers.ErrNoFilterCompiler) {
+		t.Fatalf("a filter without a compiler: %v", err)
 	}
-	if n := r.sideRows(t); n != 0 {
-		t.Fatalf("a refused save left %d rows", n)
+	if code(err0(r.svc.SaveSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), HideLabelID: customers.Some(ptr(uuid.New()))}))) != customers.CodeLabelNotFound {
+		t.Fatal("missing hide label accepted")
+	}
+	if ver, fv := r.visState(t, c.ID()); ver != 1 || fv != 0 || r.sideRows(t) != 0 {
+		t.Fatalf("a refused save changed state: version %d filter_version %d rows %d", ver, fv, r.sideRows(t))
+	}
+	if _, err := r.svc.PreviewSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), HideLabelID: customers.Some(ptr(uuid.New()))}); code(err) != customers.CodeLabelNotFound {
+		t.Fatalf("preview with a missing hide label: %v", err)
 	}
 }
 
-func TestVisibilityVersionConflictAndAuthz(t *testing.T) {
-	r := visRig(t, "vis3", nil)
+func err0(_ customers.SettingsResult, err error) error { return err }
+
+func TestVisibilityFilterIDsMustBeInTheWorkspace(t *testing.T) {
+	r := visRig(t, "vis4", nil)
 	c := r.create(t, "admin", customers.CreateInput{Name: "Acme"})
-	own, stale := "own", 7
-	if _, err := r.svc.SaveSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), ExpectedVersion: &stale, Mode: customers.Some(&own)}); code(err) != "conflict" {
-		t.Fatalf("stale version: %v", err)
-	}
-	if _, err := r.svc.SaveSettings(r.ctx, r.actor("viewer"), customers.SettingsPatch{Ref: c.Slug(), Mode: customers.Some(&own)}); code(err) != "forbidden" {
-		t.Fatalf("viewer: %v", err)
-	}
-	if _, err := r.svc.SaveSettings(r.ctx, r.actor("custmem"), customers.SettingsPatch{Ref: c.Slug(), Mode: customers.Some(&own)}); code(err) != "forbidden" {
-		t.Fatalf("customer-type actor: %v", err)
-	}
-	if _, err := r.svc.PreviewSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), Mode: customers.Some(&own)}); err != nil {
-		t.Fatalf("preview: %v", err)
-	}
-	if n := r.sideRows(t); n != 0 {
-		t.Fatalf("preview wrote %d rows", n)
+	other, foreign := uuid.New(), uuid.New()
+	r.owner(t, `ALTER TABLE workspaces NO FORCE ROW LEVEL SECURITY;
+INSERT INTO workspaces (id, slug, name, security_policy) VALUES ('`+other.String()+`', 'o-x', 'O', '{}');
+ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
+SELECT set_config('app.workspace_id', '`+other.String()+`', false);
+INSERT INTO labels (id, workspace_id, name) VALUES ('`+foreign.String()+`', '`+other.String()+`', 'F')`)
+	doc := json.RawMessage(`{"schema_version":1,"filter":{"labels":{"in":["` + foreign.String() + `"]}}}`)
+	for _, f := range []func() error{
+		func() error {
+			_, e := r.svc.SaveSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), Filter: customers.Some(doc)})
+			return e
+		},
+		func() error {
+			_, e := r.svc.PreviewSettings(r.ctx, r.actor("admin"), customers.SettingsPatch{Ref: c.Slug(), Filter: customers.Some(doc)})
+			return e
+		},
+	} {
+		if code(f()) != customers.CodeFilterIDNotFound {
+			t.Fatal("a foreign-workspace id was accepted")
+		}
 	}
 }

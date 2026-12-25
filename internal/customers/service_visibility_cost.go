@@ -24,7 +24,7 @@ func CostLevel(rows int64) string {
 }
 
 // filterCost compiles the validated filter (dry run) and asks the planner for its estimate over the customer's issues.
-func (s *Service) filterCost(ctx context.Context, tx db.Querier, ws, customer uuid.UUID, filter json.RawMessage) (FilterCost, error) {
+func (s *Service) filterCost(ctx context.Context, tx db.Querier, ws, customer uuid.UUID, filter json.RawMessage, maxCost float64) (FilterCost, error) {
 	if s.opt.Compiler == nil {
 		return FilterCost{}, ErrNoFilterCompiler
 	}
@@ -36,10 +36,20 @@ func (s *Service) filterCost(ctx context.Context, tx db.Querier, ws, customer uu
 	if err != nil {
 		return FilterCost{}, err
 	}
-	return FilterCost{Level: CostLevel(n), EstimatedRows: n}, nil
+	return costOf(n, maxCost), nil
 }
 
-// previewLimiter is a per-member sliding window of previews (setting-backed limit, default 10 a minute).
+// costOf maps an estimate to a level: the row levels of RULE-51, and refused when the planner's total cost passes the ceiling (few rows can still be slow).
+func costOf(e PlanEstimate, maxCost float64) FilterCost {
+	c := FilterCost{Level: CostLevel(e.Rows), EstimatedRows: e.Rows}
+	if maxCost > 0 && e.Cost > maxCost {
+		c.Level = CostRefused
+	}
+	return c
+}
+
+// previewLimiter is a per-member sliding window of previews (setting-backed limit, default 10 a minute). It is per process: with N processes the real
+// limit is up to N times higher; a shared limiter needs the platform rate limiter (lane A). Idle members are dropped on a sweep.
 type previewLimiter struct {
 	mu   sync.Mutex
 	seen map[uuid.UUID][]time.Time
@@ -51,6 +61,13 @@ func (l *previewLimiter) allow(member uuid.UUID, limit int, now time.Time) (bool
 	defer l.mu.Unlock()
 	if l.seen == nil {
 		l.seen = map[uuid.UUID][]time.Time{}
+	}
+	if len(l.seen) > 256 {
+		for m, ts := range l.seen {
+			if len(ts) == 0 || now.Sub(ts[len(ts)-1]) >= time.Minute {
+				delete(l.seen, m)
+			}
+		}
 	}
 	keep := l.seen[member][:0]
 	for _, t := range l.seen[member] {

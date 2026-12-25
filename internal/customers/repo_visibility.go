@@ -37,24 +37,25 @@ func (PgStore) SaveVisibility(ctx context.Context, q db.Querier, c Customer, bum
 }
 
 // ExplainRows runs EXPLAIN (FORMAT JSON) of the filter over one customer's issues (planning only, bounded by the transaction's statement timeout) and returns "Plan Rows".
-func (PgStore) ExplainRows(ctx context.Context, q db.Querier, ws, customer uuid.UUID, f sqlb.Fragment) (int64, error) {
+func (PgStore) ExplainRows(ctx context.Context, q db.Querier, ws, customer uuid.UUID, f sqlb.Fragment) (PlanEstimate, error) {
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		return "-- visibility:exempt planner row estimate only, no row or count of issues is returned\nEXPLAIN (FORMAT JSON) SELECT 1 FROM issues i WHERE i.workspace_id = " + b.Arg(ws) + " AND i.customer_id = " + b.Arg(customer) + " AND i.deleted_at IS NULL AND " + f.Write(b)
 	}), 1)
 	var raw []byte
 	err := q.QueryRow(ctx, stmt, args...).Scan(&raw)
 	if err != nil {
-		return 0, err
+		return PlanEstimate{}, err
 	}
 	var plans []struct {
 		Plan struct {
 			Rows float64 `json:"Plan Rows"`
+			Cost float64 `json:"Total Cost"`
 		} `json:"Plan"`
 	}
 	if err = json.Unmarshal(raw, &plans); err != nil || len(plans) == 0 {
-		return 0, errors.New("customers: unreadable plan")
+		return PlanEstimate{}, errors.New("customers: unreadable plan")
 	}
-	return int64(plans[0].Plan.Rows), nil
+	return PlanEstimate{Rows: int64(plans[0].Plan.Rows), Cost: plans[0].Plan.Cost}, nil
 }
 
 // sideSQL is "issue visible to the org viewer under this side": no hide label, and a share or (customer_shared AND filter).
@@ -85,7 +86,7 @@ func (PgStore) PreviewCount(ctx context.Context, q db.Querier, vis visibility.Co
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
 		return "SELECT count(*) FROM (SELECT 1 FROM issues i WHERE " + comp.Where.Write(b) + " AND i.customer_id = " + b.Arg(customer) +
-			" AND " + sideSQL(b, from) + " AND NOT " + sideSQL(b, to) + " LIMIT " + strconv.Itoa(PreviewCap+1) + ") s"
+			" AND i.workspace_id = " + b.Arg(ws) + " AND i.deleted_at IS NULL AND " + sideSQL(b, from) + " AND NOT " + sideSQL(b, to) + " LIMIT " + strconv.Itoa(PreviewCap+1) + ") s"
 	}), 1)
 	var n int
 	if err = q.QueryRow(ctx, stmt, args...).Scan(&n); err != nil {
@@ -95,4 +96,49 @@ func (PgStore) PreviewCount(ctx context.Context, q db.Querier, vis visibility.Co
 		return PreviewCap, true, nil
 	}
 	return n, false, nil
+}
+
+const sqlMissingHead = "SELECT x FROM unnest($2::uuid[]) AS x WHERE NOT EXISTS (SELECT 1 FROM "
+
+var idTables = map[string]string{"team": "teams", "type": "issue_types", "labels": "labels", "components": "components", "project": "projects"}
+
+const (
+	sqlMissingTeams      = sqlMissingHead + "teams t WHERE t.workspace_id = $1 AND t.id = x)"
+	sqlMissingTypes      = sqlMissingHead + "issue_types t WHERE t.workspace_id = $1 AND t.id = x)"
+	sqlMissingLabels     = sqlMissingHead + "labels t WHERE t.workspace_id = $1 AND t.id = x)"
+	sqlMissingComponents = sqlMissingHead + "components t WHERE t.workspace_id = $1 AND t.id = x)"
+	sqlMissingProjects   = sqlMissingHead + "projects t WHERE t.workspace_id = $1 AND t.id = x)"
+)
+
+// MissingIDs lists the ids that do not exist in the workspace (a filter holds ids without a foreign key, so a foreign id would probe other tenants by count).
+func (PgStore) MissingIDs(ctx context.Context, q db.Querier, ws uuid.UUID, kind string, ids []uuid.UUID) ([]uuid.UUID, error) {
+	var rows pgx.Rows
+	var err error
+	switch kind {
+	case "team":
+		rows, err = q.Query(ctx, sqlMissingTeams, ws, ids)
+	case "type":
+		rows, err = q.Query(ctx, sqlMissingTypes, ws, ids)
+	case "labels":
+		rows, err = q.Query(ctx, sqlMissingLabels, ws, ids)
+	case "components":
+		rows, err = q.Query(ctx, sqlMissingComponents, ws, ids)
+	case "project":
+		rows, err = q.Query(ctx, sqlMissingProjects, ws, ids)
+	default:
+		return nil, errors.New("customers: unknown filter id kind")
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
