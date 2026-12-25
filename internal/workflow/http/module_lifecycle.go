@@ -16,7 +16,7 @@ import (
 // patchWorkflowDraft, validateWorkflowDraft, publishWorkflowDraft, discardWorkflowDraft and restoreWorkflowVersion. The idempotent writes replay a
 // stored body (IdempotencyRoutes); the draft writes use the config domain "workflow" that the module declares (ConfigDomains).
 //
-// Fail-closed paths of the publish (the transaction rolls back whole, nothing is written, and the answer is the generic 500):
+// Fail-closed paths of the publish (the transaction rolls back whole, nothing is written, and the answer is 503 service_unavailable):
 //   - a publish that changes an SLA pause flag: publish.UnavailableSLA (module 05 port of lane E does not exist; the F06-16 adapter is not wired);
 //   - a publish that changes a status category: publish.UnavailableRecompute (issues.recompute_status_category has no worker handler).
 //

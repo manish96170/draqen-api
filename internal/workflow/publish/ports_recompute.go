@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
@@ -19,5 +20,13 @@ type UnavailableRecompute struct{}
 var _ Recompute = UnavailableRecompute{}
 
 func (UnavailableRecompute) EnqueueRecompute(context.Context, db.Tx, uuid.UUID, []uuid.UUID) error {
-	return ErrRecomputeUnavailable
+	return unavailable(ErrRecomputeUnavailable)
+}
+
+// unavailable is the documented answer of a missing adapter: service_unavailable (503) with the standard problem body, no detail. The sentinel stays
+// the cause, so errors.Is still finds it, and the router does not store a 5xx for replay.
+func unavailable(cause error) error {
+	e := apperr.New(apperr.CodeServiceUnavailable, "")
+	e.Cause = cause
+	return e
 }
