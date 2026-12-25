@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
+	"github.com/manish96170/draqen-api/internal/platform/audit"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
 	"github.com/manish96170/draqen-api/internal/platform/cursorkey"
 	"github.com/manish96170/draqen-api/internal/platform/db"
@@ -38,6 +39,10 @@ type Options struct {
 	Compiler     FilterCompiler
 	CustomFields CustomFieldLookup
 	Scopes       ScopeCache
+	// Display and DisplayEvents are the display-settings ports (F14-U-13b): nil Display makes both calls fail with ErrNoDisplaySettings; nil DisplayEvents emits
+	// no customer.visibility_changed for the workspace and team scope (QD-7).
+	Display       DisplaySettingsPort
+	DisplayEvents DisplayEmitter
 }
 
 // Service is the customer service. A writer runs in one transaction: names lock, row lock, writes and events commit together.
@@ -55,6 +60,8 @@ type Service struct {
 	scanned func(n int)
 	// txRetry is the retry budget of a writer's transaction (a test seam: -1 disables the deadlock retry so a victim surfaces; 0 is the platform default).
 	txRetry int
+	// auditWrite replaces audit.WritePayload (a test seam; nil in production).
+	auditWrite func(ctx context.Context, q db.Querier, e audit.Entry) error
 	// previews limits settings previews per member (visibility_preview.go).
 	previews previewLimiter
 }
