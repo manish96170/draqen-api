@@ -145,29 +145,20 @@ func lifeServer(t *testing.T, l *life, g authz.Authorizer) *testkit.Server {
 	return testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: h})
 }
 
-// lifeRoutes is the generated table for the three mounted operations and the hand-built ones for the designed ones (their fragment is
-// designed, so the generator emits no route for them), with the atoms of contract/workflow.yaml.
+// lifeRoutes is the generated table of the mounted operations; replay and the plan entitlement are the router's and have their own tests.
 func lifeRoutes() []router.Route {
 	var out []router.Route
 	for _, r := range gen.Routes {
-		switch r.OperationID {
-		case "getWorkflow", "proposeStatusMapping", "listGateTypes":
+		if r.Module == "workflow" && mounted[r.OperationID] {
 			r.Idempotent, r.Entitlement = false, ""
 			out = append(out, r)
 		}
 	}
-	rt := func(m, p, op string, atoms ...string) router.Route {
-		return router.Route{Method: m, Pattern: p, OperationID: op, Auth: "bearer", Module: "workflow", Permissions: atoms}
-	}
-	return append(out,
-		rt("POST", "/v1/workflows/{id}/archive", "archiveWorkflow", "workflow.edit"),
-		rt("POST", "/v1/workflows/{id}/restore", "restoreWorkflow", "workflow.edit"),
-		rt("PATCH", "/v1/workflows/{id}", "patchWorkflowDraft", "workflow.edit"),
-		rt("POST", "/v1/workflows/{id}/validate", "validateWorkflowDraft", "workflow.edit"),
-		rt("POST", "/v1/workflows/{id}/publish", "publishWorkflowDraft", "workflow.publish"),
-		rt("DELETE", "/v1/workflows/{id}/draft", "discardWorkflowDraft", "workflow.edit"),
-		rt("POST", "/v1/workflows/{id}/versions/{number}/restore", "restoreWorkflowVersion", "config.version.restore", "workflow.publish"))
+	return out
 }
+
+var mounted = map[string]bool{"getWorkflow": true, "proposeStatusMapping": true, "listGateTypes": true, "archiveWorkflow": true, "restoreWorkflow": true,
+	"patchWorkflowDraft": true, "validateWorkflowDraft": true, "publishWorkflowDraft": true, "discardWorkflowDraft": true, "restoreWorkflowVersion": true}
 
 func newLife() *life {
 	return &life{view: lifecycle.View{Row: lifecycle.Row{ID: wf1, NameI18n: map[string]string{"en": "One"}, NameDefault: "One", Version: 2, PublishedVersion: 1}}, validOK: true}
