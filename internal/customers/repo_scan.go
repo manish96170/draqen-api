@@ -13,7 +13,7 @@ func scanTargets(c *Customer) (ptrs []any, finish func()) {
 	ptrs = []any{&c.ID, &c.WorkspaceID, &c.Name, &c.Slug, &c.Status, &c.TierID, &c.OrganizationID, &c.OwnerID, &dj, &dt, &c.WebsiteURL, &c.LogoFileID,
 		&c.ContractPlan, &c.ContractStart, &c.ContractEnd, &c.ARRCents, &c.Currency, &c.ARRBaseCents, &c.ARRBaseFX, &c.VisibilityMode, &c.VisibilityFilter,
 		&c.HideLabelID, &c.AssigneeDisplay, &c.SLAPolicyID, &c.SLACalendarID, &c.HealthScore, &c.HealthBand, &c.HealthComputedAt, &c.OpenIssueCount,
-		&c.BreachedOpenCount, &c.LastActivityAt, &c.MergedInto, &c.Origin, &c.OriginSource, &c.Version, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt}
+		&c.BreachedOpenCount, &c.LastActivityAt, &c.MergedInto, &c.Origin, &c.OriginSource, &c.Version, &c.ArchivedAt, &c.CreatedAt, &c.UpdatedAt, &c.VisibilityFilterVersion}
 	return ptrs, func() {
 		if len(dj) > 0 || dt != nil {
 			c.Description = &RichText{JSON: json.RawMessage(dj)}
