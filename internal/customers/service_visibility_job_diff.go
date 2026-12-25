@@ -24,6 +24,9 @@ func hasFilter(raw json.RawMessage) bool {
 	return len(t) > 0 && string(t) != "null"
 }
 
+// compile is FAIL CLOSED: a filter the compiler now rejects (its whitelist moved since the filter was saved) fails the job with the compiler's error, so the
+// queue retries and then dead-letters it, visibly. Treating the filter as "matches nothing" would announce a loss for every shared issue, and "matches
+// everything" a gain: both are wrong tombstones to customer clients, so no event is better than a guessed one.
 func (j VisibilityJob) compile(ctx context.Context, q db.Querier, ws uuid.UUID, filter json.RawMessage) (f VisSide, err error) {
 	if !hasFilter(filter) {
 		return f, nil

@@ -20,6 +20,8 @@ import (
 //	4.  the customer rows: FOR UPDATE to write; FOR SHARE for a lifecycle guard (RequireAcceptsNew: no request on an archived customer); FOR KEY SHARE for a
 //	    referenced customer (a link names it). A request LINK on an archived customer is allowed (RULE-4 refuses only NEW requests); a deleted or merged one is a 404
 //	4b. the hide-label row of a visibility save, FOR KEY SHARE (after the customer row: the customer's foreign key to the label takes it at the write)
+//	    The visibility recompute job (VisibilityJob) takes only this step: the customer row FOR SHARE per page, then reads issues (no lock) and stages events.
+//	    The display-settings write (PutDisplaySettings) takes no customer row: the hide label FOR KEY SHARE (4b), then the settings rows inside the port, then audit.
 //	5.  the contact rows, FOR KEY SHARE, of a request that names a contact (the contact deleter holds the contact, then nulls the requests that name it)
 //	6.  the issue rows, ascending, FOR SHARE through the IssueAccess port or LockIssues. EVERY required issue must really be locked: a row the role cannot see (row
 //	    security, a security level) is never locked, so the writer fails closed with ErrIssueNotLockable BEFORE any mutation (lane A, QD-14/B96: the privileged read)

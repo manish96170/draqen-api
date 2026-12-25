@@ -63,6 +63,11 @@ func (s *Service) GetDisplaySettings(ctx context.Context, actor reqctx.Actor, te
 // label is named, then the settings rows FOR UPDATE inside the port, then the write, and the audit last. The scope is checked first: a team write of the
 // workspace-only keys is 422 team_scope_not_supported, a team grant never reaches the workspace scope. A patch that changes nothing is a no-op (no version,
 // no audit, no event). The scope caches are dropped after the commit. The event for the workspace and team scope waits for QD-7 (DisplayEvents).
+// Authorization runs before validation. KNOWN GAP (RULE-52, for the HANDOFF): a workspace- or team-level change (customers.visibility_mode, hide label) queues NO
+// customer.visibility_recompute: the job is per customer and a workspace change would need a fan-out over every customer (and the per-customer payload carries
+// that customer's Previous), which is not simple enough for this unit. Customer clients pick the change up at query time (evaluation is never cached beyond
+// the scope TTL) but get no sync tombstones until a fan-out job exists (lane D follow-up). customers.visibility_mode cannot be cleared (null is 422): the
+// workspace always has a mode, the default being org.
 func (s *Service) PutDisplaySettings(ctx context.Context, actor reqctx.Actor, in DisplayPatch) (out DisplayView, err error) {
 	if err = staffOnly(actor); err != nil {
 		return out, err
@@ -70,13 +75,9 @@ func (s *Service) PutDisplaySettings(ctx context.Context, actor reqctx.Actor, in
 	if err = s.displayReady(); err != nil {
 		return out, err
 	}
-	vals, err := validateDisplayPatch(in)
-	if err != nil {
-		return out, err
-	}
 	written := false
 	err = s.write(ctx, actor, func(ctx context.Context, tx db.Tx, ws uuid.UUID) error {
-		out, written, err = s.putDisplay(ctx, tx, actor, ws, in, vals)
+		out, written, err = s.putDisplay(ctx, tx, actor, ws, in)
 		return err
 	})
 	if err == nil && written && s.opt.Scopes != nil {
@@ -85,9 +86,20 @@ func (s *Service) PutDisplaySettings(ctx context.Context, actor reqctx.Actor, in
 	return out, err
 }
 
-func (s *Service) putDisplay(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, in DisplayPatch, vals map[string]any) (DisplayView, bool, error) {
-	if err := s.requireDisplayScope(ctx, actor, in); err != nil {
+func (s *Service) putDisplay(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, in DisplayPatch) (DisplayView, bool, error) {
+	if err := s.requireDisplayScope(ctx, actor, in); err != nil { // authorization first: a denied actor learns nothing from a 422
 		return DisplayView{}, false, err
+	}
+	vals, err := validateDisplayPatch(in)
+	if err != nil {
+		return DisplayView{}, false, err
+	}
+	if in.TeamID != nil { // the port's foreign key would also refuse a foreign team, but as a 500; a clear 422 here
+		if missing, err := s.store.MissingIDs(ctx, tx, ws, "team", []uuid.UUID{*in.TeamID}); err != nil {
+			return DisplayView{}, false, err
+		} else if len(missing) > 0 {
+			return DisplayView{}, false, fieldErr("team_id", CodeFilterIDNotFound, "The team does not exist.")
+		}
 	}
 	if id, ok := vals[KeyHideLabelID].(string); ok {
 		label, _ := uuid.Parse(id)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 
 	"github.com/google/uuid"
 
@@ -31,6 +32,8 @@ type VisibilityJob struct {
 	Batch    int
 	// Emit stages the events of a page (nil: the events unit through emitAll). A test seam.
 	Emit func(ctx context.Context, tx db.Tx, evs []events.Event) error
+	// ReportRestricted receives the number of security-level issues skipped by a run (also logged). Optional.
+	ReportRestricted func(n int)
 	// Report receives the issues announced by committed pages. Optional.
 	Report func(emitted int)
 	// AfterPage is called after a page committed (an error ends the run): a test seam.
@@ -110,6 +113,18 @@ func (j VisibilityJob) page(ctx context.Context, tx db.Tx, ws uuid.UUID, attempt
 	rows, err := j.store().FlipPage(ctx, tx, ws, cur.ID, after, size, d.from, d.to)
 	if err != nil || len(rows) == 0 {
 		return visPage{done: true}, err
+	}
+	if after == uuid.Nil { // once per run: the issues no tombstone can be computed for
+		n, err := j.store().CountRestricted(ctx, tx, ws, cur.ID)
+		if err != nil {
+			return visPage{}, err
+		}
+		if n > 0 {
+			slog.Info("customers: visibility_recompute skipped security-level issues", "workspace_id", ws, "job_kind", VisibilityRecomputeKind, "skipped", n)
+		}
+		if j.ReportRestricted != nil {
+			j.ReportRestricted(n)
+		}
 	}
 	evs := d.events(rows, cur.ID, p.Version, attempt)
 	if len(evs) > 0 {

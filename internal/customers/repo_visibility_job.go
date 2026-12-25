@@ -53,3 +53,8 @@ func (PgStore) FlipPage(ctx context.Context, q db.Querier, ws, customer, after u
 	}
 	return out, rows.Err()
 }
+
+func (PgStore) CountRestricted(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (int, error) {
+	return one(ctx, q, 0, `-- visibility:exempt count of security-level issues of one customer, no content
+SELECT count(*) FROM issues i WHERE i.workspace_id = $1 AND i.customer_id = $2 AND i.deleted_at IS NULL AND i.security_level_id IS NOT NULL`, ws, customer)
+}

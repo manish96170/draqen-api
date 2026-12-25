@@ -17,10 +17,11 @@ import (
 )
 
 type jobStore struct {
-	cur   Customer
-	rows  []FlipRow
-	gone  bool
-	sides []VisSide
+	cur        Customer
+	rows       []FlipRow
+	gone       bool
+	sides      []VisSide
+	restricted int
 }
 
 func (s *jobStore) LockShare(context.Context, db.Querier, uuid.UUID, uuid.UUID) (Customer, error) {
@@ -41,11 +42,23 @@ func (s *jobStore) FlipPage(_ context.Context, _ db.Querier, _, _, after uuid.UU
 	return out, nil
 }
 
-type fakeCompiler struct{ calls int }
+type fakeCompiler struct {
+	calls   int
+	filters []string
+}
 
-func (f *fakeCompiler) Fragment(context.Context, db.Querier, uuid.UUID, json.RawMessage, string) (sqlb.Fragment, error) {
+type tagFrag string
+
+func (t tagFrag) Write(*sqlb.Builder) string { return string(t) }
+
+func (f *fakeCompiler) Fragment(_ context.Context, _ db.Querier, _ uuid.UUID, filter json.RawMessage, _ string) (sqlb.Fragment, error) {
 	f.calls++
-	return nil, nil
+	f.filters = append(f.filters, string(filter))
+	return tagFrag(filter), nil
+}
+
+func (s *jobStore) CountRestricted(context.Context, db.Querier, uuid.UUID, uuid.UUID) (int, error) {
+	return s.restricted, nil
 }
 
 func jobRows(n int, flip func(i int) bool) []FlipRow {
