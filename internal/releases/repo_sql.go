@@ -88,9 +88,16 @@ const sqlTeamVisible = `-- name: TeamVisible :one
 SELECT EXISTS (SELECT 1 FROM teams t WHERE t.workspace_id = $1 AND t.id = $3
   AND (NOT t.is_private OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.workspace_id = t.workspace_id AND tm.team_id = t.id AND tm.user_id = $2)))`
 
-// countHead opens the live counts of a version: the composed viewer predicate (alias i) follows (repo_counts.go).
-const countHead = `SELECT count(*), count(*) FILTER (WHERE i.status_category = 'completed'),
-  count(*) FILTER (WHERE i.status_category IN ('completed', 'canceled')), count(*) FILTER (WHERE i.status_category NOT IN ('completed', 'canceled'))
+// countCols are the four counters of a version over its fix links (issue alias i); LiveCounts and the stored rollup (repo_sql_rollups.go) share them, so a
+// stored counter equals the live count of a viewer who sees every issue.
+const countCols = `count(*), count(*) FILTER (WHERE i.status_category = 'completed'),
+  count(*) FILTER (WHERE i.status_category IN ('completed', 'canceled')), count(*) FILTER (WHERE i.status_category NOT IN ('completed', 'canceled'))`
+
+// countFrom is the row source of those counters.
+const countFrom = `
 FROM issue_versions iv
 JOIN issues i ON i.workspace_id = iv.workspace_id AND i.id = iv.issue_id
 WHERE `
+
+// countHead opens the live counts of a version: the composed viewer predicate (alias i) follows (repo_counts.go).
+const countHead = `SELECT ` + countCols + countFrom
