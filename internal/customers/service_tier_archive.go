@@ -36,6 +36,9 @@ func (s *Service) ArchiveTier(ctx context.Context, actor reqctx.Actor, in Archiv
 		if err := s.store.LockTiers(ctx, tx, ws); err != nil {
 			return err
 		}
+		if err := s.lockTiersAscending(ctx, tx, ws, in); err != nil { // both tier rows FOR UPDATE in ascending id order, whatever their roles
+			return err
+		}
 		t, err := s.store.TierByRef(ctx, tx, ws, in.Ref, true)
 		if err != nil {
 			return err

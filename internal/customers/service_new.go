@@ -26,6 +26,10 @@ type Options struct {
 	FX FXSettings
 	// Notifier raises the missing-rate system_notice from the write path of a customer (P2-1); nil raises none.
 	Notifier FXNotifier
+	// Issues is the transactional access to the issue rows for link and unlink; nil DENIES every link (fail closed, lane A/B adapter).
+	Issues IssueAccess
+	// Demand publishes the demand sync packets (fake only until lane B).
+	Demand DemandPublisher
 	// Enqueue queues a job in the writer's transaction; nil is jobs.EnqueueKind.
 	Enqueue EnqueueFunc
 }
@@ -41,6 +45,8 @@ type Service struct {
 	opt   Options
 	// afterRead runs between the scope read and the row lock of an update (a test seam; nil in production).
 	afterRead func()
+	// scanned reports the raw request rows one list call read (a test seam; nil in production).
+	scanned func(n int)
 	// txRetry is the retry budget of a writer's transaction (a test seam: -1 disables the deadlock retry so a victim surfaces; 0 is the platform default).
 	txRetry int
 }

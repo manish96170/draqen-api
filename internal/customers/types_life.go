@@ -86,8 +86,8 @@ type ActivityPage struct {
 	PageInfo PageInfo       `json:"page_info"`
 }
 
-func activityNode(r ActivityRow, mayRequests bool) ActivityNode {
-	data := projectPayload(r.EventType, r.Payload, mayRequests)
+func activityNode(r ActivityRow, mayRequests bool, link ...linkView) ActivityNode {
+	data := projectPayload(r.EventType, r.Payload, mayRequests, link...)
 	return ActivityNode{ID: r.ID, Type: r.EventType, Actor: ActivityActor{Type: r.ActorType, ID: r.ActorID}, Data: data, CreatedAt: r.CreatedAt}
 }
 
