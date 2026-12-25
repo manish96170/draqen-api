@@ -31,3 +31,13 @@ func TestFXViewKeysAreContractKeys(t *testing.T) {
 		t.Error("a saved table has as_of")
 	}
 }
+
+// M2: missing_currencies is derived only under an unrestricted read plan, so nil omits the key and an empty slice is [].
+func TestFXViewMissingCurrenciesOmittedWhenNotDerived(t *testing.T) {
+	if k := jsonKeys(t, FXView{Rates: map[string]json.Number{}}); slices.Contains(k, "missing_currencies") {
+		t.Error("a view without the derived list must omit missing_currencies")
+	}
+	if k := jsonKeys(t, FXView{MissingCurrencies: []string{}}); !slices.Contains(k, "missing_currencies") {
+		t.Error("a derived empty list is []")
+	}
+}

@@ -17,8 +17,7 @@ import (
 )
 
 func forge(tok string) string {
-	raw, _ := base64.RawURLEncoding.DecodeString(tok)
-	return base64.RawURLEncoding.EncodeToString(append([]byte(`{"k":"0","i":"`+uuid.New().String()+`"}`), raw[len(raw)-32:]...))
+	return forgeCursor(tok, []byte(`{"k":"0","i":"`+uuid.New().String()+`"}`))
 }
 
 func TestVersionCursorTamperAndForeignRejected(t *testing.T) {
@@ -33,7 +32,7 @@ func TestVersionCursorTamperAndForeignRejected(t *testing.T) {
 		}
 		raw, _ := base64.RawURLEncoding.DecodeString(pg.EndCursor)
 		mod := append([]byte(nil), raw...)
-		mod[6] ^= 1
+		mod[20] ^= 1
 		cases := map[string]releases.ListQuery{
 			"modified":     {TeamID: &r.t1, After: base64.RawURLEncoding.EncodeToString(mod)},
 			"re-encoded":   {TeamID: &r.t1, After: forge(pg.EndCursor)},
@@ -51,8 +50,15 @@ func TestVersionCursorTamperAndForeignRejected(t *testing.T) {
 		if _, err := r.store.List(ctx, q, id("otherws"), releases.ListQuery{TeamID: &r.t1, After: pg.EndCursor}); !errors.Is(err, releases.ErrBadCursor) {
 			t.Errorf("other workspace: %v", err)
 		}
-		if _, err := (releases.PgStore{CursorKey: []byte("short")}).List(ctx, q, r.ws, releases.ListQuery{}); !errors.Is(err, releases.ErrNoCursorKey) {
-			t.Errorf("short key: %v", err)
+		rotated := releases.PgStore{Ring: ringOf(t, keyB, keyA)}
+		if _, err := rotated.List(ctx, q, r.ws, releases.ListQuery{TeamID: &r.t1, After: pg.EndCursor}); err != nil {
+			t.Errorf("after rotation (old key kept): %v", err)
+		}
+		if _, err := (releases.PgStore{Ring: ringOf(t, keyB)}).List(ctx, q, r.ws, releases.ListQuery{TeamID: &r.t1, After: pg.EndCursor}); !errors.Is(err, releases.ErrBadCursor) {
+			t.Errorf("old key removed: %v", err)
+		}
+		if _, err := r.store.ListIssues(ctx, q, allVisible{r.ws}, reqctx.Actor{WorkspaceID: r.ws}, releases.IssuesQuery{VersionID: uuid.New(), Kind: releases.KindFix, After: pg.EndCursor}); !errors.Is(err, releases.ErrBadCursor) {
+			t.Errorf("versions cursor on the issues list: %v", err)
 		}
 		if _, err := (releases.PgStore{}).List(ctx, q, r.ws, releases.ListQuery{}); !errors.Is(err, releases.ErrNoCursorKey) {
 			t.Errorf("no key: %v", err)
@@ -76,7 +82,7 @@ func TestIssueCursorTamperAndForeignRejected(t *testing.T) {
 		}
 		raw, _ := base64.RawURLEncoding.DecodeString(pg.EndCursor)
 		mod := append([]byte(nil), raw...)
-		mod[6] ^= 1
+		mod[20] ^= 1
 		open := true
 		cases := map[string]releases.IssuesQuery{
 			"modified":      {VersionID: v.ID, Kind: releases.KindFix, After: base64.RawURLEncoding.EncodeToString(mod)},

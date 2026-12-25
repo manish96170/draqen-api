@@ -868,7 +868,7 @@ paths:
       operationId: putFxRates
       tags: ["customers"]
       x-permissions: ["customer.tier.manage"]
-      description: "Needs customer.tier.manage only. The table in the response body and in the current of a 409 is returned only to a caller who also holds customer.read (as getFxRates); without it exactly these fields are withheld: rates (empty object), as_of (absent) and missing_currencies (empty array); base, fx_version, stale and expected_version are still returned."
+      description: "Needs customer.tier.manage only. The table in the response body and in the current of a 409 is returned only to a caller who also holds customer.read (as getFxRates); without it exactly these fields are withheld: rates (empty object), as_of (absent) and missing_currencies (absent); base, fx_version, stale and expected_version are still returned."
       x-entitlement: "customers"
       x-audit: "log"
       x-cost: {base: 1}
@@ -1893,7 +1893,7 @@ components:
           type: "array"
           readOnly: true
           items: {type: "string", maxLength: 255}
-          description: "customer currencies with no rate"
+          description: "customer currencies with no rate. Derived from customer rows, so present only for a caller with an unrestricted customer.read and an unrestricted customer.financial.read; absent otherwise (also in the PUT body and the current of a 409)"
           maxItems: 100
         expected_version: {type: "integer", description: "version of the stored table (0 before the first save); a stale value on PUT is a 409 with the current table"}
         confirm_rebase: {type: "boolean", default: false, writeOnly: true, description: "required (true) on PUT when base differs from the stored base: every ARR is rebased; else 422 rebase_confirmation_required"}
