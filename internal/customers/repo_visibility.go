@@ -81,11 +81,11 @@ func (PgStore) PreviewCount(ctx context.Context, q db.Querier, vis visibility.Co
 		return 0, false, nil
 	case err != nil:
 		return 0, false, err
-	case comp.DenyAll:
+	case comp.DenyAll():
 		return 0, false, nil
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return "SELECT count(*) FROM (SELECT 1 FROM issues i WHERE " + comp.Where.Write(b) + " AND i.customer_id = " + b.Arg(customer) +
+		return "SELECT count(*) FROM (SELECT 1 FROM issues i WHERE " + comp.Predicate().Write(b) + " AND i.customer_id = " + b.Arg(customer) +
 			" AND i.workspace_id = " + b.Arg(ws) + " AND i.deleted_at IS NULL AND " + sideSQL(b, from) + " AND NOT " + sideSQL(b, to) + " LIMIT " + strconv.Itoa(PreviewCap+1) + ") s"
 	}), 1)
 	var n int
