@@ -78,15 +78,22 @@ func (s *Settings) ListScope(context.Context, db.Querier, uuid.UUID, settings.So
 	return nil, nil
 }
 
-// Composer fails closed: unless Where is set it returns DenyAll with a FALSE predicate. A test that wants rows supplies the full predicate,
-// including the workspace and deletion terms (for example Fragment("t.workspace_id = $1 AND t.deleted_at IS NULL")).
-type Composer struct{ Where sqlb.Fragment }
+// Composer fails closed: unless Workspace is set it returns the deny-all Composed. With Workspace set it admits the live rows of that
+// workspace in the table aliased Alias (default "t"); the predicate is built by visibility.TestOnlyWorkspace, never from caller text.
+type Composer struct {
+	Workspace uuid.UUID
+	Alias     string
+}
 
 func (c *Composer) Compose(context.Context, db.Querier, visibility.Request) (visibility.Composed, error) {
-	if c.Where == nil {
-		return visibility.Composed{Where: Fragment("FALSE"), DenyAll: true}, nil
+	if c.Workspace == uuid.Nil {
+		return visibility.TestOnlyDeny(), nil
 	}
-	return visibility.Composed{Where: c.Where}, nil
+	al := c.Alias
+	if al == "" {
+		al = "t"
+	}
+	return visibility.TestOnlyWorkspace(c.Workspace, al), nil
 }
 
 type Layer struct {

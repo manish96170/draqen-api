@@ -24,7 +24,7 @@ func (PgStore) Get(ctx context.Context, q db.Querier, vis visibility.Composer, a
 	if err != nil {
 		return Customer{}, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return Customer{}, forbidden()
 	}
 	byID := "c.slug = "
@@ -33,7 +33,7 @@ func (PgStore) Get(ctx context.Context, q db.Querier, vis visibility.Composer, a
 		byID, arg = "c.id = ", id
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return "SELECT " + cols + " FROM customers c WHERE " + comp.Where.Write(b) + " AND " + byID + b.Arg(arg)
+		return "SELECT " + cols + " FROM customers c WHERE " + comp.Predicate().Write(b) + " AND " + byID + b.Arg(arg)
 	}), 1)
 	c, err := scanRow(q.QueryRow(ctx, stmt, args...))
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -47,11 +47,11 @@ func (PgStore) TierCounts(ctx context.Context, q db.Querier, vis visibility.Comp
 	if err != nil {
 		return nil, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return nil, forbidden()
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return "SELECT c.tier_id, count(*) FROM customers c WHERE " + comp.Where.Write(b) +
+		return "SELECT c.tier_id, count(*) FROM customers c WHERE " + comp.Predicate().Write(b) +
 			" AND c.merged_into_customer_id IS NULL AND c.archived_at IS NULL AND c.tier_id IS NOT NULL GROUP BY c.tier_id"
 	}), 1)
 	rows, err := q.Query(ctx, stmt, args...)

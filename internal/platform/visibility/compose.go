@@ -26,14 +26,14 @@ func (c *composer) Compose(ctx context.Context, q db.Querier, req Request) (Comp
 		return Composed{}, ErrBadPlan
 	}
 	if _, deny := plan.Trivial(); deny {
-		return Composed{Where: lit("FALSE"), DenyAll: true}, nil
+		return denied(false), nil
 	}
 	p, err := buildPred(plan.Terms(), spec, req.PinTeam)
 	if err != nil {
 		return Composed{}, err
 	}
 	if p.none {
-		return Composed{Where: lit("FALSE"), DenyAll: req.PinTeam == uuid.Nil}, nil
+		return denied(req.PinTeam != uuid.Nil), nil
 	}
 	ac, err := c.actorCtx(ctx, q, ti, req.Actor)
 	if err != nil {
@@ -62,23 +62,27 @@ func (c *composer) withParent(ctx context.Context, q db.Querier, req Request, sp
 	if err != nil {
 		return Composed{}, err
 	}
-	if par.DenyAll {
-		return Composed{Where: lit("FALSE"), DenyAll: true}, nil
+	if par.DenyAll() {
+		return denied(false), nil
 	}
-	where, fk, tbl := par.Where, req.Alias+"."+spec.IssueFK, is.Table
-	out.Where = sqlb.And(out.Where, frag(func(b *sqlb.Builder) string {
+	where, fk, tbl := par.pred, req.Alias+"."+spec.IssueFK, is.Table
+	out.pred = Predicate{core: sqlb.And(out.pred.core, frag(func(b *sqlb.Builder) string {
 		return fk + " IN (SELECT pi.id FROM " + tbl + " pi WHERE " + where.Write(b) + ")"
-	}))
+	}))}
 	return out, nil
 }
 
 func (c *composer) layers(ctx context.Context, q db.Querier, req Request, ac *ActorContext, sh *shared) (Composed, error) {
-	out := Composed{}
+	var applied []Layer
+	override := ""
 	parts := []sqlb.Fragment{baseFrag(sh.spec, req)}
 	for _, l := range layerOrder {
 		ps := c.providers(l, req.Entity)
 		if len(ps) == 0 && required(l, sh.spec) {
 			return Composed{}, ErrLayerMissing
+		}
+		if len(ps) > 0 {
+			applied = append(applied, l)
 		}
 		for _, p := range ps {
 			for i, sn := range layerSnaps(ac, l) {
@@ -93,7 +97,7 @@ func (c *composer) layers(ctx context.Context, q db.Querier, req Request, ac *Ac
 					parts = append(parts, f)
 				}
 				if l == L1bSecurity && i == 0 {
-					out.OverrideCol = m.ViaOverrideColumn
+					override = m.ViaOverrideColumn
 				}
 			}
 		}
@@ -101,8 +105,10 @@ func (c *composer) layers(ctx context.Context, q db.Querier, req Request, ac *Ac
 	if err := sh.sets.flush(ctx, q, req.Actor.WorkspaceID); err != nil {
 		return Composed{}, err
 	}
-	out.Where = sqlb.And(parts...)
-	return out, nil
+	if err := teamLayerGuard(sh.spec, ac, applied); err != nil {
+		return Composed{}, err
+	}
+	return newComposed(sqlb.And(parts...), applied, override), nil
 }
 
 func (c *composer) nextTemp() string { return "_vis_" + strconv.FormatUint(tempSeq.Add(1), 10) }
