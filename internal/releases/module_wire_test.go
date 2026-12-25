@@ -28,19 +28,19 @@ func (handlers) Mount(router.Mux)                     {}
 // binding helpers, fail closed without a key).
 type sealStore struct {
 	*memStore
-	key  []byte
-	seen *[]byte
+	ring releases.Sealer
+	seen *bool
 }
 
 func (s sealStore) List(_ context.Context, _ db.Querier, ws uuid.UUID, in releases.ListQuery) (releases.Page[releases.Version], error) {
-	*s.seen = s.key
-	if len(s.key) < releases.MinCursorKey {
+	*s.seen = s.ring != nil
+	if s.ring == nil {
 		return releases.Page[releases.Version]{}, releases.ErrNoCursorKey
 	}
 	bind := releases.BindingForTest(ws, "versions")
 	after := ""
 	if in.After != "" {
-		k, err := releases.DecodeCursorForTest(s.key, in.After, bind)
+		k, err := releases.DecodeCursorForTest(s.ring, "versions", in.After, bind)
 		if err != nil {
 			return releases.Page[releases.Version]{}, err
 		}
@@ -63,12 +63,12 @@ func (s sealStore) List(_ context.Context, _ db.Querier, ws uuid.UUID, in releas
 			first = v
 		}
 	}
-	return releases.Page[releases.Version]{Nodes: []releases.Version{first}, HasNext: len(rest) > 1,
-		EndCursor: releases.EncodeCursorForTest(s.key, first.SortKey, first.ID, bind)}, nil
+	end, err := releases.EncodeCursorForTest(s.ring, "versions", first.SortKey, first.ID, bind)
+	return releases.Page[releases.Version]{Nodes: []releases.Version{first}, HasNext: len(rest) > 1, EndCursor: end}, err
 }
 
 func (s sealStore) ListIssues(ctx context.Context, q db.Querier, v visibility.Composer, a reqctx.Actor, in releases.IssuesQuery) (releases.Page[releases.IssueRow], error) {
-	if len(s.key) < releases.MinCursorKey {
+	if s.ring == nil {
 		return releases.Page[releases.IssueRow]{}, releases.ErrNoCursorKey
 	}
 	return s.memStore.ListIssues(ctx, q, v, a, in)
@@ -78,16 +78,16 @@ type wired struct {
 	*testkit.Server
 	me   testkit.TestActor
 	mem  *memStore
-	seen *[]byte
+	seen *bool
 }
 
 // wire registers the production Module on an App (with or without the server key of the deployment) and mounts its handlers on the router.
 func wire(t *testing.T, m releases.Module, ring *cursorkey.Ring) wired {
 	t.Helper()
-	mem, seen := newMem(), new([]byte)
+	mem, seen := newMem(), new(bool)
 	h := handlers{}
 	app := &bootstrap.App{DB: &testkit.DB{}, Authz: &testkit.Authorizer{}, Visibility: &testkit.Composer{}, Router: h, Cursors: ring}
-	m = releases.WithStoreForTest(m, func(key []byte) releases.Store { return sealStore{memStore: mem, key: key, seen: seen} })
+	m = releases.WithStoreForTest(m, func(r releases.Sealer) releases.Store { return sealStore{memStore: mem, ring: r, seen: seen} })
 	if err := m.Register(app); err != nil {
 		t.Fatal(err)
 	}

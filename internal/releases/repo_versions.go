@@ -13,9 +13,9 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/fracindex"
 )
 
-// PgStore implements Store over versions and issue_versions. CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API
-// process, from the deployment's secret store); the lists fail closed with ErrNoCursorKey without it.
-type PgStore struct{ CursorKey []byte }
+// PgStore implements Store over versions and issue_versions. Ring seals and opens list cursors (the shared
+// *cursorkey.Ring of the deployment); the lists fail closed with ErrNoCursorKey without it.
+type PgStore struct{ Ring Sealer }
 
 var _ Store = PgStore{}
 

@@ -23,11 +23,9 @@ func SyncOf(tx db.Tx) int64 {
 
 // Module (name cycles, as x-module in contract/planning-cycles.yaml) registers listCycles, createCycle, getCycle, updateCycle and deleteCycle. The other cycle operations (complete, undo,
 // snapshots, capacity, review) are still designed (contract/planning-cycles-releases.yaml) and have no handler.
-type Module struct {
-	// CursorKey signs list cursors (at least MinCursorKey bytes, the same on every API process). Empty: Register derives the key of purpose "cycles"
-	// from the server key of the deployment (CURSOR_KEY_REF); without it listCycles answers 503 (fail closed).
-	CursorKey []byte
-}
+//
+// List cursors are sealed by the shared ring of the deployment (App.Cursors, CURSOR_KEY_REF); without it listCycles answers 503 (fail closed).
+type Module struct{}
 
 // Name is the module name.
 func (Module) Name() string { return "cycles" }
@@ -38,9 +36,8 @@ func (m Module) Register(app *bootstrap.App) error {
 		return ErrBadDeps
 	}
 	store := PgStore{}
-	store.CursorKey = m.CursorKey
-	if len(store.CursorKey) == 0 {
-		store.CursorKey, _ = app.DeriveKey("cycles") // an error leaves it empty: the list answers 503 until the deployment provides the server key
+	if app.Cursors != nil { // a nil *Ring in the interface would not be nil
+		store.Ring = app.Cursors
 	}
 	svc, err := New(app.DB, store, unitEvents{}, app.Authz, app.Visibility, SettingsPolicy{Settings: app.Settings, Regional: store})
 	if err != nil {

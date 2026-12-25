@@ -60,22 +60,28 @@ func (PgStore) Groups(ctx context.Context, q db.Querier, vis visibility.Composer
 	return out, rows.Err()
 }
 
-func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error) {
+func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID, requests bool) (Summary, error) {
 	var s Summary
 	err := q.QueryRow(ctx, sqlSummary, ws, customer).Scan(&s.OpenIssueCount, &s.BreachedOpenCount, &s.AtRiskOpenCount, &s.WaitingOnCustomerCount, &s.Closed30d, &s.Opened30d)
 	if err != nil {
 		return s, err
 	}
 	var csat *string
-	err = q.QueryRow(ctx, sqlSummaryReq, ws, customer).Scan(&s.OpenRequests, &csat, &s.LastActivityAt, &s.HealthBand)
+	var open int
+	err = q.QueryRow(ctx, sqlSummaryReq, ws, customer).Scan(&open, &csat, &s.LastActivityAt, &s.HealthBand)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, NotFound()
 	}
 	if err != nil {
 		return s, err
 	}
-	if s.LinkedIssueCount, err = linkedIssues(ctx, q, vis, actor, ws, customer); err != nil {
-		return s, err
+	if requests {
+		s.OpenRequests = &open
+		linked, err := linkedIssues(ctx, q, vis, actor, ws, customer)
+		if err != nil {
+			return s, err
+		}
+		s.LinkedIssueCount = &linked
 	}
 	if csat != nil {
 		n := json.Number(*csat)
