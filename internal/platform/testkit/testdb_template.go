@@ -72,6 +72,11 @@ func buildTemplate(ctx context.Context, c *cluster) error {
 	if _, err := r.Up(ctx); err != nil {
 		return fmt.Errorf("testkit: template migrations failed: %w", err)
 	}
+	// The files alone give the daily tables partitions only up to the end of the bootstrap window (2026-12-23). Production runs the creator after the files
+	// (migrate.Up), so the template does too, on the owner connection: a clone then has a partition for today and the 30 days ahead (F00-B97).
+	if _, err := migrate.Partitions(ctx, migrate.PartitionParams{DSN: c.migrateDSN(templateDB)}); err != nil {
+		return fmt.Errorf("testkit: template partitions failed: %w", err)
+	}
 	if _, err := conn.Exec(ctx, templateGrantsSQL); err != nil {
 		return errors.New("testkit: template grants failed")
 	}

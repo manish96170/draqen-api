@@ -9,6 +9,13 @@ Owner: platform (F00-U67). Code: `internal/platform/partitions`, `internal/platf
 - The bootstrap partitions of the monthly tables end in 2027-02.
 - Nothing is deployed yet, and the creator now runs in every deploy, so the first deploy extends coverage to the horizon (30 days for daily tables, 3 months for monthly).
 
+### Gap found on 2026-12-25 (F00-B97) and how it is closed
+
+- **Evidence.** On a database built from the migration files alone, with the clock at 2026-12-25, `partitions.Coverage` reports `outbox` and `consumer_inbox` with 0 days ahead (`Low`), and nothing covers today; all monthly tables with bounded partitions have 65 days, the DEFAULT-only monthly tables (`issue_events`, `planning_events`, `kb_search_log`, `doc_updates`, `dashboard_schedule_runs`, `daily_*`, `sla_stats_daily`) have none.
+- **Root cause.** The files seed partitions only up to the end of the bootstrap window (rule H: no later month is written into a base file). Production gets the rest from the creator, which `migrate.Up` runs after the files and the scheduled owner job runs daily. The test template (`internal/platform/testkit`) applied the files but not the creator, so every clone had no partition for today and writes went to the DEFAULT partition from 2026-12-24 on (the same class of failure as the earlier red main).
+- **Fix.** The template now runs `migrate.Partitions` (the same owner step as a deploy) right after the files, so a clone has coverage from the day it was built. No migration file was added: a file that creates the days 2026-12-24 to 2027-01-31 collides with the tests that assert the bootstrap window and the creator's own output (ten `TestU67*` failures were reproduced and the file was dropped), and a file cannot know the date a database is deployed on. The deploy path is the creator, not a file.
+- **Dependency, not built here.** The scheduled job between deploys needs the migrate Lambda to be deployable: the code asset of the migrate function and the migrate stack wiring `PartitionTickSchedule` are F27-I19 (packaging is still missing, see `deploy/cdk/README.md`), and the compose and container image path that runs `dq migrate partitions` from a scheduler is F27-I21. Until both exist, only a deploy extends coverage, and `tick-partitions` (coverage alert under 14 days) is the backstop.
+
 ## Who runs the creator
 
 Creating a partition needs the table owner (`draqen_migrate` or `draqen_owner`); a definer function cannot do it and no runtime role can. The creator therefore runs where the owner connection is:
