@@ -22,16 +22,18 @@ const (
 // Cycles implements Service over a Store. Gate decides the permission atoms (it is mandatory: there is no service path without it), Vis is the
 // composer of the viewer predicate (RULE-30), Events stages cycle.* events and Policy resolves the team settings.
 type Cycles struct {
-	db      db.DB
-	store   Store
-	events  Events
-	gate    authz.Authorizer
-	vis     visibility.Composer
-	policy  Policy
-	pageCap PageCap
-	comps   Completions
-	mover   IssueMover
-	enq     RolloverEnqueuer
+	db       db.DB
+	store    Store
+	events   Events
+	gate     authz.Authorizer
+	vis      visibility.Composer
+	policy   Policy
+	pageCap  PageCap
+	comps    Completions
+	mover    IssueMover
+	enq      RolloverEnqueuer
+	capStore CapacityStore
+	capSet   CapacitySetting
 }
 
 var _ Service = (*Cycles)(nil)

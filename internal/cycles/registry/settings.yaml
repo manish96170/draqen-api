@@ -15,6 +15,14 @@ settings:
     scopes: [workspace, team]
     inherit_group: cycles
     lockable: false
+  - key: cycles.capacity_enabled
+    category: cycles
+    value_type: bool
+    json_schema: {type: boolean}
+    default_value: false
+    scopes: [workspace, team]
+    inherit_group: cycles
+    lockable: false
   - key: regional.timezone
     category: regional
     value_type: string

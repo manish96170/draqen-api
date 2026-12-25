@@ -68,3 +68,10 @@ var (
 	// ErrNoMover: the completion collaborators (issue mover, completion store, job enqueuer) are not wired; completion fails closed (503).
 	ErrNoMover = errors.New("cycles: completion is not wired")
 )
+
+var (
+	// ErrCapacityDisabled: cycles.capacity_enabled is false for the team; a put answers 409 capacity_disabled (RULE-17).
+	ErrCapacityDisabled = errors.New("cycles: capacity_disabled")
+	// ErrNoCapacity: the capacity collaborators are not wired; the capacity operations fail closed (503).
+	ErrNoCapacity = errors.New("cycles: capacity is not wired")
+)

@@ -21,8 +21,9 @@ func SyncOf(tx db.Tx) int64 {
 	return id
 }
 
-// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers listCycles, createCycle, getCycle, updateCycle, deleteCycle and previewCycleCompletion. The other cycle operations (complete (handler CompleteCycle exists, unmounted), undo,
-// snapshots, capacity, review) are still designed (contract/planning-cycles-releases.yaml) and have no handler.
+// Module (name cycles, as x-module in contract/planning-cycles.yaml) registers listCycles, createCycle, getCycle, updateCycle, deleteCycle, previewCycleCompletion, getCycleCapacity and putCycleCapacity (the replay of the
+// put is declared by IdempotencyRoutes). The other cycle operations (complete (handler CompleteCycle exists, unmounted), undo,
+// snapshots, review) are still designed (contract/planning-cycles-releases.yaml) and have no handler.
 //
 // List cursors are sealed by the shared ring of the deployment (App.Cursors, CURSOR_KEY_REF); without it listCycles answers 503 (fail closed).
 type Module struct{}
@@ -49,12 +50,15 @@ func (m Module) Register(app *bootstrap.App) error {
 		comps.Ring = app.Cursors
 	}
 	svc.WithCompletions(comps) // the preview is read only; the mover and the job queue (complete, rollover) are not wired until the issues module offers BatchSetCycle
+	svc.WithCapacity(PgCapacity{}, SettingsCapacity{Settings: app.Settings})
 	d := Deps{DB: app.DB, Gate: app.Authz, Svc: svc}
 	app.Router.Handle("listCycles", ListCycles(d))
 	app.Router.Handle("getCycle", GetCycle(d))
 	app.Router.Handle("updateCycle", UpdateCycle(d))
 	app.Router.Handle("deleteCycle", DeleteCycle(d))
 	app.Router.Handle("previewCycleCompletion", PreviewCycleCompletion(d))
+	app.Router.Handle("getCycleCapacity", GetCycleCapacity(d))
+	app.Router.Handle("putCycleCapacity", PutCycleCapacity(d))
 	app.Router.Handle("createCycle", CreateCycle(d)) // last: create ends after its audit-writing event staging (lock order step 6), and the lint walks the registrations in order
 	return nil
 }
