@@ -37,7 +37,7 @@ func TestPlanningCyclesReleasesFragment(t *testing.T) {
 	for _, id := range []string{"listCycles", "getCycle", "createCycle", "completeCycle", "putCycleCapacity", "listVersions", "getPlanningVersion", "createRelease", "publishReleaseNotes"} {
 		want := "planning-cycles-releases"
 		switch id {
-		case "listCycles", "getCycle", "createCycle":
+		case "listCycles", "getCycle", "createCycle", "putCycleCapacity":
 			want = "planning-cycles"
 		case "listVersions", "getPlanningVersion":
 			want = "planning-versions"

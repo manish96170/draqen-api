@@ -30,6 +30,10 @@ type Service interface {
 	// Complete completes the cycle under the row lock (RULE-9, RULE-11): the unfinished issues move in this transaction up to SyncLimit, above it a
 	// planning.cycle_rollover job is queued. ErrCompleted when the cycle is already completed or its job runs (a double click).
 	Complete(ctx context.Context, tx db.Tx, id uuid.UUID, in CompleteInput) (CompleteResult, error)
+	// CapacityStatus lists the capacity rows of the cycle with the planned load and RULE-17 applied (cycle.read on the team).
+	CapacityStatus(ctx context.Context, q db.Querier, id uuid.UUID) (CapacityList, error)
+	// PutCapacity upserts rows all or nothing (cycle.capacity.edit, own_only RULE-18) and stages one capacity.updated per changed row.
+	PutCapacity(ctx context.Context, tx db.Tx, id uuid.UUID, in []CapacityInput) (CapacityResult, error)
 }
 
 // Store is the cycles table access. Every call runs on the querier of a tenant transaction the caller opened (db.WithTx or db.Read with the
