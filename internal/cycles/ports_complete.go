@@ -50,7 +50,9 @@ type Completions interface {
 	PreviewPage(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, c Cycle, first int, after string) (PreviewPage, error)
 	// NextTarget is the first live, not completed cycle of the team that starts at or after the cooldown end of c; nil when none.
 	NextTarget(ctx context.Context, q db.Querier, ws uuid.UUID, c Cycle) (*TargetCycle, error)
-	// InProgress reports whether a completion job of the cycle is running (a completion row with an empty summary and no undo).
+	// UnfinishedOf returns those of ids (at most MaxOverrides) that are unfinished issues of the cycle: the validation and the previous status of overrides.
+	UnfinishedOf(ctx context.Context, q db.Querier, ws, cycle uuid.UUID, ids []uuid.UUID) ([]UnfinishedIssue, error)
+	// InProgress reports whether a completion job of the cycle is running (a completion row whose summary has no v, and no undo).
 	InProgress(ctx context.Context, q db.Querier, ws, cycle uuid.UUID) (bool, error)
 	// Insert writes the completion and its items.
 	Insert(ctx context.Context, q db.Querier, c NewCompletion, from uuid.UUID, items []CompletionItem) error

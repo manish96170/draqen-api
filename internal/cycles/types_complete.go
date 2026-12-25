@@ -21,8 +21,10 @@ func (a Action) Valid() bool { return a == ActionRollover || a == ActionBacklog 
 const (
 	// SyncLimit is the most unfinished issues a completion moves inside the request; above it completion is a job (RULE-11).
 	SyncLimit = 200
-	// MaxPlanned bounds the unfinished issues one completion plans (the overrides of the contract hold at most 5000).
-	MaxPlanned = 20000
+	// ProbeLimit is the most unfinished issues Complete reads: SyncLimit+1 decide sync or job, whatever the size of the cycle.
+	ProbeLimit = SyncLimit + 1
+	// MaxOverrides is the contract bound of overrides (CycleCompleteRequest).
+	MaxOverrides = 5000
 	// UndoWindow is how long a completion can be undone (RULE-12).
 	UndoWindow = 24 * time.Hour
 	// KindRollover is the job kind of a completion above SyncLimit (job_kinds, queue jobs-bulk).

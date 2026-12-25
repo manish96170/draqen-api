@@ -17,7 +17,7 @@ func (s *Cycles) CompletePreview(ctx context.Context, q db.Querier, id uuid.UUID
 	if err != nil {
 		return Preview{}, err
 	}
-	if s.comps == nil {
+	if isNil(s.comps) {
 		return Preview{}, ErrNoMover
 	}
 	c, err := s.store.Get(ctx, q, a.WorkspaceID, id)

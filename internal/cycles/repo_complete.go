@@ -35,6 +35,26 @@ func (PgCompletions) Unfinished(ctx context.Context, q db.Querier, ws uuid.UUID,
 	return out, rows.Err()
 }
 
+func (PgCompletions) UnfinishedOf(ctx context.Context, q db.Querier, ws, cycle uuid.UUID, ids []uuid.UUID) ([]UnfinishedIssue, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.Query(ctx, sqlUnfinishedOf, ws, cycle, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UnfinishedIssue
+	for rows.Next() {
+		var u UnfinishedIssue
+		if err := rows.Scan(&u.ID, &u.StatusID); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
 func (PgCompletions) NextTarget(ctx context.Context, q db.Querier, ws uuid.UUID, c Cycle) (*TargetCycle, error) {
 	var t TargetCycle
 	err := q.QueryRow(ctx, sqlNextTarget, ws, c.TeamID, c.CooldownEndsAt).Scan(&t.ID, &t.Number, &t.StartsAt)

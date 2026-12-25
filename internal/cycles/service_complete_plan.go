@@ -1,7 +1,11 @@
 package cycles
 
 import (
+	"context"
+
 	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/db"
 )
 
 func fieldErr(path, code, msg string) *FieldError {
@@ -55,8 +59,8 @@ func plan(in CompleteInput, un []UnfinishedIssue, target uuid.UUID) []Completion
 	return items
 }
 
-func wantsRollover(in CompleteInput, un []UnfinishedIssue) bool {
-	if in.DefaultAction == ActionRollover && len(un) > 0 {
+func wantsRollover(in CompleteInput, un []UnfinishedIssue, async bool) bool {
+	if in.DefaultAction == ActionRollover && (len(un) > 0 || async) {
 		return true
 	}
 	for _, a := range in.Overrides {
@@ -72,3 +76,23 @@ func summaryOf(c Cycle, rolled, backlog, kept int) Summary {
 	return Summary{V: 1, Completed: n.Completed, RolledOver: rolled, MovedToBacklog: backlog, Kept: kept,
 		ScopeAdded: n.ScopeAdded, ScopeRemoved: n.ScopeRemoved, Velocity: n.CompletedEstimate}
 }
+
+// overrideIssues validates the overrides of an asynchronous completion (at most MaxOverrides ids, one bounded query) and returns the issues they name;
+// the other unfinished issues are never read here, the job enumerates them.
+func (s *Cycles) overrideIssues(ctx context.Context, q db.Querier, ws, cycle uuid.UUID, in CompleteInput) ([]UnfinishedIssue, error) {
+	if len(in.Overrides) == 0 {
+		return nil, nil
+	}
+	ids := make([]uuid.UUID, 0, len(in.Overrides))
+	for id := range in.Overrides {
+		ids = append(ids, id)
+	}
+	found, err := s.comps.UnfinishedOf(ctx, q, ws, cycle, ids)
+	if err != nil {
+		return nil, err
+	}
+	return found, checkOverrides(in, found)
+}
+
+// pendingSummary is the summary of a completion row whose job has not finished: no v key, the default action for the job.
+func pendingSummary(a Action) string { return `{"pending":true,"default_action":"` + string(a) + `"}` }

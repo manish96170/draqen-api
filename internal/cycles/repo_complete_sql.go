@@ -18,7 +18,7 @@ WHERE c.workspace_id = $1 AND c.team_id = $2 AND c.deleted_at IS NULL AND c.comp
 ORDER BY c.starts_at, c.id LIMIT 1`
 
 const sqlInProgress = `-- name: CycleCompletionInProgress :one
-SELECT EXISTS (SELECT 1 FROM cycle_completions k WHERE k.workspace_id = $1 AND k.cycle_id = $2 AND k.undone_at IS NULL AND k.summary = '{}'::jsonb)`
+SELECT EXISTS (SELECT 1 FROM cycle_completions k WHERE k.workspace_id = $1 AND k.cycle_id = $2 AND k.undone_at IS NULL AND NOT (k.summary ? 'v'))`
 
 // sqlInsertCompletion: $1 id, $2 workspace, $3 cycle, $4 mode, $5 completed by, $6 summary, $7 target cycle, $8 undo until, $9 now.
 const sqlInsertCompletion = `-- name: CycleCompletionInsert :exec
@@ -45,3 +45,9 @@ const (
 	previewHeadIssues = previewCols + "1::float8" + previewTail
 	previewCountHead  = `SELECT count(*) FROM issues i WHERE `
 )
+
+// sqlUnfinishedOf: $1 workspace, $2 cycle, $3 ids.
+const sqlUnfinishedOf = `-- name: CycleUnfinishedOf :many
+-- visibility:exempt completion validates the overrides against every unfinished issue of the cycle
+SELECT i.id, i.status_id FROM issues i
+WHERE i.workspace_id = $1 AND i.cycle_id = $2 AND i.id = ANY($3::uuid[]) AND i.deleted_at IS NULL AND i.status_category NOT IN ('completed', 'canceled')`

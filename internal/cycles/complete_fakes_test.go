@@ -54,6 +54,7 @@ type memComps struct {
 	running   bool
 	target    *cycles.TargetCycle
 	lastFirst int
+	maxRead   int
 }
 
 func (m *memComps) sorted(ws, cycle uuid.UUID, unfinishedOnly bool) []*fakeIssue {
@@ -77,6 +78,21 @@ func (m *memComps) Unfinished(_ context.Context, _ db.Querier, ws uuid.UUID, c c
 			break
 		}
 		out = append(out, cycles.UnfinishedIssue{ID: i.ID, StatusID: uuid.Nil})
+	}
+	m.maxRead = max(m.maxRead, len(out))
+	return out, nil
+}
+
+func (m *memComps) UnfinishedOf(_ context.Context, _ db.Querier, ws uuid.UUID, c uuid.UUID, ids []uuid.UUID) ([]cycles.UnfinishedIssue, error) {
+	want := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	var out []cycles.UnfinishedIssue
+	for _, i := range m.sorted(ws, c, true) {
+		if want[i.ID] {
+			out = append(out, cycles.UnfinishedIssue{ID: i.ID})
+		}
 	}
 	return out, nil
 }

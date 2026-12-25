@@ -2,6 +2,7 @@ package cycles_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -68,10 +69,10 @@ func TestRULE_11_Over200IsAJobAndMovesNothing(t *testing.T) {
 	if res.Job == nil || res.Job.Kind != "planning.cycle_rollover" || len(c.enq.jobs) != 1 || len(c.mover.calls) != 0 {
 		t.Fatalf("job %+v enq=%d calls=%d", res.Job, len(c.enq.jobs), len(c.mover.calls))
 	}
-	if c.enq.jobs[0].CycleID != cy.ID || c.enq.jobs[0].CompletionID != c.comps.inserted[0].ID || len(c.comps.items[0]) != cycles.SyncLimit+1 {
+	if c.enq.jobs[0].CycleID != cy.ID || c.enq.jobs[0].CompletionID != c.comps.inserted[0].ID || len(c.comps.items[0]) != 0 || c.comps.maxRead != cycles.ProbeLimit {
 		t.Fatalf("job payload or plan: %+v", c.enq.jobs[0])
 	}
-	if res.Cycle.CompletedAt != nil || c.comps.inserted[0].Summary != "{}" {
+	if res.Cycle.CompletedAt != nil || strings.Contains(c.comps.inserted[0].Summary, `"v"`) {
 		t.Fatal("the cycle must stay open while the job runs")
 	}
 	for _, e := range c.ev.types() {

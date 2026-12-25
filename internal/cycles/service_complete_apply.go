@@ -22,8 +22,11 @@ func (s *Cycles) targetUnderLock(ctx context.Context, tx db.Tx, r completion) (C
 	return s.createTarget(ctx, tx, r.pol, r.cur)
 }
 
-// queue records the plan and queues the rollover job; the cycle stays open until the job finishes (RULE-11). Nothing is moved here.
-func (s *Cycles) queue(ctx context.Context, tx db.Tx, cur Cycle, nc NewCompletion, items []CompletionItem) (CompleteResult, error) {
+// queue records the completion header (the explicit overrides as items; the default action in the pending summary, the target in the header) and queues
+// the rollover job; the cycle stays open until the job finishes (RULE-11). Nothing is moved and no other issue is read here: the job enumerates the unfinished
+// issues in keyset chunks and applies the default action to those without an item.
+func (s *Cycles) queue(ctx context.Context, tx db.Tx, cur Cycle, nc NewCompletion, items []CompletionItem, def Action) (CompleteResult, error) {
+	nc.Summary = pendingSummary(def)
 	if err := s.comps.Insert(ctx, tx, nc, cur.ID, items); err != nil {
 		return CompleteResult{}, err
 	}

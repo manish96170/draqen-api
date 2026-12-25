@@ -2,6 +2,7 @@ package cycles
 
 import (
 	"context"
+	"reflect"
 
 	"github.com/google/uuid"
 
@@ -11,18 +12,42 @@ import (
 
 // WithCompletions sets the preview store. Without it CompletePreview and Complete answer ErrNoMover (fail closed).
 func (s *Cycles) WithCompletions(c Completions) *Cycles {
-	s.comps = c
+	s.comps = nil
+	if !isNil(c) {
+		s.comps = c
+	}
 	return s
 }
 
 // WithMover sets the issue mover and the rollover job queue that Complete needs besides the completions store; both are required together, so a
 // half wired module cannot move issues without the job path.
 func (s *Cycles) WithMover(m IssueMover, e RolloverEnqueuer) *Cycles {
-	s.mover, s.enq = m, e
+	s.mover, s.enq = nil, nil
+	if !isNil(m) {
+		s.mover = m
+	}
+	if !isNil(e) {
+		s.enq = e
+	}
 	return s
 }
 
-func (s *Cycles) completeWired() bool { return s.comps != nil && s.mover != nil && s.enq != nil }
+func (s *Cycles) completeWired() bool {
+	return !isNil(s.comps) && !isNil(s.mover) && !isNil(s.enq)
+}
+
+// isNil is true for nil and for a typed nil pointer, map, slice, func or chan in an interface (it would panic when called).
+func isNil(v any) bool {
+	if v == nil {
+		return true
+	}
+	rv := reflect.ValueOf(v)
+	switch rv.Kind() {
+	case reflect.Ptr, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface:
+		return rv.IsNil()
+	}
+	return false
+}
 
 // PgRollover queues planning.cycle_rollover with jobs.Enqueue on the transaction of the completion.
 type PgRollover struct{}

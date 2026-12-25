@@ -21,6 +21,7 @@ type completion struct {
 	unfinish  []UnfinishedIssue
 	next      *TargetCycle
 	requested *TargetCycle
+	async     bool
 }
 
 func (s *Cycles) gather(ctx context.Context, tx db.Tx, a reqctx.Actor, id uuid.UUID, in CompleteInput) (completion, error) {
@@ -34,9 +35,10 @@ func (s *Cycles) gather(ctx context.Context, tx db.Tx, a reqctx.Actor, id uuid.U
 	if r.running, err = s.comps.InProgress(ctx, tx, a.WorkspaceID, id); err != nil {
 		return r, err
 	}
-	if r.unfinish, err = s.comps.Unfinished(ctx, tx, a.WorkspaceID, r.cur, MaxPlanned+1); err != nil {
+	if r.unfinish, err = s.comps.Unfinished(ctx, tx, a.WorkspaceID, r.cur, ProbeLimit); err != nil {
 		return r, err
 	}
+	r.async = len(r.unfinish) >= ProbeLimit
 	if r.next, err = s.comps.NextTarget(ctx, tx, a.WorkspaceID, r.cur); err != nil {
 		return r, err
 	}
@@ -90,11 +92,12 @@ func (s *Cycles) Complete(ctx context.Context, tx db.Tx, id uuid.UUID, in Comple
 	if err := checkInput(in); err != nil {
 		return CompleteResult{}, err
 	}
-	if err := checkOverrides(in, r.unfinish); err != nil {
+	if len(r.unfinish) < ProbeLimit {
+		if err := checkOverrides(in, r.unfinish); err != nil {
+			return CompleteResult{}, err
+		}
+	} else if r.unfinish, err = s.overrideIssues(ctx, tx, a.WorkspaceID, r.cur.ID, in); err != nil {
 		return CompleteResult{}, err
-	}
-	if len(r.unfinish) > MaxPlanned {
-		return CompleteResult{}, fieldErr("overrides", "too_many_issues", "The cycle has too many unfinished issues to complete in one request.")
 	}
 	return s.finish(ctx, tx, a, r, in)
 }
@@ -105,7 +108,7 @@ func (s *Cycles) finish(ctx context.Context, tx db.Tx, a reqctx.Actor, r complet
 	if target == nil {
 		target = r.next
 	}
-	if target == nil && r.pol.Enabled && wantsRollover(in, r.unfinish) {
+	if target == nil && r.pol.Enabled && wantsRollover(in, r.unfinish, r.async) {
 		c, err := s.targetUnderLock(ctx, tx, r)
 		if err != nil {
 			return CompleteResult{}, err
@@ -118,15 +121,15 @@ func (s *Cycles) finish(ctx context.Context, tx db.Tx, a reqctx.Actor, r complet
 	}
 	items := plan(in, r.unfinish, to)
 	now := clock.From(ctx).Now()
-	nc := NewCompletion{ID: newID(), WorkspaceID: a.WorkspaceID, CycleID: r.cur.ID, Mode: "manual", Summary: "{}", UndoUntil: now.Add(UndoWindow)}
+	nc := NewCompletion{ID: newID(), WorkspaceID: a.WorkspaceID, CycleID: r.cur.ID, Mode: "manual", Summary: "", UndoUntil: now.Add(UndoWindow)}
 	if a.UserID != uuid.Nil {
 		nc.CompletedBy = &a.UserID
 	}
 	if to != uuid.Nil {
 		nc.Target = &to
 	}
-	if len(items) > SyncLimit {
-		return s.queue(ctx, tx, r.cur, nc, items)
+	if r.async {
+		return s.queue(ctx, tx, r.cur, nc, items, in.DefaultAction)
 	}
 	return s.applyComplete(ctx, tx, r, nc, items, created)
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// RULE-11 on the database: above 200 nothing moves in the request, the plan is stored with the completion row and one job is queued.
+// RULE-11 on the database: above 200 nothing moves in the request, only the completion header is stored (no plan items) and one job is queued.
 func TestRULE_11_Over200StoresThePlanAndMovesNothingOnTheDatabase(t *testing.T) {
 	r := newRig(t, "o")
 	r.seedIssues(t)
@@ -35,9 +35,9 @@ func TestRULE_11_Over200StoresThePlanAndMovesNothingOnTheDatabase(t *testing.T) 
 			r.ws, enq.jobs[0].CompletionID, nxt.ID).Scan(&items); err != nil {
 			return err
 		}
-		return q.QueryRow(ctx, `SELECT count(*) FROM cycle_completions WHERE workspace_id = $1 AND cycle_id = $2 AND summary = '{}'::jsonb`, r.ws, cur.ID).Scan(&empty)
+		return q.QueryRow(ctx, `SELECT count(*) FROM cycle_completions WHERE workspace_id = $1 AND cycle_id = $2 AND NOT (summary ? 'v')`, r.ws, cur.ID).Scan(&empty)
 	})
-	if items != 201 || empty != 1 || r.openCount(t, cur.ID) != 203 {
+	if items != 0 || empty != 1 || r.openCount(t, cur.ID) != 203 {
 		t.Fatalf("items=%d running=%d source=%d", items, empty, r.openCount(t, cur.ID))
 	}
 	if _, err := r.completeOnce(ctx, svc, cur.ID, cycles.CompleteInput{DefaultAction: cycles.ActionRollover}); !errors.Is(err, cycles.ErrCompleted) {
