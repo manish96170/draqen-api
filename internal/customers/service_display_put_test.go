@@ -25,14 +25,13 @@ func (p putStore) MissingIDs(context.Context, db.Querier, uuid.UUID, string, []u
 }
 
 type putRig struct {
-	s       *Service
-	actor   reqctx.Actor
-	mem     *MemDisplaySettings
-	audits  []audit.Entry
-	cache   *MemScopeCache
-	az      *testkit.Authorizer
-	team    uuid.UUID
-	checked int
+	s      *Service
+	actor  reqctx.Actor
+	mem    *MemDisplaySettings
+	audits []audit.Entry
+	cache  *MemScopeCache
+	az     *testkit.Authorizer
+	team   uuid.UUID
 }
 
 func newPutRig(missing bool) *putRig {

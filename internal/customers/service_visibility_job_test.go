@@ -70,7 +70,7 @@ func jobRows(n int, flip func(i int) bool) []FlipRow {
 	return out
 }
 
-func runJob(t *testing.T, j VisibilityJob, p VisibilityPayload) (error, [][]events.Event, int) {
+func runJob(t *testing.T, j VisibilityJob, p VisibilityPayload) ([][]events.Event, int, error) {
 	t.Helper()
 	raw, _ := json.Marshal(p)
 	var pages [][]events.Event
@@ -78,13 +78,13 @@ func runJob(t *testing.T, j VisibilityJob, p VisibilityPayload) (error, [][]even
 	j.DB = &testkit.DB{}
 	j.Emit = func(_ context.Context, _ db.Tx, evs []events.Event) error { pages = append(pages, evs); return nil }
 	err := j.Run(context.Background(), jobs.Run{Workspace: uuid.New(), Payload: raw, Progress: func(int, int) { beats++ }})
-	return err, pages, beats
+	return pages, beats, err
 }
 
 func TestVisibilityJobEmitsOnlyFlippedIssuesPerPageAndRenewsTheClaim(t *testing.T) {
 	cid, label := uuid.New(), uuid.New()
 	st := &jobStore{cur: Customer{ID: cid, HideLabelID: &label}, rows: jobRows(25, func(i int) bool { return i%2 == 0 })}
-	err, pages, beats := runJob(t, VisibilityJob{Store: st, Batch: 10}, VisibilityPayload{CustomerID: cid, Version: 3})
+	pages, beats, err := runJob(t, VisibilityJob{Store: st, Batch: 10}, VisibilityPayload{CustomerID: cid, Version: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestVisibilityJobCausesAndKeys(t *testing.T) {
 	cid, label := uuid.New(), uuid.New()
 	rows := []FlipRow{{ID: uuid.UUID{1}, Before: true, After: false, HiddenAfter: true}, {ID: uuid.UUID{2}, Before: false, After: true}, {ID: uuid.UUID{3}, Before: true, After: true}}
 	st := &jobStore{cur: Customer{ID: cid, HideLabelID: &label}, rows: rows}
-	err, pages, _ := runJob(t, VisibilityJob{Store: st}, VisibilityPayload{CustomerID: cid, Version: 7})
+	pages, _, err := runJob(t, VisibilityJob{Store: st}, VisibilityPayload{CustomerID: cid, Version: 7})
 	if err != nil || len(pages) != 1 || len(pages[0]) != 2 {
 		t.Fatalf("%v %d", err, len(pages))
 	}
@@ -115,7 +115,7 @@ func TestVisibilityJobCausesAndKeys(t *testing.T) {
 	if a.IdempotencyKey == b.IdempotencyKey || !slices.Contains(a.Suppress, "notifications") || a.Audience.Customers[0] != cid {
 		t.Fatalf("keys %q %q", a.IdempotencyKey, b.IdempotencyKey)
 	}
-	_, again, _ := runJob(t, VisibilityJob{Store: st}, VisibilityPayload{CustomerID: cid, Version: 7})
+	again, _, _ := runJob(t, VisibilityJob{Store: st}, VisibilityPayload{CustomerID: cid, Version: 7})
 	if again[0][0].IdempotencyKey != a.IdempotencyKey {
 		t.Fatal("a re-run changed the idempotency key")
 	}
@@ -126,7 +126,7 @@ func TestVisibilityJobReadsTheCurrentRowNotThePayload(t *testing.T) {
 	f := &fakeCompiler{}
 	// the current row has a filter; the payload (stale, newer save pending) names no previous filter and a bogus version
 	st := &jobStore{cur: Customer{ID: cid, VisibilityFilter: json.RawMessage(`{"schema_version":1,"filter":{"priority":{"eq":1}}}`)}, rows: jobRows(3, func(int) bool { return true })}
-	err, pages, _ := runJob(t, VisibilityJob{Store: st, Compiler: f}, VisibilityPayload{CustomerID: cid, FilterVersion: 99, Version: 1})
+	pages, _, err := runJob(t, VisibilityJob{Store: st, Compiler: f}, VisibilityPayload{CustomerID: cid, FilterVersion: 99, Version: 1})
 	if err != nil || f.calls != 1 || len(pages) != 1 || len(pages[0]) != 3 {
 		t.Fatalf("%v compile calls %d", err, f.calls)
 	}
@@ -135,14 +135,14 @@ func TestVisibilityJobReadsTheCurrentRowNotThePayload(t *testing.T) {
 func TestVisibilityJobNoDiffNoGoneAndFailClosed(t *testing.T) {
 	cid := uuid.New()
 	same := &jobStore{cur: Customer{ID: cid}, rows: jobRows(3, func(int) bool { return true })}
-	if err, pages, _ := runJob(t, VisibilityJob{Store: same}, VisibilityPayload{CustomerID: cid, Previous: VisibilitySettings{AssigneeDisplay: strp("hidden")}}); err != nil || len(pages) != 0 || len(same.sides) != 0 {
+	if pages, _, err := runJob(t, VisibilityJob{Store: same}, VisibilityPayload{CustomerID: cid, Previous: VisibilitySettings{AssigneeDisplay: strp("hidden")}}); err != nil || len(pages) != 0 || len(same.sides) != 0 {
 		t.Fatalf("a mode or display only save scanned issues: %v", err)
 	}
-	if err, pages, _ := runJob(t, VisibilityJob{Store: &jobStore{gone: true}}, VisibilityPayload{CustomerID: cid}); err != nil || len(pages) != 0 {
+	if pages, _, err := runJob(t, VisibilityJob{Store: &jobStore{gone: true}}, VisibilityPayload{CustomerID: cid}); err != nil || len(pages) != 0 {
 		t.Fatalf("a deleted customer: %v", err)
 	}
 	filt := &jobStore{cur: Customer{ID: cid, VisibilityFilter: json.RawMessage(`{"schema_version":1,"filter":{}}`)}, rows: jobRows(1, func(int) bool { return true })}
-	if err, pages, _ := runJob(t, VisibilityJob{Store: filt}, VisibilityPayload{CustomerID: cid}); !errors.Is(err, ErrNoFilterCompiler) || len(pages) != 0 {
+	if pages, _, err := runJob(t, VisibilityJob{Store: filt}, VisibilityPayload{CustomerID: cid}); !errors.Is(err, ErrNoFilterCompiler) || len(pages) != 0 {
 		t.Fatalf("a filter without a compiler: %v", err)
 	}
 }

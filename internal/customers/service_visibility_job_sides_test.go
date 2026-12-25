@@ -13,7 +13,7 @@ func TestVisibilityJobPassesPreviousAsFromAndCurrentAsTo(t *testing.T) {
 	st := &jobStore{cur: Customer{ID: cid, HideLabelID: &newL, VisibilityFilter: json.RawMessage(newF)}, rows: jobRows(1, func(int) bool { return true }), restricted: 3}
 	f, skipped := &fakeCompiler{}, -1
 	j := VisibilityJob{Store: st, Compiler: f, ReportRestricted: func(n int) { skipped = n }}
-	if err, _, _ := runJob(t, j, VisibilityPayload{CustomerID: cid, Previous: VisibilitySettings{HideLabelID: &oldL, Filter: json.RawMessage(oldF)}}); err != nil {
+	if _, _, err := runJob(t, j, VisibilityPayload{CustomerID: cid, Previous: VisibilitySettings{HideLabelID: &oldL, Filter: json.RawMessage(oldF)}}); err != nil {
 		t.Fatal(err)
 	}
 	from, to := st.sides[0], st.sides[1]
