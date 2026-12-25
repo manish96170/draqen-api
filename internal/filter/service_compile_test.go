@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
 var (
@@ -19,13 +20,35 @@ var (
 	testViewer = "00000000-0000-4000-8000-000000000001"
 )
 
-// fragFn is a visibility fragment written by the test: the shape a composer returns.
+// fragFn is a fragment written by the test.
 type fragFn func(b *sqlb.Builder) string
 
 func (f fragFn) Write(b *sqlb.Builder) string { return f(b) }
 
-func visTeams(ids ...string) sqlb.Fragment {
-	return fragFn(func(b *sqlb.Builder) string { return "i.team_id = ANY(" + b.Arg(ids) + "::uuid[])" })
+// tenantFrag and layer build what platform/visibility emits: sqlb.And of the tenant term and the layers.
+func tenantFrag(ws string) sqlb.Fragment {
+	return fragFn(func(b *sqlb.Builder) string {
+		return "i.workspace_id = " + b.Arg(ws) + "::uuid AND i.deleted_at IS NULL"
+	})
+}
+
+func layer(f func(b *sqlb.Builder) string) sqlb.Fragment { return fragFn(f) }
+
+func mustVis(t testing.TB, f sqlb.Fragment) Visibility {
+	t.Helper()
+	v, err := FromComposed(visibility.Composed{Where: f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func visTeams(ids ...string) Visibility {
+	v, err := FromComposed(visibility.Composed{Where: sqlb.And(tenantFrag(testWS.String()), layer(func(b *sqlb.Builder) string { return "i.team_id = ANY(" + b.Arg(ids) + "::uuid[])" }))})
+	if err != nil {
+		panic(err)
+	}
+	return v
 }
 
 func testCC() CompileCtx {
@@ -34,26 +57,10 @@ func testCC() CompileCtx {
 		Rel: RelCtx{Now: time.Date(2026, 12, 25, 1, 0, 0, 0, time.UTC), TZ: loc}}
 }
 
-func compileAST(t testing.TB, ast AST, vis sqlb.Fragment) (Compiled, error) {
+func compileAST(t testing.TB, ast AST, vis Visibility) (Compiled, error) {
 	t.Helper()
 	n := Normalize(ast)
 	return Compile(context.Background(), testCC(), EntityIssue, Normalized{AST: n, Hash: Hash(n)}, vis)
-}
-
-func TestCompileRequiresVisibility(t *testing.T) {
-	var nilFn fragFn
-	var nilPtr *struct{ sqlb.Fragment }
-	empty := fragFn(func(*sqlb.Builder) string { return "" })
-	for name, v := range map[string]sqlb.Fragment{
-		"nil": nil, "typed nil func": nilFn, "typed nil pointer": nilPtr, "empty text": empty,
-		"TRUE":  fragFn(func(*sqlb.Builder) string { return " TRUE " }),
-		"1 = 1": fragFn(func(*sqlb.Builder) string { return "(1 = 1)" }),
-	} {
-		c, err := compileAST(t, AST{"priority": map[string]any{"eq": 1.0}}, v)
-		if !errors.Is(err, ErrNoVisibility) || c.Where != "" || c.Args != nil {
-			t.Errorf("%s: err %v where %q args %v", name, err, c.Where, c.Args)
-		}
-	}
 }
 
 func TestCompileMarkerAndOrder(t *testing.T) {
@@ -63,11 +70,11 @@ func TestCompileMarkerAndOrder(t *testing.T) {
 	}
 	w := c.Where
 	head := strings.Index(w, "i.workspace_id = $1::uuid AND i.deleted_at IS NULL AND i.archived_at IS NULL")
-	mark, vis, user := strings.Index(w, visMarker), strings.Index(w, "i.team_id = ANY($2::uuid[])"), strings.Index(w, "i.priority")
+	mark, vis, user := strings.Index(w, visMarker), strings.Index(w, "i.team_id = ANY($3::uuid[])"), strings.Index(w, "i.priority")
 	if head != 0 || mark <= head || vis <= mark || user <= vis || strings.Count(w, visMarker) != 1 {
 		t.Fatalf("order: %s", w)
 	}
-	if len(c.Args) != 3 || c.Args[0] != testWS.String() {
+	if len(c.Args) != 4 || c.Args[0] != testWS.String() {
 		t.Fatalf("args %v", c.Args)
 	}
 }

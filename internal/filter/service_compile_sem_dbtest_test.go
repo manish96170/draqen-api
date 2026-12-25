@@ -19,6 +19,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
 type semCaseDB struct {
@@ -40,9 +41,22 @@ type semDS struct {
 
 func semUID(s string) uuid.UUID { return uuid.NewSHA1(uuid.NameSpaceOID, []byte("sem/"+s)) }
 
-type allRows struct{}
+type frag func(b *sqlb.Builder) string
 
-func (allRows) Write(*sqlb.Builder) string { return "i.security_level_id IS NULL" }
+func (f frag) Write(b *sqlb.Builder) string { return f(b) }
+
+// allRows is the predicate of a viewer who sees every unrestricted issue, shaped as the composer builds it (sqlb.And of tenant and layer).
+func allRows(t *testing.T, ws uuid.UUID) filter.Visibility {
+	v, err := filter.FromComposed(visibility.Composed{Where: sqlb.And(
+		frag(func(b *sqlb.Builder) string {
+			return "i.workspace_id = " + b.Arg(ws.String()) + "::uuid AND i.deleted_at IS NULL"
+		}),
+		frag(func(*sqlb.Builder) string { return "i.security_level_id IS NULL" }))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
 
 func TestCompiledSemCasesOnPG(t *testing.T) {
 	var ds semDS
@@ -99,7 +113,7 @@ func runCase(t *testing.T, h db.DB, ws uuid.UUID, c semCaseDB, ds semDS, back ma
 	}
 	n := filter.Normalize(c.AST)
 	out, err := filter.Compile(context.Background(), filter.CompileCtx{WorkspaceID: ws, Access: filter.Ctx{MemberType: "internal"}, Viewer: v,
-		Rel: filter.RelCtx{Now: now, TZ: loc}}, filter.Entity("issue"), filter.Normalized{AST: n, Hash: filter.Hash(n)}, allRows{})
+		Rel: filter.RelCtx{Now: now, TZ: loc}}, filter.Entity("issue"), filter.Normalized{AST: n, Hash: filter.Hash(n)}, allRows(t, ws))
 	if err != nil {
 		return nil, v, err
 	}

@@ -6,12 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata/golden/*.sql")
@@ -20,21 +22,22 @@ var ws = regexp.MustCompile(`\s+`)
 
 func norm1(s string) string { return strings.TrimSpace(ws.ReplaceAllString(s, " ")) }
 
-// composerFor is the shape of platform/visibility output per S8 note 0 and 01 4.4: the effective team set (pinned team as `= $T`, the
-// set as ANY, or no clause when the set is every team) and the two-branch customer UNION.
-func composerFor(kind string, teams []string, pin uuid.UUID) sqlb.Fragment {
-	return fragFn(func(b *sqlb.Builder) string {
+// composerFor builds what platform/visibility emits (tenant term plus layers through sqlb.And) per S8 note 0 and 01 4.4: the effective
+// team set (pinned team as `= $T`, the set as ANY, or no team layer when the set is every team) and the two-branch customer UNION.
+func composerFor(t *testing.T, kind string, teams []string, pin uuid.UUID) Visibility {
+	t.Helper()
+	body := func(b *sqlb.Builder) string {
 		switch kind {
 		case "all":
 			return "i.security_level_id IS NULL"
 		case "teams":
 			if pin != uuid.Nil {
-				for _, t := range teams {
-					if t == pin.String() {
+				for _, tm := range teams {
+					if tm == pin.String() {
 						return "i.team_id = " + b.Arg(pin.String()) + "::uuid AND i.security_level_id IS NULL"
 					}
 				}
-				return "FALSE"
+				return "i.id IS NULL"
 			}
 			return "i.team_id = ANY(" + b.Arg(teams) + "::uuid[]) AND i.security_level_id IS NULL"
 		}
@@ -42,7 +45,15 @@ func composerFor(kind string, teams []string, pin uuid.UUID) sqlb.Fragment {
 			" AND x.visibility = 'customer_shared' AND x.customer_id = " + b.Arg(testTeam.String()) + "::uuid UNION SELECT x.id FROM issue_shares s" +
 			" JOIN issues x ON x.workspace_id = s.workspace_id AND x.id = s.issue_id WHERE s.workspace_id = " + b.Arg(testWS.String()) +
 			"::uuid AND s.user_id = " + b.Arg(testViewer) + "::uuid AND s.revoked_at IS NULL)"
-	})
+	}
+	if kind == "teams" && pin != uuid.Nil && !slices.Contains(teams, pin.String()) {
+		v, err := FromComposed(visibility.Composed{DenyAll: true, Where: layer(func(*sqlb.Builder) string { return "FALSE" })})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	return mustVis(t, sqlb.And(tenantFrag(testWS.String()), layer(body)))
 }
 
 func goldenCases() map[string]func(t *testing.T) (Compiled, error) {
@@ -55,7 +66,7 @@ func goldenCases() map[string]func(t *testing.T) (Compiled, error) {
 			if err != nil {
 				return Compiled{}, err
 			}
-			return compileWith(t, cc, n, composerFor(kind, teams, pl.PinTeam))
+			return compileWith(t, cc, n, composerFor(t, kind, teams, pl.PinTeam))
 		}
 	}
 	pin := AST{"team": map[string]any{"eq": testTeam.String()}, "priority": map[string]any{"lte": 2.0}}
@@ -71,7 +82,7 @@ func goldenCases() map[string]func(t *testing.T) (Compiled, error) {
 	}
 }
 
-func compileWith(t *testing.T, cc CompileCtx, n AST, vis sqlb.Fragment) (Compiled, error) {
+func compileWith(t *testing.T, cc CompileCtx, n AST, vis Visibility) (Compiled, error) {
 	t.Helper()
 	return Compile(t.Context(), cc, EntityIssue, Normalized{AST: n, Hash: Hash(n)}, vis)
 }
@@ -101,7 +112,7 @@ func TestCompileGolden(t *testing.T) {
 func TestGoldenShapes(t *testing.T) {
 	cs := goldenCases()
 	one := func(n string) string { c, _ := cs[n](t); return norm1(c.Where) }
-	if w := one("s8a_pinned_team_in_set"); !strings.Contains(w, "i.team_id = $2::uuid AND") || strings.Contains(w, "ANY") {
+	if w := one("s8a_pinned_team_in_set"); !strings.Contains(w, "i.team_id = $3::uuid AND") || strings.Contains(w, "ANY") {
 		t.Errorf("pinned team must be `= $T`, never ANY on top: %s", w)
 	}
 	if w := one("s8a_pinned_team_not_in"); !strings.Contains(w, "(FALSE)") {

@@ -6,13 +6,11 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-
-	"github.com/manish96170/draqen-api/internal/platform/sqlb"
 )
 
 // Errors of the compiler. They are Go sentinels, not API codes: a finding of the filter itself is the InvalidFilterError of Validate.
 var (
-	// ErrNoVisibility: Compile was called without a visibility predicate (nil, empty or the literal TRUE). It fails closed: there is no
+	// ErrNoVisibility: the zero Visibility, or a composed predicate outside the shape of platform/visibility output. It fails closed: there is no
 	// way to compile an unrestricted list (F07 RULE-1).
 	ErrNoVisibility = errors.New("filter: compile needs a visibility predicate")
 	// ErrNotCompilable: a valid key or operator that has no SQL form in this compiler yet (relation quantifiers and nested filters,
@@ -48,13 +46,10 @@ type Compiled struct {
 	Plan  PlanInfo
 }
 
-// Compile turns a filter into SQL. vis is the composed visibility predicate (platform/visibility Composed.Where); its arguments are
-// numbered in the same allocator, so the caller passes Args as they are. A nil or blank vis is ErrNoVisibility. The filter is validated
+// Compile turns a filter into SQL. vis wraps the composed visibility predicate (FromComposed); its arguments are
+// numbered in the same allocator, so the caller passes Args as they are. The zero Visibility, or one whose text is not the shape of a composed predicate, is ErrNoVisibility. The filter is validated
 // again for the viewer, so an unvalidated document can not reach the emitter.
-func Compile(ctx context.Context, cc CompileCtx, e Entity, n Normalized, vis sqlb.Fragment) (Compiled, error) {
-	if nilFragment(vis) {
-		return Compiled{}, ErrNoVisibility
-	}
+func Compile(ctx context.Context, cc CompileCtx, e Entity, n Normalized, vis Visibility) (Compiled, error) {
 	if e != EntityIssue {
 		return Compiled{}, fmt.Errorf("%w: entity %q", ErrNotCompilable, e)
 	}
@@ -67,7 +62,7 @@ func Compile(ctx context.Context, cc CompileCtx, e Entity, n Normalized, vis sql
 	}
 	m := newEmitter(ctx, cc)
 	head := tenantHead(m)
-	v, err := visSQL(m.b, vis)
+	v, err := visSQL(m, vis)
 	if err != nil {
 		return Compiled{}, err
 	}
