@@ -45,6 +45,13 @@ func TestSummaryEqualsTheCountersAndHasNoFinancial(t *testing.T) {
 	if string(m["open_issue_count"]) != "3" || string(m["breached_open_count"]) != "1" {
 		t.Fatalf("summary differs from the counters: %v", m)
 	}
+	if v, _ := r.svc.Summary(r.ctx, r.actor("viewer"), c.Slug()); v.OpenRequests != nil || v.LinkedIssueCount != nil {
+		t.Errorf("no customer_request.read: %+v", v)
+	}
+	s, err = r.svc.Summary(r.ctx, r.actor("reqreader"), c.Slug())
+	if err != nil {
+		t.Fatal(err)
+	}
 	sm := keys(t, s)
 	for _, k := range []string{"open_issue_count", "breached_open_count", "at_risk_open_count", "waiting_on_customer_count", "closed_30d", "opened_30d", "open_requests",
 		"linked_issue_count", "last_activity_at", "health_band", "csat_avg_90d"} {

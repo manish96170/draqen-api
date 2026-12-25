@@ -41,8 +41,8 @@ type Summary struct {
 	WaitingOnCustomerCount int          `json:"waiting_on_customer_count"`
 	Closed30d              int          `json:"closed_30d"`
 	Opened30d              int          `json:"opened_30d"`
-	OpenRequests           int          `json:"open_requests"`
-	LinkedIssueCount       int          `json:"linked_issue_count"`
+	OpenRequests           *int         `json:"open_requests,omitempty"`
+	LinkedIssueCount       *int         `json:"linked_issue_count,omitempty"`
 	LastActivityAt         *time.Time   `json:"last_activity_at"`
 	HealthBand             *string      `json:"health_band"`
 	CSATAvg90d             *json.Number `json:"csat_avg_90d"`
