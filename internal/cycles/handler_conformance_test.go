@@ -33,13 +33,13 @@ func (d reseed) Do(req *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(req)
 }
 
-// The five operations of contract/planning-cycles.yaml answer as the contract says for their derived example requests.
+// The six operations of contract/planning-cycles.yaml answer as the contract says for their derived example requests.
 func TestCyclesContractConformance(t *testing.T) {
 	doc, err := conformance.Load("../../contract/planning-cycles.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := conformance.Operations(doc); n != 5 {
+	if n := conformance.Operations(doc); n != 6 {
 		t.Fatalf("operations = %d", n)
 	}
 	s := newServer(t)

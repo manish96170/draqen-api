@@ -14,8 +14,9 @@ import (
 
 // Atoms of the cycle operations (contract/planning-cycles.yaml, F11 section 6).
 const (
-	atomCycleRead   = "cycle.read"
-	atomCycleManage = "cycle.manage"
+	atomCycleRead     = "cycle.read"
+	atomCycleManage   = "cycle.manage"
+	atomCycleComplete = "cycle.complete"
 )
 
 // Cycles implements Service over a Store. Gate decides the permission atoms (it is mandatory: there is no service path without it), Vis is the
@@ -28,6 +29,9 @@ type Cycles struct {
 	vis     visibility.Composer
 	policy  Policy
 	pageCap PageCap
+	comps   Completions
+	mover   IssueMover
+	enq     RolloverEnqueuer
 }
 
 var _ Service = (*Cycles)(nil)
