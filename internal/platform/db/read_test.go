@@ -72,8 +72,11 @@ func TestEveryAttemptReadsItsOwnEpochPairAndStartsWithoutHooks(t *testing.T) {
 }
 
 func TestConcurrentTransactionsDoNotShareState(t *testing.T) {
+	// The attempt number is global, so which transaction meets a failure depends on scheduling. Bound the injected failures and give the retry budget
+	// the same bound: no schedule can exhaust it, and every transaction still has to commit.
+	const failures = 30
 	app := &fakePool{ctxErr: func(n int) error {
-		if n%3 == 0 {
+		if n < failures && n%3 == 0 {
 			return pgErr("40001")
 		}
 		return nil
@@ -85,7 +88,7 @@ func TestConcurrentTransactionsDoNotShareState(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			ws := uuid.New()
-			err := d.WithTx(actorCtx(ws, uuid.New()), TxOptions{Retry: 5}, func(c context.Context, tx Tx) error {
+			err := d.WithTx(actorCtx(ws, uuid.New()), TxOptions{Retry: failures}, func(c context.Context, tx Tx) error {
 				if ti, _ := TxInfoFrom(c); ti.Workspace != ws {
 					t.Error("TxInfo of another transaction")
 				}
