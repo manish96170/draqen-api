@@ -13,13 +13,19 @@ import (
 )
 
 // dropReceiptPartitions removes the inbox partition that holds the receipts after moving them 25 hours back: what retention maintenance does.
+// The day partition is created here when the migration's fixed run of day partitions does not cover that day, so the receipts really land in a
+// droppable partition (not the default one) whatever the date; it fails if the receipts survive the drop, so the test cannot pass vacuously.
 func dropReceiptPartitions(t *testing.T, e env) {
 	t.Helper()
-	e.exec(t, `UPDATE consumer_inbox SET processed_at = now() - interval '25 hours' WHERE consumer = 'ratelimit.merge'`)
-	e.exec(t, `DO $$ DECLARE p text; BEGIN
- FOR p IN SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid WHERE i.inhparent = 'consumer_inbox'::regclass AND c.relname <> 'consumer_inbox_default'
-  AND c.relname = 'consumer_inbox_' || to_char((now() - interval '25 hours') AT TIME ZONE 'UTC', 'YYYY_MM_DD') LOOP
-  EXECUTE format('ALTER TABLE consumer_inbox DETACH PARTITION %I', p); EXECUTE format('DROP TABLE %I', p); END LOOP; END $$`)
+	e.exec(t, `DO $$ DECLARE d timestamptz := date_trunc('day', now() - interval '25 hours', 'UTC'); p text := 'consumer_inbox_' || to_char(d AT TIME ZONE 'UTC', 'YYYY_MM_DD'); BEGIN
+ IF to_regclass(p) IS NULL THEN
+  EXECUTE format('CREATE TABLE %I PARTITION OF consumer_inbox FOR VALUES FROM (%L) TO (%L)', p, d, d + interval '1 day');
+ END IF;
+ UPDATE consumer_inbox SET processed_at = now() - interval '25 hours' WHERE consumer = 'ratelimit.merge';
+ IF NOT EXISTS (SELECT 1 FROM consumer_inbox WHERE tableoid = p::regclass AND consumer = 'ratelimit.merge') THEN RAISE EXCEPTION 'no receipt reached partition %', p; END IF;
+ EXECUTE format('ALTER TABLE consumer_inbox DETACH PARTITION %I', p); EXECUTE format('DROP TABLE %I', p);
+ IF EXISTS (SELECT 1 FROM consumer_inbox WHERE consumer = 'ratelimit.merge') THEN RAISE EXCEPTION 'receipts survived the drop of %', p; END IF;
+END $$`)
 }
 
 // R2-02: nothing may be applied twice after the receipt's partition is dropped: an opaque id (no age) is refused, a UUIDv7 is stale by then.
