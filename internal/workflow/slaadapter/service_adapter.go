@@ -20,6 +20,9 @@ import (
 // Entitlement is the plan feature that gates the write-through.
 const Entitlement = "sla"
 
+// SourceEditor is the sla_pause_rules.source value sent to the port: the schema allows workflow_editor, blueprint and policy only.
+const SourceEditor = "workflow_editor"
+
 // readChunk bounds the number of status ids sent to the port in one read.
 const readChunk = 500
 
