@@ -81,6 +81,12 @@ func (s *Service) putFX(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uu
 	if err != nil {
 		return FXView{}, err
 	}
+	withMissing := false
+	if canRead {
+		if withMissing, err = s.fxMissingAllowed(ctx, actor); err != nil {
+			return FXView{}, err
+		}
+	}
 	if err = s.store.LockFX(ctx, tx, ws); err != nil { // lock order step 0 (service_tier_lock.go): before the tier locks
 		return FXView{}, err
 	}
@@ -89,7 +95,7 @@ func (s *Service) putFX(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uu
 		return FXView{}, err
 	}
 	if in.ExpectedVersion != nil && *in.ExpectedVersion != old.Version {
-		cur, err := s.fxView(ctx, tx, ws, old, canRead)
+		cur, err := s.fxView(ctx, tx, ws, old, canRead, withMissing)
 		if err != nil {
 			return FXView{}, err
 		}
@@ -99,13 +105,13 @@ func (s *Service) putFX(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uu
 		return FXView{}, fieldErr("confirm_rebase", CodeRebaseConfirm, "Changing the base currency rebases every ARR: send confirm_rebase=true.")
 	}
 	if old.Found && old.Table.Version() == t.Version() {
-		return s.fxView(ctx, tx, ws, old, canRead)
+		return s.fxView(ctx, tx, ws, old, canRead, withMissing)
 	}
 	n, err := s.opt.FX.SaveFX(ctx, tx, ws, t)
 	if err != nil {
 		return FXView{}, err
 	}
-	out, err := s.fxView(ctx, tx, ws, FXStored{Found: true, Table: t, Version: n}, canRead)
+	out, err := s.fxView(ctx, tx, ws, FXStored{Found: true, Table: t, Version: n}, canRead, withMissing)
 	if err != nil {
 		return FXView{}, err
 	}

@@ -45,3 +45,5 @@ Also added with the paste (F14-U-03 files):
 - CODEOWNERS already had the `/contract/customers.yaml` and `/internal/customers/` lines.
 
 Checked: canonical extension names only (`x-permissions`, `x-entitlement`, `x-cost`, `x-audit`, `x-draqen-stability`); no `x-internal`, YAML merge keys, aliases, `$dynamicRef`, `$anchor`, `externalValue` or `externalDocs`; `go test ./tools/contract/... ./tools/gen/routes/... ./contract/...`, `make contract-check` and `make gen-platform` (no diff).
+
+F14-disclosure-fixes (M2, M4): `FxRates.missing_currencies` is now present only for a caller with an unrestricted `customer.read` and `customer.financial.read` plan (absent otherwise, in GET, PUT and the 409 current); it is not in `required`, so no schema shape change. The activity feed omits `customer_request.*` events for an actor without `customer_request.read`.
