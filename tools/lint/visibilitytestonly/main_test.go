@@ -47,3 +47,34 @@ func TestRule(t *testing.T) {
 		}
 	}
 }
+
+const link = "package x\n\nimport _ \"unsafe\"\n\n//go:linkname mk github.com/manish96170/draqen-api/internal/platform/visibility.TestOnlyWorkspace\nfunc mk()\n"
+
+func TestLinknameAndNative(t *testing.T) {
+	cases := map[string]struct {
+		files map[string]string
+		want  int
+	}{
+		"bypass":               {map[string]string{"internal/cycles/repo_x.go": link}, 1},
+		"unrelated package":    {map[string]string{"internal/foo/a.go": "package a\n\n//go:linkname f runtime.nanotime\nfunc f()\n"}, 1},
+		"spaced":               {map[string]string{"internal/foo/a.go": "package a\n\n//  go:linkname f runtime.nanotime\nfunc f()\n"}, 1},
+		"block comment":        {map[string]string{"internal/foo/a.go": "package a\n\n/*\ngo:linkname f runtime.nanotime\n*/\nfunc f()\n"}, 1},
+		"test file other":      {map[string]string{"internal/foo/a_test.go": "package a\n\n//go:linkname f runtime.nanotime\nfunc f()\n"}, 0},
+		"test file visibility": {map[string]string{"internal/foo/a_test.go": link}, 1},
+		"testkit file":         {map[string]string{"internal/platform/testkit/a.go": link}, 1},
+		"no linkname":          {map[string]string{"internal/foo/a.go": "package a\n\n// see go:build notes\nfunc f() {}\n"}, 0},
+		"assembly":             {map[string]string{"internal/foo/a.s": "TEXT ·f(SB),0,$0\n"}, 1},
+		"cgo":                  {map[string]string{"internal/foo/a.go": "package a\n\nimport \"C\"\n"}, 1},
+		"selector still":       {map[string]string{"internal/cycles/repo_x.go": use}, 1},
+	}
+	for name, c := range cases {
+		if got := tree(t, c.files); len(got) != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	allowLinkname["internal/foo/a.go"] = "reviewed"
+	defer delete(allowLinkname, "internal/foo/a.go")
+	if got := tree(t, map[string]string{"internal/foo/a.go": link}); len(got) != 0 {
+		t.Errorf("allow-listed: %v", got)
+	}
+}
