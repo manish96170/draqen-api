@@ -26,8 +26,9 @@ func TestCursorTamperAndForeignRejected(t *testing.T) {
 		}
 		raw, _ := base64.RawURLEncoding.DecodeString(pg.EndCursor)
 		mod := append([]byte(nil), raw...)
-		mod[6] ^= 1
-		forged := append([]byte(`{"s":"2000-01-01T00:00:00Z","i":"`+uuid.New().String()+`"}`), raw[len(raw)-32:]...)
+		mod[20] ^= 1
+		forged := append(append([]byte(nil), raw[:9]...), []byte(`{"s":"2000-01-01T00:00:00Z","i":"`+uuid.New().String()+`"}`)...)
+		forged = append(forged, raw[len(raw)-32:]...)
 		cases := map[string]cycles.ListQuery{
 			"modified":    {TeamID: r.team, After: base64.RawURLEncoding.EncodeToString(mod)},
 			"re-encoded":  {TeamID: r.team, After: base64.RawURLEncoding.EncodeToString(forged)},
@@ -42,6 +43,12 @@ func TestCursorTamperAndForeignRejected(t *testing.T) {
 		}
 		if _, err := r.store.List(ctx, q, id("otherws"), cycles.ListQuery{TeamID: r.team, After: pg.EndCursor}); !errors.Is(err, cycles.ErrBadCursor) {
 			t.Errorf("other workspace: %v", err)
+		}
+		if _, err := (cycles.PgStore{Ring: ringOf(t, testKey2, testKey)}).List(ctx, q, r.ws, cycles.ListQuery{TeamID: r.team, After: pg.EndCursor}); err != nil {
+			t.Errorf("after rotation (old key kept): %v", err)
+		}
+		if _, err := (cycles.PgStore{Ring: ringOf(t, testKey2)}).List(ctx, q, r.ws, cycles.ListQuery{TeamID: r.team, After: pg.EndCursor}); !errors.Is(err, cycles.ErrBadCursor) {
+			t.Errorf("old key removed: %v", err)
 		}
 		if _, err := (cycles.PgStore{}).List(ctx, q, r.ws, cycles.ListQuery{TeamID: r.team}); !errors.Is(err, cycles.ErrNoCursorKey) {
 			t.Errorf("no key: %v", err)

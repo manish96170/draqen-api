@@ -1,24 +1,27 @@
 package releases
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"strings"
 
 	"github.com/google/uuid"
 )
 
-// MinCursorKey is the shortest accepted cursor signing key in bytes.
-const MinCursorKey = 32
+// Sealer signs and opens list cursors (*cursorkey.Ring). The token carries the id of the key that signed it, so the server key can rotate.
+type Sealer interface {
+	Seal(purpose string, bind, payload []byte) (string, error)
+	Open(purpose string, bind []byte, token string) ([]byte, error)
+}
 
-// cursor is the keyset position: the last row's (sort_key, id). It is sealed (payload, then HMAC-SHA256 over the binding and the payload) and
-// bound to the workspace, the list and the query it was issued for, so a client can neither edit it nor replay it elsewhere. No expiry.
+// cursor is the keyset position: the last row's (sort_key, id). It is sealed by the ring (one purpose per list) and bound to the workspace, the
+// list and the query it was issued for, so a client can neither edit it nor replay it elsewhere. No expiry.
 type cursor struct {
 	K string    `json:"k"`
 	I uuid.UUID `json:"i"`
 }
+
+// purpose is the ring purpose of a list: a cursor of one list never opens on the other.
+func purpose(list string) string { return "releases." + list }
 
 // binding names everything a token is valid for; parts are joined with a separator that cannot occur in ids or enums, free text is length-prefixed.
 func binding(ws uuid.UUID, list string, parts ...string) []byte {
@@ -31,29 +34,17 @@ func binding(ws uuid.UUID, list string, parts ...string) []byte {
 	return []byte(b.String())
 }
 
-func mac(key, payload, bind []byte) []byte {
-	h := hmac.New(sha256.New, key)
-	h.Write(bind)
-	h.Write([]byte{0})
-	h.Write(payload)
-	return h.Sum(nil)
-}
-
-func encodeCursor(key []byte, sortKey string, id uuid.UUID, bind []byte) string {
+func encodeCursor(s Sealer, list, sortKey string, id uuid.UUID, bind []byte) (string, error) {
 	p, _ := json.Marshal(cursor{K: sortKey, I: id})
-	return base64.RawURLEncoding.EncodeToString(append(p, mac(key, p, bind)...))
+	return s.Seal(purpose(list), bind, p)
 }
 
-func decodeCursor(key []byte, s string, bind []byte) (*cursor, error) {
-	if s == "" {
+func decodeCursor(s Sealer, list, tok string, bind []byte) (*cursor, error) {
+	if tok == "" {
 		return nil, nil
 	}
-	b, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil || len(b) <= sha256.Size {
-		return nil, ErrBadCursor
-	}
-	p, sum := b[:len(b)-sha256.Size], b[len(b)-sha256.Size:]
-	if !hmac.Equal(sum, mac(key, p, bind)) {
+	p, err := s.Open(purpose(list), bind, tok)
+	if err != nil {
 		return nil, ErrBadCursor
 	}
 	var c cursor

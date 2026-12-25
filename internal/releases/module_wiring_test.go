@@ -1,7 +1,6 @@
 package releases_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -15,23 +14,12 @@ import (
 	"github.com/manish96170/draqen-api/internal/releases"
 )
 
-// Boot wiring: the key of the module is the one derived from the server key of the deployment for purpose "releases", an explicit key wins.
-func TestRegisterFeedsTheDerivedCursorKey(t *testing.T) {
-	ring := testRing(t)
-	want, err := ring.DeriveKey("releases")
-	if err != nil {
-		t.Fatal(err)
-	}
-	w := wire(t, releases.Module{}, ring)
+// Boot wiring: Register hands the shared ring of the deployment (App.Cursors) to the store.
+func TestRegisterFeedsTheSharedRing(t *testing.T) {
+	w := wire(t, releases.Module{}, testRing(t))
 	w.seed(t, "v1")
-	if r := w.Do(t, w.me, "GET", "/v1/versions", nil); r.Status != http.StatusOK || !bytes.Equal(*w.seen, want) || len(want) < releases.MinCursorKey {
-		t.Fatalf("derived key: status %d, key matches %v", r.Status, bytes.Equal(*w.seen, want))
-	}
-	explicit := bytes.Repeat([]byte{9}, 32)
-	w = wire(t, releases.Module{CursorKey: explicit}, ring)
-	w.seed(t, "v1")
-	if r := w.Do(t, w.me, "GET", "/v1/versions", nil); r.Status != http.StatusOK || !bytes.Equal(*w.seen, explicit) {
-		t.Fatalf("explicit key: %d", r.Status)
+	if r := w.Do(t, w.me, "GET", "/v1/versions", nil); r.Status != http.StatusOK || !*w.seen {
+		t.Fatalf("ring: status %d, seen %v", r.Status, *w.seen)
 	}
 }
 
@@ -39,7 +27,7 @@ func TestRegisterFeedsTheDerivedCursorKey(t *testing.T) {
 func TestRegisterWithoutServerKeyAnswers503(t *testing.T) {
 	w := wire(t, releases.Module{}, nil)
 	w.seed(t, "v1")
-	if len(*w.seen) != 0 {
+	if *w.seen {
 		t.Fatal("key set without a server key")
 	}
 	r := w.Do(t, w.me, "GET", "/v1/versions", nil)
@@ -95,7 +83,7 @@ func TestListRouteEndToEndWithSealedCursor(t *testing.T) {
 // The real store fails closed on its own: no key, a short key, either list.
 func TestPgStoreListsNeedAKey(t *testing.T) {
 	ctx := reqctx.WithActor(context.Background(), reqctx.Actor{WorkspaceID: uuid.New()})
-	for _, st := range []releases.PgStore{{}, {CursorKey: []byte("short")}} {
+	for _, st := range []releases.PgStore{{}} {
 		if _, err := st.List(ctx, nil, uuid.New(), releases.ListQuery{}); !errors.Is(err, releases.ErrNoCursorKey) {
 			t.Errorf("List: %v", err)
 		}
