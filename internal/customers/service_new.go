@@ -32,6 +32,12 @@ type Options struct {
 	Demand DemandPublisher
 	// Enqueue queues a job in the writer's transaction; nil is jobs.EnqueueKind.
 	Enqueue EnqueueFunc
+	// Settings, Compiler, CustomFields and Scopes are the visibility ports (F14-U-13); nil Settings means the recommended limits and no workspace mode,
+	// nil Compiler refuses every filter, nil CustomFields allows no custom field in a filter, nil Scopes caches nothing.
+	Settings     SettingsPort
+	Compiler     FilterCompiler
+	CustomFields CustomFieldLookup
+	Scopes       ScopeCache
 }
 
 // Service is the customer service. A writer runs in one transaction: names lock, row lock, writes and events commit together.
@@ -49,6 +55,8 @@ type Service struct {
 	scanned func(n int)
 	// txRetry is the retry budget of a writer's transaction (a test seam: -1 disables the deadlock retry so a victim surfaces; 0 is the platform default).
 	txRetry int
+	// previews limits settings previews per member (visibility_preview.go).
+	previews previewLimiter
 }
 
 // New builds the service; newID makes ids (ids.New in production, a counter in tests).
