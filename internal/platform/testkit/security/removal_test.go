@@ -100,7 +100,10 @@ func inertSystemPolicy(name, polName string) func(context.Context, env, []table)
 }
 
 const definerPinSQL = `SELECT p.proowner::regrole::text || '|' || coalesce((SELECT string_agg(DISTINCT x.grantee::regrole::text, ',' ORDER BY x.grantee::regrole::text)
- FROM aclexplode(p.proacl) x), 'NO ACL') || '|' || coalesce(array_to_string(p.proconfig, ';'), 'NO CONFIG') FROM pg_proc p WHERE p.oid = $1::regprocedure`
+ FROM aclexplode(p.proacl) x), 'NO ACL') || '|' || coalesce(array_to_string(p.proconfig, ';'), 'NO CONFIG') FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+ WHERE n.nspname || '.' || p.proname || '(' || replace(oidvectortypes(p.proargtypes), ', ', ',') || ')' = $1`
+
+// definerPinSQL resolves the function through the catalog, not through ::regprocedure: that cast needs USAGE on the schema, which the suite's role (draqen_app) does not hold on schema billing.
 
 // pinnedDefiner: the function still exists with the owner, the exact EXECUTE set and the search_path of the inventory of tests/roles.
 func pinnedDefiner(sig string) func(context.Context, env, []table) error {
