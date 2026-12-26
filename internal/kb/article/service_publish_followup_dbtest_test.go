@@ -142,3 +142,21 @@ func TestPublishWaitsForTheChainAndLanguageLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSlugAndCategoryChangeOfAPublicArticleBumpTheSite(t *testing.T) {
+	ws := uid("fu-site2")
+	r := newRig(t, ws)
+	r.owner(t, ws, `INSERT INTO kb_sites (id, workspace_id, public_slug, is_public_enabled) VALUES (gen_random_uuid(), ':WS:', 'site-fu2', true)`)
+	c := r.cat(t, ws, "Pub", kb.AudiencePublic, nil)
+	c2 := r.cat(t, ws, "Pub2", kb.AudiencePublic, nil)
+	p := r.pub(t, ws, r.ready(t, ws, "S1", kb.AudiencePublic, &c))
+	v := func() int { return r.count(t, ws, `SELECT content_version FROM kb_sites`) }
+	before := v()
+	u, err := r.svc.Update(r.ctx, internal(ws), article.UpdateInput{ID: p.ID, ExpectedVersion: p.Version, Slug: ptr("renamed")})
+	if err != nil || v() != before+1 {
+		t.Fatalf("slug change: %v %d -> %d", err, before, v())
+	}
+	if _, err = r.svc.Update(r.ctx, internal(ws), article.UpdateInput{ID: p.ID, ExpectedVersion: u.Version, Category: article.Some(&c2.ID)}); err != nil || v() != before+2 {
+		t.Fatalf("category change: %v %d", err, v())
+	}
+}

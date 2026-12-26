@@ -50,7 +50,7 @@ func (s *Service) SubmitReview(ctx context.Context, actor reqctx.Actor, in Submi
 
 func (s *Service) submit(ctx context.Context, tx db.Tx, ws uuid.UUID, a Article, in SubmitReviewInput) (Article, error) {
 	if in.ReviewerID != nil {
-		ok, err := s.reviewers.IsReviewer(ctx, ws, *in.ReviewerID)
+		ok, err := s.reviewers.IsReviewer(ctx, tx, ws, *in.ReviewerID)
 		if err != nil {
 			return a, err
 		}

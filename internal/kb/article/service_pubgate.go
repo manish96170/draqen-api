@@ -28,7 +28,7 @@ func (s *Service) checkPublish(ctx context.Context, tx db.Tx, ws uuid.UUID, a Ar
 		return nil, CategoryUnavailable()
 	}
 	if a.Audience == "public" {
-		if err = s.entitled(ctx, ws, FeatureKBPublic); err != nil {
+		if err = s.entitled(ctx, tx, ws, FeatureKBPublic); err != nil {
 			return nil, err
 		}
 	}

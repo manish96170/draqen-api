@@ -49,9 +49,9 @@ type Settings interface {
 	ScheduleWindow(ctx context.Context, q db.Querier, ws uuid.UUID) (min, max time.Duration, err error)
 }
 
-// Entitlements is the plan check of lane A: has the workspace the feature (kb_public for a public publish, RULE-5 and RULE-42).
+// Entitlements is the plan check of lane A, read on the querier of the writer's transaction: has the workspace the feature (kb_public for a public publish, RULE-5 and RULE-42).
 type Entitlements interface {
-	Has(ctx context.Context, ws uuid.UUID, feature string) (bool, error)
+	Has(ctx context.Context, q db.Querier, ws uuid.UUID, feature string) (bool, error)
 }
 
 // URLBuilder makes the reader URL of a published article (the public base and the site belong to lane A).
@@ -59,9 +59,9 @@ type URLBuilder interface {
 	ArticleURL(ctx context.Context, ws uuid.UUID, a Article) (string, error)
 }
 
-// Reviewers answers whether a member may review: it exists in the workspace and holds kb.review (RULE-9). Called inside the writer's transaction.
+// Reviewers answers whether a member may review: it exists in the workspace and holds kb.review (RULE-9). Reads on the querier of the writer's transaction.
 type Reviewers interface {
-	IsReviewer(ctx context.Context, ws, user uuid.UUID) (bool, error)
+	IsReviewer(ctx context.Context, q db.Querier, ws, user uuid.UUID) (bool, error)
 }
 
 // PublishDeps are the collaborators of the publish writers. All four are required: New fails with ErrBadDeps when one is nil, so a production
@@ -97,7 +97,7 @@ func (s *Service) WithPublishDeps(d PublishDeps) *Service {
 // StaticReviewers is the Reviewers fake: every member is a reviewer except the listed ones.
 type StaticReviewers struct{ Not []uuid.UUID }
 
-func (f StaticReviewers) IsReviewer(_ context.Context, _, user uuid.UUID) (bool, error) {
+func (f StaticReviewers) IsReviewer(_ context.Context, _ db.Querier, _, user uuid.UUID) (bool, error) {
 	for _, n := range f.Not {
 		if n == user {
 			return false, nil
@@ -138,7 +138,7 @@ func (f StaticSettings) ScheduleWindow(context.Context, db.Querier, uuid.UUID) (
 // AllowAll is the Entitlements fake of a workspace on a plan that has everything; Deny lists the features it lacks.
 type AllowAll struct{ Deny []string }
 
-func (f AllowAll) Has(_ context.Context, _ uuid.UUID, feature string) (bool, error) {
+func (f AllowAll) Has(_ context.Context, _ db.Querier, _ uuid.UUID, feature string) (bool, error) {
 	for _, d := range f.Deny {
 		if d == feature {
 			return false, nil

@@ -46,8 +46,9 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old A
 		return out, err
 	}
 	evs := updateEvents(old, out, changed, before, after)
-	if old.Status == kb.StatusPublished && old.Audience == kb.AudiencePublic && (out.Audience != kb.AudiencePublic || hasType(evs, evUnpublished)) {
-		if err = s.store.BumpSite(ctx, tx, old.WorkspaceID); err != nil { // the public site lost the article: kb_sites last
+	// RULE-6 and the update pseudo-code of F13 8.2: a published article that is or was public and changes audience, category or slug changes the site.
+	if old.Status == kb.StatusPublished && (old.Audience == kb.AudiencePublic || out.Audience == kb.AudiencePublic) && hasAny(changed, "audience", "category_id", "slug") {
+		if err = s.store.BumpSite(ctx, tx, old.WorkspaceID); err != nil { // kb_sites is the last lock, after the article row
 			return out, err
 		}
 	}

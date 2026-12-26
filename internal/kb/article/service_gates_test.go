@@ -142,8 +142,8 @@ func TestStaticSettingsDefaults(t *testing.T) {
 
 func TestAllowAllDeniesTheListedFeatures(t *testing.T) {
 	f := AllowAll{Deny: []string{"kb_public"}}
-	a, _ := f.Has(context.Background(), uuid.Nil, "kb")
-	b, _ := f.Has(context.Background(), uuid.Nil, "kb_public")
+	a, _ := f.Has(context.Background(), nil, uuid.Nil, "kb")
+	b, _ := f.Has(context.Background(), nil, uuid.Nil, "kb_public")
 	if !a || b {
 		t.Fatalf("%v %v", a, b)
 	}

@@ -34,6 +34,7 @@ type action struct {
 	run     func(ctx context.Context, tx db.Tx, ws uuid.UUID, a Article, now time.Time) (Article, error)
 }
 
+// act runs one locked writer. On an error the returned Article is not meaningful and must be ignored by the caller (it may hold the locked row).
 func (s *Service) act(ctx context.Context, actor reqctx.Actor, ac action) (out Article, err error) {
 	if err = ctx.Err(); err != nil {
 		return out, err
@@ -61,7 +62,7 @@ func (s *Service) actLocked(ctx context.Context, tx db.Tx, actor reqctx.Actor, w
 		return a, err
 	}
 	if !ac.keep {
-		if err = s.entitled(ctx, ws, FeatureKB); err != nil {
+		if err = s.entitled(ctx, tx, ws, FeatureKB); err != nil {
 			return a, err
 		}
 	}
@@ -104,8 +105,8 @@ func (s *Service) respond(ctx context.Context, tx db.Tx, actor reqctx.Actor, a A
 }
 
 // entitled is the plan check: a missing feature is 402 entitlement_required with the feature name (RULE-42).
-func (s *Service) entitled(ctx context.Context, ws uuid.UUID, feature string) error {
-	ok, err := s.ents.Has(ctx, ws, feature)
+func (s *Service) entitled(ctx context.Context, q db.Querier, ws uuid.UUID, feature string) error {
+	ok, err := s.ents.Has(ctx, q, ws, feature)
 	if err != nil {
 		return err
 	}
