@@ -12,12 +12,3 @@ func hasAny(have []string, want ...string) bool {
 	}
 	return false
 }
-
-func hasType(evs []pending, typ string) bool {
-	for _, e := range evs {
-		if e.typ == typ {
-			return true
-		}
-	}
-	return false
-}
