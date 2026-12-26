@@ -98,13 +98,23 @@ func TestCustomerRegistryIsPruned(t *testing.T) {
 }
 
 func TestRouteDeclared(t *testing.T) {
+	want := map[string]struct{ method, pattern string }{
+		"getFilterRegistry": {"GET", "/v1/filters/registry"}, "parseQuery": {"POST", "/v1/filters/parse"}, "validateFilter": {"POST", "/v1/filters/validate"}}
+	seen := 0
 	for _, r := range gen.Routes {
-		if r.OperationID == "getFilterRegistry" || r.OperationID == "parseQuery" || r.OperationID == "validateFilter" {
-			if r.Pattern != "/v1/filters/registry" || r.Method != "GET" || len(r.Permissions) != 1 || r.Permissions[0] != "authenticated" || r.Entitlement != "core" {
-				t.Fatalf("%+v", r)
-			}
-			return
+		w, ok := want[r.OperationID]
+		if !ok {
+			continue
+		}
+		seen++
+		if r.Pattern != w.pattern || r.Method != w.method || len(r.Permissions) != 1 || r.Permissions[0] != "authenticated" || r.Entitlement != "core" || r.Idempotent {
+			t.Fatalf("%+v", r)
+		}
+		if r.OperationID != "getFilterRegistry" && (r.Cost.Base != 2 || r.BodyLimit != 128<<10) {
+			t.Errorf("%s: cost %v body limit %d", r.OperationID, r.Cost, r.BodyLimit)
 		}
 	}
-	t.Fatal("route missing")
+	if seen != len(want) {
+		t.Fatalf("routes declared: %d of %d", seen, len(want))
+	}
 }
