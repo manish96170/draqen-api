@@ -105,6 +105,10 @@ func catalogue(typ string) (events.CatEvent, bool) {
 		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "V", Ordering: "E"}, true
 	case "kb_article.updated", "kb_article.deleted", "kb_article.unpublished", "kb_article.published", "kb_category.created", "kb_category.updated", "kb_category.deleted":
 		return events.CatEvent{Type: typ, Visibility: "customer", Idempotency: "V", Ordering: "E"}, true
+	case "kb_article.publish_failed":
+		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "N", Ordering: "E", Topics: []string{"events-notifications"}}, true
+	case "kb_article.review_due":
+		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "T", Ordering: "E", Topics: []string{"events-notifications"}}, true
 	case "kb_article.status_changed", "kb_article.publish_scheduled":
 		return events.CatEvent{Type: typ, Visibility: "internal", Idempotency: "V", Ordering: "E"}, true
 	}
