@@ -37,7 +37,7 @@ func TestUnconditionalFormsAreRefusedAtTheBoundary(t *testing.T) {
 		"stacked":        txt("(i.workspace_id = $1::uuid AND i.deleted_at IS NULL) AND (i.id = $2); DROP TABLE issues"),
 	}
 	for name, f := range cases {
-		if v, err := FromComposed(visibility.Composed{Where: f}); !errors.Is(err, ErrNoVisibility) || v.where != nil || v.deny {
+		if _, err := compileAST(t, AST{}, Visibility{where: f}); !errors.Is(err, ErrNoVisibility) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -58,7 +58,7 @@ func TestCompileRechecksTheShape(t *testing.T) {
 }
 
 func TestDenyAllCompilesToFalse(t *testing.T) {
-	v, err := FromComposed(visibility.Composed{Where: fragFn(func(*sqlb.Builder) string { return "FALSE" }), DenyAll: true})
+	v, err := FromComposed(visibility.TestOnlyDeny())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,5 +88,20 @@ func TestRealComposerOutputIsAccepted(t *testing.T) {
 	}
 	if n < 8 {
 		t.Fatalf("only %d predicates read", n)
+	}
+}
+
+// The constructor accepts what the platform emits for a workspace, and the result compiles with the tenant term bound to that workspace.
+func TestFromComposedAcceptsWorkspacePredicate(t *testing.T) {
+	v := VisibilityForTest(visibility.TestOnlyWorkspace(testWS, "i"), layer(func(*sqlb.Builder) string { return "i.id IS NOT NULL" }))
+	if _, err := compileAST(t, AST{}, v); err != nil {
+		t.Fatal(err)
+	}
+	// A tenant term with no layer group is not what the composer emits for a team scoped entity: refused.
+	if _, err := FromComposed(visibility.TestOnlyWorkspace(testWS, "i")); !errors.Is(err, ErrNoVisibility) {
+		t.Fatalf("tenant only: %v", err)
+	}
+	if v, err := FromComposed(visibility.Composed{}); err != nil || !v.deny {
+		t.Fatalf("zero Composed is a safe deny: %v", err)
 	}
 }

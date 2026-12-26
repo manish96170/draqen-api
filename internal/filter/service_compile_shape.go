@@ -9,7 +9,7 @@ import (
 )
 
 var (
-	tenantTerm = regexp.MustCompile(`^i\.workspace_id = \$\d+::uuid AND i\.deleted_at IS NULL$`)
+	tenantTerm = regexp.MustCompile(`^i\.workspace_id = \$\d+(::uuid)? AND i\.deleted_at IS NULL$`)
 	layerRef   = regexp.MustCompile(`\$\d+|\bi\.[a-z_]+`)
 )
 

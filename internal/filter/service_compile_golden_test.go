@@ -47,7 +47,7 @@ func composerFor(t *testing.T, kind string, teams []string, pin uuid.UUID) Visib
 			"::uuid AND s.user_id = " + b.Arg(testViewer) + "::uuid AND s.revoked_at IS NULL)"
 	}
 	if kind == "teams" && pin != uuid.Nil && !slices.Contains(teams, pin.String()) {
-		v, err := FromComposed(visibility.Composed{DenyAll: true, Where: layer(func(*sqlb.Builder) string { return "FALSE" })})
+		v, err := FromComposed(visibility.TestOnlyDeny())
 		if err != nil {
 			t.Fatal(err)
 		}

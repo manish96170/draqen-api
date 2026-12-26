@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/sqlb"
-	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
 
 var (
@@ -36,19 +35,11 @@ func layer(f func(b *sqlb.Builder) string) sqlb.Fragment { return fragFn(f) }
 
 func mustVis(t testing.TB, f sqlb.Fragment) Visibility {
 	t.Helper()
-	v, err := FromComposed(visibility.Composed{Where: f})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return v
+	return Visibility{where: f} // Compile re-checks the shape; the real constructor only takes an opaque visibility.Composed
 }
 
 func visTeams(ids ...string) Visibility {
-	v, err := FromComposed(visibility.Composed{Where: sqlb.And(tenantFrag(testWS.String()), layer(func(b *sqlb.Builder) string { return "i.team_id = ANY(" + b.Arg(ids) + "::uuid[])" }))})
-	if err != nil {
-		panic(err)
-	}
-	return v
+	return Visibility{where: sqlb.And(tenantFrag(testWS.String()), layer(func(b *sqlb.Builder) string { return "i.team_id = ANY(" + b.Arg(ids) + "::uuid[])" }))}
 }
 
 func testCC() CompileCtx {

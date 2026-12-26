@@ -47,11 +47,7 @@ func (f frag) Write(b *sqlb.Builder) string { return f(b) }
 
 // allRows is the predicate of a viewer who sees every unrestricted issue, shaped as the composer builds it (sqlb.And of tenant and layer).
 func allRows(t *testing.T, ws uuid.UUID) filter.Visibility {
-	v, err := filter.FromComposed(visibility.Composed{Where: sqlb.And(
-		frag(func(b *sqlb.Builder) string {
-			return "i.workspace_id = " + b.Arg(ws.String()) + "::uuid AND i.deleted_at IS NULL"
-		}),
-		frag(func(*sqlb.Builder) string { return "i.security_level_id IS NULL" }))})
+	v, err := filter.VisibilityForTest(visibility.TestOnlyWorkspace(ws, "i"), frag(func(*sqlb.Builder) string { return "i.security_level_id IS NULL" })), error(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

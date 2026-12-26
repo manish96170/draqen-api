@@ -27,20 +27,18 @@ type Visibility struct {
 // FromComposed wraps a composer result. DenyAll becomes a FALSE predicate. Anything else must pass checkShape, otherwise the error is
 // ErrNoVisibility (fail closed).
 func FromComposed(c visibility.Composed) (Visibility, error) {
-	if c.DenyAll {
+	if c.DenyAll() {
 		return Visibility{deny: true}, nil
 	}
-	if nilFragment(c.Where) {
-		return Visibility{}, ErrNoVisibility
-	}
-	sql, args := sqlb.Bind(c.Where, 1)
+	pred := c.Predicate()
+	sql, args := sqlb.Bind(pred, 1)
 	if strings.TrimSpace(sql) == "FALSE" { // the composer's answer for a pinned team outside the visible set
 		return Visibility{deny: true}, nil
 	}
 	if err := checkShape(sql, args, uuid.Nil); err != nil {
 		return Visibility{}, err
 	}
-	return Visibility{where: c.Where}, nil
+	return Visibility{where: pred}, nil
 }
 
 func nilFragment(f sqlb.Fragment) bool {
