@@ -10,6 +10,7 @@ issue_drafts	all	-	user_id	yes
 issue_labels	all	-	created_by_id	no
 issue_merges	all	-	merged_by_id	no
 issue_relations	all	-	created_by_id	no
+issue_support	workspace_id,issue_id,sla_state	-	-	no
 issue_stats	all	all	child_count,child_done_count,comment_count,external_comment_count,attachment_count,customer_attachment_count,time_spent_s,updated_at	no
 issue_subscribers	all	-	user_id,state	yes
 issue_templates	all	-	owner_id	no

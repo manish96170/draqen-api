@@ -48,6 +48,7 @@ var definerTable = []struct{ sig, owner, grantees, path, rule string }{
 	{"billing.seat_snapshot_put(uuid,date,integer,integer,integer,integer,integer,bigint,bigint,text,jsonb,boolean)", "draqen_definer", "draqen_definer,draqen_worker", "pg_catalog, pg_temp", "upserts the seat snapshot of one day of the context workspace; keeps the greater peak unless the policy changed; other workspace or no context: 42501"},
 	{"billing.seat_snapshots_between(uuid,date,date)", "draqen_definer", "draqen_definer,draqen_worker", "pg_catalog, pg_temp", "reads the snapshots of the context workspace in a day range; other workspace or no context: 42501"},
 	{"billing.seat_trueup_settle(uuid,text,text,text)", "draqen_definer", "draqen_definer,draqen_worker", "pg_catalog, pg_temp", "moves ONE pending true-up row of the context workspace to applied or skipped, once; other workspace or no context: 42501"},
+	{"customers.issue_counts(uuid,uuid[])", "draqen_definer", "draqen_definer,draqen_worker", "pg_catalog, pg_temp", "open and breached open issue counts per customer of the context workspace, security-level issues included, read only; other workspace or no context: 42501"},
 }
 
 func TestDefinerInventoryIsComplete(t *testing.T) {

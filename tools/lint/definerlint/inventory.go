@@ -64,6 +64,7 @@ func builtInventory() []entry {
 		{Name: "billing.seat_snapshot_put", Shipped: true, Sig: "billing.seat_snapshot_put(uuid,date,integer,integer,integer,integer,integer,bigint,bigint,text,jsonb,boolean)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
 		{Name: "billing.seat_snapshots_between", Shipped: true, Sig: "billing.seat_snapshots_between(uuid,date,date)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
 		{Name: "billing.seat_trueup_settle", Shipped: true, Sig: "billing.seat_trueup_settle(uuid,text,text,text)", WSArg: "F25-U05-pg (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
+		{Name: "customers.issue_counts", Shipped: true, Sig: "customers.issue_counts(uuid,uuid[])", WSArg: "QD-14 (B96): the workspace argument must equal the context workspace (42501 otherwise)", Grantees: g(worker)},
 	}
 }
 
