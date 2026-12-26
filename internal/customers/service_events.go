@@ -10,7 +10,7 @@ import (
 // F14 jobs are registered by their own units U-10 to U-14 with their handlers; the platform job_kinds seed must first gain customer.counters_reconcile and
 // align the queue names (lane A). This unit registers none: jobs.Reg.Register needs a handler and a stub would hide the gap.
 //
-// issue.visibility_changed: pending the owner's answer on customer id lists and the cause enum (F14 5.1 vs the issue catalogue); no constructor yet.
+// issue.visibility_changed: EventIssueVisibilityChanged (service_events_visibility_issue.go), emitted by the recompute job only.
 
 // Catalogue names (events.md 3.13).
 const (

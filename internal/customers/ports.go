@@ -33,6 +33,8 @@ type Store interface {
 	FXStore
 	ReportStore
 	DomainStore
+	RequestStore
+	VisibilityStore
 	DefaultTier(ctx context.Context, q db.Querier, ws uuid.UUID) (*uuid.UUID, error)
 	TierUsable(ctx context.Context, q db.Querier, ws, tier uuid.UUID) (bool, error)
 	OwnerInternal(ctx context.Context, q db.Querier, ws, user uuid.UUID) (bool, error)

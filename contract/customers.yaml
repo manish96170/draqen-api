@@ -251,6 +251,7 @@ paths:
       operationId: updateCustomerSettings
       tags: ["customers"]
       summary: "Visibility mode, filter, hide label, assignee display for one customer (null = inherit)"
+      description: "422 codes: invalid_filter (schema, whitelist, 20 conditions, depth 4, size cap), filter_too_expensive (planner estimate above 1,000,000 rows), label_not_found, team_scope_not_supported."
       x-permissions: ["customer.visibility.manage"]
       x-entitlement: "customers"
       x-audit: "security"
@@ -867,7 +868,7 @@ paths:
       operationId: putFxRates
       tags: ["customers"]
       x-permissions: ["customer.tier.manage"]
-      description: "Needs customer.tier.manage only. The table in the response body and in the current of a 409 is returned only to a caller who also holds customer.read (as getFxRates); without it exactly these fields are withheld: rates (empty object), as_of (absent) and missing_currencies (empty array); base, fx_version, stale and expected_version are still returned."
+      description: "Needs customer.tier.manage only. The table in the response body and in the current of a 409 is returned only to a caller who also holds customer.read (as getFxRates); without it exactly these fields are withheld: rates (empty object), as_of (absent) and missing_currencies (absent); base, fx_version, stale and expected_version are still returned."
       x-entitlement: "customers"
       x-audit: "log"
       x-cost: {base: 1}
@@ -998,7 +999,7 @@ paths:
       parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
       requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestCreate"}}}}
       responses:
-        "201": {description: "created", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestEnvelope"}}}}
+        "201": {description: "created; the full request only for callers who may read it (customer_request.read), else the minimal result", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestWriteEnvelope"}}}}
         "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
         "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
         "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
@@ -1031,7 +1032,7 @@ paths:
       parameters: [{"$ref": "common.yaml#/components/parameters/IdempotencyKey"}]
       requestBody: {required: true, content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestPatch"}}}}
       responses:
-        "200": {description: "ok", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestEnvelope"}}}}
+        "200": {description: "ok; the full request only for callers who may read it (customer_request.read), else the minimal result", content: {"application/json": {schema: {"$ref": "#/components/schemas/RequestWriteEnvelope"}}}}
         "401": {"$ref": "common.yaml#/components/responses/Unauthorized"}
         "402": {"$ref": "common.yaml#/components/responses/EntitlementRequired"}
         "403": {"$ref": "common.yaml#/components/responses/Forbidden"}
@@ -1725,6 +1726,28 @@ components:
       type: "object"
       required: ["success", "request"]
       properties: {success: {type: "boolean"}, request: {"$ref": "#/components/schemas/Request"}, last_sync_id: {type: "integer"}}
+    RequestWriteResult:
+      type: "object"
+      description: "Body of a successful request write. For a caller who may read the request (the getCustomerRequest decision) it is the full request. Otherwise it carries exactly id and version (createCustomerRequest also customer_id, which the creator named) and no other field: every other field is absent, never null."
+      required: ["id", "version"]
+      properties:
+        id: {type: "string", format: "uuid"}
+        version: {type: "integer"}
+        customer_id: {type: "string", format: "uuid"}
+        contact_id: {type: ["string", "null"], format: "uuid"}
+        source: {type: "string", enum: ["manual", "email", "call", "slack", "api", "portal", "import"]}
+        source_ref: {type: ["string", "null"]}
+        title: {type: ["string", "null"], maxLength: 200}
+        body: {"$ref": "issues.yaml#/components/schemas/RichText"}
+        state: {type: "string", enum: ["open", "addressed", "declined"]}
+        needs_priority: {type: ["integer", "null"], minimum: 0, maximum: 4}
+        linked_issues: {type: "array", items: {type: "object", properties: {id: {type: "string", format: "uuid"}, identifier: {type: "string"}, title: {type: "string"}, status_category: {type: "string"}}}}
+        created_by: {type: "object", additionalProperties: true}
+        created_at: {type: "string", format: "date-time"}
+    RequestWriteEnvelope:
+      type: "object"
+      required: ["success", "request"]
+      properties: {success: {type: "boolean"}, request: {"$ref": "#/components/schemas/RequestWriteResult"}, last_sync_id: {type: "integer"}}
     RequestPage:
       type: "object"
       required: ["nodes", "page_info"]
@@ -1754,7 +1777,8 @@ components:
         expected_version: {type: "integer"}
     LinkResult:
       type: "object"
-      required: ["success", "demand"]
+      description: "demand is present only for a caller whose customer_request.read plan is unrestricted (the counts aggregate every customer); otherwise only success."
+      required: ["success"]
       properties: {success: {type: "boolean"}, demand: {"$ref": "#/components/schemas/DemandCounters"}, last_sync_id: {type: "integer"}}
     DemandCounters:
       type: "object"
@@ -1869,7 +1893,7 @@ components:
           type: "array"
           readOnly: true
           items: {type: "string", maxLength: 255}
-          description: "customer currencies with no rate"
+          description: "customer currencies with no rate. Derived from customer rows, so present only for a caller with an unrestricted customer.read and an unrestricted customer.financial.read; absent otherwise (also in the PUT body and the current of a 409)"
           maxItems: 100
         expected_version: {type: "integer", description: "version of the stored table (0 before the first save); a stale value on PUT is a 409 with the current table"}
         confirm_rebase: {type: "boolean", default: false, writeOnly: true, description: "required (true) on PUT when base differs from the stored base: every ARR is rebased; else 422 rebase_confirmation_required"}

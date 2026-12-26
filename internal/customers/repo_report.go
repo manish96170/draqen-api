@@ -29,13 +29,13 @@ func (PgStore) Groups(ctx context.Context, q db.Querier, vis visibility.Composer
 	if err != nil {
 		return nil, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return nil, forbidden()
 	}
 	g := groupExpr[in.GroupBy]
 	spec := ListSpec{Query: ListQuery{IncludeArchived: in.IncludeArchived, Filter: in.Filter}}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		where := append([]string{comp.Where.Write(b)}, listFilters(b, spec)...)
+		where := append([]string{comp.Predicate().Write(b)}, listFilters(b, spec)...)
 		return "SELECT " + g[0] + ", min(" + g[1] + "), count(*) FROM customers c " + g[2] + " WHERE " + strings.Join(where, " AND ") +
 			" GROUP BY " + g[0] + " ORDER BY (" + g[0] + ") IS NULL, min(" + g[1] + "), " + g[0]
 	}), 1)
@@ -60,22 +60,28 @@ func (PgStore) Groups(ctx context.Context, q db.Querier, vis visibility.Composer
 	return out, rows.Err()
 }
 
-func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error) {
+func (PgStore) Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID, requests bool) (Summary, error) {
 	var s Summary
 	err := q.QueryRow(ctx, sqlSummary, ws, customer).Scan(&s.OpenIssueCount, &s.BreachedOpenCount, &s.AtRiskOpenCount, &s.WaitingOnCustomerCount, &s.Closed30d, &s.Opened30d)
 	if err != nil {
 		return s, err
 	}
 	var csat *string
-	err = q.QueryRow(ctx, sqlSummaryReq, ws, customer).Scan(&s.OpenRequests, &csat, &s.LastActivityAt, &s.HealthBand)
+	var open int
+	err = q.QueryRow(ctx, sqlSummaryReq, ws, customer).Scan(&open, &csat, &s.LastActivityAt, &s.HealthBand)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, NotFound()
 	}
 	if err != nil {
 		return s, err
 	}
-	if s.LinkedIssueCount, err = linkedIssues(ctx, q, vis, actor, ws, customer); err != nil {
-		return s, err
+	if requests {
+		s.OpenRequests = &open
+		linked, err := linkedIssues(ctx, q, vis, actor, ws, customer)
+		if err != nil {
+			return s, err
+		}
+		s.LinkedIssueCount = &linked
 	}
 	if csat != nil {
 		n := json.Number(*csat)
@@ -128,11 +134,11 @@ func linkedIssues(ctx context.Context, q db.Querier, vis visibility.Composer, ac
 		return 0, nil
 	case err != nil:
 		return 0, err
-	case comp.DenyAll:
+	case comp.DenyAll():
 		return 0, nil
 	}
 	stmt, args := sqlb.Bind(frag(func(b *sqlb.Builder) string {
-		return sqlLinkedHead + b.Arg(ws) + " AND l.customer_id = " + b.Arg(customer) + ") AND " + comp.Where.Write(b)
+		return sqlLinkedHead + b.Arg(ws) + " AND l.customer_id = " + b.Arg(customer) + ") AND " + comp.Predicate().Write(b)
 	}), 1)
 	var n int
 	return n, q.QueryRow(ctx, stmt, args...).Scan(&n)

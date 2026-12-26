@@ -59,13 +59,6 @@ type LayerProvider interface {
 	Fragment(ctx context.Context, q db.Querier, req Request, snap *authz.ActorSnapshot) (sqlb.Fragment, Meta, error)
 }
 
-type Composed struct {
-	Where       sqlb.Fragment // workspace_id = ws AND deleted_at IS NULL AND layers; callers add only their own filters
-	DenyAll     bool          // L3 plan is FALSE: the handler returns an empty page without querying
-	OverrideCol string        // boolean expression aliased via_override (L1b), "" when not applicable
-	HiddenCount func(b *sqlb.Builder) string
-}
-
 type Composer interface {
 	Compose(ctx context.Context, q db.Querier, req Request) (Composed, error)
 }

@@ -27,13 +27,13 @@ func TestWorkflowAndFieldsFragments(t *testing.T) {
 		seen[o.ID] = o.Module
 		count[o.Module]++
 	}
-	for id, module := range map[string]string{"patchWorkflowDraft": "workflow", "publishWorkflowDraft": "workflow", "restoreIssueType": "workflow", "listIssueTypes": "issues", "putTeamIssueTypes": "workflow"} {
+	for id, module := range map[string]string{"patchWorkflowDraft": "workflow-lifecycle", "publishWorkflowDraft": "workflow-lifecycle", "restoreIssueType": "workflow", "listIssueTypes": "issues", "putTeamIssueTypes": "workflow"} {
 		if seen[id] != module {
 			t.Errorf("%s: module %q, want %q", id, seen[id], module)
 		}
 	}
-	if count["workflow"] != 18 || count["fields"]+count["fields-defs"]+count["fields-matrix"] != 28 {
-		t.Errorf("operations workflow %d (want 18), fields %d (want 28)", count["workflow"], count["fields"]+count["fields-defs"]+count["fields-matrix"])
+	if count["workflow"] != 11 || count["fields"]+count["fields-defs"]+count["fields-matrix"] != 28 {
+		t.Errorf("operations workflow %d (want 11), fields %d (want 28)", count["workflow"], count["fields"]+count["fields-defs"]+count["fields-matrix"])
 	}
 	merged := string(out[FileOpenAPIYAML])
 	for _, f := range []string{"common.yaml#", "workflow.yaml#", "fields.yaml#", "issues.yaml#"} {

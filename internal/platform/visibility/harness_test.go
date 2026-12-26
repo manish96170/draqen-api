@@ -147,8 +147,8 @@ func authzOf(t testing.TB, w *world, clk clock.Clock) authz.Authorizer {
 
 func toSQL(t testing.TB, c Composed) (string, []any) {
 	t.Helper()
-	if c.Where == nil {
+	if c.pred.core == nil {
 		t.Fatal("nil Where")
 	}
-	return sqlb.Bind(c.Where, 1)
+	return sqlb.Bind(c.Predicate(), 1)
 }

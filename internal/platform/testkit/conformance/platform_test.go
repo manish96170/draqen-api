@@ -81,8 +81,8 @@ func TestEveryFragmentLoads(t *testing.T) {
 			if doc.Extensions["x-draqen-stability"] == "designed" {
 				return // designed: in the contract, no handler yet; the routes generator emits no route for it
 			}
-			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "rules.yaml" && base != "issue-views-display.yaml" && base != "views-search-registry.yaml" && base != "workflow-visibility.yaml" && base != "workflow-lifecycle.yaml" && base != "fields-defs.yaml" && base != "fields-matrix.yaml" && base != "planning-cycles.yaml" && base != "planning-versions.yaml" {
-				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; rules.yaml runs in internal/rules/http, issue-views-display.yaml in internal/issueviews, views-search-registry.yaml in internal/filter, workflow-visibility.yaml and workflow-lifecycle.yaml in internal/workflow/http, fields-defs.yaml and fields-matrix.yaml in internal/fields/http, planning-cycles.yaml in internal/cycles, planning-versions.yaml in internal/releases)", base, n)
+			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "rules.yaml" && base != "issue-views-display.yaml" && base != "views-search-registry.yaml" && base != "views-search-filters.yaml" && base != "workflow-visibility.yaml" && base != "workflow-lifecycle.yaml" && base != "fields-defs.yaml" && base != "fields-matrix.yaml" && base != "planning-cycles.yaml" && base != "planning-versions.yaml" {
+				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; rules.yaml runs in internal/rules/http, issue-views-display.yaml in internal/issueviews, views-search-registry.yaml and views-search-filters.yaml in internal/filter, workflow-visibility.yaml and workflow-lifecycle.yaml in internal/workflow/http, fields-defs.yaml and fields-matrix.yaml in internal/fields/http, planning-cycles.yaml in internal/cycles, planning-versions.yaml in internal/releases)", base, n)
 			}
 		})
 	}

@@ -1,0 +1,11 @@
+package forge
+
+import (
+	"github.com/manish96170/draqen-api/internal/platform/sqlb"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
+)
+
+var _ sqlb.Fragment
+var _ = visibility.Request{}
+
+var _ = visibility.Composed{DenyAll: false}

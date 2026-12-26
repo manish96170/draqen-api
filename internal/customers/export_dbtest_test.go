@@ -82,3 +82,34 @@ func ExplainCounter(t *testing.T, h db.DB, ws, customer uuid.UUID) (plan string)
 	}
 	return plan
 }
+
+// SetScanSeam installs the counter of raw request rows read by a list call.
+func (s *Service) SetScanSeam(f func(n int)) { s.scanned = f }
+
+// CanReadRequestForTest is the per-row read decision of the service (in a read transaction), the oracle of the list tests.
+func (s *Service) CanReadRequestForTest(ctx context.Context, a reqctx.Actor, customer uuid.UUID) (ok bool) {
+	_ = s.db.Read(reqctx.WithActor(ctx, a), func(ctx context.Context, tx db.Querier) (err error) {
+		ok, err = s.canReadRequest(ctx, a, customer)
+		return err
+	})
+	return ok
+}
+
+func (s *Service) PlanDebug(ctx context.Context, a reqctx.Actor) (out string) {
+	_ = s.db.Read(reqctx.WithActor(ctx, a), func(ctx context.Context, tx db.Querier) error {
+		p, err := s.authz.Plan(ctx, a, AtomRequestRead)
+		all, deny := p.Trivial()
+		out = fmt.Sprintf("%v all=%v deny=%v terms=%+v", err, all, deny, p.Terms())
+		return nil
+	})
+	return out
+}
+
+// CanFinancialForTest is the per-row financial decision of the service (in a read transaction).
+func (s *Service) CanFinancialForTest(ctx context.Context, a reqctx.Actor, customer uuid.UUID) (ok bool) {
+	_ = s.db.Read(reqctx.WithActor(ctx, a), func(ctx context.Context, tx db.Querier) (err error) {
+		ok, err = s.canFinancialRead(ctx, a, customer)
+		return err
+	})
+	return ok
+}

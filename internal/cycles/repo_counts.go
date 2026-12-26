@@ -40,10 +40,10 @@ func (PgStore) LiveCounts(ctx context.Context, q db.Querier, vis visibility.Comp
 	}
 	out := c.Counters
 	out.Scope, out.Started, out.Completed, out.Canceled, out.ScopeEstimate, out.CompletedEstimate = 0, 0, 0, 0, 0, 0
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return out, nil
 	}
-	sql, args := sqlb.Bind(countFrag{head: countHeadOf(c.CapacityUnit), where: comp.Where, cycle: c.ID}, 1)
+	sql, args := sqlb.Bind(countFrag{head: countHeadOf(c.CapacityUnit), where: comp.Predicate(), cycle: c.ID}, 1)
 	n := &out
 	err = q.QueryRow(ctx, sql, args...).Scan(&n.Scope, &n.Started, &n.Completed, &n.Canceled, &n.ScopeEstimate, &n.CompletedEstimate)
 	return out, err

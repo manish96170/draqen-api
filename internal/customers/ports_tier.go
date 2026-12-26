@@ -96,7 +96,8 @@ type DomainStore interface {
 // ReportStore is groups, summary and the activity feed.
 type ReportStore interface {
 	Groups(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, in GroupQuery) ([]Group, error)
-	Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID) (Summary, error)
+	// Summary: requests says the actor holds customer_request.read on this customer; without it open_requests and linked_issue_count are not computed (nil).
+	Summary(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, ws, customer uuid.UUID, requests bool) (Summary, error)
 	// ActivityPos reads the created_at of an event of the customer (CursorStale when it is gone).
 	ActivityPos(ctx context.Context, q db.Querier, ws, customer, id uuid.UUID) (ActivityPos, error)
 	ActivityPage(ctx context.Context, q db.Querier, ws, customer uuid.UUID, after *ActivityPos, limit int) ([]ActivityRow, error)

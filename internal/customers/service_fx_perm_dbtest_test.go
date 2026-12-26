@@ -11,7 +11,7 @@ import (
 )
 
 // P2-2: contract putFxRates is customer.tier.manage only (customers.yaml x-permissions). The tier manager without customer.read saves the table, but the
-// body of the response and the current of a stale 409 are the GET projection of HIS read decision: no rates, no as_of, no missing currencies.
+// body of the response and the current of a stale 409 are the GET projection of HIS read decision: no rates, no as_of, no missing_currencies key.
 func TestTierManagerWithoutReadSavesButSeesNoTable(t *testing.T) {
 	r, _ := fxRig(t, "fxtierm")
 	r.addARR(t, "Gbp", "GBP", 100)
@@ -20,7 +20,7 @@ func TestTierManagerWithoutReadSavesButSeesNoTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := keys(t, v)
-	if string(m["rates"]) != "{}" || string(m["missing_currencies"]) != "[]" || m["as_of"] != nil || v.FXVersion == "" || v.ExpectedVersion != 1 {
+	if string(m["rates"]) != "{}" || m["missing_currencies"] != nil || m["as_of"] != nil || v.FXVersion == "" || v.ExpectedVersion != 1 {
 		t.Fatalf("the body of a tier manager without read shows the table: %v", m)
 	}
 	if n := r.ownerInt(t, `SELECT count(*) FROM outbox WHERE workspace_id = $1 AND type = 'customer_fx_rates.updated'`, r.ws); n != 1 {

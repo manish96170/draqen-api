@@ -16,6 +16,7 @@ var (
 	ErrQuerierMismatch = errors.New("visibility: the querier is not the transaction of the context")
 	ErrSystemActor     = errors.New("visibility: system actors do not compose visibility")
 	ErrLayerMissing    = errors.New("visibility: required layer has no provider")
+	ErrNoTeamLayer     = errors.New("visibility: a non-owner actor needs the L1 team layer")
 	ErrLayerBroken     = errors.New("visibility: layer returned no fragment and did not declare itself trivial")
 	ErrNoTemp          = errors.New("visibility: large predicate needs a db.Tx for its temp-table join")
 	ErrNoShared        = errors.New("visibility: canonical provider called outside Compose")

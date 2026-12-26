@@ -13,7 +13,6 @@ import (
 	"github.com/manish96170/draqen-api/internal/cycles"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
-	"github.com/manish96170/draqen-api/internal/platform/sqlb"
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 	"github.com/manish96170/draqen-api/internal/platform/visibility"
 )
@@ -79,12 +78,6 @@ VALUES ('%s', '%s', '%s', %d, '%s', 'Issue %s', '%s', '%s', 'k%d', %s, %v)`,
 // allVisible composes the viewer predicate of a member who sees every live unrestricted issue of the workspace.
 type allVisible struct{ ws uuid.UUID }
 
-type wsPred struct{ ws uuid.UUID }
-
-func (p wsPred) Write(b *sqlb.Builder) string {
-	return "i.workspace_id = " + b.Arg(p.ws) + " AND i.deleted_at IS NULL AND i.security_level_id IS NULL"
-}
-
 func (a allVisible) Compose(context.Context, db.Querier, visibility.Request) (visibility.Composed, error) {
-	return visibility.Composed{Where: wsPred{a.ws}}, nil
+	return visibility.TestOnlyWorkspaceNoLevel(a.ws, "i"), nil
 }

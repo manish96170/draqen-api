@@ -26,7 +26,7 @@ func (st PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQ
 	if err != nil {
 		return Page[Version]{}, err
 	}
-	if len(st.CursorKey) < MinCursorKey {
+	if st.Ring == nil {
 		return Page[Version]{}, ErrNoCursorKey
 	}
 	var states []string
@@ -40,7 +40,7 @@ func (st PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQ
 	}
 	bind := binding(ws, listVersions, uuidStr(in.TeamID), uuidStr(in.ProjectID), strings.Join(states, ","), strconv.FormatBool(archived),
 		strconv.Itoa(len(strings.TrimSpace(in.Q)))+":"+strings.TrimSpace(in.Q), uuidStr(in.Viewer))
-	cur, err := decodeCursor(st.CursorKey, in.After, bind)
+	cur, err := decodeCursor(st.Ring, listVersions, in.After, bind)
 	if err != nil {
 		return Page[Version]{}, err
 	}
@@ -70,7 +70,9 @@ func (st PgStore) List(ctx context.Context, q db.Querier, ws uuid.UUID, in ListQ
 	}
 	if k := len(page.Nodes); k > 0 {
 		last := page.Nodes[k-1]
-		page.EndCursor = encodeCursor(st.CursorKey, last.SortKey, last.ID, bind)
+		if page.EndCursor, err = encodeCursor(st.Ring, listVersions, last.SortKey, last.ID, bind); err != nil {
+			return Page[Version]{}, err
+		}
 	}
 	return page, nil
 }

@@ -41,8 +41,8 @@ type Summary struct {
 	WaitingOnCustomerCount int          `json:"waiting_on_customer_count"`
 	Closed30d              int          `json:"closed_30d"`
 	Opened30d              int          `json:"opened_30d"`
-	OpenRequests           int          `json:"open_requests"`
-	LinkedIssueCount       int          `json:"linked_issue_count"`
+	OpenRequests           *int         `json:"open_requests,omitempty"`
+	LinkedIssueCount       *int         `json:"linked_issue_count,omitempty"`
 	LastActivityAt         *time.Time   `json:"last_activity_at"`
 	HealthBand             *string      `json:"health_band"`
 	CSATAvg90d             *json.Number `json:"csat_avg_90d"`
@@ -86,8 +86,8 @@ type ActivityPage struct {
 	PageInfo PageInfo       `json:"page_info"`
 }
 
-func activityNode(r ActivityRow, mayRequests bool) ActivityNode {
-	data := projectPayload(r.EventType, r.Payload, mayRequests)
+func activityNode(r ActivityRow, mayRequests bool, link ...linkView) ActivityNode {
+	data := projectPayload(r.EventType, r.Payload, mayRequests, link...)
 	return ActivityNode{ID: r.ID, Type: r.EventType, Actor: ActivityActor{Type: r.ActorType, ID: r.ActorID}, Data: data, CreatedAt: r.CreatedAt}
 }
 

@@ -41,7 +41,7 @@ func TestU67MigrateUpExtendsCoverageToTheHorizonAndIsIdempotent(t *testing.T) {
 	if low := u67Low(t, e, u67Now); len(low) != 0 {
 		t.Fatalf("still low after the deploy: %v", low)
 	}
-	again, err := migrate.Partitions(context.Background(), migrate.PartitionParams{DSN: e.dsn("draqen_migrate", "draqen"), Clock: clock.Fake(u67Now)})
+	again, err := migrate.Partitions(context.Background(), migrate.PartitionParams{DSN: e.dsn("draqen_migrate", "draqen"), Clock: clock.Fake(u67Now), AutoDrop: "off"})
 	if err != nil || len(again.Created) != 0 || again.Existing == 0 {
 		t.Fatalf("the second run must be a no-op: %+v %v", again, err)
 	}

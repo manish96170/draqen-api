@@ -1,0 +1,137 @@
+# Owner feature: F07 (F07-U11). parseQuery and validateFilter split out of views-search.yaml (designed as a whole) because they have handlers
+# (internal/filter); same pattern as views-search-registry.yaml. suggestFilterValues stays in views-search.yaml (designed): it has no
+# visibility-safe production sources yet. x-module keeps the generated routes in module filters.
+openapi: 3.1.0
+info: {title: 'Draqen filter parse and validate', version: 1.0.0, description: 'Query text to AST and AST validation (F07 section 4a)'}
+servers:
+- {url: /v1}
+tags:
+- {name: filters}
+paths:
+  /filters/parse:
+    post:
+      tags: [filters]
+      operationId: parseQuery
+      summary: Text query to AST with diagnostics, or AST to text
+      description: 'Pure function: the query text is parsed (never executed) against the registry the viewer sees, or an AST is validated and printed. A text with syntax errors answers 200 with the best partial ast and the diagnostics; a malformed body or a text above 8192 bytes is 400. resolve_values is accepted and has no effect yet (no value resolution). Used as server fallback of the client parser, by the API explorer and by the CLI.'
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 2}
+      x-idempotent: false
+      x-auth: bearer
+      x-module: filters
+      x-body-limit: 128KiB
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ParseRequest'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParseResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+  /filters/validate:
+    post:
+      tags: [filters]
+      operationId: validateFilter
+      summary: Validate and normalise an AST for the viewer
+      description: 'Reports every problem at once as a 200 with valid=false. A field the viewer may not use is answered like an unknown field where its existence would otherwise leak.'
+      x-permissions: [authenticated]
+      x-entitlement: core
+      x-cost: {base: 2}
+      x-idempotent: false
+      x-auth: bearer
+      x-module: filters
+      x-body-limit: 128KiB
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ValidateRequest'}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ValidateResponse'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
+        '401': {$ref: common.yaml#/components/responses/Unauthorized}
+        '403': {$ref: common.yaml#/components/responses/Forbidden}
+        '429': {$ref: common.yaml#/components/responses/RateLimited}
+components:
+  schemas:
+    Diag:
+      type: object
+      required: [code, message, start, end]
+      properties:
+        code: {type: string, maxLength: 64, description: ql.* or filter.*}
+        message: {type: string, maxLength: 1000}
+        message_key: {type: string, maxLength: 128, description: i18n key query.error.<code>}
+        start: {type: integer, minimum: 0, description: UTF-16 offset}
+        end: {type: integer, minimum: 0}
+        hint: {type: string, maxLength: 1000}
+        suggestions:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [text, replace_start, replace_end]
+            properties:
+              text: {type: string, maxLength: 500}
+              label: {type: string, maxLength: 200}
+              replace_start: {type: integer, minimum: 0}
+              replace_end: {type: integer, minimum: 0}
+    ParseRequest:
+      type: object
+      required: [entity_type]
+      properties:
+        entity_type: {$ref: 'views-search-registry.yaml#/components/schemas/EntityType'}
+        text: {type: string, maxLength: 8192}
+        ast: {$ref: common.yaml#/components/schemas/FilterAst}
+        resolve_values: {type: boolean, default: true}
+      oneOf:
+      - required: [text]
+      - required: [ast]
+    ParseResponse:
+      type: object
+      required: [diagnostics]
+      properties:
+        ast: {$ref: common.yaml#/components/schemas/FilterAst}
+        text: {type: string, maxLength: 8192}
+        diagnostics:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        filter_hash: {type: string, maxLength: 64}
+        registry_version: {type: string, maxLength: 64}
+    ValidateRequest:
+      type: object
+      required: [entity_type, filter]
+      properties:
+        entity_type: {$ref: 'views-search-registry.yaml#/components/schemas/EntityType'}
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+    ValidateResponse:
+      type: object
+      required: [valid, problems]
+      properties:
+        valid: {type: boolean}
+        filter: {$ref: common.yaml#/components/schemas/FilterAst}
+        problems:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        warnings:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/Diag'}
+        local_complete_hint: {type: boolean, description: 'true when every field is local:true'}

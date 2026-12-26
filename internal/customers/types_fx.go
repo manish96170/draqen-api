@@ -21,9 +21,22 @@ type FXView struct {
 	AsOf              *string                `json:"as_of,omitempty"`
 	FXVersion         string                 `json:"fx_version"`
 	Stale             bool                   `json:"stale"`
-	MissingCurrencies []string               `json:"missing_currencies"`
+	MissingCurrencies []string               `json:"-"`
 	ExpectedVersion   int                    `json:"expected_version"`
 }
 
 // MaxMissingCurrencies is the maxItems of missing_currencies in the contract.
 const MaxMissingCurrencies = 100
+
+// MarshalJSON writes missing_currencies only when it was derived: nil omits the key (the actor may not see customer rows), an empty slice is [].
+func (v FXView) MarshalJSON() ([]byte, error) {
+	type plain FXView
+	w := struct {
+		plain
+		Missing *[]string `json:"missing_currencies,omitempty"`
+	}{plain: plain(v)}
+	if v.MissingCurrencies != nil {
+		w.Missing = &v.MissingCurrencies
+	}
+	return json.Marshal(w)
+}

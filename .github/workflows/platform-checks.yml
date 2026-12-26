@@ -60,7 +60,7 @@ jobs:
           go vet ./...
       - name: line limits
         run: make lint-lines
-      - name: platform lints (smallfiles, authz, visibility, rawsql, clock, flag, tenantctx, cachekey, lockorder, neon, providerimports, migration)
+      - name: platform lints (smallfiles, authz, visibility, rawsql, clock, flag, tenantctx, cachekey, lockorder, neon, providerimports, visibilitytestonly, migration)
         # fetch-depth 0 already holds origin/main (same repository), so migrationlint needs no extra fetch or credential
         run: make lint-platform BASE=origin/main
       - name: bad fixtures must fail (tenantctxlint, cachekeylint)
@@ -86,7 +86,7 @@ jobs:
     needs: [select, generate-and-lint]
     if: needs.select.outputs.run_dbtest == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

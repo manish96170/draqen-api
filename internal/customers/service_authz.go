@@ -24,9 +24,12 @@ func (s *Service) canFinancialRead(ctx context.Context, actor reqctx.Actor, id u
 
 // canFinancialAll is the workspace-wide financial read: needed to ORDER or FILTER by a financial field (RULE-3), which a customer-scoped grant
 // cannot do because the order would reveal the value of rows the actor cannot see.
+//
+// "All" means a PROVABLY unrestricted plan (Plan.Trivial: exactly one unconditional workspace allow, no deny group, no intersection). Can with an empty scope is not
+// enough: a workspace financial allow passes it although a customer-specific deny exists, which made the list project that customer's financial fields without a
+// per-row check and allowed financial ordering (fixed in review round 5; the list falls back to the per-row decision when this is false).
 func (s *Service) canFinancialAll(ctx context.Context, actor reqctx.Actor) (bool, error) {
-	d, err := s.authz.Can(ctx, actor, AtomFinancialRead, authz.Scope{})
-	return d.Allow, err
+	return s.unrestricted(ctx, actor, AtomFinancialRead)
 }
 
 // mayEditAny and mayDeleteAny are the cheap deny of a write: an actor whose plan for the atom is deny-all gets 403 before any row is read, so the 404 of

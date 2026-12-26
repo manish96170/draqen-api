@@ -14,20 +14,26 @@ import (
 
 // Atoms of the cycle operations (contract/planning-cycles.yaml, F11 section 6).
 const (
-	atomCycleRead   = "cycle.read"
-	atomCycleManage = "cycle.manage"
+	atomCycleRead     = "cycle.read"
+	atomCycleManage   = "cycle.manage"
+	atomCycleComplete = "cycle.complete"
 )
 
 // Cycles implements Service over a Store. Gate decides the permission atoms (it is mandatory: there is no service path without it), Vis is the
 // composer of the viewer predicate (RULE-30), Events stages cycle.* events and Policy resolves the team settings.
 type Cycles struct {
-	db      db.DB
-	store   Store
-	events  Events
-	gate    authz.Authorizer
-	vis     visibility.Composer
-	policy  Policy
-	pageCap PageCap
+	db       db.DB
+	store    Store
+	events   Events
+	gate     authz.Authorizer
+	vis      visibility.Composer
+	policy   Policy
+	pageCap  PageCap
+	comps    Completions
+	mover    IssueMover
+	enq      RolloverEnqueuer
+	capStore CapacityStore
+	capSet   CapacitySetting
 }
 
 var _ Service = (*Cycles)(nil)

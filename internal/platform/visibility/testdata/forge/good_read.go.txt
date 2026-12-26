@@ -1,0 +1,10 @@
+package forge
+
+import (
+	"github.com/manish96170/draqen-api/internal/platform/sqlb"
+	"github.com/manish96170/draqen-api/internal/platform/visibility"
+)
+
+func f(c visibility.Composed, x sqlb.Fragment) (bool, string, []visibility.Layer, visibility.Predicate) {
+	return c.DenyAll(), c.OverrideCol(), c.Layers(), c.And(x)
+}

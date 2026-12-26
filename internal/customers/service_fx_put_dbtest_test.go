@@ -42,13 +42,25 @@ func TestFXGetSerializedKeysAreTheContractKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := keys(t, v)
-	for _, k := range []string{"base", "rates", "fx_version", "stale", "missing_currencies", "expected_version"} {
+	for _, k := range []string{"base", "rates", "fx_version", "stale", "expected_version"} {
 		if _, ok := m[k]; !ok {
 			t.Errorf("missing key %q", k)
 		}
 	}
-	if len(m) != 6 || string(m["rates"]) != "{}" || string(m["missing_currencies"]) != "[]" || string(m["base"]) != `"USD"` {
+	// M2: a reader without an unrestricted financial plan gets no missing_currencies; the admin (both plans unrestricted) gets the derived list.
+	if len(m) != 5 || string(m["rates"]) != "{}" || string(m["base"]) != `"USD"` {
 		t.Fatalf("%v", m)
+	}
+	av, err := r.svc.GetFXRates(r.ctx, r.actor("admin"))
+	if err != nil || string(keys(t, av)["missing_currencies"]) != "[]" {
+		t.Fatalf("admin: %v %v", err, keys(t, av))
+	}
+	r.addARR(t, "GbpCo", "GBP", 100)
+	if av, _ = r.svc.GetFXRates(r.ctx, r.actor("admin")); string(keys(t, av)["missing_currencies"]) != `["GBP"]` {
+		t.Fatalf("admin: %v", keys(t, av))
+	}
+	if v, _ = r.svc.GetFXRates(r.ctx, r.actor("viewer")); keys(t, v)["missing_currencies"] != nil {
+		t.Fatalf("viewer sees missing_currencies: %v", keys(t, v))
 	}
 	r.addARR(t, "EurCo", "EUR", 9200)
 	if _, err = r.svc.PutFXRates(r.ctx, r.actor("admin"), customers.FXInput{Base: "USD", Rates: nums("EUR", "0.920", "JPY", "150.50")}); err != nil {

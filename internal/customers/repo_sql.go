@@ -7,7 +7,7 @@ const cols = `c.id, c.workspace_id, c.name, c.slug, c.status, c.tier_id, c.organ
   c.website_url, c.logo_file_id, c.contract_plan, c.contract_start::text, c.contract_end::text, c.arr_cents, c.currency::text, c.arr_base_cents,
   c.arr_base_fx_version, c.visibility_mode, c.visibility_filter, c.hide_label_id, c.assignee_display, c.sla_policy_id, c.sla_calendar_id,
   c.health_score, c.health_band, c.health_computed_at, c.open_issue_count, c.breached_open_count, c.last_activity_at, c.merged_into_customer_id,
-  c.origin, c.origin_source, c.version, c.archived_at, c.created_at, c.updated_at`
+  c.origin, c.origin_source, c.version, c.archived_at, c.created_at, c.updated_at, c.visibility_filter_version`
 
 const (
 	sqlLockCreate   = `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`

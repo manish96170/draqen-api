@@ -9,8 +9,8 @@ func customersSchemas(t *testing.T) map[string]any {
 	t.Helper()
 	comps, _ := load(t, customersFile)["components"].(map[string]any)
 	schemas, _ := comps["schemas"].(map[string]any)
-	if len(schemas) != 55 {
-		t.Fatalf("schemas = %d, want 55 (the 53 of section 4.3 less Problem, PageInfo and JobRef, plus HealthConfigWriteResult, NoteBody, NoteWriteBody, NoteCreate and NoteRichTextDoc)", len(schemas))
+	if len(schemas) != 57 {
+		t.Fatalf("schemas = %d, want 57 (the 53 of section 4.3 less Problem, PageInfo and JobRef, plus RequestWriteResult, RequestWriteEnvelope, HealthConfigWriteResult, NoteBody, NoteWriteBody, NoteCreate and NoteRichTextDoc)", len(schemas))
 	}
 	return schemas
 }

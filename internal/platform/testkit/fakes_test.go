@@ -94,11 +94,11 @@ func TestAuthorizerDecisionsAgree(t *testing.T) {
 
 func TestComposerFailsClosedByDefault(t *testing.T) {
 	c, _ := (&Composer{}).Compose(ctx, &Tx{}, visibility.Request{})
-	if !c.DenyAll {
+	if !c.DenyAll() {
 		t.Fatal("zero Composer must deny")
 	}
-	c, _ = (&Composer{Where: Fragment("t.workspace_id = 1")}).Compose(ctx, &Tx{}, visibility.Request{})
-	if c.DenyAll {
+	c, _ = (&Composer{Workspace: uuid.New()}).Compose(ctx, &Tx{}, visibility.Request{})
+	if c.DenyAll() {
 		t.Fatal("supplied predicate must be used")
 	}
 }

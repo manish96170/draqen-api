@@ -12,57 +12,6 @@ tags:
 - {name: views}
 - {name: recents}
 paths:
-  /filters/parse:
-    post:
-      tags: [filters]
-      operationId: parseQuery
-      summary: Text query to AST with diagnostics, or AST to text
-      description: Pure function plus value resolution. Used as server fallback of the client parser, by the API explorer and by the CLI.
-      x-permissions: [authenticated]
-      x-entitlement: core
-      x-cost: {base: 2}
-      x-idempotent: false
-      x-auth: bearer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ParseRequest'}
-      responses:
-        '200':
-          description: ok
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ParseResponse'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
-  /filters/validate:
-    post:
-      tags: [filters]
-      operationId: validateFilter
-      summary: Validate and normalise an AST for the viewer
-      x-permissions: [authenticated]
-      x-entitlement: core
-      x-cost: {base: 2}
-      x-idempotent: false
-      x-auth: bearer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/ValidateRequest'}
-      responses:
-        '200':
-          description: ok
-          content:
-            application/json:
-              schema: {$ref: '#/components/schemas/ValidateResponse'}
-        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
-        '401': {$ref: common.yaml#/components/responses/Unauthorized}
-        '403': {$ref: common.yaml#/components/responses/Forbidden}
-        '429': {$ref: common.yaml#/components/responses/RateLimited}
   /filters/suggest:
     get:
       tags: [filters]
@@ -1064,75 +1013,6 @@ components:
     SearchType:
       type: string
       enum: [issue, project, document, customer, user, view]
-    Diag:
-      type: object
-      required: [code, message, start, end]
-      properties:
-        code: {type: string, maxLength: 64, description: ql.* or filter.*}
-        message: {type: string, maxLength: 1000}
-        message_key: {type: string, maxLength: 128, description: i18n key query.error.<code>}
-        start: {type: integer, minimum: 0, description: UTF-16 offset}
-        end: {type: integer, minimum: 0}
-        hint: {type: string, maxLength: 1000}
-        suggestions:
-          type: array
-          maxItems: 20
-          items:
-            type: object
-            required: [text, replace_start, replace_end]
-            properties:
-              text: {type: string, maxLength: 500}
-              label: {type: string, maxLength: 200}
-              replace_start: {type: integer, minimum: 0}
-              replace_end: {type: integer, minimum: 0}
-    ParseRequest:
-      type: object
-      required: [entity_type]
-      properties:
-        entity_type: {$ref: 'views-search-registry.yaml#/components/schemas/EntityType'}
-        text: {type: string, maxLength: 8192}
-        ast: {$ref: common.yaml#/components/schemas/FilterAst}
-        resolve_values: {type: boolean, default: true}
-      oneOf:
-      - required: [text]
-      - required: [ast]
-    ParseResponse:
-      type: object
-      required: [diagnostics]
-      properties:
-        ast: {$ref: common.yaml#/components/schemas/FilterAst}
-        text: {type: string, maxLength: 8192}
-        diagnostics:
-          type: array
-          maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
-        warnings:
-          type: array
-          maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
-        filter_hash: {type: string, maxLength: 64}
-        registry_version: {type: string, maxLength: 64}
-    ValidateRequest:
-      type: object
-      required: [entity_type, filter]
-      properties:
-        entity_type: {$ref: 'views-search-registry.yaml#/components/schemas/EntityType'}
-        filter: {$ref: common.yaml#/components/schemas/FilterAst}
-    ValidateResponse:
-      type: object
-      required: [valid, problems]
-      properties:
-        valid: {type: boolean}
-        filter: {$ref: common.yaml#/components/schemas/FilterAst}
-        problems:
-          type: array
-          maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
-        warnings:
-          type: array
-          maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
-        local_complete_hint: {type: boolean, description: 'true when every field is local:true'}
     ValueSuggestion:
       type: object
       required: [value, label]
@@ -1204,7 +1084,7 @@ components:
         warnings:
           type: array
           maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
+          items: {$ref: 'views-search-filters.yaml#/components/schemas/Diag'}
         took_ms: {type: integer, minimum: 0}
     CommandItem:
       type: object
@@ -1306,7 +1186,7 @@ components:
         warnings:
           type: array
           maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
+          items: {$ref: 'views-search-filters.yaml#/components/schemas/Diag'}
     ViewPage:
       type: object
       required: [nodes, page_info]
@@ -1401,7 +1281,7 @@ components:
         warnings:
           type: array
           maxItems: 50
-          items: {$ref: '#/components/schemas/Diag'}
+          items: {$ref: 'views-search-filters.yaml#/components/schemas/Diag'}
     ViewVersion:
       type: object
       required: [version_no, name, filter, display, created_at]

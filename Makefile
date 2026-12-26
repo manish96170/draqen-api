@@ -44,6 +44,7 @@ lint-platform: ## platform lints; migrationlint needs origin/main (BASE=<ref>)
 	$(LINT)/lockorderlint
 	$(LINT)/neonlint
 	$(LINT)/providerimports
+	$(LINT)/visibilitytestonly
 	$(LINT)/systemrolelint
 	$(LINT)/migrationlint -base $(or $(BASE),origin/main)
 

@@ -24,7 +24,9 @@ type Creator struct {
 	Clock  clock.Clock
 	DB     beginner
 	Budget time.Duration // the whole run; zero means two minutes
-	Step   time.Duration // one attempt at one partition; zero means ten seconds
+	// BoundedOnly skips the tables that have only their DEFAULT partition (the rule H bootstrap); the test template uses it.
+	BoundedOnly bool
+	Step        time.Duration // one attempt at one partition; zero means ten seconds
 	// LockTimeout bounds every lock wait of the DDL transaction (zero: 2 s, at most 30 s); Attempts is how often a lock timeout is retried (zero: 3, at most 5).
 	LockTimeout time.Duration
 	Attempts    int
@@ -73,6 +75,9 @@ func (c *Creator) tables(ctx context.Context) ([]Table, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if c.BoundedOnly {
+		return LoadBounded(ctx, tx)
+	}
 	return Load(ctx, tx)
 }
 

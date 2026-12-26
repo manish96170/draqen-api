@@ -24,10 +24,10 @@ func (f countFrag) Write(b *sqlb.Builder) string {
 // restricted issue exists and the viewer is internal (RULE-30); this is the other path.
 func (PgStore) LiveCounts(ctx context.Context, q db.Querier, vis visibility.Composer, actor reqctx.Actor, version uuid.UUID) (Counters, error) {
 	comp, err := vis.Compose(ctx, q, visibility.Request{Actor: actor, Atom: "issue.read", Entity: "issue", Alias: "i", Mode: visibility.Count})
-	if err != nil || comp.DenyAll {
+	if err != nil || comp.DenyAll() {
 		return Counters{}, err
 	}
-	sql, args := sqlb.Bind(countFrag{where: comp.Where, version: version}, 1)
+	sql, args := sqlb.Bind(countFrag{where: comp.Predicate(), version: version}, 1)
 	var c Counters
 	err = q.QueryRow(ctx, sql, args...).Scan(&c.Issues, &c.Fixed, &c.Done, &c.Unresolved)
 	return c, err

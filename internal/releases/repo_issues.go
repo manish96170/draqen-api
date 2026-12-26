@@ -46,7 +46,7 @@ func (st PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.C
 	if in.Kind != KindFix && in.Kind != KindAffects {
 		return Page[IssueRow]{}, ErrBadQuery
 	}
-	if len(st.CursorKey) < MinCursorKey {
+	if st.Ring == nil {
 		return Page[IssueRow]{}, ErrNoCursorKey
 	}
 	un := "-"
@@ -54,7 +54,7 @@ func (st PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.C
 		un = strconv.FormatBool(*in.Unresolved)
 	}
 	bind := binding(actor.WorkspaceID, listIssues, in.VersionID.String(), string(in.Kind), un, actor.UserID.String())
-	cur, err := decodeCursor(st.CursorKey, in.After, bind)
+	cur, err := decodeCursor(st.Ring, listIssues, in.After, bind)
 	if err != nil {
 		return Page[IssueRow]{}, err
 	}
@@ -62,10 +62,10 @@ func (st PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.C
 	if err != nil {
 		return Page[IssueRow]{}, err
 	}
-	if comp.DenyAll {
+	if comp.DenyAll() {
 		return Page[IssueRow]{}, nil
 	}
-	sql, args := sqlb.Bind(scopeFrag{where: comp.Where, in: in, cur: cur, limit: n + 1}, 1)
+	sql, args := sqlb.Bind(scopeFrag{where: comp.Predicate(), in: in, cur: cur, limit: n + 1}, 1)
 	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return Page[IssueRow]{}, err
@@ -89,7 +89,9 @@ func (st PgStore) ListIssues(ctx context.Context, q db.Querier, vis visibility.C
 	}
 	if k := len(page.Nodes); k > 0 {
 		last := page.Nodes[k-1]
-		page.EndCursor = encodeCursor(st.CursorKey, last.SortKey, last.ID, bind)
+		if page.EndCursor, err = encodeCursor(st.Ring, listIssues, last.SortKey, last.ID, bind); err != nil {
+			return Page[IssueRow]{}, err
+		}
 	}
 	return page, nil
 }

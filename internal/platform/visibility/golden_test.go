@@ -43,7 +43,7 @@ func goldenText(t *testing.T) string {
 				continue
 			}
 			sql, args := toSQL(t, got)
-			fmt.Fprintf(&sb, "deny_all=%v override=%q\n%s\nargs=%v\n\n", got.DenyAll, got.OverrideCol, sql, args)
+			fmt.Fprintf(&sb, "deny_all=%v override=%q\n%s\nargs=%v\n\n", got.DenyAll(), got.OverrideCol(), sql, args)
 		}
 	}
 	return sb.String()
