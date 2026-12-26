@@ -123,3 +123,26 @@ func TestTriggerRunsAsTheInvokerNotAsAnOwner(t *testing.T) {
 	// the app role of workspace B cannot see a row of A, so the same insert fails there too
 	refusedRef(t, w.insert(t, w.b, "article", w.id(w.a, "art"), "customer", w.id(w.b, "cust")), "target")
 }
+
+// With row-level security off for the owner, the explicit workspace predicate of the trigger alone refuses a cross-tenant id and a tenant move.
+func TestTriggerWorkspacePredicateHoldsWithoutRowSecurity(t *testing.T) {
+	w := newWorld(t, "owner")
+	a, b := w.a.String(), w.b.String()
+	cn := w.tdb.OwnerConn(t) // closed after the cleanups below, which run first
+	for _, tb := range []string{"kb_audience_scopes", "kb_articles", "kb_categories", "customers", "customer_tiers"} {
+		if _, err := cn.Exec(bg, `ALTER TABLE `+tb+` NO FORCE ROW LEVEL SECURITY`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = cn.Exec(bg, `ALTER TABLE `+tb+` FORCE ROW LEVEL SECURITY`) })
+	}
+	ins := `INSERT INTO kb_audience_scopes (id, workspace_id, target_type, target_id, scope_type, scope_id) VALUES (gen_random_uuid(), $1, 'article', $2, $3, $4)`
+	_, err := cn.Exec(bg, ins, a, w.id(w.a, "art"), "customer", w.id(w.b, "cust"))
+	refusedRef(t, err, "scope")
+	_, err = cn.Exec(bg, ins, a, w.id(w.b, "art"), "customer", w.id(w.a, "cust"))
+	refusedRef(t, err, "target")
+	if _, err = cn.Exec(bg, ins, a, w.id(w.a, "art"), "customer", w.id(w.a, "cust")); err != nil {
+		t.Fatal(err)
+	}
+	_, err = cn.Exec(bg, `UPDATE kb_audience_scopes SET workspace_id = $1 WHERE workspace_id = $2`, b, a)
+	refusedRef(t, err, "target")
+}
