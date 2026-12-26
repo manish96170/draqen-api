@@ -47,3 +47,9 @@ func TestNewPgSeatStoreCheckedFailsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestNewPgSeatStoreCheckedNilQuerier(t *testing.T) {
+	if _, err := NewPgSeatStoreChecked(context.Background(), nil); !errors.Is(err, ErrSeatStoreLogin) {
+		t.Fatalf("err=%v", err)
+	}
+}
