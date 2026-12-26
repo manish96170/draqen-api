@@ -10,11 +10,11 @@ import (
 func TestSweepCConditionalAtomsModes(t *testing.T) {
 	wants := map[string]map[string][]any{
 		"workflow.yaml": {
-			"patchWorkflowDraft": {"workflow.edit", "workflow.transitions.edit", "gate.manage", "sla.policy.manage"},
-			"putTeamIssueTypes":  {"issue_type.enable", "team.settings.workflow.edit"},
+			"putTeamIssueTypes": {"issue_type.enable", "team.settings.workflow.edit"},
 		},
-		"fields-defs.yaml": {"createField": {"field.definition.manage", "role_field.manage"}},
-		"issue-views.yaml": {"reorderIssues": {"issue.update", "issue.transition", "field.<key>.edit"}, "getTeamIssueTabs": {"issue.read", "issue.triage", "servicedesk.read"}},
+		"workflow-lifecycle.yaml": {"patchWorkflowDraft": {"workflow.edit", "workflow.transitions.edit", "gate.manage", "sla.policy.manage"}},
+		"fields-defs.yaml":        {"createField": {"field.definition.manage", "role_field.manage"}},
+		"issue-views.yaml":        {"reorderIssues": {"issue.update", "issue.transition", "field.<key>.edit"}, "getTeamIssueTabs": {"issue.read", "issue.triage", "servicedesk.read"}},
 		"issue-detail.yaml": {
 			"putIssueContent":      {"issue.update", "field.<key>.edit"},
 			"restoreTextVersion":   {"issue.description_history.restore", "field.<key>.edit"},

@@ -1,8 +1,9 @@
-# Owner feature: F06 (F06-06). Operations of F06 section 4.5 that have a production happy path today, split out of workflow.yaml because that fragment
+# Owner feature: F06 (F06-06 and the mount of the writes). Operations of F06 section 4.5 that have a production path, split out of workflow.yaml because that fragment
 # is marked x-draqen-stability: designed as a whole and the routes generator reads the marker per file. Schemas and the other operations stay in
 # workflow.yaml (referenced as workflow.yaml#/components/...); the merge rewrites the references. Merge module name is the file name; x-module:
-# workflow keeps the generated routes in module workflow. The id path parameter is declared per operation because /workflows/{id} is shared with
-# patchWorkflowDraft, which stays in workflow.yaml (it needs the config engine with the workflow domain, not wired in boot).
+# workflow keeps the generated routes in module workflow. The id path parameter is declared per operation. The idempotent writes replay a stored body
+# (LifecycleModule.IdempotencyRoutes); the draft writes need the config domain "workflow", which the module declares (ConfigDomains).
+# Still designed in workflow.yaml: createWorkflow, listWorkflows, listWorkflowVersions (see LifecycleModule).
 openapi: 3.1.0
 info: {title: Draqen workflow lifecycle (F06), version: 1.0.0}
 servers: [{url: /v1}]
@@ -24,6 +25,27 @@ paths:
         '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
         '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+    patch:
+      tags: [workflows]
+      operationId: patchWorkflowDraft
+      description: Applies typed ops to the open draft (created if absent). Below the draft_publish plan the draft is validated and published in the same transaction and `published` is true.
+      x-permissions: [workflow.edit, workflow.transitions.edit, gate.manage, sla.policy.manage]
+      x-permissions-mode: all
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: workflow_custom
+      x-cost: { base: 10 }
+      x-idempotent: true
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
+      requestBody: {required: true, content: {application/json: {example: {ops: [{op: workflow.update_meta, args: {name_i18n: {en: Support}}}]}, schema: {$ref: 'workflow.yaml#/components/schemas/DraftPatch'}}}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/WorkflowDraftResult'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
   /workflows/{id}/status-mapping:
     get:
       tags: [workflows]
@@ -52,3 +74,124 @@ paths:
       responses:
         '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: 'workflow.yaml#/components/schemas/GateType'}}}}}}}
         '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+  /workflows/{id}/validate:
+    post:
+      tags: [workflows]
+      operationId: validateWorkflowDraft
+      x-permissions: [workflow.edit]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 20 }
+      x-idempotent: false
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Validation'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+  /workflows/{id}/draft:
+    delete:
+      tags: [workflows]
+      operationId: discardWorkflowDraft
+      x-permissions: [workflow.edit]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 5 }
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+      responses:
+        '204': {description: Discarded}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+  /workflows/{id}/archive:
+    post:
+      tags: [workflows]
+      operationId: archiveWorkflow
+      description: Archives the workflow. A workflow that a team_issue_types row or a team default still uses cannot be archived (409, code workflow_in_use, extensions.code workflow.in_use). Archiving an archived workflow answers it unchanged.
+      x-permissions: [workflow.edit]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /workflows/{id}/restore:
+    post:
+      tags: [workflows]
+      operationId: restoreWorkflow
+      description: Brings an archived workflow back. The unique live name can refuse it (409). Restoring a live workflow answers it unchanged.
+      x-permissions: [workflow.edit]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: null
+      x-cost: { base: 5 }
+      x-idempotent: true
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
+      responses:
+        '200': {description: OK, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/Workflow'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+  /workflows/{id}/versions/{number}/restore:
+    post:
+      tags: [workflows]
+      operationId: restoreWorkflowVersion
+      description: Opens the shared draft from the snapshot of an earlier version; nothing is published.
+      x-permissions: [config.version.restore, workflow.publish]
+      x-permissions-mode: all
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {name: number, in: path, required: true, example: 1, schema: {type: integer, minimum: 1}}
+        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
+      responses:
+        '200': {description: Draft opened from snapshot, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/WorkflowDraftResult'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '409': {$ref: 'common.yaml#/components/responses/Conflict'}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}
+  /workflows/{id}/publish:
+    post:
+      tags: [workflows]
+      operationId: publishWorkflowDraft
+      x-permissions: [workflow.publish]
+      x-auth: bearer
+      x-module: workflow
+      x-entitlement: draft_publish
+      x-cost: { base: 50 }
+      x-idempotent: true
+      parameters:
+        - {name: id, in: path, required: true, example: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, schema: {type: string, format: uuid}}
+        - {$ref: 'common.yaml#/components/parameters/IdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: {expected_draft_version: 1, comment: Publish}
+            schema:
+              type: object
+              required: [expected_draft_version]
+              properties:
+                expected_draft_version: {type: integer}
+                comment: {type: string, maxLength: 500}
+      responses:
+        '200': {description: Published, content: {application/json: {schema: {$ref: 'workflow.yaml#/components/schemas/WorkflowPublishResult'}}}}
+        '403': {$ref: 'common.yaml#/components/responses/Forbidden'}
+        '404': {$ref: 'common.yaml#/components/responses/NotFound'}
+        '409': {description: Draft conflicted or base version changed, content: {application/problem+json: {schema: {$ref: 'workflow.yaml#/components/schemas/DraftConflict'}}}}
+        '422': {$ref: 'common.yaml#/components/responses/ValidationFailed'}

@@ -12,18 +12,25 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
 
-var cycleOps = map[string]bool{"listCycles": true, "createCycle": true, "getCycle": true, "updateCycle": true, "deleteCycle": true}
+var cycleOps = map[string]bool{"listCycles": true, "createCycle": true, "getCycle": true, "updateCycle": true, "deleteCycle": true, "previewCycleCompletion": true,
+	"getCycleCapacity": true, "putCycleCapacity": true}
 
 type srv struct {
 	*testkit.Server
-	e  *env
-	me testkit.TestActor
+	e      *env
+	me     testkit.TestActor
+	capSet *capSetting
 }
 
-// newServer mounts the five handlers over a service on the in-memory store. withKey false is the store without a cursor key.
+// newServer mounts the eight handlers over a service on the in-memory store. withKey false is the store without a cursor key.
 func newServer(t *testing.T) *srv {
 	t.Helper()
 	e := newEnv(t)
+	e.svc.WithCompletions(&memComps{w: newWorld(), mem: e.mem})
+	mc := newMemCap()
+	mc.all = true
+	cs := &capSetting{}
+	e.svc.WithCapacity(mc, cs)
 	var routes []router.Route
 	for _, r := range gen.Routes {
 		if cycleOps[r.OperationID] {
@@ -40,10 +47,11 @@ func newServer(t *testing.T) *srv {
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Middleware: []router.Middleware{withClock}, Handlers: map[string]router.Handler{
 		"listCycles": cycles.ListCycles(d), "createCycle": cycles.CreateCycle(d), "getCycle": cycles.GetCycle(d),
-		"updateCycle": cycles.UpdateCycle(d), "deleteCycle": cycles.DeleteCycle(d)}})
+		"updateCycle": cycles.UpdateCycle(d), "deleteCycle": cycles.DeleteCycle(d), "previewCycleCompletion": cycles.PreviewCycleCompletion(d),
+		"getCycleCapacity": cycles.GetCycleCapacity(d), "putCycleCapacity": cycles.PutCycleCapacity(d)}})
 	me := s.Member(t, s.Workspace("alpha", "active"), "internal")
 	e.ctx = clock.WithContext(me.Context(context.Background()), e.clk)
-	return &srv{Server: s, e: e, me: me}
+	return &srv{Server: s, e: e, me: me, capSet: cs}
 }
 
 func TestRoutesDeclared(t *testing.T) {
@@ -51,11 +59,14 @@ func TestRoutesDeclared(t *testing.T) {
 		method, pattern, perm string
 		idem                  bool
 	}{
-		"listCycles":  {"GET", "/v1/cycles", "cycle.read", false},
-		"createCycle": {"POST", "/v1/cycles", "cycle.manage", true},
-		"updateCycle": {"PATCH", "/v1/cycles/{id}", "cycle.manage", true},
-		"getCycle":    {"GET", "/v1/cycles/{id}", "cycle.read", false},
-		"deleteCycle": {"DELETE", "/v1/cycles/{id}", "cycle.manage", false},
+		"listCycles":             {"GET", "/v1/cycles", "cycle.read", false},
+		"createCycle":            {"POST", "/v1/cycles", "cycle.manage", true},
+		"updateCycle":            {"PATCH", "/v1/cycles/{id}", "cycle.manage", true},
+		"getCycle":               {"GET", "/v1/cycles/{id}", "cycle.read", false},
+		"deleteCycle":            {"DELETE", "/v1/cycles/{id}", "cycle.manage", false},
+		"previewCycleCompletion": {"GET", "/v1/cycles/{id}/complete-preview", "cycle.complete", false},
+		"getCycleCapacity":       {"GET", "/v1/cycles/{id}/capacity", "cycle.read", false},
+		"putCycleCapacity":       {"PUT", "/v1/cycles/{id}/capacity", "cycle.capacity.edit", true},
 	}
 	for _, r := range gen.Routes {
 		w, ok := want[r.OperationID]

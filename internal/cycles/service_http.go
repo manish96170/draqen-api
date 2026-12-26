@@ -64,6 +64,12 @@ func mapErr(err error) error {
 		return featureErr("cycle_has_issues", http.StatusConflict, "The cycle holds issues and cannot be deleted.")
 	case errors.Is(err, ErrTeamTarget):
 		return apperr.Validation(apperr.FieldError{Path: "team_id", Code: "unknown_reference", Message: "The team does not exist."})
+	case errors.Is(err, ErrCompleted), errors.Is(err, ErrNotStarted):
+		return apperr.Conflict(nil)
+	case errors.Is(err, ErrCapacityDisabled):
+		return featureErr("capacity_disabled", http.StatusConflict, "Capacity is not enabled for the team.")
+	case errors.Is(err, ErrNoMover), errors.Is(err, ErrNoCapacity):
+		return apperr.New(apperr.CodeServiceUnavailable, "")
 	case errors.Is(err, ErrNumberTaken):
 		return apperr.Conflict(nil)
 	case errors.Is(err, ErrPageTooLarge):

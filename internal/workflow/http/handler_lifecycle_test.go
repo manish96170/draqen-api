@@ -11,24 +11,26 @@ import (
 func wfPath(suffix string) string { return "/v1/workflows/" + wf1.String() + suffix }
 
 func TestMountedLifecycleRoutes(t *testing.T) {
-	want := map[string]string{"getWorkflow": "workflow.read", "proposeStatusMapping": "workflow.read", "listGateTypes": "gate.read"}
+	want := map[string][]string{"getWorkflow": {"workflow.read"}, "proposeStatusMapping": {"workflow.read"}, "listGateTypes": {"gate.read"},
+		"archiveWorkflow": {"workflow.edit"}, "restoreWorkflow": {"workflow.edit"}, "validateWorkflowDraft": {"workflow.edit"}, "discardWorkflowDraft": {"workflow.edit"},
+		"patchWorkflowDraft":     {"gate.manage", "sla.policy.manage", "workflow.edit", "workflow.transitions.edit"},
+		"publishWorkflowDraft":   {"workflow.publish"},
+		"restoreWorkflowVersion": {"config.version.restore", "workflow.publish"}}
 	got := map[string]bool{}
 	for _, r := range gen.Routes {
 		if a, ok := want[r.OperationID]; ok {
 			got[r.OperationID] = true
-			if len(r.Permissions) != 1 || r.Permissions[0] != a {
-				t.Errorf("%s atoms %v, want %s", r.OperationID, r.Permissions, a)
+			if strings.Join(r.Permissions, ",") != strings.Join(a, ",") {
+				t.Errorf("%s atoms %v, want %v", r.OperationID, r.Permissions, a)
 			}
+		}
+		switch r.OperationID {
+		case "listWorkflows", "createWorkflow", "listWorkflowVersions":
+			t.Errorf("%s is mounted: it must stay designed (see LifecycleModule)", r.OperationID)
 		}
 	}
 	if len(got) != len(want) {
 		t.Fatalf("mounted %v", got)
-	}
-	for _, r := range gen.Routes {
-		switch r.OperationID {
-		case "archiveWorkflow", "restoreWorkflow", "patchWorkflowDraft", "publishWorkflowDraft", "validateWorkflowDraft", "discardWorkflowDraft", "restoreWorkflowVersion", "listWorkflows", "createWorkflow", "listWorkflowVersions":
-			t.Errorf("%s is mounted: it must stay designed (see LifecycleModule)", r.OperationID)
-		}
 	}
 }
 

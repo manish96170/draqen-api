@@ -27,7 +27,7 @@ func (UnavailableSLA) Paused(context.Context, db.Querier, uuid.UUID, []uuid.UUID
 }
 
 func (UnavailableSLA) ApplyPause(context.Context, db.Tx, PauseChange, string) error {
-	return ErrSLAUnavailable
+	return unavailable(ErrSLAUnavailable)
 }
 
 // LiveInfo is what Store.Live says about the workflow row itself.
