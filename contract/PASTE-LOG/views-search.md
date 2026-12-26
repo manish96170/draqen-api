@@ -74,3 +74,7 @@ Not done (OPEN):
 |---|---|
 | `getFilterRegistry` and the schemas `EntityType` and `FilterRegistry` moved to `views-search-registry.yaml` (no `x-draqen-stability: designed` marker); `views-search.yaml` keeps the other 35 operations, still designed and now referencing `views-search-registry.yaml#/components/schemas/EntityType` | The marker is per file and the router refuses to mount a route without a handler. Same pattern as `issue-views-display.yaml`. `x-module: filters` keeps the generated route in module `filters`; the merge module name is `views-search-registry`. |
 | `400` added to the operation | An unknown `entity_type` is `validation_failed`. |
+
+## F07-U11 split (parseQuery, validateFilter)
+
+`parseQuery` and `validateFilter` moved to `contract/views-search-filters.yaml` (module `filters`, no designed marker) with the schemas `Diag`, `ParseRequest`, `ParseResponse`, `ValidateRequest` and `ValidateResponse`; `views-search.yaml` references `Diag` there. They now carry `x-module: filters` and `x-body-limit: 128KiB` (the 8192 byte text bound and the 64 KiB AST bound, plus envelope). `suggestFilterValues` stays designed in `views-search.yaml`: no value source has a visibility-safe production reader yet. Example requests live in `contract/examples/views-search-filters/`.

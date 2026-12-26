@@ -23,13 +23,14 @@ func serverWith(t *testing.T, gate *testkit.Authorizer, defs filter.CustomFieldD
 	t.Helper()
 	var routes []router.Route
 	for _, r := range gen.Routes {
-		if r.OperationID == "getFilterRegistry" {
+		if r.OperationID == "getFilterRegistry" || r.OperationID == "parseQuery" || r.OperationID == "validateFilter" {
 			r.Entitlement = "" // the entitlement middleware has its own tests; TestRouteDeclared pins the value
 			routes = append(routes, r)
 		}
 	}
-	h := filter.GetFilterRegistry(filter.Deps{DB: &testkit.DB{}, Gate: gate, Defs: defs})
-	return testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{"getFilterRegistry": h}})
+	d := filter.Deps{DB: &testkit.DB{}, Gate: gate, Defs: defs}
+	return testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
+		"getFilterRegistry": filter.GetFilterRegistry(d), "parseQuery": filter.ParseQuery(d), "validateFilter": filter.ValidateFilter(d)}})
 }
 
 func TestRegistryEndpoint(t *testing.T) {
@@ -98,7 +99,7 @@ func TestCustomerRegistryIsPruned(t *testing.T) {
 
 func TestRouteDeclared(t *testing.T) {
 	for _, r := range gen.Routes {
-		if r.OperationID == "getFilterRegistry" {
+		if r.OperationID == "getFilterRegistry" || r.OperationID == "parseQuery" || r.OperationID == "validateFilter" {
 			if r.Pattern != "/v1/filters/registry" || r.Method != "GET" || len(r.Permissions) != 1 || r.Permissions[0] != "authenticated" || r.Entitlement != "core" {
 				t.Fatalf("%+v", r)
 			}

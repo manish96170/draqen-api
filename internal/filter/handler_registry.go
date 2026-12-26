@@ -26,25 +26,7 @@ func GetFilterRegistry(d Deps) router.Handler {
 		if !e.Valid() {
 			return nil, apperr.Validation(apperr.FieldError{Path: "entity_type", Code: CodeBadValue, Message: "Unknown entity type."})
 		}
-		var defs []CustomFieldInfo
-		vc := Ctx{MemberType: string(r.Actor.MemberType)}
-		err := d.DB.WithTx(ctx, db.TxOptions{ReadOnly: true}, func(ctx context.Context, _ db.Tx) error {
-			held := map[string]bool{}
-			fin, err := d.Gate.Can(ctx, r.Actor, atomFinancial, authz.Scope{})
-			if err != nil {
-				return err
-			}
-			sec, err := d.Gate.Can(ctx, r.Actor, atomSecurity, authz.Scope{})
-			if err != nil {
-				return err
-			}
-			held[atomFinancial], held[atomSecurity] = fin.Allow, sec.Allow
-			vc.Has = func(a string) bool { return held[a] }
-			if d.Defs != nil {
-				defs, err = d.Defs.List(ctx, e)
-			}
-			return err
-		})
+		vc, defs, err := d.viewer(ctx, r, e)
 		if err != nil {
 			return nil, err
 		}
