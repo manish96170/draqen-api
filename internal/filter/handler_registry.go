@@ -1,5 +1,7 @@
 package filter
 
+//authz:public getFilterRegistry needs authentication only; the atoms that prune fields are read in handler_viewer.go
+
 import (
 	"context"
 	"net/http"
