@@ -17,12 +17,48 @@ func TestDocVectors(t *testing.T) {
 	}
 }
 
-func TestNonPanickingWrappers(t *testing.T) {
-	if Between("b", "a") != "" || BetweenN("b", "a", 2) != nil || BetweenN("", "", -1) != nil {
-		t.Fatal("wrappers must return the zero value on error")
+func panicErr(f func()) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err, _ = r.(error)
+		}
+	}()
+	f()
+	return nil
+}
+
+func TestPanickingForms(t *testing.T) {
+	for _, c := range []struct {
+		f    func()
+		want error
+	}{
+		{func() { Between("b", "a") }, ErrOrder},
+		{func() { Between("V0", "") }, ErrAlphabet},
+		{func() { BetweenN("b", "a", 2) }, ErrOrder},
+		{func() { BetweenN("", "", -1) }, ErrCount},
+		{func() { BetweenN("", "", MaxN+1) }, ErrCount},
+	} {
+		if err := panicErr(c.f); !errors.Is(err, c.want) {
+			t.Errorf("panic value %v, want %v", err, c.want)
+		}
 	}
-	if len(BetweenN("", "", 0)) != 0 {
-		t.Fatal("n == 0 gives no keys")
+	if len(BetweenN("", "", 0)) != 0 || Between("", "") == "" {
+		t.Fatal("valid input must not yield an empty result")
+	}
+}
+
+func TestTryNeverEmptyWithoutError(t *testing.T) {
+	for _, c := range loadVectors(t).Between {
+		k, err := TryBetween(c.Lo, c.Hi)
+		if (err == nil) != (k != "") || (err != nil && k != "") {
+			t.Errorf("TryBetween(%q,%q) = %q,%v", c.Lo, c.Hi, k, err)
+		}
+	}
+	for _, c := range loadVectors(t).BetweenN {
+		k, err := TryBetweenN(c.Lo, c.Hi, c.N)
+		if err != nil && k != nil || err == nil && k == nil {
+			t.Errorf("TryBetweenN(%q,%q,%d) = %v,%v", c.Lo, c.Hi, c.N, k, err)
+		}
 	}
 }
 

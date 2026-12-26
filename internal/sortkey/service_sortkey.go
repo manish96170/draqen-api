@@ -80,24 +80,28 @@ func TryBetweenN(lo, hi string, n int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(keys) != n {
+		return nil, ErrOrder
+	}
 	return keys, nil
 }
 
-// Between is TryBetween for callers that handle failure by the empty result: it returns "" on any error.
-// "" is never a valid stored key, so a caller can tell failure apart; prefer TryBetween to see the cause.
+// Between is TryBetween for tests and known-valid inputs. It panics with an error wrapping ErrOrder, ErrAlphabet
+// or ErrTooLong (recover and errors.Is to inspect). Production reorder code MUST use TryBetween.
 func Between(lo, hi string) string {
 	k, err := TryBetween(lo, hi)
 	if err != nil {
-		return ""
+		panic(err)
 	}
 	return k
 }
 
-// BetweenN is TryBetweenN returning nil on any error. Prefer TryBetweenN to see the cause.
+// BetweenN is TryBetweenN for tests and known-valid inputs. It panics with an error wrapping ErrOrder, ErrAlphabet,
+// ErrTooLong or ErrCount. Production reorder code MUST use TryBetweenN.
 func BetweenN(lo, hi string, n int) []string {
 	keys, err := TryBetweenN(lo, hi, n)
 	if err != nil {
-		return nil
+		panic(err)
 	}
 	return keys
 }
