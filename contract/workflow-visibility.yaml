@@ -28,7 +28,7 @@ paths:
       x-permissions: [workflow.status.visibility.manage]
       x-auth: bearer
       x-module: workflow
-      x-entitlement: null
+      x-entitlement: workflow_custom
       x-cost: { base: 5 }
       requestBody: {required: true, content: {application/json: {example: {team_id: 018f3a52-6c1d-7b2e-9a40-3d5f7e1c2b91, hidden_for: [{subject_type: member_type, member_type: customer}]}, schema: {$ref: '#/components/schemas/StatusVisibility'}}}}
       responses:

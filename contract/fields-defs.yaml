@@ -33,7 +33,7 @@ paths:
       x-module: fields
       x-permissions: [field.definition.manage, role_field.manage]
       x-permissions-mode: all
-      x-entitlement: null
+      x-entitlement: custom_fields
       x-cost: { base: 5 }
       x-idempotent: true
       parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]

@@ -34,7 +34,7 @@ paths:
       tags: [workflows]
       operationId: createWorkflow
       x-permissions: [workflow.edit]
-      x-entitlement: null
+      x-entitlement: workflow_custom
       x-cost: { base: 10 }
       x-idempotent: true
       parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
@@ -82,7 +82,7 @@ paths:
       operationId: putTeamIssueTypes
       x-permissions: [issue_type.enable, team.settings.workflow.edit]
       x-permissions-mode: all
-      x-entitlement: null
+      x-entitlement: issue_types_custom
       x-cost: { base: 20 }
       x-idempotent: true
       parameters: [{$ref: 'common.yaml#/components/parameters/IdempotencyKey'}]
@@ -111,7 +111,7 @@ paths:
       tags: [statuses]
       operationId: createStatusDeletionPlan
       x-permissions: [workflow.status.delete]
-      x-entitlement: null
+      x-entitlement: workflow_custom
       x-cost: { base: 20 }
       requestBody:
         required: true

@@ -33,7 +33,7 @@ paths:
       x-permissions-mode: all
       x-auth: bearer
       x-module: workflow
-      x-entitlement: null
+      x-entitlement: workflow_custom
       x-cost: { base: 10 }
       x-idempotent: true
       parameters:
@@ -69,7 +69,7 @@ paths:
       x-permissions: [gate.read]
       x-auth: bearer
       x-module: workflow
-      x-entitlement: null
+      x-entitlement: gates
       x-cost: { base: 1 }
       responses:
         '200': {description: OK, content: {application/json: {schema: {type: object, required: [nodes], properties: {nodes: {type: array, items: {$ref: 'workflow.yaml#/components/schemas/GateType'}}}}}}}
