@@ -21,3 +21,28 @@ $f$;
 
 REVOKE ALL ON FUNCTION identity.owner_missing(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION identity.owner_missing(uuid) TO draqen_app;
+
+-- 3. trg_ensure_owner_exists: "was an effective owner" uses the same expiry rule as owner_missing, so an update of an owner that had already expired (last_active_at, title) is not blocked,
+--    while a change that removes or expires an effective owner is. Body otherwise as in 20261210041100.
+CREATE OR REPLACE FUNCTION identity.trg_ensure_owner_exists() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog, public AS $f$
+DECLARE
+  v_old jsonb := to_jsonb(OLD);
+  v_ws uuid := (v_old ->> 'workspace_id')::uuid;
+  v_was boolean;
+BEGIN
+  v_was := CASE TG_TABLE_NAME
+    WHEN 'workspace_members' THEN v_old ->> 'status' = 'active' AND (v_old ->> 'expires_at' IS NULL OR (v_old ->> 'expires_at')::timestamptz > now())
+      AND EXISTS (SELECT 1 FROM public.roles r WHERE r.workspace_id = v_ws AND r.id = (v_old ->> 'role_id')::uuid AND r.system_key = 'owner')
+    WHEN 'roles' THEN v_old ->> 'system_key' = 'owner' AND v_old ->> 'deleted_at' IS NULL
+    ELSE v_old ->> 'revoked_at' IS NULL AND v_old ->> 'subject_type' = 'user' AND v_old ->> 'scope_type' = 'workspace'
+      AND (v_old ->> 'expires_at' IS NULL OR (v_old ->> 'expires_at')::timestamptz > now())
+      AND EXISTS (SELECT 1 FROM public.roles r WHERE r.workspace_id = v_ws AND r.id = (v_old ->> 'role_id')::uuid AND r.system_key = 'owner')
+  END;
+  IF v_was AND EXISTS (SELECT 1 FROM public.workspaces w WHERE w.id = v_ws AND w.status IN ('active', 'suspended')) AND identity.owner_missing(v_ws) THEN
+    RAISE EXCEPTION 'a workspace needs at least one active owner' USING ERRCODE = '23514';
+  END IF;
+  RETURN NULL;
+END
+$f$;
+
+REVOKE ALL ON FUNCTION identity.trg_ensure_owner_exists() FROM PUBLIC;
