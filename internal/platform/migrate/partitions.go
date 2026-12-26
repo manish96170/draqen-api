@@ -96,12 +96,7 @@ func (s *PgStore) Drops(ctx context.Context, clk clock.Clock, setting string, bu
 	if !have {
 		return partitions.Result{Notices: []string{"partition_job_log does not exist: the drop job did not run (apply the migration 20261225020100)"}}, nil
 	}
-	d := &partitions.Dropper{Clock: clk, DB: connBeginner{s.c}, Setting: setting, Budget: budget}
-	if f, ok := clk.(*clock.FakeClock); ok {
-		// test-only: a FakeClock only exists in tests (nothing in production builds one), and it then stands for the database time as well
-		d.TestNow = f.Now
-	}
-	return d.Run(ctx)
+	return (&partitions.Dropper{Clock: clk, DB: connBeginner{s.c}, Setting: setting, Budget: budget}).Run(ctx)
 }
 
 func coverPartitions(ctx context.Context, st store, clk clock.Clock, budget time.Duration) (partitions.Result, error) {

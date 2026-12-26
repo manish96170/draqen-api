@@ -26,7 +26,8 @@ var dropOneFn func(d *Dropper, ctx context.Context, c candidate, res *Result) er
 //
 // Every decision of the deletion (the window, the retention boundary, the logged times) uses the DATABASE time read in the transaction that reads or writes
 // partition_job_log (transaction_timestamp()), never the host clock: a host clock that jumps forward cannot shorten the window or the retention. The host Clock is
-// only compared with the database time (ErrClockSkew when they differ by more than MaxSkew, nothing is dropped).
+// only compared with the database time (ErrClockSkew when they differ by more than MaxSkew, nothing is dropped) and used in logs: it cannot influence a drop decision, and
+// there is no override of the database time and no way to loosen the guard.
 type Dropper struct {
 	Clock       clock.Clock // host clock: only for the skew guard
 	DB          dropBeginner
@@ -35,11 +36,6 @@ type Dropper struct {
 	Budget      time.Duration
 	Step        time.Duration
 	LockTimeout time.Duration
-
-	// MaxSkew is the largest accepted difference between the host clock and the database clock; 0 means DefaultMaxSkew, negative turns the guard off (tests only).
-	MaxSkew time.Duration
-	// TestNow replaces the database time. It is a Go field for tests only: the migrate runner never sets it and no setting or environment variable can.
-	TestNow func() time.Time
 }
 
 func (d *Dropper) step() time.Duration {
