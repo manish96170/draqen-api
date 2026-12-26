@@ -13,7 +13,7 @@ var matrix = []want{
 	{"draqen_app", "workspace_sync", "SELECT", "last_sync_id", true}, {"draqen_app", "workspace_sync", "UPDATE", "last_sync_id", false}, {"draqen_app", "workspace_sync", "INSERT", "", false},
 	{"draqen_app", "consumer_inbox", "SELECT", "event_id", false}, {"draqen_app", "outbox_relay_state", "SELECT", "relay_name", false},
 	{"draqen_app", "partition_gate", "SELECT", "state", true}, {"draqen_app", "partition_gate", "UPDATE", "default_rows", false}, {"draqen_system", "partition_gate", "SELECT", "state", true},
-	{"draqen_system", "partition_gate", "UPDATE", "default_rows", false}, {"draqen_app", "partition_registry", "SELECT", "partition_name", false}, {"draqen_app", "daily_job_runs", "SELECT", "job", false},
+	{"draqen_system", "partition_gate", "UPDATE", "default_rows", false}, {"draqen_app", "partition_registry", "SELECT", "partition_name", false}, {"draqen_app", "partition_job_log", "SELECT", "id", false}, {"draqen_system", "partition_job_log", "INSERT", "id", false}, {"draqen_app", "daily_job_runs", "SELECT", "job", false},
 	{"draqen_app", "rate_limit_buckets", "SELECT", "level", false}, {"draqen_app", "instance_config", "SELECT", "value", false},
 	{"draqen_app", "instance_config", "SELECT", "value_enc", false}, {"draqen_app", "feature_flags", "SELECT", "key", false},
 	{"draqen_app", "feature_flags_effective", "SELECT", "key", true}, {"draqen_app", "instance_config_public", "SELECT", "key", true},

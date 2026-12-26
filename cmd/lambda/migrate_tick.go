@@ -20,5 +20,5 @@ func handleTick(ctx context.Context, in boot.Inputs, run boot.PartitionsRun, ev 
 		return customResourceResult{}, badEvent("the migrate profile serves only the tick " + scheduler.TickPartitionsCreate)
 	}
 	res, err := boot.MigratePartitions(ctx, in, run)
-	return customResourceResult{PhysicalResourceID: physicalID, Data: map[string]any{"Created": len(res.Created), "Existing": res.Existing}}, err
+	return customResourceResult{PhysicalResourceID: physicalID, Data: map[string]any{"Created": len(res.Created), "Existing": res.Existing, "Dropped": len(res.Dropped), "PendingDrop": res.Pending, "Refused": res.Refused}}, err
 }
