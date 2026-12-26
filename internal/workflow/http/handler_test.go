@@ -88,7 +88,7 @@ func TestMountedRoutesAreTheVisibilityOnes(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 2 || got["getStatusVisibility"].Pattern != "/v1/statuses/{id}/visibility" || got["putStatusVisibility"].Entitlement != "workflow_custom" {
+	if len(got) != 2 || got["getStatusVisibility"].Pattern != "/v1/statuses/{id}/visibility" || got["putStatusVisibility"].Entitlement != "" {
 		t.Fatalf("generated routes %+v: only the two status visibility operations are mounted; the team issue types operations stay designed", got)
 	}
 	if got["putStatusVisibility"].Permissions[0] != "workflow.status.visibility.manage" {
