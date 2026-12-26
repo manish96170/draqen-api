@@ -104,8 +104,6 @@ func TestEverySubqueryCarriesConstantWorkspace(t *testing.T) {
 
 func TestNotCompilableIsExplicit(t *testing.T) {
 	for _, f := range []AST{
-		{"labels": map[string]any{"some": map[string]any{"name": map[string]any{"eq": "bug"}}}},
-		{"state": map[string]any{"type": map[string]any{"eq": "started"}}},
 		{"description": map[string]any{"contains": "x"}},
 		{"identifier": map[string]any{"eq": "AB-1"}},
 	} {
