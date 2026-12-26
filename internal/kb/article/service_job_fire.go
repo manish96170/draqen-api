@@ -76,8 +76,9 @@ func (s *Service) fireOne(ctx context.Context, pl *tenancy.Placement, ref DueRef
 	return s.jobTx(ctx, pl, ref.WS, func(ctx context.Context, tx db.Tx) error { return s.park(ctx, tx, ref, backoff) })
 }
 
-// park pushes a due schedule back (only while the row still holds the schedule it read: a reschedule in the gap wins; after the last backoff it
-// unschedules the article with a loud log, no event: the settle transaction that would write it is the one failing)  by the backoff of its next attempt without the lock set, so a failing article leaves the head of the claim.
+// park pushes a due schedule back by the backoff of its next attempt without the lock set, so a failing article leaves the head of the claim. It writes
+// only while the row still holds the schedule it read (a reschedule in the gap wins). After the last backoff it unschedules the article with a loud
+// log and no event, because the settle transaction that would write the event is the one failing. Like a retry it does not bump the version.
 func (s *Service) park(ctx context.Context, tx db.Tx, ref DueRef, backoff []time.Duration) error {
 	st, err := s.store.ScheduleState(ctx, tx, ref.WS, ref.ID)
 	if err != nil {

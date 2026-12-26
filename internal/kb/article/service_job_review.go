@@ -61,7 +61,7 @@ func (s *Service) logDropped(ctx context.Context, pl *tenancy.Placement, ws uuid
 	return s.db.WithTx(ctx, db.AppTx(ws, pl), func(ctx context.Context, tx db.Tx) error {
 		n, err := s.store.ReviewDueOlder(ctx, tx, ws, before.Add(-24*time.Hour), before)
 		if err == nil && n > 0 {
-			slog.Info("kb: review dates older than the review window are not announced", "workspace_id", ws, "job_kind", ReviewDueKind, "dropped", n)
+			slog.Info("kb: overdue review dates left the announce window (announced earlier unless a run was missed)", "workspace_id", ws, "job_kind", ReviewDueKind, "dropped", n)
 		}
 		return err
 	})

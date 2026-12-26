@@ -91,9 +91,8 @@ func (s *Service) endSchedule(ctx context.Context, tx db.Tx, ref DueRef, a Artic
 	return emitAll(ctx, tx, []pending{{typ: evPublishFailed, a: out, internal: true, audit: "publish_failed", outcome: "failure", extra: extra}})
 }
 
-// A retry does not bump kb_articles.version, so an ETag or cache key derived from the version shows the scheduled_publish_at of before the retry
-// until the next real write (bookkeeping only: the claim and the job read the row, never the ETag).
-// retryPublish records one transient failure. The schedule moves back by the backoff of that attempt (1, 2, 4, 8 minutes) and is claimed again
+// retryPublish records one transient failure. It does not bump kb_articles.version, so an ETag or cache key derived from the version shows the
+// scheduled_publish_at of before the retry until the next real write (bookkeeping only: the claim and the job read the row, never the ETag). The schedule moves back by the backoff of that attempt (1, 2, 4, 8 minutes) and is claimed again
 // once due, on the next tick after that. The attempts count from the first failure, not from the first due time (an outage that delayed the first
 // attempt does not use them up), and the window is a hard bound on the SUM of the backoffs: an attempt that would be scheduled beyond it is not
 // scheduled, the article ends now as internal_error. Real bound with the defaults: the fourth retry is due 15 minutes after the first failure
