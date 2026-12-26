@@ -20,7 +20,13 @@ var b97Now = time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC)
 func b97Allow(context.Context, pgx.Tx, string) error { return nil }
 
 func b97Dropper(e *env, t testing.TB, now time.Time, setting string, hold partitions.HoldChecker) *partitions.Dropper {
-	return &partitions.Dropper{Clock: clock.Fake(now), DB: e.conn(t, "draqen_migrate", "draqen"), Setting: setting, Hold: hold}
+	return b97At(&partitions.Dropper{DB: e.conn(t, "draqen_migrate", "draqen"), Setting: setting, Hold: hold}, now)
+}
+
+// b97At gives d the fixed database time now (the test-only override) and a host clock that agrees with it, so the skew guard stays quiet.
+func b97At(d *partitions.Dropper, now time.Time) *partitions.Dropper {
+	d.Clock, d.TestNow = clock.Fake(now), func() time.Time { return now }
+	return d
 }
 
 func b97Exists(t *testing.T, e *env, name string) bool {
@@ -124,5 +130,39 @@ func TestB97RuntimeRolesCannotReadOrWriteTheJobLog(t *testing.T) {
 		if _, err := e.conn(t, role, "draqen").Exec(context.Background(), `SELECT 1 FROM partition_job_log`); err == nil || !strings.Contains(err.Error(), "42501") {
 			t.Errorf("%s: %v", role, err)
 		}
+	}
+}
+
+// A host clock that jumps forward by 7 days after the first notice shortens nothing: the window and the retention come from the database time, and the skew
+// guard refuses the run (nothing is dropped, a refusal is logged).
+func TestB97ForwardHostClockJumpDropsNothing(t *testing.T) {
+	e := setup(t)
+	b97Run(t, b97Dropper(e, t, b97Now, "on", b97Allow))
+	jumped := clock.Fake(b97Now.Add(7*24*time.Hour + time.Minute))
+	d := &partitions.Dropper{Clock: jumped, DB: e.conn(t, "draqen_migrate", "draqen"), Setting: "on", Hold: b97Allow, TestNow: func() time.Time { return b97Now.Add(time.Hour) }}
+	res, err := d.Run(context.Background())
+	if !errors.Is(err, partitions.ErrClockSkew) || len(res.Dropped) != 0 {
+		t.Fatalf("jumped host clock: dropped %v err %v, want nothing and partition_clock_skew", res.Dropped, err)
+	}
+	if got := column(t, e, `SELECT count(*)::text FROM partition_job_log WHERE kind = 'refused' AND subject = 'environment:clock_skew'`); got[0] != "1" {
+		t.Fatalf("clock_skew refusal not logged: %v", got)
+	}
+	if b97Exists(t, e, "outbox_2026_12_23") != true {
+		t.Fatal("partition dropped after a host clock jump")
+	}
+	// even with the guard off, the host clock is not consulted: the database time has not moved, so the window is closed
+	d = &partitions.Dropper{Clock: jumped, MaxSkew: -1, DB: e.conn(t, "draqen_migrate", "draqen"), Setting: "on", Hold: b97Allow, TestNow: func() time.Time { return b97Now.Add(time.Hour) }}
+	if res = b97Run(t, d); len(res.Dropped) != 0 || len(res.Pending) == 0 {
+		t.Fatalf("host clock shortened the window: dropped %v pending %v", res.Dropped, res.Pending)
+	}
+}
+
+// Without the test override the database supplies the time: the first notice is the database's now() and a real run drops nothing inside the window.
+func TestB97DatabaseTimeIsTheSourceInProduction(t *testing.T) {
+	e := setup(t)
+	d := &partitions.Dropper{Clock: clock.System(), DB: e.conn(t, "draqen_migrate", "draqen"), Setting: "on", Hold: b97Allow}
+	b97Run(t, d)
+	if got := column(t, e, `SELECT (abs(extract(epoch FROM now() - max(at))) < 600)::text FROM partition_job_log WHERE kind IN ('toggle')`); got[0] != "true" {
+		t.Fatalf("log time is not the database time: %v", got)
 	}
 }

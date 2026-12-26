@@ -11,7 +11,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/partitions"
 )
 
@@ -89,7 +88,7 @@ func TestB97OverlappingRunsDropEachPartitionOnce(t *testing.T) {
 				return
 			}
 			defer cn.Close(context.Background())
-			d := &partitions.Dropper{Clock: clock.Fake(at), DB: connTx{cn}, Setting: "on", Hold: b97Allow}
+			d := b97At(&partitions.Dropper{DB: connTx{cn}, Setting: "on", Hold: b97Allow}, at)
 			res, err := d.Run(context.Background())
 			if err != nil {
 				t.Errorf("run %d: %v", i, err)

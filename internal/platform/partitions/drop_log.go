@@ -15,6 +15,7 @@ const (
 	jobLockSQL  = `SELECT pg_advisory_xact_lock(hashtextextended('partitions:dropjob', 0))`
 	logSQL      = `INSERT INTO partition_job_log (at, kind, subject, detail) VALUES ($1, $2, $3, $4::jsonb)`
 	lastFlipSQL = `SELECT detail->>'value' FROM partition_job_log WHERE kind = 'toggle' ORDER BY id DESC LIMIT 1`
+	nowSQL      = `SELECT transaction_timestamp()`
 	firstSQL    = `SELECT max(at) FROM partition_job_log WHERE kind = 'first_notice'`
 	refusedSQL  = `SELECT EXISTS (SELECT 1 FROM partition_job_log WHERE kind = 'refused' AND subject = $1)`
 )

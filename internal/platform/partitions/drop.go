@@ -17,20 +17,29 @@ type dropBeginner interface {
 }
 
 // dropOneFn is set by drop_one.go (the one file that runs DROP TABLE, exempt from neonlint).
-var dropOneFn func(d *Dropper, ctx context.Context, c candidate, now time.Time, res *Result) error
+var dropOneFn func(d *Dropper, ctx context.Context, c candidate, res *Result) error
 
 // Dropper drops expired partitions, on the same owner connection as the Creator (DROP needs the table owner; no new privilege, grant or definer function).
 // A partition is dropped only when range_to <= now - declared retention (RetentionDays), never the DEFAULT partition, never when its table has no declared
 // retention (class L, unknown class S table), never when a legal hold cannot be ruled out (Hold), and never before AlertWindow has passed since the first
 // notice of this environment (the first time any partition became droppable). Setting is the raw operator setting (EnvAutoDrop).
+//
+// Every decision of the deletion (the window, the retention boundary, the logged times) uses the DATABASE time read in the transaction that reads or writes
+// partition_job_log (transaction_timestamp()), never the host clock: a host clock that jumps forward cannot shorten the window or the retention. The host Clock is
+// only compared with the database time (ErrClockSkew when they differ by more than MaxSkew, nothing is dropped).
 type Dropper struct {
-	Clock       clock.Clock
+	Clock       clock.Clock // host clock: only for the skew guard
 	DB          dropBeginner
 	Setting     string
 	Hold        HoldChecker // nil means NoHoldSource: nothing is dropped until a real hold source exists
 	Budget      time.Duration
 	Step        time.Duration
 	LockTimeout time.Duration
+
+	// MaxSkew is the largest accepted difference between the host clock and the database clock; 0 means DefaultMaxSkew, negative turns the guard off (tests only).
+	MaxSkew time.Duration
+	// TestNow replaces the database time. It is a Go field for tests only: the migrate runner never sets it and no setting or environment variable can.
+	TestNow func() time.Time
 }
 
 func (d *Dropper) step() time.Duration {
@@ -65,16 +74,18 @@ func (d *Dropper) Run(ctx context.Context) (Result, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	now := d.Clock.Now().UTC()
 	on, perr := ParseAutoDrop(d.Setting)
 	var res Result
-	if err := d.recordFlip(ctx, now, on, perr, &res); err != nil {
+	if err := d.recordFlip(ctx, on, perr, &res); err != nil {
 		return res, err
 	}
 	if perr != nil || !on {
 		return res, perr
 	}
-	return d.drop(ctx, now, res)
+	if err := d.checkSkew(ctx, &res); err != nil {
+		return res, err
+	}
+	return d.drop(ctx, res)
 }
 
 type candidate struct {
@@ -83,10 +94,14 @@ type candidate struct {
 	from, to time.Time
 }
 
-func (d *Dropper) drop(ctx context.Context, now time.Time, res Result) (Result, error) {
+func (d *Dropper) drop(ctx context.Context, res Result) (Result, error) {
 	var errs []error
 	var due []candidate
 	err := d.inTx(ctx, func(tx pgx.Tx) error {
+		now, err := d.dbNow(ctx, tx)
+		if err != nil {
+			return err
+		}
 		tables, err := Load(ctx, tx)
 		if err != nil {
 			return err
@@ -101,12 +116,12 @@ func (d *Dropper) drop(ctx context.Context, now time.Time, res Result) (Result, 
 	if err != nil || len(due) == 0 {
 		return res, errors.Join(append(errs, err)...)
 	}
-	open, err := d.windowOpen(ctx, now, due, &res)
+	open, err := d.windowOpen(ctx, due, &res)
 	if err != nil || !open {
 		return res, errors.Join(append(errs, err)...)
 	}
 	for _, c := range due {
-		errs = append(errs, dropOneFn(d, ctx, c, now, &res))
+		errs = append(errs, dropOneFn(d, ctx, c, &res))
 	}
 	return res, errors.Join(errs...)
 }
@@ -136,10 +151,14 @@ func (d *Dropper) expired(ctx context.Context, tx pgx.Tx, t Table, now time.Time
 }
 
 // windowOpen is false (and records the first notice) until AlertWindow has passed since the first notice of the environment.
-func (d *Dropper) windowOpen(ctx context.Context, now time.Time, due []candidate, res *Result) (bool, error) {
+func (d *Dropper) windowOpen(ctx context.Context, due []candidate, res *Result) (bool, error) {
 	var open bool
 	err := d.inTx(ctx, func(tx pgx.Tx) error {
 		if err := exec(ctx, tx, jobLockSQL); err != nil {
+			return err
+		}
+		now, err := d.dbNow(ctx, tx)
+		if err != nil {
 			return err
 		}
 		first, err := firstNotice(ctx, tx)

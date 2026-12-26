@@ -12,7 +12,7 @@ const markDroppedSQL = `UPDATE partition_registry SET state = 'dropped', dropped
 
 // dropOne drops one partition in its own transaction under the table's advisory lock: the registry row and the catalog bounds are checked again, the hold is
 // evaluated, then DROP TABLE and the registry update commit together. A lock timeout or a refusal leaves the partition and the next run tries again.
-func dropOne(d *Dropper, ctx context.Context, c candidate, now time.Time, res *Result) error {
+func dropOne(d *Dropper, ctx context.Context, c candidate, res *Result) error {
 	ctx, cancel := context.WithTimeout(ctx, d.step())
 	defer cancel()
 	hold := d.Hold
@@ -26,6 +26,10 @@ func dropOne(d *Dropper, ctx context.Context, c candidate, now time.Time, res *R
 			return err
 		}
 		if err := exec(ctx, tx, lockSQL, c.t.Parent); err != nil {
+			return err
+		}
+		now, err := d.dbNow(ctx, tx)
+		if err != nil {
 			return err
 		}
 		found, err := exists(ctx, tx, c.t, Span{c.name, c.from, c.to})

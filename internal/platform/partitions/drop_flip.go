@@ -9,13 +9,17 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (d *Dropper) recordFlip(ctx context.Context, now time.Time, on bool, perr error, res *Result) error {
+func (d *Dropper) recordFlip(ctx context.Context, on bool, perr error, res *Result) error {
 	val := map[bool]string{true: "on", false: "off"}[on]
 	if perr != nil {
 		val = "invalid"
 	}
 	return d.inTx(ctx, func(tx pgx.Tx) error {
 		if err := exec(ctx, tx, jobLockSQL); err != nil {
+			return err
+		}
+		now, err := d.dbNow(ctx, tx)
+		if err != nil {
 			return err
 		}
 		last, err := lastFlip(ctx, tx)
