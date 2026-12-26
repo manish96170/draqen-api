@@ -13,7 +13,8 @@ const headCols = `a.id, a.workspace_id, a.category_id, a.translation_group_id, a
 const headFrom = ` FROM kb_articles a LEFT JOIN kb_categories c ON c.workspace_id = a.workspace_id AND c.id = a.category_id`
 
 const draftCols = `d.id, d.article_id, d.workspace_id, d.version_no, d.state, d.review_state, d.review_comment, d.reviewer_id, d.author_id,
-  d.change_note, d.title, d.summary, d.body_json, d.body_text, d.category_id, d.audience, d.machine_translated, d.reviewed_human, d.created_at`
+  d.change_note, d.title, d.summary, d.body_json, d.body_text, d.category_id, d.audience, d.machine_translated, d.reviewed_human, d.created_at,
+  (d.review_hash IS NOT NULL AND d.review_hash = md5(d.body_json::text || d.title || coalesce(d.summary, '')))`
 
 const (
 	sqlDefaultLanguage = `SELECT coalesce((SELECT r.default_language FROM workspace_regional r WHERE r.workspace_id = $1), 'en')`
@@ -69,7 +70,7 @@ SELECT $1, $2, $3, coalesce((SELECT max(v.version_no) FROM kb_article_versions v
 const sqlSetDraft = `UPDATE kb_articles a SET draft_version_id = $3 WHERE a.workspace_id = $1 AND a.id = $2`
 
 const sqlUpdateHead = `UPDATE kb_articles a SET category_id = $3, audience = $4, slug = $5, title = $6, summary = $7, tags = $8, owner_id = $9,
-  review_due_at = $10, body_json = $11::jsonb, body_text = $12, etag = $13, version = a.version + 1
+  review_due_at = $10, body_json = $11::jsonb, body_text = $12, etag = $13, status = $14, version = a.version + 1
 WHERE a.workspace_id = $1 AND a.id = $2 AND a.deleted_at IS NULL RETURNING a.version`
 
 const sqlUpdateDraft = `UPDATE kb_article_versions d SET title = $3, summary = $4, body_json = $5::jsonb, body_text = $6, category_id = $7, audience = $8,
@@ -77,7 +78,7 @@ const sqlUpdateDraft = `UPDATE kb_article_versions d SET title = $3, summary = $
 WHERE d.workspace_id = $1 AND d.id = $2`
 
 const sqlSoftDelete = `UPDATE kb_articles a SET deleted_at = $3, status = CASE WHEN a.status = 'archived' THEN 'archived' ELSE 'draft' END,
-  scheduled_publish_at = NULL, version = a.version + 1
+  scheduled_publish_at = NULL, scheduled_by_id = NULL, publish_attempts = 0, publish_first_due_at = NULL, version = a.version + 1
 WHERE a.workspace_id = $1 AND a.id = $2 AND a.deleted_at IS NULL RETURNING a.version`
 
 const sqlUndelete = `UPDATE kb_articles a SET deleted_at = NULL, slug = $3, version = a.version + 1

@@ -46,6 +46,11 @@ func (s *Service) Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput
 		if a.Version, err = s.store.SoftDelete(ctx, tx, ws, a.ID, now); err != nil {
 			return err
 		}
+		if published && a.Audience == kb.AudiencePublic {
+			if err = s.store.BumpSite(ctx, tx, ws); err != nil { // kb_sites is the last row lock, after the article row
+				return err
+			}
+		}
 		a.DeletedAt = &now
 		if a.Status != kb.StatusArchived {
 			a.Status = kb.StatusDraft

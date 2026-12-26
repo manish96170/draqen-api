@@ -20,6 +20,9 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old A
 		next.Title, next.Summary, next.Body = content.title, content.summary, content.body
 		next.ETag = etagOf(next.Title, next.Summary, next.Body)
 	}
+	if content != nil && old.Status == kb.StatusInReview {
+		next.Status = kb.StatusDraft // a content edit withdraws the request for review (RULE-10): the draft version resets in writeDraft
+	}
 	before, after, err := s.placement(ctx, tx, old, &next, changed)
 	if err != nil {
 		return old, err
@@ -42,18 +45,18 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old A
 	if err != nil {
 		return out, err
 	}
-	return out, emitAll(ctx, tx, updateEvents(old, out, changed, before, after))
-}
-
-func hasAny(have []string, want ...string) bool {
-	for _, h := range have {
-		for _, w := range want {
-			if h == w {
-				return true
-			}
+	evs := updateEvents(old, out, changed, before, after)
+	// RULE-6 and the update pseudo-code of F13 8.2: a published article that is or was public and changes audience, category or slug changes the site.
+	if old.Status == kb.StatusPublished && (old.Audience == kb.AudiencePublic || out.Audience == kb.AudiencePublic) && hasAny(changed, "audience", "category_id", "slug") {
+		if err = s.store.BumpSite(ctx, tx, old.WorkspaceID); err != nil { // kb_sites is the last lock, after the article row
+			return out, err
 		}
 	}
-	return false
+	if old.Status != out.Status {
+		evs = append(evs, pending{typ: evStatusChanged, a: out, internal: true,
+			extra: map[string]any{"from": string(old.Status), "to": string(out.Status), "review_state": nil}})
+	}
+	return out, emitAll(ctx, tx, evs)
 }
 
 // placement loads the category chains before and after, and applies RULE-4 and RULE-5 to the new place. A published article may not exceed

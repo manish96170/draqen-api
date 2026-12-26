@@ -29,6 +29,8 @@ type Draft struct {
 	MachineTranslated    bool
 	ReviewedHuman        bool
 	CreatedAt            time.Time
+	// ReviewCurrent is true when review_hash still equals the md5 of the content (RULE-10), computed by the database.
+	ReviewCurrent bool
 }
 
 // TranslationRef is a published, visible sibling of an article (RULE-27).

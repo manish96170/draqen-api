@@ -130,7 +130,7 @@ func (PgStore) SetDraft(ctx context.Context, q db.Querier, ws, article, version 
 
 func (PgStore) UpdateHead(ctx context.Context, q db.Querier, a Article) (v int, err error) {
 	err = q.QueryRow(ctx, sqlUpdateHead, a.WorkspaceID, a.ID, a.CategoryID, string(a.Audience), a.Slug, a.Title, a.Summary, a.Tags, a.OwnerID,
-		a.ReviewDueAt, string(a.Body.JSON), a.Body.Text, a.ETag).Scan(&v)
+		a.ReviewDueAt, string(a.Body.JSON), a.Body.Text, a.ETag, string(a.Status)).Scan(&v)
 	return v, missing(err)
 }
 

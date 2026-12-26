@@ -43,7 +43,7 @@ func scanDraft(row pgx.Row) (*Draft, error) {
 	var aud string
 	var body []byte
 	err := row.Scan(&d.VersionID, &d.ArticleID, &d.WorkspaceID, &d.VersionNo, &d.State, &d.ReviewState, &d.ReviewComment, &d.ReviewerID,
-		&d.AuthorID, &d.ChangeNote, &d.Title, &d.Summary, &body, &d.Body.Text, &d.CategoryID, &aud, &d.MachineTranslated, &d.ReviewedHuman, &d.CreatedAt)
+		&d.AuthorID, &d.ChangeNote, &d.Title, &d.Summary, &body, &d.Body.Text, &d.CategoryID, &aud, &d.MachineTranslated, &d.ReviewedHuman, &d.CreatedAt, &d.ReviewCurrent)
 	d.Audience, d.Body.JSON = kb.Audience(aud), body
 	return &d, err
 }

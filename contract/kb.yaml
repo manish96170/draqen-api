@@ -280,7 +280,7 @@ paths:
               type: object
               required: [expected_version]
               properties:
-                expected_version: {type: integer}
+                expected_version: {type: integer, minimum: 1}
                 reviewer_id:
                   type: [string, 'null']
                   format: uuid
@@ -321,8 +321,8 @@ paths:
                 decision:
                   type: string
                   enum: [approve, request_changes]
-                comment: {type: string, maxLength: 2000}
-                expected_version: {type: integer}
+                comment: {type: string, maxLength: 2000, description: required for request_changes}
+                expected_version: {type: integer, minimum: 1}
       responses:
         '200':
           description: OK
@@ -343,7 +343,7 @@ paths:
       tags: [kb-articles]
       operationId: publishKbArticle
       summary: Publish the working draft now, or schedule with publish_at.
-      description: '422: gate_failed; extensions.gate.gate_type is one of kb.audience_exceeds_category, kb.empty_body, kb.machine_translation_unreviewed, kb.review_required, kb.category_required_for_public, kb.slug_conflict, and gate.missing[] lists field names.'
+      description: 'Answers: 409 conflict for a stale expected_version; 422 nothing_to_publish (extensions.code) when the article is archived or has no working draft (unpublish an archived article first); 422 schedule_range (extensions.code, params min_seconds and max_seconds) when publish_at is not more than 1 minute and at most 365 days from now. The sibling writers submit-review, review, unpublish, archive and mark-reviewed answer 409 invalid_state (extensions.code) when the status does not allow the action. 422: gate_failed; every failed gate is listed in gate.missing[] and gate.gate_types; extensions.gate.gate_type is one of kb.audience_exceeds_category, kb.empty_body, kb.machine_translation_unreviewed, kb.review_required, kb.category_required_for_public, kb.slug_conflict, and gate.missing[] lists field names.'
       x-permissions: [kb.publish]
       x-entitlement: kb  # also: kb_public when audience=public
       x-cost: {base: 10}
@@ -358,7 +358,7 @@ paths:
               type: object
               required: [expected_version]
               properties:
-                expected_version: {type: integer}
+                expected_version: {type: integer, minimum: 1}
                 publish_at:
                   type: [string, 'null']
                   format: date-time
@@ -411,12 +411,14 @@ paths:
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [expected_version]
               properties:
-                expected_version: {type: integer}
+                expected_version: {type: integer, minimum: 1}
       responses:
         '200':
           description: Back to draft state (head content cleared from readers)
@@ -442,12 +444,14 @@ paths:
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [expected_version]
               properties:
-                expected_version: {type: integer}
+                expected_version: {type: integer, minimum: 1}
       responses:
         '200':
           description: Archived (status archived, not served)
@@ -473,6 +477,15 @@ paths:
       x-cost: {base: 5}
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              properties:
+                expected_version: {type: integer, minimum: 1}
       responses:
         '200':
           description: OK

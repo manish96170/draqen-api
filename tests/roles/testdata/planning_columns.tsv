@@ -578,6 +578,9 @@ kb_articles	view_count	bigint	not null	0
 kb_articles	helpful_yes	integer	not null	0	
 kb_articles	helpful_no	integer	not null	0	
 kb_articles	etag	text	not null		
+kb_articles	scheduled_by_id	uuid	null		
+kb_articles	publish_attempts	smallint	not null	0	
+kb_articles	publish_first_due_at	timestamp with time zone	null		
 kb_audience_scopes	id	uuid	not null		
 kb_audience_scopes	workspace_id	uuid	not null		
 kb_audience_scopes	created_at	timestamp with time zone	not null	now()	

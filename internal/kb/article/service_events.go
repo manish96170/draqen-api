@@ -15,6 +15,10 @@ const (
 	evUpdated     = "kb_article.updated"
 	evDeleted     = "kb_article.deleted"
 	evUnpublished = "kb_article.unpublished"
+
+	evStatusChanged = "kb_article.status_changed"
+	evPublished     = "kb_article.published"
+	evScheduled     = "kb_article.publish_scheduled"
 )
 
 // EntityType is the change_log and outbox entity type of an article.
@@ -28,6 +32,9 @@ type pending struct {
 	before, after bool
 	changed       []string
 	oldPath       string // the path the article had before the change; named in the envelope only when customers could read it then
+	internal      bool   // the catalogue type is staff-only (status_changed, publish_scheduled): never a customer envelope
+	extra         map[string]any
+	audit         string // the step of an audit row (action = the event type, level log); empty writes none
 }
 
 // payload never carries what identifies an article by its content (RULE-30, P1-7): ids, state and version only; the title, slug and path
@@ -75,8 +82,11 @@ func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 	if len(p.changed) > 0 {
 		body["changed"] = p.changed
 	}
+	for k, v := range p.extra {
+		body[k] = v
+	}
 	vis, action := "internal", "update"
-	if (p.before || p.after) && p.typ != evCreated {
+	if (p.before || p.after) && p.typ != evCreated && !p.internal {
 		vis = "customer"
 	}
 	switch p.typ {
@@ -85,10 +95,14 @@ func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 	case evDeleted:
 		action = "remove"
 	}
-	return events.From(tx).Emit(ctx, events.Event{
+	ev := events.Event{
 		Type: p.typ, Entity: ent, Payload: body, Visibility: vis,
 		Audience:       events.Audience{Internal: true},
 		IdempotencyKey: events.IKVersion(a.ID, a.Version),
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}},
-	})
+	}
+	if p.audit != "" {
+		ev.Audit = &events.AuditRow{Action: p.typ, Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data", "reason": p.audit}}
+	}
+	return events.From(tx).Emit(ctx, ev)
 }
