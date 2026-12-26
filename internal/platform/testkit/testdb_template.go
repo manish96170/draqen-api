@@ -12,7 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/migrate"
+	"github.com/manish96170/draqen-api/internal/platform/partitions"
 )
 
 // templateGrantsSQL is TEST-ONLY: grants for fixture tables only (sql/template_grants.sql); the migration owns the real grants.
@@ -71,6 +73,12 @@ func buildTemplate(ctx context.Context, c *cluster) error {
 	}
 	if _, err := r.Up(ctx); err != nil {
 		return fmt.Errorf("testkit: template migrations failed: %w", err)
+	}
+	// The files alone give the daily tables partitions only up to the end of the bootstrap window (2026-12-23). Production runs the creator after the files
+	// (migrate.Up), so the template does too, on the owner connection, for the tables that already have bounded partitions (F00-B97). Tables that start with only their
+	// DEFAULT partition are left alone: their owners' suites do not expect partitions there.
+	if _, err := (&partitions.Creator{Clock: clock.System(), DB: conn, BoundedOnly: true}).Run(ctx); err != nil {
+		return fmt.Errorf("testkit: template partitions failed: %w", err)
 	}
 	if _, err := conn.Exec(ctx, templateGrantsSQL); err != nil {
 		return errors.New("testkit: template grants failed")
