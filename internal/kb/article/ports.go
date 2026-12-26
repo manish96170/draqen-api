@@ -22,12 +22,20 @@ type API interface {
 	Restore(ctx context.Context, actor reqctx.Actor, in RestoreInput) (Article, error)
 	Get(ctx context.Context, actor reqctx.Actor, q GetQuery) (Article, error)
 	List(ctx context.Context, actor reqctx.Actor, q ListQuery) (Page, error)
+	SubmitReview(ctx context.Context, actor reqctx.Actor, in SubmitReviewInput) (Article, error)
+	Review(ctx context.Context, actor reqctx.Actor, in ReviewInput) (Article, error)
+	Publish(ctx context.Context, actor reqctx.Actor, in PublishInput) (Article, error)
+	CancelSchedule(ctx context.Context, actor reqctx.Actor, in CancelScheduleInput) (Article, error)
+	Unpublish(ctx context.Context, actor reqctx.Actor, in TransitionInput) (Article, error)
+	Archive(ctx context.Context, actor reqctx.Actor, in TransitionInput) (Article, error)
+	MarkReviewed(ctx context.Context, actor reqctx.Actor, in TransitionInput) (Article, error)
 }
 
 var _ API = (*Service)(nil)
 
 // Store is the article table access. Every call runs on the querier of a tenant transaction the caller opened; ws is named in every statement.
 type Store interface {
+	PublishStore
 	DefaultLanguage(ctx context.Context, q db.Querier, ws uuid.UUID) (string, error)
 	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)
 	// PeekArticle reads the category and language of an article, deleted ones included, without a lock (the lock set is built from it).

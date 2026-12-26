@@ -26,6 +26,10 @@ type Service struct {
 	store Store
 	newID func() uuid.UUID
 	ring  *cursorkey.Ring
+
+	settings Settings
+	ents     Entitlements
+	urls     URLBuilder
 }
 
 // New builds the service; newID makes ids (ids.New in production, a counter in tests); ring seals the list cursors (nil: List fails closed).
@@ -33,7 +37,7 @@ func New(d db.DB, a authz.Authorizer, s Store, newID func() uuid.UUID, ring *cur
 	if d == nil || a == nil || s == nil || newID == nil {
 		return nil, ErrBadDeps
 	}
-	return &Service{db: d, authz: a, store: s, newID: newID, ring: ring}, nil
+	return &Service{db: d, authz: a, store: s, newID: newID, ring: ring, settings: StaticSettings{}, ents: AllowAll{}, urls: PathURLs{}}, nil
 }
 
 func wsOf(actor reqctx.Actor) (uuid.UUID, error) {

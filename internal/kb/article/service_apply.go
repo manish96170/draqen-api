@@ -20,6 +20,9 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old A
 		next.Title, next.Summary, next.Body = content.title, content.summary, content.body
 		next.ETag = etagOf(next.Title, next.Summary, next.Body)
 	}
+	if content != nil && old.Status == kb.StatusInReview {
+		next.Status = kb.StatusDraft // a content edit withdraws the request for review (RULE-10): the draft version resets in writeDraft
+	}
 	before, after, err := s.placement(ctx, tx, old, &next, changed)
 	if err != nil {
 		return old, err
@@ -42,7 +45,12 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old A
 	if err != nil {
 		return out, err
 	}
-	return out, emitAll(ctx, tx, updateEvents(old, out, changed, before, after))
+	evs := updateEvents(old, out, changed, before, after)
+	if old.Status != out.Status {
+		evs = append(evs, pending{typ: evStatusChanged, a: out, internal: true,
+			extra: map[string]any{"from": string(old.Status), "to": string(out.Status), "review_state": nil}})
+	}
+	return out, emitAll(ctx, tx, evs)
 }
 
 func hasAny(have []string, want ...string) bool {
