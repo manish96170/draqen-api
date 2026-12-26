@@ -86,7 +86,7 @@ jobs:
     needs: [select, generate-and-lint]
     if: needs.select.outputs.run_dbtest == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
