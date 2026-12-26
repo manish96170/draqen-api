@@ -3,6 +3,8 @@ package migrate
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -40,7 +42,10 @@ type PartitionParams struct {
 	DSN    string
 	Clock  clock.Clock   // nil means the system clock
 	Budget time.Duration // zero means DefaultPartitionBudget
-	open   func(ctx context.Context, dsn string) (store, func(), error)
+	// AutoDrop is the raw operator setting DRAQEN_PARTITION_AUTODROP (partitions.EnvAutoDrop): empty or "on" drops expired partitions after the alert window, "off"
+	// only creates, anything else fails the run closed. Only this step drops; migrate.Up never does.
+	AutoDrop string
+	open     func(ctx context.Context, dsn string) (store, func(), error)
 }
 
 // Partitions runs the partition step alone: what a scheduled owner job calls between deploys. It is idempotent and safe next to a running migrate.
@@ -57,7 +62,41 @@ func Partitions(ctx context.Context, p PartitionParams) (partitions.Result, erro
 		return partitions.Result{}, err
 	}
 	defer closeFn()
-	return coverPartitions(ctx, st, p.Clock, p.Budget)
+	res, err := coverPartitions(ctx, st, p.Clock, p.Budget)
+	if err != nil {
+		return res, err
+	}
+	dr, ok := st.(dropper)
+	if !ok {
+		return res, nil
+	}
+	clk := p.Clock
+	if clk == nil {
+		clk = clock.System()
+	}
+	dres, err := dr.Drops(ctx, clk, p.AutoDrop, p.Budget)
+	res.Dropped, res.Pending, res.Refused, res.Notices = dres.Dropped, dres.Pending, dres.Refused, dres.Notices
+	if err != nil {
+		return res, &PartitionError{Err: err}
+	}
+	return res, nil
+}
+
+// dropper is implemented by the PostgreSQL store (owner connection).
+type dropper interface {
+	Drops(ctx context.Context, clk clock.Clock, setting string, budget time.Duration) (partitions.Result, error)
+}
+
+// Drops runs the drop job on this (owner) connection; it does nothing before partition_job_log exists.
+func (s *PgStore) Drops(ctx context.Context, clk clock.Clock, setting string, budget time.Duration) (partitions.Result, error) {
+	var have bool
+	if err := s.c.QueryRow(ctx, `SELECT to_regclass('public.partition_job_log') IS NOT NULL`).Scan(&have); err != nil {
+		return partitions.Result{}, err
+	}
+	if !have {
+		return partitions.Result{Notices: []string{"partition_job_log does not exist: the drop job did not run (apply the migration 20261225020100)"}}, nil
+	}
+	return (&partitions.Dropper{Clock: clk, DB: connBeginner{s.c}, Setting: setting, Budget: budget}).Run(ctx)
 }
 
 func coverPartitions(ctx context.Context, st store, clk clock.Clock, budget time.Duration) (partitions.Result, error) {
@@ -93,4 +132,18 @@ func (s *PgStore) Partitions(ctx context.Context, clk clock.Clock, budget time.D
 		return partitions.Result{}, err
 	}
 	return (&partitions.Creator{Clock: clk, DB: connBeginner{s.c}, Budget: budget}).Run(ctx)
+}
+
+func printPartitions(out io.Writer, res partitions.Result) {
+	for _, n := range res.Created {
+		_, _ = fmt.Fprintf(out, "partitions created %s\n", n)
+	}
+	_, _ = fmt.Fprintf(out, "partitions existing %d\n", res.Existing)
+	for _, n := range res.Dropped {
+		_, _ = fmt.Fprintf(out, "partitions dropped %s\n", n)
+	}
+	_, _ = fmt.Fprintf(out, "partitions pending-drop %d refused %d\n", len(res.Pending), len(res.Refused))
+	for _, n := range res.Notices {
+		_, _ = fmt.Fprintf(out, "partitions notice %s\n", n)
+	}
 }

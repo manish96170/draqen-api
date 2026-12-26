@@ -24,4 +24,7 @@ type Result struct {
 	Existing  int
 	Regranted int // grants the parent holds that an older partition lacked, applied by healGrants
 	Truncated bool
+	// The drop job (F00-B97): Dropped were dropped, Pending are droppable but inside the alert window, Refused were kept (no retention, hold not evaluable).
+	Dropped, Pending, Refused []string
+	Notices                   []string // one line per record the job wrote to partition_job_log (flips, first notice, refusals)
 }
