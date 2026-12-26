@@ -35,6 +35,7 @@ type pending struct {
 	internal      bool   // the catalogue type is staff-only (status_changed, publish_scheduled): never a customer envelope
 	extra         map[string]any
 	audit         string // the step of an audit row (action = the event type, level log); empty writes none
+	outcome       string // the outcome of the audit row; empty is success
 }
 
 // payload never carries what identifies an article by its content (RULE-30, P1-7): ids, state and version only; the title, slug and path
@@ -102,7 +103,11 @@ func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}},
 	}
 	if p.audit != "" {
-		ev.Audit = &events.AuditRow{Action: p.typ, Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data", "reason": p.audit}}
+		outcome := p.outcome
+		if outcome == "" {
+			outcome = "success"
+		}
+		ev.Audit = &events.AuditRow{Action: p.typ, Outcome: outcome, Level: "log", Target: ent, Details: map[string]any{"category": "data", "reason": p.audit}}
 	}
 	return events.From(tx).Emit(ctx, ev)
 }

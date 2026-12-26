@@ -19,8 +19,13 @@ const (
 	ReviewDueKind  = "kb.review_due"
 )
 
-// Reasons of kb_article.publish_failed. The catalogue enum has the first seven; permission_lost (the member who scheduled lost kb.publish, or is gone)
-// and internal_error (transient failures used up the retry window) are proposed additions: the addendum is lane docs.
+// Reasons of kb_article.publish_failed. The catalogue enum has seven values (audience_exceeds_category, empty_body, machine_translation_unreviewed,
+// review_required, entitlement_missing, category_missing, slug_conflict); none fits "the member who scheduled lost kb.publish, is gone or is unknown"
+// (permission_lost) or "retries used up, unknown gate, disabled setting" (internal_error), and mapping them to a gate reason would tell the owner
+// a false cause. They are kept and listed for the docs follow-up (F13 events addendum enum). A removed member is a status change of
+// workspace_members (the foreign key of scheduled_by_id is NO ACTION: a hard delete is refused, never cascades), so the permission check sees
+// "not active" and fails closed. Rows scheduled before scheduled_by_id existed have NULL there and cannot be backfilled (no user to name): the
+// job fails them closed as permission_lost; the spec's fallback to the article owner is not used.
 const (
 	ReasonPermissionLost = "permission_lost"
 	ReasonInternalError  = "internal_error"
@@ -36,7 +41,7 @@ type DueJobs struct {
 	// first fell due, ends in publish_failed (1, 2, 4, 8 minutes; 15 minutes).
 	Backoff []time.Duration
 	Window  time.Duration
-	// ReviewWindow is how long after review_due_at the scan still announces it (7 days); ReviewPage the articles read per page (500).
+	// ReviewWindow is how long after review_due_at the scan still announces it (2 days); ReviewPage the articles read per page (500).
 	ReviewWindow time.Duration
 	ReviewPage   int
 	// Claim lists the due schedules (nil: the system claim function, on the system pool). A test seam.

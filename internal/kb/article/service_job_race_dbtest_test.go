@@ -78,7 +78,7 @@ func TestDueJobAgainstACategoryNarrowingFailsTheGate(t *testing.T) {
 	l.exec(t, `UPDATE kb_categories SET audience = 'internal' WHERE workspace_id = $1 AND id = $2`, l.ws, c.ID)
 	done := make(chan error, 1)
 	go func() { done <- runJob(l.r.dueJobs(t, l.ws, l.r.svc), l.r, l.ws) }()
-	time.Sleep(time.Second) // the job queues behind the narrowing (guard lock or category row)
+	l.waitAdvisory(t) // the job queues behind the narrowing on the workspace guard lock
 	l.exec(t, `COMMIT`)
 	if err := finished(t, done, "job"); err != nil {
 		t.Fatal(err)

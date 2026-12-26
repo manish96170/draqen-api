@@ -37,8 +37,14 @@ func (PgStore) ScheduleState(ctx context.Context, q db.Querier, ws, id uuid.UUID
 	return s, missing(err)
 }
 
-func (PgStore) RetryLater(ctx context.Context, q db.Querier, ws, id uuid.UUID, at time.Time, attempts int) (int, error) {
-	return version(ctx, q, sqlRetryLater, ws, id, at, attempts)
+func (PgStore) RetryLater(ctx context.Context, q db.Querier, ws, id uuid.UUID, at time.Time, attempts int) error {
+	_, err := q.Exec(ctx, sqlRetryLater, ws, id, at, attempts)
+	return err
+}
+
+func (PgStore) ReviewDueOlder(ctx context.Context, q db.Querier, ws uuid.UUID, before time.Time) (n int, err error) {
+	err = q.QueryRow(ctx, sqlReviewDueOlder, ws, before).Scan(&n)
+	return n, err
 }
 
 func (PgStore) ReviewDue(ctx context.Context, q db.Querier, ws uuid.UUID, now, after time.Time, afterID uuid.UUID, limit int) ([]ReviewDueRow, error) {
