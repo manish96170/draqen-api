@@ -10,32 +10,28 @@ import (
 	"github.com/manish96170/draqen-api/internal/entitlements"
 )
 
-var (
-	opIDLine    = regexp.MustCompile(`(?m)^\s+operationId:\s*(\S+)\s*$|^\s+x-entitlement:\s*(\S+)\s*$`)
-	f06Fragment = []string{"workflow*.yaml", "fields*.yaml"}
-)
+var opIDLine = regexp.MustCompile(`(?m)^\s+operationId:\s*(\S+)\s*$|^\s+x-entitlement:\s*(\S+)\s*$`)
 
-// f06AllowedMarks are the x-entitlement marks that name an always-true key today ("operationId key"). They are redundant but harmless.
-// Dropped when lane A syncs the catalogue (F06-40 follow-up); the list must shrink with them and never grow.
+// f06AllowedMarks are the x-entitlement marks that name an always-true key today ("operationId key"), found in any contract fragment of any
+// lane. They are redundant but harmless. Dropped when lane A syncs the catalogue (F06-40 follow-up); each lane then drops its own marks.
+// The list must shrink with them and never grow. The owning fragment is noted per row.
 var f06AllowedMarks = []string{
-	"patchWorkflowDraft workflow_custom",
-	"listGateTypes gates",
-	"putStatusVisibility workflow_custom",
-	"createWorkflow workflow_custom",
-	"putTeamIssueTypes issue_types_custom",
-	"createStatusDeletionPlan workflow_custom",
-	"createField custom_fields",
+	"patchWorkflowDraft workflow_custom",       // workflow-lifecycle.yaml (lane C)
+	"listGateTypes gates",                      // workflow-lifecycle.yaml (lane C)
+	"putStatusVisibility workflow_custom",      // workflow-visibility.yaml (lane C)
+	"createWorkflow workflow_custom",           // workflow.yaml (lane C)
+	"putTeamIssueTypes issue_types_custom",     // workflow.yaml (lane C)
+	"createStatusDeletionPlan workflow_custom", // workflow.yaml (lane C)
+	"createField custom_fields",                // fields-defs.yaml (lane C)
+	"createIssueType issue_types_custom",       // issues.yaml (lane B)
 }
 
 func f06AlwaysTrueMarks(t *testing.T) []string {
 	t.Helper()
-	var files, found []string
-	for _, pat := range f06Fragment {
-		m, _ := filepath.Glob("../../contract/" + pat)
-		files = append(files, m...)
-	}
-	if len(files) < 4 {
-		t.Fatalf("found %d F06 contract fragments, want at least 4", len(files))
+	var found []string
+	files, err := filepath.Glob("../../contract/*.yaml")
+	if err != nil || len(files) < 20 {
+		t.Fatalf("found %d contract fragments (%v), want every contract/*.yaml", len(files), err)
 	}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
