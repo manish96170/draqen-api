@@ -41,7 +41,7 @@ func (s *Service) schedule(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws
 // CancelSchedule is cancelKbSchedule: it clears the schedule. kb.publish. An article without a schedule is answered as it is (no write, no
 // event): cancelling twice is not an error. A schedule is never left behind by a delete, unpublish or archive (they clear it themselves).
 func (s *Service) CancelSchedule(ctx context.Context, actor reqctx.Actor, in CancelScheduleInput) (Article, error) {
-	return s.act(ctx, actor, action{id: in.ID, need: s.needPublish, allow: func(Article) error { return nil },
+	return s.act(ctx, actor, action{id: in.ID, need: s.needPublish, keep: true, allow: func(Article) error { return nil },
 		run: func(ctx context.Context, tx db.Tx, ws uuid.UUID, a Article, _ time.Time) (Article, error) {
 			if a.ScheduledPublishAt == nil {
 				return a, nil

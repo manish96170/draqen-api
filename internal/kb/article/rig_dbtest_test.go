@@ -85,7 +85,7 @@ func newRigAuth(t *testing.T, az authz.Authorizer, workspaces ...uuid.UUID) *rig
 		binary.BigEndian.PutUint64(b[:], uint64(r.seq.Add(1)))
 		return uuid.NewSHA1(uuid.NameSpaceOID, append([]byte("kb06/id/"+t.Name()), b[:]...))
 	}
-	if r.svc, err = article.New(h, az, article.PgStore{}, next, r.ring); err != nil {
+	if r.svc, err = article.New(h, az, article.PgStore{}, next, r.ring, article.PublishDeps{Settings: article.StaticSettings{}, Entitlements: article.AllowAll{}, URLs: article.PathURLs{}, Reviewers: article.StaticReviewers{}}); err != nil {
 		t.Fatal(err)
 	}
 	if r.cats, err = category.New(h, az, category.PgStore{}, next); err != nil {

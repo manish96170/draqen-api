@@ -46,22 +46,16 @@ func (s *Service) apply(ctx context.Context, tx db.Tx, actor reqctx.Actor, old A
 		return out, err
 	}
 	evs := updateEvents(old, out, changed, before, after)
+	if old.Status == kb.StatusPublished && old.Audience == kb.AudiencePublic && (out.Audience != kb.AudiencePublic || hasType(evs, evUnpublished)) {
+		if err = s.store.BumpSite(ctx, tx, old.WorkspaceID); err != nil { // the public site lost the article: kb_sites last
+			return out, err
+		}
+	}
 	if old.Status != out.Status {
 		evs = append(evs, pending{typ: evStatusChanged, a: out, internal: true,
 			extra: map[string]any{"from": string(old.Status), "to": string(out.Status), "review_state": nil}})
 	}
 	return out, emitAll(ctx, tx, evs)
-}
-
-func hasAny(have []string, want ...string) bool {
-	for _, h := range have {
-		for _, w := range want {
-			if h == w {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // placement loads the category chains before and after, and applies RULE-4 and RULE-5 to the new place. A published article may not exceed

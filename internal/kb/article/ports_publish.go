@@ -59,14 +59,25 @@ type URLBuilder interface {
 	ArticleURL(ctx context.Context, ws uuid.UUID, a Article) (string, error)
 }
 
-// PublishDeps are the collaborators of the publish writers; a nil member is replaced by its default (StaticSettings{}, AllowAll, PathURLs).
+// Reviewers answers whether a member may review: it exists in the workspace and holds kb.review (RULE-9). Called inside the writer's transaction.
+type Reviewers interface {
+	IsReviewer(ctx context.Context, ws, user uuid.UUID) (bool, error)
+}
+
+// PublishDeps are the collaborators of the publish writers. All four are required: New fails with ErrBadDeps when one is nil, so a production
+// wiring cannot fall back to a permissive default (the Static fakes below are for tests).
 type PublishDeps struct {
 	Settings     Settings
 	Entitlements Entitlements
 	URLs         URLBuilder
+	Reviewers    Reviewers
 }
 
-// WithPublishDeps replaces the collaborators of the publish writers and returns the service.
+func (d PublishDeps) complete() bool {
+	return d.Settings != nil && d.Entitlements != nil && d.URLs != nil && d.Reviewers != nil
+}
+
+// WithPublishDeps replaces the collaborators (a nil member keeps the current one) and returns the service.
 func (s *Service) WithPublishDeps(d PublishDeps) *Service {
 	if d.Settings != nil {
 		s.settings = d.Settings
@@ -77,7 +88,22 @@ func (s *Service) WithPublishDeps(d PublishDeps) *Service {
 	if d.URLs != nil {
 		s.urls = d.URLs
 	}
+	if d.Reviewers != nil {
+		s.reviewers = d.Reviewers
+	}
 	return s
+}
+
+// StaticReviewers is the Reviewers fake: every member is a reviewer except the listed ones.
+type StaticReviewers struct{ Not []uuid.UUID }
+
+func (f StaticReviewers) IsReviewer(_ context.Context, _, user uuid.UUID) (bool, error) {
+	for _, n := range f.Not {
+		if n == user {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // StaticSettings is the in-memory Settings; zero values mean the documented defaults (no review required, 90 days, 1 minute to 365 days).

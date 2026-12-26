@@ -30,7 +30,7 @@ func (s *Service) demoteAction(ctx context.Context, actor reqctx.Actor, in Trans
 	if err := validVersion(in.ExpectedVersion); err != nil {
 		return Article{}, err
 	}
-	return s.act(ctx, actor, action{id: in.ID, version: in.ExpectedVersion, need: s.needPublish,
+	return s.act(ctx, actor, action{id: in.ID, version: in.ExpectedVersion, need: s.needPublish, keep: true,
 		allow: func(a Article) error {
 			if !from(a) {
 				return InvalidState(step, a.Status)

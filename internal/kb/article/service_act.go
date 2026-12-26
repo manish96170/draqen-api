@@ -27,6 +27,7 @@ const (
 type action struct {
 	id      uuid.UUID
 	version int  // expected_version; 0 for the idempotent cancel of a schedule
+	keep    bool // de-escalation (unpublish, archive, cancel schedule): allowed after the kb plan lapsed, so content can always be taken down
 	guard   bool // takes the workspace guard lock first (the action can make the article published)
 	need    func(ctx context.Context, actor reqctx.Actor, a Article) error
 	allow   func(a Article) error
@@ -53,11 +54,16 @@ func (s *Service) actLocked(ctx context.Context, tx db.Tx, actor reqctx.Actor, w
 	if a.DeletedAt != nil {
 		return a, kb.NotFound("article")
 	}
+	// Order as in KB-06 (Update, Delete): deleted is 404, then the permission (403), then the plan (402), then the version (409), then the state.
+	// A hidden but live article is not 404 for an actor who holds the atom: the writers need kb.publish/kb.author, which the same actor's reads
+	// do not imply, so the 403 is the uniform answer for everyone who lacks the atom, as it is in KB-06.
 	if err = ac.need(ctx, actor, a); err != nil {
 		return a, err
 	}
-	if err = s.entitled(ctx, ws, FeatureKB); err != nil {
-		return a, err
+	if !ac.keep {
+		if err = s.entitled(ctx, ws, FeatureKB); err != nil {
+			return a, err
+		}
 	}
 	if ac.version != 0 && ac.version != a.Version {
 		return a, s.conflict(ctx, tx, actor, a)
@@ -68,7 +74,33 @@ func (s *Service) actLocked(ctx context.Context, tx db.Tx, actor reqctx.Actor, w
 	if err = ctx.Err(); err != nil {
 		return a, err
 	}
-	return ac.run(ctx, tx, ws, a, clock.From(ctx).Now())
+	out, err := ac.run(ctx, tx, ws, a, clock.From(ctx).Now())
+	if err != nil {
+		return out, err
+	}
+	return s.respond(ctx, tx, actor, out)
+}
+
+// respond projects the answer to what the actor may read, as conflict() does: the authoring view (draft, review comment, reviewer, author,
+// schedule) only for an actor who may read drafts of this article; otherwise the article through the audience predicate, or a bare id when
+// the actor may not read it at all.
+func (s *Service) respond(ctx context.Context, tx db.Tx, actor reqctx.Actor, a Article) (Article, error) {
+	w, err := s.viewerOf(ctx, tx, actor, "")
+	if err != nil {
+		return a, err
+	}
+	if ok, err := s.canDraft(ctx, actor, scopeOf(actor, a)); err != nil {
+		return a, err
+	} else if ok && w.v.CanSeeInternal() {
+		return a, nil
+	}
+	seen, err := s.store.Get(ctx, tx, a.WorkspaceID, w.v, false, a.ID)
+	if err != nil {
+		stub := Article{}
+		stub.ID, stub.WorkspaceID = a.ID, a.WorkspaceID
+		return stub, nil
+	}
+	return Project(w.v, seen), nil
 }
 
 // entitled is the plan check: a missing feature is 402 entitlement_required with the feature name (RULE-42).

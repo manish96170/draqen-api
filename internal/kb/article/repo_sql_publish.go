@@ -12,7 +12,8 @@ const (
   change_note = coalesce($4, d.change_note) WHERE d.workspace_id = $1 AND d.id = $2`
 
 	sqlDecideReview = `UPDATE kb_article_versions d SET state = 'draft', review_state = $3, reviewer_id = $4, review_comment = $5,
-  review_hash = CASE WHEN $3 = 'approved' THEN md5(d.body_json::text || d.title || coalesce(d.summary, '')) ELSE NULL END
+  review_hash = CASE WHEN $3 = 'approved' THEN md5(d.body_json::text || d.title || coalesce(d.summary, '')) ELSE NULL END,
+  reviewed_human = d.reviewed_human OR ($3 = 'approved' AND d.machine_translated)
 WHERE d.workspace_id = $1 AND d.id = $2`
 
 	sqlResetReview = `UPDATE kb_article_versions d SET state = 'draft', review_state = NULL, review_hash = NULL WHERE d.workspace_id = $1 AND d.id = $2 AND d.state = 'in_review'`

@@ -27,17 +27,18 @@ type Service struct {
 	newID func() uuid.UUID
 	ring  *cursorkey.Ring
 
-	settings Settings
-	ents     Entitlements
-	urls     URLBuilder
+	settings  Settings
+	ents      Entitlements
+	urls      URLBuilder
+	reviewers Reviewers
 }
 
-// New builds the service; newID makes ids (ids.New in production, a counter in tests); ring seals the list cursors (nil: List fails closed).
-func New(d db.DB, a authz.Authorizer, s Store, newID func() uuid.UUID, ring *cursorkey.Ring) (*Service, error) {
-	if d == nil || a == nil || s == nil || newID == nil {
+// New builds the service; deps are required (no permissive defaults: the plan, the review setting and the reviewer check fail closed when missing); newID makes ids (ids.New in production, a counter in tests); ring seals the list cursors (nil: List fails closed).
+func New(d db.DB, a authz.Authorizer, s Store, newID func() uuid.UUID, ring *cursorkey.Ring, deps PublishDeps) (*Service, error) {
+	if d == nil || a == nil || s == nil || newID == nil || !deps.complete() {
 		return nil, ErrBadDeps
 	}
-	return &Service{db: d, authz: a, store: s, newID: newID, ring: ring, settings: StaticSettings{}, ents: AllowAll{}, urls: PathURLs{}}, nil
+	return &Service{db: d, authz: a, store: s, newID: newID, ring: ring, settings: deps.Settings, ents: deps.Entitlements, urls: deps.URLs, reviewers: deps.Reviewers}, nil
 }
 
 func wsOf(actor reqctx.Actor) (uuid.UUID, error) {

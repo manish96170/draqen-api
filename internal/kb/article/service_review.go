@@ -49,6 +49,15 @@ func (s *Service) SubmitReview(ctx context.Context, actor reqctx.Actor, in Submi
 }
 
 func (s *Service) submit(ctx context.Context, tx db.Tx, ws uuid.UUID, a Article, in SubmitReviewInput) (Article, error) {
+	if in.ReviewerID != nil {
+		ok, err := s.reviewers.IsReviewer(ctx, ws, *in.ReviewerID)
+		if err != nil {
+			return a, err
+		}
+		if !ok {
+			return a, fieldErr("reviewer_id", "not_reviewer", "The reviewer is not a member who holds kb.review.")
+		}
+	}
 	var note *string
 	if n := strings.TrimSpace(in.Note); n != "" {
 		note = &n
