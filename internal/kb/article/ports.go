@@ -36,6 +36,7 @@ var _ API = (*Service)(nil)
 // Store is the article table access. Every call runs on the querier of a tenant transaction the caller opened; ws is named in every statement.
 type Store interface {
 	PublishStore
+	JobStore
 	DefaultLanguage(ctx context.Context, q db.Querier, ws uuid.UUID) (string, error)
 	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)
 	// PeekArticle reads the category and language of an article, deleted ones included, without a lock (the lock set is built from it).
