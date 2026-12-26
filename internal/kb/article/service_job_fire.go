@@ -76,17 +76,19 @@ func (s *Service) fireOne(ctx context.Context, pl *tenancy.Placement, ref DueRef
 	return s.jobTx(ctx, pl, ref.WS, func(ctx context.Context, tx db.Tx) error { return s.park(ctx, tx, ref, backoff) })
 }
 
-// park pushes a due schedule back by the backoff of its next attempt without the lock set, so a failing article leaves the head of the claim.
+// park pushes a due schedule back (only while the row still holds the schedule it read: a reschedule in the gap wins; after the last backoff it
+// unschedules the article with a loud log, no event: the settle transaction that would write it is the one failing)  by the backoff of its next attempt without the lock set, so a failing article leaves the head of the claim.
 func (s *Service) park(ctx context.Context, tx db.Tx, ref DueRef, backoff []time.Duration) error {
 	st, err := s.store.ScheduleState(ctx, tx, ref.WS, ref.ID)
 	if err != nil {
 		return err
 	}
-	i := st.Attempts
-	if i >= len(backoff) {
-		i = len(backoff) - 1
+	seen := Observed{st.At, st.Attempts}
+	if st.Attempts >= len(backoff) {
+		slog.Error("kb: scheduled publish cannot be settled and is unscheduled; the owner was not told", "workspace_id", ref.WS, "article_id", ref.ID, "job_kind", PublishDueKind, "attempts", st.Attempts)
+		return s.store.EndStuck(ctx, tx, ref.WS, ref.ID, seen)
 	}
-	return s.store.RetryLater(ctx, tx, ref.WS, ref.ID, clock.From(ctx).Now().Add(backoff[i]), st.Attempts+1)
+	return s.store.RetryLater(ctx, tx, ref.WS, ref.ID, clock.From(ctx).Now().Add(backoff[st.Attempts]), st.Attempts+1, seen)
 }
 
 func (s *Service) settle(ctx context.Context, tx db.Tx, ref DueRef, backoff []time.Duration, window time.Duration) error {

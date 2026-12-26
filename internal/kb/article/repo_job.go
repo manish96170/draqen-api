@@ -33,17 +33,22 @@ func (PgStore) Claim(ctx context.Context, q db.Querier, limit int) ([]DueRef, er
 }
 
 func (PgStore) ScheduleState(ctx context.Context, q db.Querier, ws, id uuid.UUID) (s ScheduleState, err error) {
-	err = q.QueryRow(ctx, sqlScheduleState, ws, id).Scan(&s.By, &s.Attempts, &s.FirstDue)
+	err = q.QueryRow(ctx, sqlScheduleState, ws, id).Scan(&s.At, &s.By, &s.Attempts, &s.FirstDue)
 	return s, missing(err)
 }
 
-func (PgStore) RetryLater(ctx context.Context, q db.Querier, ws, id uuid.UUID, at time.Time, attempts int) error {
-	_, err := q.Exec(ctx, sqlRetryLater, ws, id, at, attempts)
+func (PgStore) RetryLater(ctx context.Context, q db.Querier, ws, id uuid.UUID, at time.Time, attempts int, seen Observed) error {
+	_, err := q.Exec(ctx, sqlRetryLater, ws, id, at, attempts, seen.At, seen.Attempts)
 	return err
 }
 
-func (PgStore) ReviewDueOlder(ctx context.Context, q db.Querier, ws uuid.UUID, before time.Time) (n int, err error) {
-	err = q.QueryRow(ctx, sqlReviewDueOlder, ws, before).Scan(&n)
+func (PgStore) EndStuck(ctx context.Context, q db.Querier, ws, id uuid.UUID, seen Observed) error {
+	_, err := q.Exec(ctx, sqlEndStuck, ws, id, seen.At, seen.Attempts)
+	return err
+}
+
+func (PgStore) ReviewDueOlder(ctx context.Context, q db.Querier, ws uuid.UUID, from, before time.Time) (n int, err error) {
+	err = q.QueryRow(ctx, sqlReviewDueOlder, ws, from, before).Scan(&n)
 	return n, err
 }
 

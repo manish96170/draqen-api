@@ -25,6 +25,8 @@ type failStore struct {
 	noEnd  map[uuid.UUID]bool // ClearSchedule fails (the failure write of a permanent failure)
 	noPark map[uuid.UUID]bool // RetryLater fails (the retry write and the parking write)
 	tried  *map[uuid.UUID]int
+	onPark func(n int) error // called before the n-th RetryLater call
+	calls  *int
 }
 
 func (f failStore) ClearSchedule(ctx context.Context, q db.Querier, ws, id uuid.UUID) (int, error) {
@@ -34,11 +36,19 @@ func (f failStore) ClearSchedule(ctx context.Context, q db.Querier, ws, id uuid.
 	return f.PgStore.ClearSchedule(ctx, q, ws, id)
 }
 
-func (f failStore) RetryLater(ctx context.Context, q db.Querier, ws, id uuid.UUID, at time.Time, n int) error {
+func (f failStore) RetryLater(ctx context.Context, q db.Querier, ws, id uuid.UUID, at time.Time, n int, seen article.Observed) error {
+	if f.calls != nil {
+		*f.calls++
+		if f.onPark != nil {
+			if err := f.onPark(*f.calls); err != nil {
+				return err
+			}
+		}
+	}
 	if f.noPark[id] {
 		return errors.New("simulated failure of the retry write")
 	}
-	return f.PgStore.RetryLater(ctx, q, ws, id, at, n)
+	return f.PgStore.RetryLater(ctx, q, ws, id, at, n, seen)
 }
 
 func (f failStore) SlugsTaken(ctx context.Context, q db.Querier, ws uuid.UUID, lang string, c *uuid.UUID, self uuid.UUID, cands []string) (map[string]bool, error) {

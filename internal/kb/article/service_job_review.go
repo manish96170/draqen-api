@@ -57,8 +57,9 @@ func (j DueJobs) ReviewDue(ctx context.Context, run jobs.Run) error {
 }
 
 func (s *Service) logDropped(ctx context.Context, pl *tenancy.Placement, ws uuid.UUID, before time.Time) error {
+	// only the band that crossed the window since the daily run before: [before-24h, before)
 	return s.db.WithTx(ctx, db.AppTx(ws, pl), func(ctx context.Context, tx db.Tx) error {
-		n, err := s.store.ReviewDueOlder(ctx, tx, ws, before)
+		n, err := s.store.ReviewDueOlder(ctx, tx, ws, before.Add(-24*time.Hour), before)
 		if err == nil && n > 0 {
 			slog.Info("kb: review dates older than the review window are not announced", "workspace_id", ws, "job_kind", ReviewDueKind, "dropped", n)
 		}
