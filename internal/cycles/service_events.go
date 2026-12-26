@@ -2,6 +2,9 @@ package cycles
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
@@ -31,6 +34,15 @@ func base(typ string, c Cycle, body map[string]any, action string) events.Event 
 
 func evCreated(c Cycle, source string) []events.Event {
 	return []events.Event{base("cycle.created", c, map[string]any{"v": 1, "cycle": snap(c, c.State), "source": source}, "create")}
+}
+
+// evCompleted is cycle.completed of a manual completion (events.md 3.9); the review document is not created here (F11-10), so it is absent.
+func evCompleted(c Cycle, sum Summary, undoUntil time.Time, by *uuid.UUID) []events.Event {
+	body := map[string]any{"v": 1, "cycle_id": c.ID, "summary": sum, "rollover_mode": "manual", "undo_until": undoUntil}
+	if by != nil {
+		body["completed_by_id"] = *by
+	}
+	return []events.Event{base("cycle.completed", c, body, "update")}
 }
 
 func evDeleted(c Cycle) []events.Event {

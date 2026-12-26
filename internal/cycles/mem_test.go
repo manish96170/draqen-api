@@ -23,6 +23,7 @@ type memStore struct {
 	takeOne   bool               // the next InsertNumbered fails once with ErrNumberTaken
 	live      int                // LiveCounts calls
 	lastFirst int
+	getCalls  int
 	noKey     bool // List fails like a store without a cursor key
 }
 
@@ -50,6 +51,7 @@ func (m *memStore) Get(ctx context.Context, _ db.Querier, ws, id uuid.UUID) (cyc
 }
 
 func (m *memStore) Lock(ctx context.Context, q db.Querier, ws, id uuid.UUID) (cycles.Cycle, error) {
+	m.getCalls++
 	return m.Get(ctx, q, ws, id)
 }
 
