@@ -1,7 +1,7 @@
 import { DraqenConfig } from '../config/schema';
 
-// security, data and compute are empty placeholders; later F27 units add resources to them. messaging is real (F27-I08).
-export const STACK_PARTS = ['security', 'data', 'messaging', 'compute'] as const;
+// data and compute are empty placeholders; later F27 units add resources to them. messaging (F27-I08) and storage (F27-I07) are real.
+export const STACK_PARTS = ['security', 'storage', 'data', 'messaging', 'compute'] as const;
 // The network stack exists only when the environment has a VPC (networkMode is not none): dbAccess neon creates none.
 export const NETWORK_PART = 'network';
 // The migrate stack exists only with a database in the account (dbAccess rds and rds-proxy); neon has no migrate function yet (F27-I70).

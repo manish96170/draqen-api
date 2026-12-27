@@ -9,6 +9,8 @@ import { Messaging, MessagingStack } from './stacks/messaging-stack';
 import { Network, NetworkStack } from './stacks/network-stack';
 import { PlaceholderStack } from './stacks/placeholder-stack';
 import { SecurityStack } from './stacks/security-stack';
+import { Storage } from './constructs/storage';
+import { StorageStack } from './stacks/storage-stack';
 
 // With no accountId the stacks are environment-agnostic: synth works offline and deploy is refused until one is set.
 // stackNames lists network and security before data, so the data stack finds both.
@@ -26,6 +28,7 @@ export function buildStacks(app: App, c: DraqenConfig, opts: BuildOptions = {}):
   let data: DataStack | undefined;
   return stackNames(c).map((name) => {
     const props = { stackName: name, env, tags };
+    if (name === resourceName(c, 'storage') && security) return new StorageStack(app, name, { ...props, config: c, keys: security.keys });
     if (name === resourceName(c, 'messaging')) return new MessagingStack(app, name, { ...props, config: c });
     if (name === resourceName(c, NETWORK_PART)) return (network = new NetworkStack(app, name, { ...props, config: c }));
     const isAll = name === resourceName(c, 'all');
@@ -33,6 +36,7 @@ export function buildStacks(app: App, c: DraqenConfig, opts: BuildOptions = {}):
       const stack = new SecurityStack(app, name, { ...props, config: c, standardTags: tags });
       // The single layout has one stack, which holds the messaging resources too.
       if (isAll) new Messaging(stack, 'Messaging', { config: c });
+      if (isAll) new Storage(stack, 'Storage', { config: c, keys: stack.keys, tags });
       // No VPC at all with networkMode none (dbAccess neon).
       const net = isAll && c.networkMode !== 'none' ? new Network(stack, 'Network', { config: c }) : undefined;
       if (isAll && net && dbAccessPlan(c).createInstance) {
