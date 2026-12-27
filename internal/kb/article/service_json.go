@@ -35,14 +35,15 @@ type readerJSON struct {
 
 type staffJSON struct {
 	readerJSON
-	Version            int        `json:"version"`
-	OwnerID            *uuid.UUID `json:"owner_id"`
-	ReviewDueAt        *time.Time `json:"review_due_at"`
-	ScheduledPublishAt *time.Time `json:"scheduled_publish_at,omitempty"`
-	ViewCount          int64      `json:"view_count"`
-	HelpfulYes         int        `json:"helpful_yes"`
-	HelpfulNo          int        `json:"helpful_no"`
-	Draft              *Draft     `json:"draft,omitempty"`
+	Version            int          `json:"version"`
+	OwnerID            *uuid.UUID   `json:"owner_id"`
+	ReviewDueAt        *time.Time   `json:"review_due_at"`
+	ScheduledPublishAt *time.Time   `json:"scheduled_publish_at,omitempty"`
+	ViewCount          int64        `json:"view_count"`
+	HelpfulYes         int          `json:"helpful_yes"`
+	HelpfulNo          int          `json:"helpful_no"`
+	Draft              *Draft       `json:"draft,omitempty"`
+	AudienceScopes     *[]ScopeView `json:"audience_scopes,omitempty"`
 }
 
 func (a Article) reader() readerJSON {
@@ -64,8 +65,16 @@ func (a Article) MarshalJSON() ([]byte, error) {
 	if a.readerView {
 		return json.Marshal(a.reader())
 	}
-	return json.Marshal(staffJSON{readerJSON: a.reader(), Version: a.Version, OwnerID: a.OwnerID, ReviewDueAt: a.ReviewDueAt,
-		ScheduledPublishAt: a.ScheduledPublishAt, ViewCount: a.ViewCount, HelpfulYes: a.HelpfulYes, HelpfulNo: a.HelpfulNo, Draft: a.Draft})
+	st := staffJSON{readerJSON: a.reader(), Version: a.Version, OwnerID: a.OwnerID, ReviewDueAt: a.ReviewDueAt,
+		ScheduledPublishAt: a.ScheduledPublishAt, ViewCount: a.ViewCount, HelpfulYes: a.HelpfulYes, HelpfulNo: a.HelpfulNo, Draft: a.Draft}
+	if a.scopesLoaded {
+		sc := a.Scopes
+		if sc == nil {
+			sc = []ScopeView{}
+		}
+		st.AudienceScopes = &sc
+	}
+	return json.Marshal(st)
 }
 
 type summaryReaderJSON struct {

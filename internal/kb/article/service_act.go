@@ -28,6 +28,7 @@ type action struct {
 	id      uuid.UUID
 	version int  // expected_version; 0 for the idempotent cancel of a schedule
 	keep    bool // de-escalation (unpublish, archive, cancel schedule): allowed after the kb plan lapsed, so content can always be taken down
+	noPath  bool // skips the language path lock (the writer changes no slug, category or path)
 	guard   bool // takes the workspace guard lock first (the action can make the article published)
 	need    func(ctx context.Context, actor reqctx.Actor, a Article) error
 	allow   func(a Article) error
@@ -48,7 +49,7 @@ func (s *Service) act(ctx context.Context, actor reqctx.Actor, ac action) (out A
 }
 
 func (s *Service) actLocked(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, ac action) (Article, error) {
-	a, err := s.lockSet(ctx, tx, ws, ac.id, func(Peek) bool { return ac.guard })
+	a, err := s.lockSetPaths(ctx, tx, ws, ac.id, func(Peek) bool { return ac.guard }, !ac.noPath)
 	if err != nil {
 		return a, err
 	}
@@ -95,13 +96,17 @@ func (s *Service) respond(ctx context.Context, tx db.Tx, actor reqctx.Actor, a A
 	} else if ok && w.v.CanSeeInternal() {
 		return a, nil
 	}
-	seen, err := s.store.Get(ctx, tx, a.WorkspaceID, w.v, false, a.ID)
-	if err != nil {
-		stub := Article{}
-		stub.ID, stub.WorkspaceID = a.ID, a.WorkspaceID
-		return stub, nil
+	out := Article{}
+	out.ID, out.WorkspaceID = a.ID, a.WorkspaceID
+	if seen, err := s.store.Get(ctx, tx, a.WorkspaceID, w.v, false, a.ID); err == nil {
+		out = Project(w.v, seen)
 	}
-	return Project(w.v, seen), nil
+	// Only SetScopes sets scopesLoaded, and it requires kb.publish before any read, so every caller here holds kb.publish. A new writer that sets
+	// scopesLoaded must do the same; CanSeeInternal alone is not the permission to read scope labels.
+	if w.v.CanSeeInternal() { // the list the caller just wrote (kb.publish) is theirs to read, also of a draft they may not otherwise read
+		out.Scopes, out.scopesLoaded = a.Scopes, a.scopesLoaded
+	}
+	return out, nil
 }
 
 // entitled is the plan check: a missing feature is 402 entitlement_required with the feature name (RULE-42).

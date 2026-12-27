@@ -40,6 +40,12 @@ func (s *Service) Update(ctx context.Context, actor reqctx.Actor, in UpdateInput
 // lockSet reads the peek without a lock, takes the workspace guard lock when guarded(peek) says the write changes a guarded value (category or audience differs, or a restore), then the path lock of the language, then the category chains (the current category and the target one) share-locked root to
 // leaf in one statement, then the article row: the order KB-05 expects. It returns errRetry when the category changed since the peek.
 func (s *Service) lockSet(ctx context.Context, tx db.Tx, ws, id uuid.UUID, guarded func(Peek) bool, target ...uuid.UUID) (Article, error) {
+	return s.lockSetPaths(ctx, tx, ws, id, guarded, true, target...)
+}
+
+// lockSetPaths is lockSet with the language path lock optional: a writer that changes no slug, category or path (the scopes) skips it. The
+// order of the others is the same, so a skipped lock is a subsequence of the KB-06 order and cannot form a cycle.
+func (s *Service) lockSetPaths(ctx context.Context, tx db.Tx, ws, id uuid.UUID, guarded func(Peek) bool, paths bool, target ...uuid.UUID) (Article, error) {
 	pk, err := s.store.PeekArticle(ctx, tx, ws, id)
 	if err != nil {
 		return Article{}, err
@@ -49,8 +55,10 @@ func (s *Service) lockSet(ctx context.Context, tx db.Tx, ws, id uuid.UUID, guard
 			return Article{}, err
 		}
 	}
-	if err = s.store.LockPaths(ctx, tx, ws, pk.Language); err != nil {
-		return Article{}, err
+	if paths {
+		if err = s.store.LockPaths(ctx, tx, ws, pk.Language); err != nil {
+			return Article{}, err
+		}
 	}
 	ids := target
 	if pk.CategoryID != nil {
