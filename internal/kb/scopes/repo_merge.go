@@ -53,3 +53,31 @@ func lockTargetRows(ctx context.Context, q db.Querier, ws, target uuid.UUID, tar
 	}
 	return lock.Err()
 }
+
+// mergeDestination resolves where the scopes of source go now: source must be merged away, target must be on its chain (a stale or redelivered
+// event for a merge that was reverted or re-pointed finds none), and the destination is the last customer of the chain, the live one (B->C
+// after A->B makes A's rows go to C, in either order of the two events). ok is false when nothing may move: source not merged, target not on the
+// chain, or a chain longer than 8 or cyclic. It reads customers in the caller's transaction without a lock (READ COMMITTED): a merge
+// committed or undone a moment later is handled by its own event, and rows moved by a stale decision are not split back (documented).
+func mergeDestination(ctx context.Context, q db.Querier, ws, source, target uuid.UUID) (dest uuid.UUID, ok bool, err error) {
+	rows, err := q.Query(ctx, sqlMergeChain, ws, source)
+	if err != nil {
+		return uuid.Nil, false, err
+	}
+	defer rows.Close()
+	var last *uuid.UUID
+	n, onChain := 0, false
+	for rows.Next() {
+		var id uuid.UUID
+		if err = rows.Scan(&id, &last); err != nil {
+			return uuid.Nil, false, err
+		}
+		n++
+		onChain = onChain || (n > 1 && id == target)
+		dest = id
+	}
+	if err = rows.Err(); err != nil {
+		return uuid.Nil, false, err
+	}
+	return dest, n > 1 && onChain && last == nil, nil
+}

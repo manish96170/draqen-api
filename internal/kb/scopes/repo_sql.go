@@ -8,7 +8,7 @@ const (
 	sqlScopeLiveCust = `SELECT id FROM customers WHERE workspace_id = $1 AND id = ANY($2) AND deleted_at IS NULL AND merged_into_customer_id IS NULL`
 	sqlScopeLiveTier = `SELECT id FROM customer_tiers WHERE workspace_id = $1 AND id = ANY($2) AND archived_at IS NULL`
 	sqlScopeInsert   = `INSERT INTO kb_audience_scopes (id, workspace_id, target_type, target_id, scope_type, scope_id) VALUES ($1, $2, $3, $4, $5, $6)`
-	sqlScopeDelete   = `DELETE FROM kb_audience_scopes WHERE workspace_id = $1 AND id = ANY($2)`
+	sqlScopeDelete   = `DELETE FROM kb_audience_scopes WHERE workspace_id = $1 AND id IN (SELECT id FROM kb_audience_scopes WHERE workspace_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE)`
 	sqlScopeLabels   = `SELECT 'customer', id, name FROM customers WHERE workspace_id = $1 AND id = ANY($2) AND deleted_at IS NULL AND merged_into_customer_id IS NULL
 UNION ALL SELECT 'tier', id, name FROM customer_tiers WHERE workspace_id = $1 AND id = ANY($3)`
 )
@@ -26,3 +26,11 @@ WHERE workspace_id = $1 AND scope_type = 'customer' AND scope_id = $2 AND target
     AND t.scope_type = 'customer' AND t.scope_id = $4)`
 	sqlMergeMove = `UPDATE kb_audience_scopes s SET scope_id = $4 WHERE s.workspace_id = $1 AND s.id = ANY($2) AND s.scope_type = 'customer' AND s.scope_id = $3`
 )
+
+// The chain of customers from $2 along merged_into_customer_id, at most 8 hops (a longer chain or a cycle never ends in a customer with a null
+// merged_into_customer_id, which the caller reads as "unresolved").
+const sqlMergeChain = `WITH RECURSIVE ch AS (
+  SELECT c.id, c.merged_into_customer_id AS next, 0 AS hop FROM customers c WHERE c.workspace_id = $1 AND c.id = $2
+  UNION ALL
+  SELECT c.id, c.merged_into_customer_id, ch.hop + 1 FROM customers c JOIN ch ON c.workspace_id = $1 AND c.id = ch.next WHERE ch.hop < 8)
+SELECT id, next FROM ch ORDER BY hop`

@@ -15,7 +15,8 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
-// ErrScopesBusy is returned when a scope write lost the race for the same scope row too often.
+// ErrScopesBusy is returned when a scope write lost the race for the same scope row too often. The handler must map it (like article.ErrBusy) to
+// 409/503 with a retry hint, not to a 500.
 var ErrScopesBusy = errors.New("category: scope write retried too often")
 
 var errScopesRetry = errors.New("category: concurrent scope write, retry")
@@ -104,6 +105,8 @@ func (s *Service) bumpScoped(ctx context.Context, tx db.Tx, c kb.Category, added
 	return out, emitAll(ctx, tx, []pending{ev})
 }
 
+// scoped reads the labels: the caller holds kb.category.manage (checked in write), the permission that edits the list, so names of customers and
+// tiers of the workspace are visible to them; a deleted or merged customer shows no name.
 func (s *Service) scoped(ctx context.Context, tx db.Tx, c kb.Category) (Scoped, error) {
 	cur, err := scopes.List(ctx, tx, c.WorkspaceID, kb.TargetCategory, c.ID)
 	if err != nil {
