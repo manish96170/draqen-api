@@ -33,6 +33,9 @@ type pending struct {
 	before, after kb.Audience
 	changed       []string
 	from          map[string]any
+	staff         bool           // staff-only envelope even when customers can read the category (a scope change: see bumpScoped)
+	extra         map[string]any // more payload keys
+	audit         string         // the step of an audit row (action = the event type, level log); empty writes none
 }
 
 // emitAll stages one event per change. events.Audience has no all-customers or tier form, only id lists, so the events carry
@@ -65,6 +68,9 @@ func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 	if len(p.changed) > 0 {
 		body["changed"] = p.changed
 	}
+	for k, v := range p.extra {
+		body[k] = v
+	}
 	from := p.from
 	if p.before != p.after {
 		from = map[string]any{}
@@ -74,13 +80,17 @@ func emitOne(ctx context.Context, tx db.Tx, p pending) error {
 		from["effective_audience"] = string(p.before)
 	}
 	vis := "internal"
-	if customerVisible(p.before) || customerVisible(p.after) {
+	if !p.staff && (customerVisible(p.before) || customerVisible(p.after)) {
 		vis = "customer"
 	}
-	return events.From(tx).Emit(ctx, events.Event{
+	ev := events.Event{
 		Type: p.typ, Entity: ent, Payload: body, UpdatedFrom: from, Visibility: vis,
 		Audience:       events.Audience{Internal: true},
 		IdempotencyKey: events.IKVersion(c.ID, c.Version),
 		Change:         &events.ChangeSpec{EntityType: EntityType, Action: action, Channels: []string{"ws"}},
-	})
+	}
+	if p.audit != "" {
+		ev.Audit = &events.AuditRow{Action: p.typ, Outcome: "success", Level: "log", Target: ent, Details: map[string]any{"category": "data", "reason": p.audit}}
+	}
+	return events.From(tx).Emit(ctx, ev)
 }

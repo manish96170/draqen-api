@@ -21,6 +21,7 @@ type API interface {
 	Update(ctx context.Context, actor reqctx.Actor, in UpdateInput) (kb.Category, error)
 	Move(ctx context.Context, actor reqctx.Actor, in MoveInput) (kb.Category, error)
 	Delete(ctx context.Context, actor reqctx.Actor, in DeleteInput) error
+	SetScopes(ctx context.Context, actor reqctx.Actor, in ScopesInput) (Scoped, error)
 	List(ctx context.Context, actor reqctx.Actor, q ListQuery) ([]kb.Category, error)
 }
 
@@ -42,6 +43,8 @@ type Store interface {
 	ArticleSlugTaken(ctx context.Context, q db.Querier, ws uuid.UUID, language string, category uuid.UUID, slug string) (bool, error)
 	// WiderArticles counts live published articles of the category whose audience is one of audiences (RULE-4).
 	WiderArticles(ctx context.Context, q db.Querier, ws, id uuid.UUID, audiences []string) (int, error)
+	// BumpVersion raises kb_categories.version by one and returns it (a scope change).
+	BumpVersion(ctx context.Context, q db.Querier, ws, id uuid.UUID) (int, error)
 	DropRedirects(ctx context.Context, q db.Querier, ws uuid.UUID, language string, paths []string) error
 	DropTargetRedirects(ctx context.Context, q db.Querier, ws, id uuid.UUID) error
 	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)

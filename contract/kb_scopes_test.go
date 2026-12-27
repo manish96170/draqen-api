@@ -1,6 +1,9 @@
 package contract
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSetKbArticleScopesRequiresAPositiveExpectedVersion(t *testing.T) {
 	doc := load(t, "kb.yaml")
@@ -28,6 +31,9 @@ func TestSetKbArticleScopesRequiresAPositiveExpectedVersion(t *testing.T) {
 		if ref != "#/components/schemas/KbScopesPut" {
 			t.Errorf("the category operation must keep KbScopesPut, has %q", ref)
 		}
+		if d, _ := o.op["description"].(string); !strings.Contains(d, "kb.scopes_need_customers_audience") || !strings.Contains(d, "kb.scope_unknown") {
+			t.Errorf("the category operation must name its 422 codes: %q", d)
+		}
 	}
 	if !cat {
 		t.Error("setKbCategoryScopes is missing from kb.yaml")
@@ -45,5 +51,15 @@ func TestSetKbArticleScopesRequiresAPositiveExpectedVersion(t *testing.T) {
 	}
 	if ev := s["properties"].(map[string]any)["expected_version"].(map[string]any); ev["minimum"] != 1 {
 		t.Errorf("expected_version = %v", ev)
+	}
+}
+
+func TestKbCategoryScopesBodyKeepsExpectedVersionOptional(t *testing.T) {
+	doc := load(t, "kb.yaml")
+	s := doc["components"].(map[string]any)["schemas"].(map[string]any)["KbScopesPut"].(map[string]any)
+	for _, r := range s["required"].([]any) {
+		if r == "expected_version" {
+			t.Fatal("expected_version must stay optional on the category body")
+		}
 	}
 }
