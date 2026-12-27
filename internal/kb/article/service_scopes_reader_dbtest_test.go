@@ -52,7 +52,7 @@ func TestSetScopesOnAPublishedArticleStaysInsideTheCategoryChain(t *testing.T) {
 		t.Fatal("scopes exist only on audience customers: the public site is not touched")
 	}
 	ev := r.envelopes(t, ws, "kb_article.updated")
-	if last := ev[len(ev)-1]; !last.Payload.Before || !last.Payload.After || last.Visibility != "customer" || len(last.Audience.Customers) != 0 {
+	if last := ev[len(ev)-1]; !last.Payload.Before || !last.Payload.After || last.Visibility != "internal" || len(last.Audience.Customers) != 0 {
 		t.Fatalf("%+v", last)
 	}
 }

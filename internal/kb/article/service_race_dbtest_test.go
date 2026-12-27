@@ -65,7 +65,7 @@ func (l *lockRig) waitForWaiters(t *testing.T, n int) {
 	for {
 		var got int
 		if err := l.probe.QueryRow(ctx, `SELECT count(DISTINCT w.pid) FROM pg_locks w
-WHERE w.locktype IN ('transactionid', 'advisory') AND NOT w.granted AND w.pid <> ALL($2)
+WHERE w.locktype IN ('transactionid', 'advisory', 'tuple') AND NOT w.granted AND w.pid <> ALL($2)
   AND EXISTS (SELECT 1 FROM pg_locks r WHERE r.pid = w.pid AND r.locktype = 'relation' AND r.database = $1)`, l.db, l.mine).Scan(&got); err != nil {
 			t.Fatal(err)
 		}

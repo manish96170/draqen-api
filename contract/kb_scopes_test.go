@@ -17,6 +17,21 @@ func TestSetKbArticleScopesRequiresAPositiveExpectedVersion(t *testing.T) {
 			t.Fatalf("request schema = %q", ref)
 		}
 	}
+	cat := false
+	for _, o := range kbOps(t, "kb.yaml", 44) {
+		if o.id != "setKbCategoryScopes" {
+			continue
+		}
+		cat = true
+		body, _ := o.op["requestBody"].(map[string]any)
+		ref, _ := body["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)["$ref"].(string)
+		if ref != "#/components/schemas/KbScopesPut" {
+			t.Errorf("the category operation must keep KbScopesPut, has %q", ref)
+		}
+	}
+	if !cat {
+		t.Error("setKbCategoryScopes is missing from kb.yaml")
+	}
 	if !found {
 		t.Fatal("setKbArticleScopes is missing from kb.yaml")
 	}

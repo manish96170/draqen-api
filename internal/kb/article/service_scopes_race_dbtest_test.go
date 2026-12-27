@@ -88,26 +88,29 @@ func TestScopesAgainstADeleteAndAMoveAndAPublish(t *testing.T) {
 		func() error {
 			return r.svc.Delete(r.ctx, internal(ws), article.DeleteInput{ID: del.ID, ExpectedVersion: del.Version})
 		})
-	if (ea == nil) == (eb == nil) {
+	if (ea == nil) == (eb == nil) || code(firstNonNil(ea, eb)) != "conflict" && code(firstNonNil(ea, eb)) != "not_found" {
 		t.Fatalf("delete: %v / %v", ea, eb)
 	}
-	if n := r.count(t, ws, `SELECT count(*) FROM kb_articles WHERE id = $1 AND deleted_at IS NOT NULL`, del.ID); n != 1 && eb == nil {
-		t.Fatal("the delete committed")
+	deleted := r.count(t, ws, `SELECT count(*) FROM kb_articles WHERE id = $1 AND deleted_at IS NOT NULL`, del.ID)
+	if (eb == nil) != (deleted == 1) || (ea == nil) != (r.rows(t, ws, del.ID) == 1) {
+		t.Fatalf("delete end state: deleted %d rows %d (%v / %v)", deleted, r.rows(t, ws, del.ID), ea, eb)
 	}
 	ea, eb = l.both(t, mv.ID, func() error { _, err := r.setScopes(ws, mv, cust(ws, "1")); return err },
 		func() error {
 			_, err := r.svc.Update(r.ctx, internal(ws), article.UpdateInput{ID: mv.ID, ExpectedVersion: mv.Version, Category: article.Some(&other.ID)})
 			return err
 		})
-	if (ea == nil) == (eb == nil) {
-		t.Fatalf("move: %v / %v", ea, eb)
+	inOther := r.count(t, ws, `SELECT count(*) FROM kb_articles WHERE id = $1 AND category_id = $2`, mv.ID, other.ID)
+	if (ea == nil) == (eb == nil) || (eb == nil) != (inOther == 1) || (ea == nil) != (r.rows(t, ws, mv.ID) == 1) {
+		t.Fatalf("move end state: other %d rows %d (%v / %v)", inOther, r.rows(t, ws, mv.ID), ea, eb)
 	}
 	ea, eb = l.both(t, pb.ID, func() error { _, err := r.setScopes(ws, pb, cust(ws, "1")); return err },
 		func() error {
 			_, err := r.svc.Publish(r.ctx, internal(ws), article.PublishInput{ID: pb.ID, ExpectedVersion: pb.Version})
 			return err
 		})
-	if (ea == nil) == (eb == nil) {
-		t.Fatalf("publish: %v / %v", ea, eb)
+	published := r.count(t, ws, `SELECT count(*) FROM kb_articles WHERE id = $1 AND status = 'published'`, pb.ID)
+	if (ea == nil) == (eb == nil) || (eb == nil) != (published == 1) || (ea == nil) != (r.rows(t, ws, pb.ID) == 1) {
+		t.Fatalf("publish end state: published %d rows %d (%v / %v)", published, r.rows(t, ws, pb.ID), ea, eb)
 	}
 }
