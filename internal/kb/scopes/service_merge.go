@@ -34,6 +34,9 @@ type MergeResult struct{ Moved, Dropped int }
 //
 // Locks: scope rows only. Source rows are locked FOR UPDATE in id order a page at a time, then the destination rows of the same targets in id
 // order. The article and category writers (SetScopes) hold the row of their article or category and then only the scope rows of that one target.
+// A merge and an Apply (SetScopes) can lock scope rows of one target in opposite order (the merge: source row, then destination row; Apply: its
+// delete, then its insert); PostgreSQL ends it with 40P01 for one of them and db.WithTx runs that transaction again. The source customer row is
+// locked FOR SHARE first, so a merge undo waits; the destination must be live (a deleted one receives nothing: no-op).
 // Two merges into the same destination whose pages overlap can lock destination rows in opposite order across pages: PostgreSQL resolves it
 // (40P01), db.WithTx runs the transaction again, and nothing is committed by the loser. A writer that inserts the destination row after the
 // check makes the move fail with ErrMergeRetry (rolled back, redelivery drops the source row).
@@ -70,7 +73,11 @@ func RewriteCustomerBatch(ctx context.Context, q db.Querier, ws, source, target 
 			return res, err
 		}
 		if n == 0 {
-			return res, nil
+			// an empty page does not prove the end: with LIMIT and FOR UPDATE under READ COMMITTED a page can come back empty when its row was changed meanwhile
+			more, err := sourceRemains(ctx, q, ws, source)
+			if err != nil || !more {
+				return res, err
+			}
 		}
 	}
 	return res, ErrMergeRetry

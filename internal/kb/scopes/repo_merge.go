@@ -4,8 +4,10 @@ package scopes
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
 )
@@ -57,19 +59,28 @@ func lockTargetRows(ctx context.Context, q db.Querier, ws, target uuid.UUID, tar
 // mergeDestination resolves where the scopes of source go now: source must be merged away, target must be on its chain (a stale or redelivered
 // event for a merge that was reverted or re-pointed finds none), and the destination is the last customer of the chain, the live one (B->C
 // after A->B makes A's rows go to C, in either order of the two events). ok is false when nothing may move: source not merged, target not on the
-// chain, or a chain longer than 8 or cyclic. It reads customers in the caller's transaction without a lock (READ COMMITTED): a merge
-// committed or undone a moment later is handled by its own event, and rows moved by a stale decision are not split back (documented).
+// chain, a chain longer than 8 or cyclic, or the destination deleted (it receives nothing; the rows wait). The source row is locked FOR SHARE
+// before the chain is read (customers row before scope rows; no other kb code locks a customers row), so an undo in flight waits for the rewrite
+// and a rewrite after the undo sees "not merged". The chain stays inside the workspace (every hop filters workspace_id).
 func mergeDestination(ctx context.Context, q db.Querier, ws, source, target uuid.UUID) (dest uuid.UUID, ok bool, err error) {
+	var one int
+	if err = q.QueryRow(ctx, sqlMergeLockSource, ws, source).Scan(&one); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, false, nil
+		}
+		return uuid.Nil, false, err
+	}
 	rows, err := q.Query(ctx, sqlMergeChain, ws, source)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
 	defer rows.Close()
 	var last *uuid.UUID
+	var gone bool
 	n, onChain := 0, false
 	for rows.Next() {
 		var id uuid.UUID
-		if err = rows.Scan(&id, &last); err != nil {
+		if err = rows.Scan(&id, &last, &gone); err != nil {
 			return uuid.Nil, false, err
 		}
 		n++
@@ -79,5 +90,11 @@ func mergeDestination(ctx context.Context, q db.Querier, ws, source, target uuid
 	if err = rows.Err(); err != nil {
 		return uuid.Nil, false, err
 	}
-	return dest, n > 1 && onChain && last == nil, nil
+	return dest, n > 1 && onChain && last == nil && !gone, nil
+}
+
+// sourceRemains reports whether a row of the source customer exists (a fresh statement snapshot).
+func sourceRemains(ctx context.Context, q db.Querier, ws, source uuid.UUID) (b bool, err error) {
+	err = q.QueryRow(ctx, sqlMergeAny, ws, source).Scan(&b)
+	return b, err
 }

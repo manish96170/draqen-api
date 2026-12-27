@@ -30,7 +30,13 @@ WHERE workspace_id = $1 AND scope_type = 'customer' AND scope_id = $2 AND target
 // The chain of customers from $2 along merged_into_customer_id, at most 8 hops (a longer chain or a cycle never ends in a customer with a null
 // merged_into_customer_id, which the caller reads as "unresolved").
 const sqlMergeChain = `WITH RECURSIVE ch AS (
-  SELECT c.id, c.merged_into_customer_id AS next, 0 AS hop FROM customers c WHERE c.workspace_id = $1 AND c.id = $2
+  SELECT c.id, c.merged_into_customer_id AS next, c.deleted_at IS NOT NULL AS gone, 0 AS hop FROM customers c WHERE c.workspace_id = $1 AND c.id = $2
   UNION ALL
-  SELECT c.id, c.merged_into_customer_id, ch.hop + 1 FROM customers c JOIN ch ON c.workspace_id = $1 AND c.id = ch.next WHERE ch.hop < 8)
-SELECT id, next FROM ch ORDER BY hop`
+  SELECT c.id, c.merged_into_customer_id, c.deleted_at IS NOT NULL, ch.hop + 1 FROM customers c JOIN ch ON c.workspace_id = $1 AND c.id = ch.next WHERE ch.hop < 8)
+SELECT id, next, gone FROM ch ORDER BY hop`
+
+// The source customer row is locked FOR SHARE first: the merge undo (an UPDATE of that row) waits for the rewrite, or the rewrite sees "not merged".
+const (
+	sqlMergeLockSource = `SELECT 1 FROM customers WHERE workspace_id = $1 AND id = $2 FOR SHARE`
+	sqlMergeAny        = `SELECT EXISTS (SELECT 1 FROM kb_audience_scopes WHERE workspace_id = $1 AND scope_type = 'customer' AND scope_id = $2)`
+)

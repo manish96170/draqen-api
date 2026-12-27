@@ -123,3 +123,16 @@ func TestStaleMergeEventAfterAnUndoMovesNothing(t *testing.T) {
 		t.Fatalf("a target that is not on the chain: %+v", res)
 	}
 }
+
+func TestDeletedDestinationReceivesNothingAndAnotherWorkspaceIsNotFollowed(t *testing.T) {
+	w := newWorld(t, "chain-del")
+	ws, a, b, c := w.seedChain(t, "4")
+	w.point(t, ws, b, c)
+	w.tdb.OwnerExec(t, `SELECT set_config('app.workspace_id', '`+ws.String()+`', false); UPDATE customers SET deleted_at = now() WHERE id = '`+c.String()+`'`)
+	if res := w.rewriteOf(t, ws, a, b); res != (scopes.MergeResult{}) || w.scopeCount(t, ws, a) != 3 {
+		t.Fatalf("deleted destination: %+v", res)
+	}
+	if res := w.rewriteOf(t, w.b, a, b); res != (scopes.MergeResult{}) || w.scopeCount(t, ws, a) != 3 {
+		t.Fatalf("ids of another workspace: %+v", res)
+	}
+}

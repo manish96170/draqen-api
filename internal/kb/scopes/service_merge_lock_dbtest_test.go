@@ -107,3 +107,49 @@ func TestTwoRewritesOfTheSameSourceAreIdempotent(t *testing.T) {
 		t.Fatalf("source %d target %d", w.scopeCount(t, ws, src), w.scopeCount(t, ws, tgt))
 	}
 }
+
+// A page of one row whose row a writer deleted comes back empty while more rows remain: the confirming check starts another pass.
+func TestRewriteEmptyPageWithRowsLeftIsNotTheEnd(t *testing.T) {
+	w := newWorld(t, "lock-empty")
+	ws := w.a
+	src, tgt := w.id(ws, "merged"), w.id(ws, "cust")
+	for _, c := range w.moreCategories(t, ws, 3) {
+		if err := w.insert(t, ws, "category", c, "customer", src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := w.holder(t, ws, `DELETE FROM kb_audience_scopes WHERE id = (SELECT id FROM kb_audience_scopes WHERE scope_id = '`+src.String()+`' ORDER BY id LIMIT 1)`)
+	done := w.rewriteAsync(ws, src, tgt, 1)
+	waitForLockWait(t, w)
+	if _, err := h.Exec(bg, `COMMIT`); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if w.scopeCount(t, ws, src) != 0 || w.scopeCount(t, ws, tgt) != 2 {
+		t.Fatalf("source %d target %d", w.scopeCount(t, ws, src), w.scopeCount(t, ws, tgt))
+	}
+}
+
+// A merge undo in flight (the source row updated, not committed): the rewrite waits, then sees "not merged" and moves nothing.
+func TestRewriteWaitsForAnUndoInFlightAndThenMovesNothing(t *testing.T) {
+	w := newWorld(t, "lock-undo")
+	ws := w.a
+	src, tgt := w.id(ws, "merged"), w.id(ws, "cust")
+	if err := w.insert(t, ws, "category", w.id(ws, "cat"), "customer", src); err != nil {
+		t.Fatal(err)
+	}
+	h := w.holder(t, ws, `UPDATE customers SET merged_into_customer_id = NULL WHERE id = '`+src.String()+`'`)
+	done := w.rewriteAsync(ws, src, tgt, 0)
+	waitForLockWait(t, w)
+	if _, err := h.Exec(bg, `COMMIT`); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if w.scopeCount(t, ws, src) != 1 || w.scopeCount(t, ws, tgt) != 0 {
+		t.Fatalf("source %d target %d", w.scopeCount(t, ws, src), w.scopeCount(t, ws, tgt))
+	}
+}
