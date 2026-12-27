@@ -101,6 +101,8 @@ func (s *Service) respond(ctx context.Context, tx db.Tx, actor reqctx.Actor, a A
 	if seen, err := s.store.Get(ctx, tx, a.WorkspaceID, w.v, false, a.ID); err == nil {
 		out = Project(w.v, seen)
 	}
+	// Only SetScopes sets scopesLoaded, and it requires kb.publish before any read, so every caller here holds kb.publish. A new writer that sets
+	// scopesLoaded must do the same; CanSeeInternal alone is not the permission to read scope labels.
 	if w.v.CanSeeInternal() { // the list the caller just wrote (kb.publish) is theirs to read, also of a draft they may not otherwise read
 		out.Scopes, out.scopesLoaded = a.Scopes, a.scopesLoaded
 	}
