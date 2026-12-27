@@ -72,6 +72,7 @@ func BadCursor() *apperr.Error {
 }
 
 // ErrBusy is returned when a write lost the race for its lock set (the category of the article changed while the locks were taken) too often.
+// The handler must map ErrBusy (and category.ErrScopesBusy) to 409/503 with a retry hint, not to a 500.
 var ErrBusy = errors.New("article: write retried too often")
 
 var errRetry = errors.New("article: lock set changed, retry")
