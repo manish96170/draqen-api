@@ -24,17 +24,38 @@ type OrderColumn struct {
 	Expr      string
 	Desc      bool
 	NullsLast bool
+	Codec     CursorCodec
+}
+
+// Fingerprint is the complete effective order specification used to bind a cursor.
+func (o OrderSQL) Fingerprint() string {
+	if !o.trusted() {
+		return ""
+	}
+	return o.fingerprint()
+}
+
+func (o OrderSQL) fingerprint() string {
+	parts := []string{o.ID}
+	for _, c := range o.Cols {
+		parts = append(parts, fmt.Sprintf("%s:%t:%t:%s", c.Expr, c.Desc, c.NullsLast, c.Codec))
+	}
+	return strings.Join(parts, "|")
 }
 
 // OrderSQL is the SQL order tuple and the columns used to continue a keyset walk.
 type OrderSQL struct {
-	ID   string
-	Cols []OrderColumn
+	ID     string
+	Cols   []OrderColumn
+	entity Entity
+	spec   string
 }
+
+func (o OrderSQL) trusted() bool { return o.spec != "" && o.spec == o.fingerprint() }
 
 // SQL returns the static ORDER BY list. Backward reverses every column for before/last queries.
 func (o OrderSQL) SQL(dir Direction) (string, error) {
-	if dir != Forward && dir != Backward {
+	if !o.trusted() || dir != Forward && dir != Backward {
 		return "", fmt.Errorf("filter: invalid order direction %q", dir)
 	}
 	parts := make([]string, 0, len(o.Cols))
@@ -75,33 +96,35 @@ func CompileOrder(e Entity, in Ordering) (OrderSQL, error) {
 			out[i].Desc = !out[i].Desc
 		}
 	}
-	return OrderSQL{ID: id, Cols: out}, nil
+	o := OrderSQL{ID: id, Cols: out, entity: e}
+	o.spec = o.fingerprint()
+	return o, nil
 }
 
 var orderRegistry = map[Entity]map[string][]OrderColumn{
 	EntityIssue: {
-		"manual":       {{"i.sort_key COLLATE \"C\"", false, false}, {"i.id", false, false}},
-		"priority":     {{"i.priority_sort", false, false}, {"i.updated_at", true, false}, {"i.id", true, false}},
-		"updated_at":   {{"i.updated_at", true, false}, {"i.id", true, false}},
-		"created_at":   {{"i.created_at", true, false}, {"i.id", true, false}},
-		"due_date":     {{"i.due_date", false, true}, {"i.id", false, false}},
-		"start_date":   {{"i.start_date", false, true}, {"i.id", false, false}},
-		"completed_at": {{"i.completed_at", true, true}, {"i.id", true, false}},
-		"estimate":     {{"i.estimate_points", true, true}, {"i.id", true, false}},
-		"demand":       {{"i.demand_customer_count", true, false}, {"i.id", true, false}},
-		"triage":       {{"i.triage_entered_at", false, false}, {"i.id", false, false}},
+		"manual":       {{"i.sort_key COLLATE \"C\"", false, false, CodecText}, {"i.id", false, false, CodecUUID}},
+		"priority":     {{"i.priority_sort", false, false, CodecInt8}, {"i.updated_at", true, false, CodecTime}, {"i.id", true, false, CodecUUID}},
+		"updated_at":   {{"i.updated_at", true, false, CodecTime}, {"i.id", true, false, CodecUUID}},
+		"created_at":   {{"i.created_at", true, false, CodecTime}, {"i.id", true, false, CodecUUID}},
+		"due_date":     {{"i.due_date", false, true, CodecDate}, {"i.id", false, false, CodecUUID}},
+		"start_date":   {{"i.start_date", false, true, CodecDate}, {"i.id", false, false, CodecUUID}},
+		"completed_at": {{"i.completed_at", true, true, CodecTime}, {"i.id", true, false, CodecUUID}},
+		"estimate":     {{"i.estimate_points", true, true, CodecInt8}, {"i.id", true, false, CodecUUID}},
+		"demand":       {{"COALESCE((SELECT s.demand_customer_count FROM issue_support s WHERE s.workspace_id = i.workspace_id AND s.issue_id = i.id), 0)", true, false, CodecInt8}, {"i.id", true, false, CodecUUID}},
+		"triage":       {{"i.triage_entered_at", false, false, CodecTime}, {"i.id", false, false, CodecUUID}},
 	},
 	EntityProject: {
-		"name":        {{"lower(p.name) COLLATE \"C\"", false, false}, {"p.id", false, false}},
-		"target_date": {{"p.target_date", false, true}, {"p.id", false, false}},
-		"updated_at":  {{"p.updated_at", true, false}, {"p.id", true, false}},
-		"priority":    {{"p.priority_sort", false, false}, {"p.id", false, false}},
-		"health":      {{"p.health", false, true}, {"p.id", false, false}},
+		"name":        {{"lower(p.name) COLLATE \"C\"", false, false, CodecText}, {"p.id", false, false, CodecUUID}},
+		"target_date": {{"p.target_date", false, true, CodecDate}, {"p.id", false, false, CodecUUID}},
+		"updated_at":  {{"p.updated_at", true, false, CodecTime}, {"p.id", true, false, CodecUUID}},
+		"priority":    {{"p.priority_sort", false, false, CodecInt8}, {"p.id", false, false, CodecUUID}},
+		"health":      {{"p.health", false, true, CodecText}, {"p.id", false, false, CodecUUID}},
 	},
 	EntityCustomer: {
-		"name":             {{"lower(c.name) COLLATE \"C\"", false, false}, {"c.id", false, false}},
-		"health_score":     {{"c.health_score", true, true}, {"c.id", true, false}},
-		"open_issue_count": {{"c.open_issue_count", true, false}, {"c.id", true, false}},
-		"updated_at":       {{"c.updated_at", true, false}, {"c.id", true, false}},
+		"name":             {{"lower(c.name) COLLATE \"C\"", false, false, CodecText}, {"c.id", false, false, CodecUUID}},
+		"health_score":     {{"c.health_score", true, true, CodecInt8}, {"c.id", true, false, CodecUUID}},
+		"open_issue_count": {{"c.open_issue_count", true, false, CodecInt8}, {"c.id", true, false, CodecUUID}},
+		"updated_at":       {{"c.updated_at", true, false, CodecTime}, {"c.id", true, false, CodecUUID}},
 	},
 }

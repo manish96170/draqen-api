@@ -34,3 +34,10 @@ func TestOrderNullPhaseAndReverse(t *testing.T) {
 		t.Fatalf("backward = %q, %v", got, err)
 	}
 }
+
+func TestOrderRejectsForgedColumns(t *testing.T) {
+	o := OrderSQL{ID: "priority", Cols: []OrderColumn{{Expr: "i.id; SELECT 1", Codec: CodecUUID}}}
+	if _, err := o.SQL(Forward); err == nil {
+		t.Fatal("forged order was accepted")
+	}
+}

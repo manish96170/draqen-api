@@ -12,7 +12,7 @@ func KeysetAt(o OrderSQL, c *Cursor, dir Direction, start int) (string, []any, e
 	if c == nil {
 		return "", nil, nil
 	}
-	if dir != Forward && dir != Backward || start < 1 || len(o.Cols) == 0 || c.Order != o.ID || len(c.Data) != len(o.Cols)-1 {
+	if !o.trusted() || dir != Forward && dir != Backward || start < 1 || !c.opened || c.direction != dir || c.Order != o.ID || len(c.Data) != len(o.Cols)-1 {
 		return "", nil, fmt.Errorf("filter: invalid keyset cursor")
 	}
 	args := make([]any, 0, len(o.Cols)*(len(o.Cols)+1)/2)
@@ -21,7 +21,7 @@ func KeysetAt(o OrderSQL, c *Cursor, dir Direction, start int) (string, []any, e
 		ands := make([]string, 0, i+1)
 		for j := 0; j < i; j++ {
 			args = append(args, cursorValue(c, o, j))
-			ands = append(ands, fmt.Sprintf("%s IS NOT DISTINCT FROM $%d", o.Cols[j].Expr, start+len(args)-1))
+			ands = append(ands, fmt.Sprintf("%s IS NOT DISTINCT FROM $%d%s", o.Cols[j].Expr, start+len(args)-1, o.Cols[j].Codec.cast()))
 		}
 		strict, value := keysetStrict(col, cursorValue(c, o, i), dir)
 		if strict == "" {
@@ -29,7 +29,7 @@ func KeysetAt(o OrderSQL, c *Cursor, dir Direction, start int) (string, []any, e
 		}
 		if value {
 			args = append(args, cursorValue(c, o, i))
-			strict = fmt.Sprintf(strict, start+len(args)-1)
+			strict = fmt.Sprintf(strict, start+len(args)-1, col.Codec.cast())
 		}
 		ands = append(ands, strict)
 		parts = append(parts, "("+joinAnd(ands)+")")
@@ -57,18 +57,18 @@ func keysetStrict(col OrderColumn, value any, dir Direction) (string, bool) {
 		op = "<"
 	}
 	if !col.NullsLast {
-		return col.Expr + " " + op + " $%d", true
+		return col.Expr + " " + op + " $%d%s", true
 	}
 	if dir == Forward {
 		if value == nil {
 			return "", false
 		}
-		return "(" + col.Expr + " " + op + " $%d OR " + col.Expr + " IS NULL)", true
+		return "(" + col.Expr + " " + op + " $%d%s OR " + col.Expr + " IS NULL)", true
 	}
 	if value == nil {
 		return col.Expr + " IS NOT NULL", false
 	}
-	return col.Expr + " " + op + " $%d", true
+	return col.Expr + " " + op + " $%d%s", true
 }
 
 func joinAnd(parts []string) string { return join(parts, " AND ") }

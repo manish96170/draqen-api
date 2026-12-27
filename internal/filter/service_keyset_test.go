@@ -6,11 +6,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/manish96170/draqen-api/internal/platform/cursorkey"
 )
 
 func TestKeysetMixedDirections(t *testing.T) {
 	o, _ := CompileOrder(EntityIssue, Ordering{ID: "priority"})
-	c := &Cursor{Order: "priority", Data: []any{3, time.Unix(2, 0)}, ID: uuid.New(), FilterHash: "hash", Now: time.Now()}
+	c := openedCursor(t, "priority", Forward, []any{3, time.Unix(2, 0)})
 	where, args, err := KeysetAt(o, c, Forward, 9)
 	if err != nil {
 		t.Fatal(err)
@@ -33,17 +34,34 @@ func TestKeysetNullPhases(t *testing.T) {
 		dir  Direction
 		want string
 	}{
-		{"forward non-null", date, Forward, "i.due_date > $1 OR i.due_date IS NULL"},
-		{"forward null", nil, Forward, "i.id > $2"},
+		{"forward non-null", date, Forward, "i.due_date > $1::date OR i.due_date IS NULL"},
+		{"forward null", nil, Forward, "i.id > $2::uuid"},
 		{"backward null", nil, Backward, "i.due_date IS NOT NULL"},
-		{"backward non-null", date, Backward, "i.due_date < $1"},
+		{"backward non-null", date, Backward, "i.due_date < $1::date"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := &Cursor{Order: "due_date", Data: []any{tc.data}, ID: id, FilterHash: "h", Now: time.Now()}
+			c := openedCursor(t, "due_date", tc.dir, []any{tc.data})
+			c.ID = id
 			where, _, err := Keyset(o, c, tc.dir)
 			if err != nil || !strings.Contains(where, tc.want) {
 				t.Fatalf("where = %q, err = %v", where, err)
 			}
 		})
 	}
+}
+
+func openedCursor(t *testing.T, order string, dir Direction, data []any) *Cursor {
+	t.Helper()
+	ring, _ := cursorkey.New(make([]byte, 32))
+	b := testBinding(t, order, dir)
+	now := time.Now().UTC()
+	token, err := SealCursorAt(ring, b, Cursor{Data: data, Now: now, ID: uuid.New()}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := OpenCursorAt(ring, b, token, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &c
 }
