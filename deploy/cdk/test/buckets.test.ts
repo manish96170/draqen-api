@@ -70,7 +70,9 @@ describe('buckets', () => {
     const t = build();
     const doc = JSON.stringify(Object.values(t.findResources('AWS::S3::BucketPolicy')));
     for (const a of ['s3:DeleteObject*', 's3:PutBucketObjectLockConfiguration', 's3:BypassGovernanceRetention', 's3:PutBucketPolicy']) expect(doc).toContain(a);
+    expect(doc).toContain('s3:DeleteBucketPolicy');
     expect(doc).toContain('role/dq-dev-breakglass');
+    expect(doc).toContain('cfn-exec-role');
   });
 
   it('dev destroys and empties buckets, except audit; staging and prod retain', () => {

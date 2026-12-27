@@ -51,13 +51,14 @@ export class AuditBucket extends Construct {
         conditions: { ArnNotEquals: { 'aws:PrincipalArn': breakGlass } },
       }),
     );
-    // The CloudFormation execution role of the CDK bootstrap must still be able to update this policy on later deploys.
+    // Intentional deviation from F27 6.3 (which exempts only the break-glass role): the CDK bootstrap CloudFormation execution role is also exempt,
+    // otherwise later deploys could not update this policy.
     this.bucket.addToResourcePolicy(
       new iam.PolicyStatement({
         sid: 'DenyPolicyChange',
         effect: iam.Effect.DENY,
         principals: everyone,
-        actions: ['s3:PutBucketPolicy'],
+        actions: ['s3:PutBucketPolicy', 's3:DeleteBucketPolicy'],
         resources: [this.bucket.bucketArn],
         conditions: {
           ArnNotLike: {
