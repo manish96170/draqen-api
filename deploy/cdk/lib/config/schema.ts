@@ -60,6 +60,8 @@ export const configSchema = z
     ciRepository: z.string().regex(REPO_RE, 'must be owner/name, without wildcards').optional(),
     // An OIDC provider for token.actions.githubusercontent.com exists once per account: set this on all but one environment of a shared account.
     ciOidcProviderArn: z.string().regex(/^arn:aws:iam::\d{12}:oidc-provider\/token\.actions\.githubusercontent\.com$/, 'must be the ARN of the GitHub Actions OIDC provider').optional(),
+    // Browser origins allowed by the files bucket CORS rule (UI origins and host dashboard origins). https only, no wildcard, no path.
+    corsOrigins: z.array(z.string().max(253).regex(/^https:\/\/[A-Za-z0-9.-]+(?::\d{1,5})?$/, 'must be an https origin without path or wildcard')).max(20).default([]),
     // F27 section 4.2: neon (default) creates no VPC; rds and rds-proxy need one.
     dbAccess: z.enum(DB_ACCESS).default('neon'),
     // Unset: none with neon, vpc-nat-instance with rds and rds-proxy.

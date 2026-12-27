@@ -20,7 +20,10 @@ function synth(extra: Record<string, unknown> = {}): Record<string, Template> {
   return out;
 }
 const flat = (v: unknown): string => JSON.stringify(v);
-const one = (t: Template, type: string): any => Object.values(t.findResources(type))[0];
+// The CDK auto-delete provider of dev buckets is a Lambda function too: it is not the function under test.
+const own = (t: Template, type: string): any[] =>
+  Object.entries(t.findResources(type)).filter(([id]) => !id.startsWith('CustomS3AutoDelete')).map(([, r]) => r);
+const one = (t: Template, type: string): any => own(t, type)[0];
 const list = (v: unknown): any[] => ([] as any[]).concat(v as any);
 // The statements of the policies attached to one role (a name fragment of its logical id), or of every policy.
 const statements = (t: Template, role = ''): any[] =>
@@ -155,10 +158,10 @@ describe('where the migrate stack exists', () => {
   it('neon synthesizes no migrate function and no schedule', () => {
     const all = synth({ dbAccess: 'neon' });
     for (const t of Object.values(all)) {
-      t.resourceCountIs('AWS::Lambda::Function', 0);
+      expect(own(t, 'AWS::Lambda::Function')).toHaveLength(0);
     }
     expect(Object.keys(all)).not.toContain('dq-dev-migrate');
-    expect(Object.values(all).some((t) => Object.keys(t.findResources('AWS::Lambda::Function')).length > 0)).toBe(false);
+    expect(Object.values(all).some((t) => own(t, 'AWS::Lambda::Function').length > 0)).toBe(false);
   });
 
   it('single layout: the function lives in dq-<env>-all', () => {
