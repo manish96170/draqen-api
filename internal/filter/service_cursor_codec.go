@@ -2,6 +2,8 @@ package filter
 
 import (
 	"encoding/json"
+	"math/big"
+	"regexp"
 	"strconv"
 	"time"
 )
@@ -10,12 +12,17 @@ import (
 type CursorCodec string
 
 const (
-	CodecText CursorCodec = "text"
-	CodecInt8 CursorCodec = "int8"
-	CodecTime CursorCodec = "timestamptz"
-	CodecDate CursorCodec = "date"
-	CodecUUID CursorCodec = "uuid"
+	CodecText    CursorCodec = "text"
+	CodecInt8    CursorCodec = "int8"
+	CodecNumeric CursorCodec = "numeric"
+	CodecTime    CursorCodec = "timestamptz"
+	CodecDate    CursorCodec = "date"
+	CodecUUID    CursorCodec = "uuid"
 )
+
+const maxCursorDecimalLen = 32
+
+var cursorDecimal = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]+)?$`)
 
 func (c CursorCodec) decode(v any) (any, bool) {
 	if v == nil {
@@ -38,6 +45,16 @@ func (c CursorCodec) decode(v any) (any, bool) {
 		}
 		i, err := strconv.ParseInt(n.String(), 10, 64)
 		return i, err == nil
+	case CodecNumeric:
+		if n, ok := v.(json.Number); ok {
+			s = n.String()
+			stringOK = true
+		}
+		if !stringOK || len(s) == 0 || len(s) > maxCursorDecimalLen || !cursorDecimal.MatchString(s) {
+			return nil, false
+		}
+		_, ok := new(big.Rat).SetString(s)
+		return s, ok
 	case CodecTime:
 		if t, ok := v.(time.Time); ok {
 			return t, true

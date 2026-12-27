@@ -84,6 +84,8 @@ func codecValues(o filter.OrderSQL, null bool) []any {
 			data[i] = "k1"
 		case filter.CodecInt8:
 			data[i] = 1
+		case filter.CodecNumeric:
+			data[i] = "1.5"
 		case filter.CodecDate:
 			data[i] = "2026-12-27"
 		case filter.CodecTime:

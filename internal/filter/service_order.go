@@ -110,7 +110,7 @@ var orderRegistry = map[Entity]map[string][]OrderColumn{
 		"due_date":     {{"i.due_date", false, true, CodecDate}, {"i.id", false, false, CodecUUID}},
 		"start_date":   {{"i.start_date", false, true, CodecDate}, {"i.id", false, false, CodecUUID}},
 		"completed_at": {{"i.completed_at", true, true, CodecTime}, {"i.id", true, false, CodecUUID}},
-		"estimate":     {{"i.estimate_points", true, true, CodecInt8}, {"i.id", true, false, CodecUUID}},
+		"estimate":     {{"i.estimate_points", true, true, CodecNumeric}, {"i.id", true, false, CodecUUID}},
 		"demand":       {{"COALESCE((SELECT s.demand_customer_count FROM issue_support s WHERE s.workspace_id = i.workspace_id AND s.issue_id = i.id), 0)", true, false, CodecInt8}, {"i.id", true, false, CodecUUID}},
 		"triage":       {{"i.triage_entered_at", false, false, CodecTime}, {"i.id", false, false, CodecUUID}},
 	},
