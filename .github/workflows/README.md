@@ -61,6 +61,10 @@ It never gates a merge, does not run on pull requests, uses only `GITHUB_TOKEN` 
 - A test that reads a file outside its package must be covered by a rule that names that path (see `deploy/examples/**`), or the PR runs everything.
 - A red scheduled run is everyone's problem: the commit list in the issue names suspects. Look first if one is yours; do not wait for the owner.
 
+## contract-release.yml
+
+On every `push` to `main` (never on pull requests, never on forks: the job needs `github.repository == 'manish96170/draqen-api'`) it runs `go run ./cmd/dq contract merge` and uploads `contract/out/openapi.yaml` as the asset of a GitHub release tagged `contract-v<YYYYMMDD>-<short sha>` (UTC date, 7 character sha). The tag is the contract version `draqen-ui` pins; the job summary prints it. It is a prerelease and is not marked latest. If the tag already exists (a re-run) the job skips and says so. Only this job has `contents: write`; it uses `GITHUB_TOKEN` through `gh release create`, nothing else is uploaded, and runs are serialized (`concurrency: contract-release`, no cancel). A change to `.github/**` already runs everything in `tools/ci/impact`, so no impact rule is needed.
+
 ## platform-checks.yml
 
 Regenerates `eventcat`, `permcat`, `registries` and `routes`, runs `-check` and then `git diff --exit-code internal/gen` (the generated files under `internal/gen` are committed, so regeneration must leave no diff), then build, vet, `make lint-lines`, all platform lints (`make lint-platform`, `migrationlint -base origin/main`), the bad-fixture job (`make lint-fixtures`: `tenantctxlint` and `cachekeylint` must fail on `testdata/pos`) and `go test -race`. The `dbtest-shard` jobs (a matrix of 4) run `-tags dbtest,eventcat` over a share of the packages each and remove test containers and volumes at the end; the `dbtest` job aggregates them. Run the same locally: `make catalog-check gen-platform check-gen lint-platform lint-fixtures`; `make test-db` also runs the `eventcat` tag.

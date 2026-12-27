@@ -1,0 +1,43 @@
+name: contract-release
+# On every push to main (a merge): merge contract/*.yaml (dq contract merge), upload contract/out/openapi.yaml to a GitHub
+# release tagged contract-v<YYYYMMDD>-<short sha> and print the version in the job summary. draqen-ui pins that tag.
+# Never runs on pull requests or forks. The release is a prerelease (a per-merge build, not a product release) and is not
+# marked latest. The asset is the merged openapi.yaml only: no secrets, no credentials besides the job's GITHUB_TOKEN.
+on:
+  push:
+    branches: [main]
+
+permissions: {contents: read}
+
+# one release at a time, never cancel a release that is half published
+concurrency: {group: contract-release, cancel-in-progress: false}
+
+jobs:
+  release:
+    if: github.repository == 'manish96170/draqen-api' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with: {go-version-file: go.mod, cache: true}
+      - name: merge contract
+        run: go run ./cmd/dq contract merge
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          test -s contract/out/openapi.yaml
+          tag="contract-v$(date -u +%Y%m%d)-$(printf '%s' "$SHA" | cut -c1-7)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Contract release \`$tag\` already exists: skipped." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release create "$tag" contract/out/openapi.yaml --target "$SHA" --title "$tag" --prerelease --latest=false \
+            --notes "Merged OpenAPI contract of commit $SHA. Asset: openapi.yaml."
+          echo "Contract version: \`$tag\`" >> "$GITHUB_STEP_SUMMARY"
