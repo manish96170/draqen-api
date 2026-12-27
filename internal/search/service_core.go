@@ -51,5 +51,5 @@ func (s Service) Plan(ctx context.Context, q db.Querier, actor reqctx.Actor, in 
 	if err != nil {
 		return IssuePlan{}, err
 	}
-	return BuildIssuePlan(compiled, ts, in.Quick, n, nil)
+	return buildIssuePlan(compiled, ts, in.Quick, n, nil)
 }

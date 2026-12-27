@@ -1,6 +1,7 @@
 package search
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -20,5 +21,14 @@ func TestParseKeyForms(t *testing.T) {
 	got, ok := ParseKey("#123", &team)
 	if !ok || got.TeamKey != "" || got.Number != 123 {
 		t.Fatalf("scoped shorthand = %#v, %v", got, ok)
+	}
+}
+
+func TestParseKeyRejectsOversizedAndHostileInput(t *testing.T) {
+	team := uuid.New()
+	for _, raw := range []string{strings.Repeat("x", 1024*1024), strings.Repeat("界", 22), "DQ\x00123"} {
+		if _, ok := ParseKey(raw, &team); ok {
+			t.Fatalf("hostile input accepted: %q", raw[:min(len(raw), 64)])
+		}
 	}
 }

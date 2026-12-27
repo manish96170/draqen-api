@@ -12,6 +12,8 @@ var issueKey = regexp.MustCompile(`(?i)^#?([a-z][a-z0-9]{1,9})[ -](\d{1,9})$`)
 var compactKey = regexp.MustCompile(`(?i)^#?([a-z][a-z]*)(\d{1,9})$`)
 var numberKey = regexp.MustCompile(`^#?(\d{1,9})$`)
 
+const maxKeyBytes = 64
+
 // Key is a parsed issue shorthand. TeamKey is empty only for a number resolved
 // under the caller's explicit team scope.
 type Key struct {
@@ -20,6 +22,9 @@ type Key struct {
 }
 
 func ParseKey(raw string, teamID *uuid.UUID) (Key, bool) {
+	if len(raw) > maxKeyBytes {
+		return Key{}, false
+	}
 	text := strings.TrimSpace(raw)
 	if m := issueKey.FindStringSubmatch(text); m != nil {
 		n, _ := strconv.ParseInt(m[2], 10, 64)
