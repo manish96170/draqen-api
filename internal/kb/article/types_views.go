@@ -62,6 +62,8 @@ type Article struct {
 	Draft                    *Draft
 	ResolvedLanguage         string
 	Translations             []TranslationRef
+	Scopes                   []ScopeView // audience_scopes with labels; only an answer of SetScopes sets it (scopesLoaded)
+	scopesLoaded             bool
 	readerView               bool // set by Project for a viewer who cannot read internal content: the JSON has the reader keys only
 }
 

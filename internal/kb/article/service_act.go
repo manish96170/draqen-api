@@ -101,7 +101,11 @@ func (s *Service) respond(ctx context.Context, tx db.Tx, actor reqctx.Actor, a A
 		stub.ID, stub.WorkspaceID = a.ID, a.WorkspaceID
 		return stub, nil
 	}
-	return Project(w.v, seen), nil
+	out := Project(w.v, seen)
+	if w.v.CanSeeInternal() {
+		out.Scopes, out.scopesLoaded = a.Scopes, a.scopesLoaded
+	}
+	return out, nil
 }
 
 // entitled is the plan check: a missing feature is 402 entitlement_required with the feature name (RULE-42).
