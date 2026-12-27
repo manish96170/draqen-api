@@ -39,7 +39,7 @@ func (m *emitter) object(f map[string]any, depth int) (string, error) {
 		if k == "and" || k == "or" {
 			s, err = m.group(k, f[k], depth)
 		} else if strings.HasPrefix(k, CustomPrefix) {
-			err = fmt.Errorf("%w: custom fields", ErrNotCompilable)
+			s, err = m.custom(k, f[k])
 		} else if fd, ok := find(issueFields, k); ok {
 			s, err = m.field(fd, f[k], depth)
 		} else {
@@ -104,7 +104,7 @@ func (m *emitter) field(fd Field, v any, depth int) (string, error) {
 		case comparatorOps[op]:
 			s, err = m.compare(fd, ref, op, obj[op])
 		case quantifiers[op]:
-			err = fmt.Errorf("%w: %s on %s", ErrNotCompilable, op, fd.Key)
+			s, err = m.relation(fd, mustObject(obj[op]), op)
 		default:
 			nested[op] = obj[op]
 			continue
@@ -115,9 +115,18 @@ func (m *emitter) field(fd Field, v any, depth int) (string, error) {
 		parts = append(parts, s)
 	}
 	if len(nested) > 0 {
-		return "", fmt.Errorf("%w: nested filter on %s", ErrNotCompilable, fd.Key)
+		s, err := m.relation(fd, nested, "some")
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, s)
 	}
 	return joinSQL(parts, " AND ", "TRUE"), nil
+}
+
+func mustObject(v any) map[string]any {
+	m, _ := v.(map[string]any)
+	return m
 }
 
 func (m *emitter) compare(fd Field, ref colRef, op string, operand any) (string, error) {
@@ -138,6 +147,8 @@ func (m *emitter) compare(fd Field, ref colRef, op string, operand any) (string,
 		return m.dateCmp(fd, ref, op, operand)
 	case fd.Type == TEnum || fd.Type == TString:
 		return m.textCmp(fd, ref, op, operand)
+	case fd.Type == TFTS:
+		return m.ftsCmp(ref, op, operand)
 	}
 	return "", fmt.Errorf("%w: %s", ErrNotCompilable, fd.Key)
 }

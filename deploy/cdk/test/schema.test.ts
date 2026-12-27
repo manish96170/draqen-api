@@ -5,7 +5,7 @@ const ok = { name: 'dev', stage: 'dev', primaryRegion: 'us-west-2' };
 
 describe('config schema', () => {
   it('accepts a minimal config and fills defaults', () => {
-    expect(parseConfig(ok, 't')).toEqual({ ...ok, secondaryRegions: [], stackLayout: 'split', tags: {}, alarmEmails: [], kmsMode: 'aws-managed', dbAccess: 'neon', networkMode: 'none', forceVpc: false, vpcCidr: '10.0.0.0/20' });
+    expect(parseConfig(ok, 't')).toEqual({ ...ok, secondaryRegions: [], stackLayout: 'split', tags: {}, alarmEmails: [], corsOrigins: [], kmsMode: 'aws-managed', dbAccess: 'neon', networkMode: 'none', forceVpc: false, vpcCidr: '10.0.0.0/20' });
   });
 
   it.each([
