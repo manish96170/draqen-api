@@ -29,8 +29,14 @@ func (s *Service) RestoreVersion(ctx context.Context, a reqctx.Actor, id uuid.UU
 	if err != nil {
 		return View{}, err
 	}
+	if err = canEdit(v, a); err != nil {
+		return View{}, err
+	}
 	if expected == 0 {
 		return View{}, apperr.Validation(apperr.FieldError{Path: "expected_version", Code: "required", Message: "expected_version is required."})
+	}
+	if v.IsSystem {
+		return View{}, systemImmutable()
 	}
 	if v.Version != expected {
 		return View{}, apperr.Conflict(v)
@@ -40,8 +46,25 @@ func (s *Service) RestoreVersion(ctx context.Context, a reqctx.Actor, id uuid.UU
 		return View{}, err
 	}
 	v.Name, v.Filter, v.Display = h.Name, h.Filter, h.Display
+	if err = storedFilterOK(v.Filter); err != nil {
+		return View{}, err
+	}
+	if err = validateView(v); err != nil {
+		return View{}, err
+	}
 	v.Version++
 	v.LastVersionNo++
 	x := versioned(v, a)
-	return s.store.Update(ctx, a, v, &x)
+	out, updated, err := s.store.Update(ctx, a, v, &x, expected)
+	if err != nil {
+		return View{}, err
+	}
+	if !updated {
+		current, getErr := s.store.Get(ctx, a, id, false)
+		if getErr != nil {
+			return View{}, getErr
+		}
+		return View{}, apperr.Conflict(current)
+	}
+	return out, nil
 }

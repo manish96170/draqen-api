@@ -9,14 +9,18 @@ const (
 )
 
 func limitOK(n int, scope Scope) error {
-	max := MaxShared
-	if scope == ScopePersonal {
-		max = MaxPersonal
-	}
+	max := limitFor(scope)
 	if n >= max {
 		return apperr.Validation(apperr.FieldError{Path: "scope", Code: "view.limit", Message: "The view limit has been reached."})
 	}
 	return nil
+}
+
+func limitFor(scope Scope) int {
+	if scope == ScopePersonal {
+		return MaxPersonal
+	}
+	return MaxShared
 }
 
 func pageOK(p PageRequest) error {

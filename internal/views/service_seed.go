@@ -4,13 +4,13 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/filter"
-	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 func (s *Service) SeedSystem(ctx context.Context, a reqctx.Actor, team uuid.UUID, keys []string) error {
 	if !a.IsSystem() {
-		return s.authz.Require(ctx, a, "view.create.shared", authz.Scope{}, false)
+		return apperr.New(apperr.CodeForbidden, "")
 	}
 	vs := make([]View, 0, len(keys))
 	for _, key := range keys {

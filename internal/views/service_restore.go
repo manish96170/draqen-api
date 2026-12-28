@@ -18,5 +18,8 @@ func (s *Service) Restore(ctx context.Context, a reqctx.Actor, id uuid.UUID) (Vi
 	if err = canEdit(v, a); err != nil {
 		return View{}, err
 	}
-	return s.store.Restore(ctx, a, id)
+	if v.IsSystem {
+		return View{}, systemImmutable()
+	}
+	return s.store.Restore(ctx, a, id, limitFor(v.Scope))
 }

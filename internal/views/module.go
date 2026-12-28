@@ -1,6 +1,7 @@
 package views
 
 import (
+	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -12,6 +13,8 @@ import (
 )
 
 var ErrBadDeps = errors.New("views: missing required dependency")
+
+const maxStoredFilterBytes = 50 * 1024
 
 type Service struct {
 	authz authz.Authorizer
@@ -37,6 +40,18 @@ func validateCreate(in CreateInput) error {
 	return nil
 }
 
+func validateView(v View) error {
+	return validateCreate(CreateInput{Entity: v.Entity, Scope: v.Scope, TeamID: v.TeamID, Name: v.Name})
+}
+
+func storedFilterOK(ast filter.AST) error {
+	b, err := json.Marshal(ast)
+	if err != nil || len(b) > maxStoredFilterBytes {
+		return apperr.Validation(apperr.FieldError{Path: "filter", Code: "view.filter_too_large", Message: "The saved filter is too large."})
+	}
+	return nil
+}
+
 func filterProblems(ps []filter.Problem) error {
 	fs := make([]apperr.FieldError, 0, len(ps))
 	for _, p := range ps {
@@ -44,6 +59,8 @@ func filterProblems(ps []filter.Problem) error {
 	}
 	return apperr.Validation(fs...)
 }
+
+func systemImmutable() error { return apperr.New(apperr.CodeForbidden, "views.error.system_immutable") }
 
 var _ API = (*Service)(nil)
 var _ = ids.New

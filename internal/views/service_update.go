@@ -20,12 +20,34 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 	if err = canEdit(v, a); err != nil {
 		return View{}, err
 	}
+	if v.IsSystem {
+		return View{}, systemImmutable()
+	}
 	if in.ExpectedVersion == 0 {
 		return View{}, apperr.Validation(apperr.FieldError{Path: "expected_version", Code: "required", Message: "expected_version is required."})
 	}
 	if v.Version != in.ExpectedVersion {
 		return View{}, apperr.Conflict(v)
 	}
+	v, ver, err := s.updatedView(ctx, a, v, in)
+	if err != nil {
+		return View{}, err
+	}
+	out, updated, err := s.store.Update(ctx, a, v, ver, in.ExpectedVersion)
+	if err != nil {
+		return View{}, err
+	}
+	if !updated {
+		current, getErr := s.store.Get(ctx, a, in.ID, false)
+		if getErr != nil {
+			return View{}, getErr
+		}
+		return View{}, apperr.Conflict(current)
+	}
+	return out, nil
+}
+
+func (s *Service) updatedView(ctx context.Context, a reqctx.Actor, v View, in UpdateInput) (View, *Version, error) {
 	changed := false
 	if in.Name != nil {
 		v.Name = *in.Name
@@ -38,20 +60,26 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 	if in.Filter != nil {
 		n, ps := filter.Validate(filter.Ctx{MemberType: string(a.MemberType)}, v.Entity, *in.Filter)
 		if len(ps) != 0 {
-			return View{}, filterProblems(ps)
+			return View{}, nil, filterProblems(ps)
 		}
 		v.Filter = n.AST
+		if err := storedFilterOK(v.Filter); err != nil {
+			return View{}, nil, err
+		}
 		changed = true
 	}
 	if in.Scope != nil {
-		if err = s.authz.Require(ctx, a, "view.create.shared", authz.Scope{}, false); err != nil {
-			return View{}, err
+		if err := s.authz.Require(ctx, a, "view.create.shared", authz.Scope{}, false); err != nil {
+			return View{}, nil, err
 		}
 		v.Scope = *in.Scope
 		v.TeamID = uuidValue(in.TeamID)
 	}
 	if in.SortKey != nil {
 		v.SortKey = *in.SortKey
+	}
+	if err := validateView(v); err != nil {
+		return View{}, nil, err
 	}
 	v.Version++
 	var ver *Version
@@ -60,7 +88,7 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 		x := versioned(v, a)
 		ver = &x
 	}
-	return s.store.Update(ctx, a, v, ver)
+	return v, ver, nil
 }
 
 func uuidValue(p *uuid.UUID) uuid.UUID {

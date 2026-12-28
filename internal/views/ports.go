@@ -60,17 +60,18 @@ type UpdateInput struct {
 }
 type PageRequest struct{ First int }
 
-// Store is the persistence boundary. It must enforce workspace_id in every query and lock a row before changing it.
+// Store is the persistence boundary. Every query includes workspace_id. Create and Restore atomically enforce their respective
+// scope limit, and Update performs WHERE workspace_id=$1 AND id=$2 AND version=$3. It also enforces live, case-insensitive
+// uniqueness on (owner_id, scope, team_id, name). A false updated result means stale.
 type Store interface {
-	Create(context.Context, reqctx.Actor, View, Version) (View, error)
+	Create(context.Context, reqctx.Actor, View, Version, int) (View, error)
 	Get(context.Context, reqctx.Actor, uuid.UUID, bool) (View, error)
 	Visible(context.Context, reqctx.Actor, PageRequest) ([]View, error)
-	Update(context.Context, reqctx.Actor, View, *Version) (View, error)
+	Update(context.Context, reqctx.Actor, View, *Version, int) (View, bool, error)
 	Delete(context.Context, reqctx.Actor, uuid.UUID) error
-	Restore(context.Context, reqctx.Actor, uuid.UUID) (View, error)
+	Restore(context.Context, reqctx.Actor, uuid.UUID, int) (View, error)
 	Versions(context.Context, reqctx.Actor, uuid.UUID, PageRequest) ([]Version, error)
 	Version(context.Context, reqctx.Actor, uuid.UUID, int) (Version, error)
-	Count(context.Context, reqctx.Actor, Scope) (int, error)
 	Seed(context.Context, reqctx.Actor, []View) error
 }
 

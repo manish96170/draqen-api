@@ -24,13 +24,9 @@ func (s *Service) Create(ctx context.Context, a reqctx.Actor, in CreateInput) (V
 	if len(probs) != 0 {
 		return View{}, filterProblems(probs)
 	}
-	num, err := s.store.Count(ctx, a, in.Scope)
-	if err != nil {
-		return View{}, err
-	}
-	if err = limitOK(num, in.Scope); err != nil {
+	if err := storedFilterOK(n.AST); err != nil {
 		return View{}, err
 	}
 	v := View{ID: s.newID(), WorkspaceID: a.WorkspaceID, OwnerID: a.UserID, Entity: in.Entity, Scope: in.Scope, TeamID: in.TeamID, Name: strings.TrimSpace(in.Name), SortKey: in.SortKey, Filter: n.AST, Display: in.Display, Version: 1, LastVersionNo: 1}
-	return s.store.Create(ctx, a, v, versioned(v, a))
+	return s.store.Create(ctx, a, v, versioned(v, a), limitFor(v.Scope))
 }
