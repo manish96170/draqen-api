@@ -17,8 +17,8 @@ import (
 func (r *rig) addVersions(t *testing.T, ws uuid.UUID, a article.Article, from, to int) {
 	t.Helper()
 	r.owner(t, ws, `INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience)
-  SELECT gen_random_uuid(), ':WS:', '`+a.ID.String()+`', n, 'draft', 'v' || n,
-    '{"schema":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"v' || n || '"}]}]}}', 'v' || n, 'internal'
+  SELECT gen_random_uuid(), ':WS:'::uuid, '`+a.ID.String()+`'::uuid, n, 'draft', 'v' || n,
+    ('{"schema":1,"doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"v' || n || '"}]}]}}')::jsonb, 'v' || n, 'internal'
   FROM generate_series(`+itoa(from)+`, `+itoa(to)+`) n`)
 }
 

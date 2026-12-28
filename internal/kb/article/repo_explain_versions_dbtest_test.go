@@ -23,9 +23,9 @@ INSERT INTO workspaces (id, slug, name, security_policy) VALUES (':WS:', 'w-' ||
 ALTER TABLE workspaces FORCE ROW LEVEL SECURITY;
 INSERT INTO kb_translation_groups (id, workspace_id, default_language, kind) SELECT md5(':WS:' || 'grp' || g)::uuid, ':WS:', 'en', 'article' FROM generate_series(1, 200) g;
 INSERT INTO kb_articles (id, workspace_id, translation_group_id, language, slug, audience, status, title, tags, etag)
-  SELECT md5(':WS:' || 'a' || g)::uuid, ':WS:', md5(':WS:' || 'grp' || g)::uuid, 'en', 'slug-' || g, 'internal', 'draft', 'T' || g, '{}', 'e' FROM generate_series(1, 200) g;
+  SELECT md5(':WS:' || 'a' || g)::uuid, ':WS:', md5(':WS:' || 'grp' || g)::uuid, 'en', 'slug-' || g, 'internal', 'draft', 'T' || g, '{}'::text[], 'e' FROM generate_series(1, 200) g;
 INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, body_json, body_text, audience)
-  SELECT md5(':WS:' || a || '/' || n)::uuid, ':WS:', md5(':WS:' || 'a' || a)::uuid, n, 'draft', 'v' || n, '{}', '', 'internal'
+  SELECT md5(':WS:' || a || '/' || n)::uuid, ':WS:'::uuid, md5(':WS:' || 'a' || a)::uuid, n, 'draft', 'v' || n, '{}'::jsonb, '', 'internal'
   FROM generate_series(1, 200) a, generate_series(1, :N:) n;
 ANALYZE kb_article_versions;`
 
