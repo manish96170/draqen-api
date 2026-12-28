@@ -1,6 +1,7 @@
 package richtext
 
 import (
+	"errors"
 	"net/url"
 	"strconv"
 	"unicode"
@@ -137,3 +138,12 @@ func (w *walker) markAttrs(typ string, raw any, path string) (map[string]any, er
 	}
 	return map[string]any{"mark_id": id}, nil
 }
+
+var (
+	// ErrBadHTMLProfile is returned by ToHTML when HTMLOptions.Profile is not one of the declared profiles.
+	ErrBadHTMLProfile = errors.New("richtext: unknown html profile")
+	// ErrAnchorNotFound is returned by Excerpt when no top-level heading has the requested anchor.
+	ErrAnchorNotFound = errors.New("richtext: heading anchor not found")
+	// ErrDiffTooLarge is returned by Diff when a document exceeds the block or step budget.
+	ErrDiffTooLarge = errors.New("richtext: diff too large")
+)
