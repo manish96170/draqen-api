@@ -57,14 +57,16 @@ func TestArchiveRevokesAssignmentsAndMembershipsInOneTransaction(t *testing.T) {
 
 func TestOneBumpAndOneEventPerTransaction(t *testing.T) {
 	r := newRig(t, "bump")
+	// the seed script already raised epochs (roles and members are inserted under the bump triggers), so every check is a delta from a baseline read here
+	roles, inv, subj := r.count(t, qRolesEpoch), r.count(t, qInvalidated), r.count(t, qMemberEpoch)
 	g, err := r.create(groups.CreateInput{Name: "G"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	roles, inv, subj := r.count(t, qRolesEpoch), r.count(t, qInvalidated), r.count(t, qMemberEpoch)
-	if roles != 1 || inv != 1 || subj != 0 {
-		t.Fatalf("create: roles %d invalidations %d member epochs %d, want 1, 1, 0", roles, inv, subj)
+	if d := [3]int{r.count(t, qRolesEpoch) - roles, r.count(t, qInvalidated) - inv, r.count(t, qMemberEpoch) - subj}; d != [3]int{1, 1, 0} {
+		t.Fatalf("create: deltas %v, want [1 1 0]", d)
 	}
+	roles, inv, subj = r.count(t, qRolesEpoch), r.count(t, qInvalidated), r.count(t, qMemberEpoch)
 	if _, err := r.add(g.ID, r.user("dev1"), r.user("dev2")); err != nil {
 		t.Fatal(err)
 	}
