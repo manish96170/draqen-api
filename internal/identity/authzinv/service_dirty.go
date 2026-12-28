@@ -86,11 +86,9 @@ func (d *dirty) snapshot() (reason string, scopes []Scope, users []uuid.UUID) {
 	return d.reason, scopes, users
 }
 
-// F02-06 (member lifecycle, owners) and F02-08 (invitation accept) callers emit their own events in the same transaction, so they must call Begin
-// first: the hook then runs before the events unit seals.
-//
 // Begin registers the commit hook now. Call it first in a transaction that may emit other events before it marks anything dirty: the hook must run
-// before the events unit seals the transaction, and hooks run in registration order. An unmarked transaction does nothing at commit.
+// before the events unit seals the transaction, and hooks run in registration order. F02-06 (member lifecycle, owners) and F02-08 (invitation accept)
+// callers emit their own events in the same transaction, so they must call Begin first. An unmarked transaction does nothing at commit.
 func Begin(ctx context.Context, tx db.Tx) error {
 	_, err := get(ctx, tx)
 	return err
