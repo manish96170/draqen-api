@@ -8,6 +8,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/filter"
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
@@ -37,8 +38,21 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 	if err != nil {
 		return View{}, err
 	}
-	event := updated(v, changedFields(before, v), versionNumber(ver), auditForUpdate(before, v))
-	out, wrote, err := s.store.Update(ctx, a, v, ver, in.ExpectedVersion, event)
+	var out View
+	var wrote bool
+	err = s.tx.InTx(ctx, a, func(ctx context.Context, tx db.Tx, emit events.Emitter) error {
+		out, wrote, err = s.store.Update(ctx, tx, a, v, ver, in.ExpectedVersion)
+		if err != nil || !wrote {
+			return err
+		}
+		if err = emit.Emit(ctx, updated(out, changedFields(before, out), versionNumber(ver), auditForUpdate(before, out))); err != nil {
+			return err
+		}
+		if narrows(before, out) {
+			return emit.Emit(ctx, revoked(before, out))
+		}
+		return nil
+	})
 	if err != nil {
 		return View{}, err
 	}
@@ -50,6 +64,10 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 		return View{}, apperr.Conflict(current)
 	}
 	return out, nil
+}
+
+func narrows(before, after View) bool {
+	return before.Scope != after.Scope && after.Scope != ScopeWorkspace
 }
 
 func changedFields(before, after View) []string {

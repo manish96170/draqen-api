@@ -5,10 +5,13 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
+
+var ErrEventDependency = errors.New("search: event dependency unavailable")
 
 const (
 	EventPerformed      = "search.performed"
@@ -50,9 +53,15 @@ type Performed struct {
 }
 
 func NewPerformed(ctx context.Context, key QueryKey, policy LogQueryPolicy, ws uuid.UUID, query string, types []string, results, tookMS int, capped, quick bool, engine string) (Performed, error) {
+	if key == nil || policy == nil || ws == uuid.Nil {
+		return Performed{}, ErrEventDependency
+	}
 	k, err := key.DeriveKey(searchHashPurpose)
 	if err != nil {
 		return Performed{}, err
+	}
+	if len(k) < sha256.Size {
+		return Performed{}, ErrEventDependency
 	}
 	m := hmac.New(sha256.New, k)
 	m.Write([]byte(ws.String()))
@@ -71,6 +80,9 @@ func NewPerformed(ctx context.Context, key QueryKey, policy LogQueryPolicy, ws u
 
 // RecordPerformed performs the catalogued 1-in-10 sampled, batched analytics write.
 func RecordPerformed(ctx context.Context, out Analytics, e Performed) error {
+	if out == nil {
+		return ErrEventDependency
+	}
 	if !sampled(e.QueryHash) {
 		return nil
 	}

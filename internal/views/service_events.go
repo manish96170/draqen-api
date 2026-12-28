@@ -36,9 +36,23 @@ func versionRestored(v View, versionID int) events.Event {
 	return viewEvent(EventVersionRestored, v, map[string]any{"v": 1, "view_id": v.ID, "version_id": versionID}, "update", auditLog(EventVersionRestored))
 }
 
+// revoked uses the catalogued view.updated name because no view.revoked event exists.
+// It addresses only the former audience and carries no view content.
+func revoked(before, after View) events.Event {
+	e := viewEvent(EventUpdated, after, map[string]any{"v": 1, "view_id": after.ID, "revoked": true}, "remove", nil)
+	e.Audience, e.Scope = viewAudience(before), events.Scope{TeamID: before.TeamID}
+	e.IdempotencyKey += ":revoke"
+	e.Change = nil
+	return e
+}
+
 func viewEvent(typ string, v View, body map[string]any, action string, audit *events.AuditRow) events.Event {
 	ver := v.Version
-	return events.Event{Type: typ, Entity: events.EntityRef{Type: entityView, ID: v.ID, Version: &ver}, Scope: events.Scope{TeamID: v.TeamID}, Audience: viewAudience(v), Payload: body,
+	ent := events.EntityRef{Type: entityView, ID: v.ID, Version: &ver}
+	if audit != nil {
+		audit.Target = ent
+	}
+	return events.Event{Type: typ, Entity: ent, Scope: events.Scope{TeamID: v.TeamID}, Audience: viewAudience(v), Payload: body,
 		IdempotencyKey: events.IKVersion(v.ID, v.Version), Audit: audit, Change: &events.ChangeSpec{EntityType: entityView, Action: action, Channels: []string{"ws"}}}
 }
 

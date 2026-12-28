@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 
@@ -39,5 +40,20 @@ func TestSearchCostClampsEndpointMaximum(t *testing.T) {
 	ChargeSearch(&c, math.MaxInt)
 	if got := c.Total(); got != RateCostBase+RateCostPerScalar*MaxSearchPage {
 		t.Fatalf("charged=%v", got)
+	}
+}
+
+func TestPerformedRejectsMissingDependenciesAndShortKeys(t *testing.T) {
+	ws := uuid.New()
+	for _, key := range []QueryKey{nil, fixedKey("short")} {
+		if _, err := NewPerformed(context.Background(), key, logPolicy(false), ws, "q", nil, 0, 0, false, false, "pg"); !errors.Is(err, ErrEventDependency) {
+			t.Fatalf("key=%T err=%v", key, err)
+		}
+	}
+	if _, err := NewPerformed(context.Background(), fixedKey("01234567890123456789012345678901"), nil, ws, "q", nil, 0, 0, false, false, "pg"); !errors.Is(err, ErrEventDependency) {
+		t.Fatal(err)
+	}
+	if err := RecordPerformed(context.Background(), nil, Performed{}); !errors.Is(err, ErrEventDependency) {
+		t.Fatal(err)
 	}
 }
