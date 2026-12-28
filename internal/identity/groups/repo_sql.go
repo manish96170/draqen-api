@@ -20,6 +20,7 @@ WHERE workspace_id = $1 AND id = $2 AND version = $3 AND archived_at IS NULL`
 	sqlArchive = `UPDATE groups SET archived_at = now(), version = version + 1 WHERE workspace_id = $1 AND id = $2 AND archived_at IS NULL`
 	sqlRevoke  = `UPDATE role_assignments SET revoked_at = now(), revoked_by_id = $3
 WHERE workspace_id = $1 AND subject_type = 'group' AND group_id = $2 AND revoked_at IS NULL RETURNING id`
+	sqlLiveAssigns   = `SELECT count(*) FROM role_assignments WHERE workspace_id = $1 AND subject_type = 'group' AND group_id = $2 AND revoked_at IS NULL`
 	sqlDeleteMembers = `DELETE FROM group_members WHERE workspace_id = $1 AND group_id = $2 RETURNING user_id`
 	sqlStates        = `SELECT m.user_id, m.member_type, m.status, m.organization_id FROM workspace_members m
 WHERE m.workspace_id = $1 AND m.user_id = ANY($2::uuid[]) ORDER BY m.user_id FOR SHARE OF m`

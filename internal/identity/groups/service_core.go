@@ -25,14 +25,18 @@ type Service struct {
 	events Events
 	gate   authz.Authorizer
 	inv    Invalidator
+	grants GrantChecker
 }
 
-// New builds the service.
-func New(st Store, ev Events, gate authz.Authorizer, inv Invalidator) (*Service, error) {
+// New builds the service; a nil grants is DenyGrants (fail closed).
+func New(st Store, ev Events, gate authz.Authorizer, inv Invalidator, grants GrantChecker) (*Service, error) {
 	if st == nil || ev == nil || gate == nil || inv == nil {
 		return nil, ErrBadDeps
 	}
-	return &Service{store: st, events: ev, gate: gate, inv: inv}, nil
+	if grants == nil {
+		grants = DenyGrants{}
+	}
+	return &Service{store: st, events: ev, gate: gate, inv: inv, grants: grants}, nil
 }
 
 // sameTx is db.SameTx; a unit test with a fake transaction replaces it.

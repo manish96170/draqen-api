@@ -8,6 +8,7 @@ import (
 
 	"github.com/manish96170/draqen-api/internal/identity/authzinv"
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 // AddMembers adds users to a manual group (idempotent: users already in it are skipped) and stages one group.member_added per new user. It needs
@@ -15,6 +16,9 @@ import (
 func (s *Service) AddMembers(ctx context.Context, tx db.Tx, group uuid.UUID, users []uuid.UUID) (Group, error) {
 	g, err := s.lockedManual(ctx, tx, group)
 	if err != nil {
+		return Group{}, err
+	}
+	if err := s.checkGrants(ctx, tx, g, users); err != nil {
 		return Group{}, err
 	}
 	added, err := s.join(ctx, tx, g, users)
@@ -54,6 +58,20 @@ func (s *Service) RemoveMember(ctx context.Context, tx db.Tx, group, user uuid.U
 	}
 	m := authzinv.Mark{Reason: "group.member_removed", Scopes: []authzinv.Scope{authzinv.ScopeUser}, Users: []uuid.UUID{user}}
 	return out, s.inv.Mark(ctx, tx, m)
+}
+
+// checkGrants applies the escalation check (RULE-14) when the group holds live role assignments: the actor must be able to grant every one of them, also
+// to itself. A group without assignments grants nothing, so joining it needs only group.manage.
+func (s *Service) checkGrants(ctx context.Context, tx db.Tx, g Group, users []uuid.UUID) error {
+	a, ok := reqctx.ActorFrom(ctx)
+	if !ok {
+		return ErrNoActor
+	}
+	n, err := s.store.LiveAssignments(ctx, tx, g.WorkspaceID, g.ID)
+	if err != nil || n == 0 {
+		return err
+	}
+	return s.grants.CheckGroupGrants(ctx, tx, a, g.WorkspaceID, g.ID, users)
 }
 
 // lockedManual is the start of a member write: authorize, lock the group FOR SHARE (member writes run side by side, an archive or edit waits), refuse an

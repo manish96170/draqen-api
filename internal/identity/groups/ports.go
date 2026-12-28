@@ -8,6 +8,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/identity/authzinv"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/events"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 // LockMode is the row lock a read of a group takes.
@@ -32,6 +33,8 @@ type Store interface {
 	Update(ctx context.Context, q db.Querier, ws, id uuid.UUID, version int, name string, desc *string) (bool, error)
 	// Archive sets archived_at and bumps the version of a live group; false when it was archived already.
 	Archive(ctx context.Context, q db.Querier, ws, id uuid.UUID) (bool, error)
+	// LiveAssignments counts the live role assignments the group holds.
+	LiveAssignments(ctx context.Context, q db.Querier, ws, group uuid.UUID) (int, error)
 	// RevokeAssignments revokes the live role assignments of the group and returns their ids.
 	RevokeAssignments(ctx context.Context, q db.Querier, ws, group uuid.UUID, by *uuid.UUID) ([]uuid.UUID, error)
 	// DeleteMembers removes every membership of the group and returns the user ids.
@@ -44,6 +47,21 @@ type Store interface {
 	RemoveMember(ctx context.Context, q db.Querier, ws, group, user uuid.UUID) (bool, error)
 	// ListMembers reads at most limit memberships after the user id, ordered by user id.
 	ListMembers(ctx context.Context, q db.Querier, ws, group uuid.UUID, after *uuid.UUID, limit int) ([]Member, error)
+}
+
+// GrantChecker is the escalation check of RULE-14 applied to a group join: adding a user to a group that holds role assignments gives the user those
+// roles at once, so the actor's own power must cover EVERY live assignment of the group (role, scope, owner-role protection, and the case that the actor
+// adds itself). It returns ErrEscalationForbidden when it does not. The checker belongs to F02-13 (assign.CanGrant); until it is wired the default
+// DenyGrants refuses (fail closed), so only groups without live assignments accept members.
+type GrantChecker interface {
+	CheckGroupGrants(ctx context.Context, q db.Querier, actor reqctx.Actor, ws, group uuid.UUID, users []uuid.UUID) error
+}
+
+// DenyGrants is the fail-closed default GrantChecker.
+type DenyGrants struct{}
+
+func (DenyGrants) CheckGroupGrants(context.Context, db.Querier, reqctx.Actor, uuid.UUID, uuid.UUID, []uuid.UUID) error {
+	return ErrEscalationForbidden
 }
 
 // Events stages group.* and role_assignment.* events on the unit of the transaction.

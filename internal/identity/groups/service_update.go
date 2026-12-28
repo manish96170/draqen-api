@@ -23,6 +23,9 @@ func (s *Service) Update(ctx context.Context, tx db.Tx, id uuid.UUID, in UpdateI
 	if cur.ArchivedAt != nil {
 		return Group{}, ErrArchived
 	}
+	if cur.Source != SourceManual {
+		return Group{}, ErrSourceReadonly
+	}
 	if cur.Version != in.ExpectedVersion {
 		return Group{}, &ConflictError{Current: cur}
 	}

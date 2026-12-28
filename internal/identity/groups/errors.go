@@ -1,8 +1,14 @@
 package groups
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/manish96170/draqen-api/internal/platform/apperr"
+)
 
 var (
+	// ErrEscalationForbidden: adding the user would give a role the actor could not grant itself (RULE-14, code escalation_forbidden, 403).
+	ErrEscalationForbidden = apperr.New(apperr.CodeEscalationForbidden, "")
 	// ErrNotFound: no such group in the workspace of the transaction (another tenant's group is the same as an absent one).
 	ErrNotFound = errors.New("groups: group not found")
 	// ErrNoActor: the context has no actor of the workspace, nothing can be authorized (fail closed).

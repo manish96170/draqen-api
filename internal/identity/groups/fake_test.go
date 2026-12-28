@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 func uid(n byte) uuid.UUID { return uuid.UUID{15: n} }
@@ -92,6 +93,10 @@ func (f *fakeStore) Archive(_ context.Context, _ db.Querier, _, id uuid.UUID) (b
 	return true, nil
 }
 
+func (f *fakeStore) LiveAssignments(_ context.Context, _ db.Querier, _, group uuid.UUID) (int, error) {
+	return len(f.assigns[group]), nil
+}
+
 func (f *fakeStore) RevokeAssignments(_ context.Context, _ db.Querier, _, group uuid.UUID, _ *uuid.UUID) ([]uuid.UUID, error) {
 	out := f.assigns[group]
 	delete(f.assigns, group)
@@ -140,4 +145,18 @@ func (f *fakeStore) RemoveMember(_ context.Context, _ db.Querier, _, group, user
 
 func (f *fakeStore) ListMembers(context.Context, db.Querier, uuid.UUID, uuid.UUID, *uuid.UUID, int) ([]Member, error) {
 	return nil, nil
+}
+
+// fakeGrants is a GrantChecker that refuses when deny is set.
+type fakeGrants struct {
+	deny  bool
+	calls int
+}
+
+func (f *fakeGrants) CheckGroupGrants(context.Context, db.Querier, reqctx.Actor, uuid.UUID, uuid.UUID, []uuid.UUID) error {
+	f.calls++
+	if f.deny {
+		return ErrEscalationForbidden
+	}
+	return nil
 }

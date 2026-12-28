@@ -55,6 +55,11 @@ func (PgStore) RevokeAssignments(ctx context.Context, q db.Querier, ws, group uu
 	return collect(ctx, q, sqlRevoke, ws, group, by)
 }
 
+func (PgStore) LiveAssignments(ctx context.Context, q db.Querier, ws, group uuid.UUID) (n int, err error) {
+	err = q.QueryRow(ctx, sqlLiveAssigns, ws, group).Scan(&n)
+	return n, err
+}
+
 func (PgStore) DeleteMembers(ctx context.Context, q db.Querier, ws, group uuid.UUID) ([]uuid.UUID, error) {
 	return collect(ctx, q, sqlDeleteMembers, ws, group)
 }

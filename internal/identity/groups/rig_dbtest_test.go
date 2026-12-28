@@ -55,6 +55,7 @@ type rig struct {
 	adm uuid.UUID
 	svc *groups.Service
 	az  *testkit.Authorizer
+	gc  *fakeGrants
 }
 
 func md5ID(ws uuid.UUID, tag string) uuid.UUID {
@@ -79,10 +80,10 @@ func newRig(t *testing.T, tag string) *rig {
 		t.Fatal(err)
 	}
 	t.Cleanup(h.Close)
-	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), az: &testkit.Authorizer{}}
+	r := &rig{h: h, tdb: tdb, ws: id(tag + "ws"), az: &testkit.Authorizer{}, gc: &fakeGrants{}}
 	r.adm = md5ID(r.ws, "adm")
 	tdb.OwnerExec(t, strings.ReplaceAll(seedTmpl, ":WS:", r.ws.String()))
-	if r.svc, err = groups.New(groups.PgStore{}, groups.UnitEvents{}, r.az, groups.AuthzInv{}); err != nil {
+	if r.svc, err = groups.New(groups.PgStore{}, groups.UnitEvents{}, r.az, groups.AuthzInv{}, r.gc); err != nil {
 		t.Fatal(err)
 	}
 	return r
@@ -137,3 +138,13 @@ const (
 	qMembers     = `SELECT count(*) FROM group_members WHERE workspace_id = $1 AND group_id = $2`
 	qLive        = `SELECT count(*) FROM role_assignments WHERE workspace_id = $1 AND group_id = $2 AND revoked_at IS NULL`
 )
+
+// fakeGrants stands for the F02-13 escalation check: it refuses while deny is set (the actor lacks an atom of a role the group holds).
+type fakeGrants struct{ deny bool }
+
+func (f *fakeGrants) CheckGroupGrants(context.Context, db.Querier, reqctx.Actor, uuid.UUID, uuid.UUID, []uuid.UUID) error {
+	if f.deny {
+		return groups.ErrEscalationForbidden
+	}
+	return nil
+}

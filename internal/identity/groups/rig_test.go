@@ -37,6 +37,7 @@ type rig struct {
 	inv *recInv
 	az  *testkit.Authorizer
 	svc *Service
+	gc  *fakeGrants
 }
 
 func newRig(t *testing.T) *rig {
@@ -44,9 +45,9 @@ func newRig(t *testing.T) *rig {
 	old := sameTx
 	sameTx = func(_, _ db.Querier) bool { return true }
 	t.Cleanup(func() { sameTx = old })
-	r := &rig{st: newStore(), ev: &recEvents{}, inv: &recInv{}, az: &testkit.Authorizer{}}
+	r := &rig{gc: &fakeGrants{}, st: newStore(), ev: &recEvents{}, inv: &recInv{}, az: &testkit.Authorizer{}}
 	var err error
-	if r.svc, err = New(r.st, r.ev, r.az, r.inv); err != nil {
+	if r.svc, err = New(r.st, r.ev, r.az, r.inv, r.gc); err != nil {
 		t.Fatal(err)
 	}
 	return r

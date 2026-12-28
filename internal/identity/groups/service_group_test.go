@@ -110,7 +110,7 @@ func TestPermissionsFailClosed(t *testing.T) {
 }
 
 func TestNewNeedsEveryDependency(t *testing.T) {
-	if _, err := New(nil, &recEvents{}, nil, &recInv{}); !errors.Is(err, ErrBadDeps) {
+	if _, err := New(nil, &recEvents{}, nil, &recInv{}, nil); !errors.Is(err, ErrBadDeps) {
 		t.Error(err)
 	}
 }

@@ -21,6 +21,9 @@ func (s *Service) Archive(ctx context.Context, tx db.Tx, id uuid.UUID) (Group, e
 	if err != nil || cur.ArchivedAt != nil {
 		return cur, err
 	}
+	if cur.Source != SourceManual {
+		return Group{}, ErrSourceReadonly
+	}
 	var by *uuid.UUID
 	if a.UserID != uuid.Nil {
 		by = &a.UserID
