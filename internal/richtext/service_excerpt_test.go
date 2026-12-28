@@ -32,7 +32,7 @@ func TestExcerptLimits(t *testing.T) {
 		{"default 3 blocks", ExcerptOptions{}, "one\ntwo\nthree"},
 		{"max 2", ExcerptOptions{MaxBlocks: 2}, "one\ntwo"},
 		{"clamped up", ExcerptOptions{MaxBlocks: 500, MaxChars: -1}, "one\ntwo\nthree\nfour"},
-		{"chars block boundary", ExcerptOptions{MaxChars: 7}, "one\ntwo\nt\u2026"},
+		{"chars block boundary", ExcerptOptions{MaxChars: 7}, "one\ntwo"},
 		{"chars off", ExcerptOptions{MaxChars: -1, MaxBlocks: 1}, "one"},
 	}
 	for _, c := range cases {

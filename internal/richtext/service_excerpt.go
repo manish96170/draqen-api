@@ -12,11 +12,14 @@ const (
 	ellipsis             = "\u2026"
 )
 
-// Excerpt returns a valid Doc made of the leading top-level blocks of d: at most MaxBlocks blocks and, where text can be cut
-// safely, about MaxChars characters. A paragraph or heading with plain inline content is cut at a rune boundary and ends with
-// an ellipsis; lists, tables, quotes and code blocks are kept whole or left out (the first block is always kept, so MaxChars
-// is soft for them). With HeadingAnchor the excerpt starts at that top-level heading and ends before the next heading of the
-// same or a higher level. The output is built from the canonical tree, so it never holds partial markup.
+// Excerpt returns a valid Doc made of the leading top-level blocks of d: at most MaxBlocks blocks and, unless MaxChars is
+// negative, a text of at most MaxChars runes plus one for the ellipsis: utf8 rune count of ToText(Excerpt(d)) <= MaxChars+1
+// (so MaxChars 1 gives at most 2 runes). Text is cut at a rune boundary with its marks kept and ends with an ellipsis; leaves
+// that do not fit (emoji, images) are dropped; lists, tables and quotes keep a prefix of their children. The budget counts
+// the separators ToText writes between blocks, items and cells. The first block is always clipped, never kept whole, so the
+// excerpt may be empty when not even its first leaf fits. With HeadingAnchor the excerpt starts at that top-level heading
+// and ends before the next heading of the same or a higher level. The output is built from whole canonical nodes, so it
+// never holds partial markup.
 func Excerpt(d Doc, o ExcerptOptions) (Doc, error) {
 	root, err := loadDoc(d)
 	if root == nil || err != nil {
@@ -85,6 +88,12 @@ func cutBlocks(blocks []map[string]any, maxBlocks, maxChars int) []map[string]an
 			break
 		}
 		trial := *bud
+		if len(out) > 0 {
+			trial.left-- // the newline ToText writes between blocks
+			if trial.left <= 0 {
+				break
+			}
+		}
 		cut, _ := clip(b, &trial)
 		textual := b["type"] == "paragraph" || b["type"] == "heading"
 		if trial.cut && len(out) > 0 && !textual {
