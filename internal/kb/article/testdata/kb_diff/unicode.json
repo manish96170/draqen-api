@@ -1,0 +1,3 @@
+{"name":"unicode","from_title":"Zażółć","to_title":"Zażółć","from_body":["héllo"],"to_body":["héllo 世界"],
+ "want":{"from":1,"to":2,"title_changed":false,"summary_changed":false,"changes":[
+  {"op":"changed","block_index":0,"before":{"type":"paragraph","content":[{"type":"text","text":"héllo"}]},"after":{"type":"paragraph","content":[{"type":"text","text":"héllo 世界"}]}}]}}

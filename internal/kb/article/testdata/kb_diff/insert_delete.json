@@ -1,0 +1,4 @@
+{"name":"insert and delete","from_title":"T","to_title":"T","from_body":["a","b","c"],"to_body":["a","c","d"],
+ "want":{"from":1,"to":2,"title_changed":false,"summary_changed":false,"changes":[
+  {"op":"removed","block_index":1,"before":{"type":"paragraph","content":[{"type":"text","text":"b"}]},"after":null},
+  {"op":"added","block_index":2,"before":null,"after":{"type":"paragraph","content":[{"type":"text","text":"d"}]}}]}}

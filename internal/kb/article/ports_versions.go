@@ -1,0 +1,21 @@
+// kb:authoring
+
+package article
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/db"
+)
+
+// VersionStore is the read side of the version history. Every call runs on the querier of a tenant transaction and names ws.
+type VersionStore interface {
+	// LiveArticle reads the creator and owner of a live article (deleted ones are not found): the scope of the draft-view check.
+	LiveArticle(ctx context.Context, q db.Querier, ws, id uuid.UUID) (Article, error)
+	// ListVersions returns up to limit rows of the article, newest first, below version number before (0: from the newest). No bodies.
+	ListVersions(ctx context.Context, q db.Querier, ws, article uuid.UUID, before, limit int) ([]Version, error)
+	// GetVersion reads one version with its body; VersionNotFound when the article has no such number.
+	GetVersion(ctx context.Context, q db.Querier, ws, article uuid.UUID, no int) (Version, error)
+}

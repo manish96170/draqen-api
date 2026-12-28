@@ -64,7 +64,7 @@ func TranslationExists() *apperr.Error {
 	return e
 }
 
-// BadCursor is the 422 of a cursor that is not ours, not for this query, or from another viewer class.
+// BadCursor is the 400 validation_failed (cursor_invalid) of a cursor that is not ours, not for this query, or from another viewer class.
 func BadCursor() *apperr.Error {
 	e := fieldErr("after", "cursor_invalid", "The cursor is not valid.")
 	e.MessageKey, e.Fields[0].MessageKey = "error.cursor_invalid", "error.cursor_invalid"
