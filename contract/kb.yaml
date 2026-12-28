@@ -563,24 +563,28 @@ paths:
       tags: [kb-articles]
       operationId: restoreKbVersion
       summary: Copies the version into a new working draft (never publishes).
+      description: 'Permission: kb.author (own_only: on this article). expected_version is required and positive (RULE-11); a stale one is 409 with the current article for a caller who may read it. The content (title, summary, body) of the version becomes a NEW working draft (version_no is the highest number plus one); its category and audience are those of the article, not of the old version. The old working draft stays as a frozen draft version. Restoring the working draft itself is a no-op: 200 with the article as it is, no new version, no event. It never publishes and never changes the published version or the site. An article in review goes back to draft; a pending schedule is kept. 403 without kb.author on this article (kb.publish alone is not enough). 404 for an article that is missing, deleted or of another workspace, and for a version number the article does not have. 400 validation_failed when expected_version is missing or below 1, or version_no is below 1. 422 kb.version_body_invalid when the stored body no longer passes the document rules.'
       x-permissions: [kb.author]
       x-entitlement: kb
       x-cost: {base: 5}
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [expected_version]
               properties:
-                expected_version: {type: integer}
+                expected_version: {type: integer, minimum: 1}
       responses:
         '200':
           description: New draft
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}

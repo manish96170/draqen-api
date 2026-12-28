@@ -78,3 +78,11 @@ type DiffResult struct {
 	SummaryChanged bool
 	Changes        []DiffChange
 }
+
+// RestoreVersionInput is restoreKbVersion: copy version VersionNo of article ID into a new working draft. ExpectedVersion is required and
+// positive (RULE-11).
+type RestoreVersionInput struct {
+	ID              uuid.UUID
+	VersionNo       int
+	ExpectedVersion int
+}
