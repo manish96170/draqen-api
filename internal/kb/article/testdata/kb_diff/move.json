@@ -1,0 +1,4 @@
+{"name":"move is removed plus added","from_title":"T","to_title":"T","from_body":["a","b"],"to_body":["b","a"],
+ "want":{"from":1,"to":2,"title_changed":false,"summary_changed":false,"changes":[
+  {"op":"removed","block_index":0,"before":{"type":"paragraph","content":[{"type":"text","text":"a"}]},"after":null},
+  {"op":"added","block_index":1,"before":null,"after":{"type":"paragraph","content":[{"type":"text","text":"a"}]}}]}}

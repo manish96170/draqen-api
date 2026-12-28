@@ -30,6 +30,9 @@ type API interface {
 	Archive(ctx context.Context, actor reqctx.Actor, in TransitionInput) (Article, error)
 	MarkReviewed(ctx context.Context, actor reqctx.Actor, in TransitionInput) (Article, error)
 	SetScopes(ctx context.Context, actor reqctx.Actor, in ScopesInput) (Article, error)
+	ListVersions(ctx context.Context, actor reqctx.Actor, q VersionsQuery) (VersionPage, error)
+	GetVersion(ctx context.Context, actor reqctx.Actor, q VersionQuery) (Version, error)
+	DiffVersions(ctx context.Context, actor reqctx.Actor, q DiffQuery) (DiffResult, error)
 }
 
 var _ API = (*Service)(nil)
@@ -39,6 +42,7 @@ type Store interface {
 	PublishStore
 	JobStore
 	ScopeStore
+	VersionStore
 	DefaultLanguage(ctx context.Context, q db.Querier, ws uuid.UUID) (string, error)
 	Tier(ctx context.Context, q db.Querier, ws, customer uuid.UUID) (*uuid.UUID, error)
 	// PeekArticle reads the category and language of an article, deleted ones included, without a lock (the lock set is built from it).
