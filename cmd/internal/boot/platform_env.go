@@ -25,7 +25,7 @@ func checkPlatformEnv(builtAt, minUI, pushURL, collabURL string) error {
 			continue
 		}
 		u, err := url.Parse(v)
-		if err != nil || u.Host == "" || u.User != nil || !(u.Scheme == "https" || u.Scheme == "wss") || strings.ContainsAny(v, " \t\r\n") {
+		if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "wss") || strings.ContainsAny(v, " \t\r\n") {
 			return fmt.Errorf("%s must be an https or wss URL without credentials", name)
 		}
 	}
