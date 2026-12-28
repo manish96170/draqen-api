@@ -21,6 +21,19 @@ func TestSeedSystemRejectsNonSystemActor(t *testing.T) {
 	}
 }
 
+func TestSeedSystemRejectsFabricatedContextActor(t *testing.T) {
+	s, err := New(&testkit.Authorizer{}, &atomicStore{}, uuid.New)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := reqctx.Actor{WorkspaceID: uuid.New(), UserID: uuid.New(), ActorType: "user"}
+	fabricated := reqctx.Actor{WorkspaceID: user.WorkspaceID, ActorType: "system", MemberType: "internal"}
+	ctx := reqctx.WithActor(context.Background(), fabricated)
+	if err = s.SeedSystem(ctx, user, uuid.New(), []string{"team.active"}); err == nil {
+		t.Fatal("fabricated context actor accepted")
+	}
+}
+
 func TestSystemViewsCannotChange(t *testing.T) {
 	a := testActor()
 	st := &atomicStore{v: systemView(a)}

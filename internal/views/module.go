@@ -3,6 +3,7 @@ package views
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/filter"
@@ -61,6 +62,10 @@ func filterProblems(ps []filter.Problem) error {
 }
 
 func systemImmutable() error { return apperr.New(apperr.CodeForbidden, "views.error.system_immutable") }
+
+// sameActor binds the explicit service actor to the trusted request actor. WithActor is public for test and internal composition;
+// therefore the platform request/job boundary remains responsible for minting system actors, rather than this caller input.
+func sameActor(a, b reqctx.Actor) bool { return reflect.DeepEqual(a, b) }
 
 var _ API = (*Service)(nil)
 var _ = ids.New

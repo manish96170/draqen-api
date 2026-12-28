@@ -44,10 +44,11 @@ func TestUpdateUsesConditionalVersionWrite(t *testing.T) {
 	st := &atomicStore{v: View{ID: uuid.New(), WorkspaceID: a.WorkspaceID, OwnerID: a.UserID, Entity: filter.EntityIssue, Scope: ScopePersonal, Name: "one", Filter: filter.AST{}, Display: map[string]any{}, Version: 1, LastVersionNo: 1}}
 	s, _ := New(&testkit.Authorizer{}, st, uuid.New)
 	names := []string{"two", "three"}
+	id := st.v.ID
 	errs := make(chan error, 2)
 	for i := range names {
 		go func(i int) {
-			_, err := s.Update(context.Background(), a, UpdateInput{ID: st.v.ID, ExpectedVersion: 1, Name: &names[i]})
+			_, err := s.Update(context.Background(), a, UpdateInput{ID: id, ExpectedVersion: 1, Name: &names[i]})
 			errs <- err
 		}(i)
 	}
