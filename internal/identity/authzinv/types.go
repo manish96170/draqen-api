@@ -38,6 +38,8 @@ const (
 	EventType = "authz.invalidated"
 	// MaxUserIDs: more affected users than this and the event omits user_ids (clients refetch).
 	MaxUserIDs = 100
+	// MaxReasonLen bounds Mark.Reason.
+	MaxReasonLen = 64
 	// SysChannel is the change_log channel the SSE hub tails.
 	SysChannel = "sys"
 )
@@ -48,4 +50,16 @@ type Payload struct {
 	Reason  string      `json:"reason"`
 	Scopes  []Scope     `json:"scopes"`
 	UserIDs []uuid.UUID `json:"user_ids,omitempty"`
+}
+
+func validReason(r string) bool {
+	if r == "" || len(r) > MaxReasonLen {
+		return false
+	}
+	for _, c := range r {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '_' || c == ':' || c == '-') {
+			return false
+		}
+	}
+	return true
 }

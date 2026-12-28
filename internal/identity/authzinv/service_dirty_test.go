@@ -2,7 +2,9 @@ package authzinv
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -42,9 +44,9 @@ func TestManyMutationsOneBumpOneEvent(t *testing.T) {
 func TestUserScopeOnlyDoesNotRaiseRoles(t *testing.T) {
 	s := install(t)
 	_ = run(wsA, func(ctx context.Context, tx db.Tx) error {
-		return MarkDirty(ctx, tx, Mark{Scopes: []Scope{ScopeUser}, Users: []uuid.UUID{u1}})
+		return MarkDirty(ctx, tx, Mark{Reason: "t", Scopes: []Scope{ScopeUser}, Users: []uuid.UUID{u1}})
 	})
-	if len(s.bumps) != 1 || s.bumps[0].Roles || s.evs[0].Payload.(Payload).Reason != "access_changed" {
+	if len(s.bumps) != 1 || s.bumps[0].Roles || s.evs[0].Payload.(Payload).Reason != "t" {
 		t.Errorf("bumps %+v events %+v", s.bumps, s.evs)
 	}
 }
@@ -53,7 +55,7 @@ func TestRollbackBumpsAndEmitsNothing(t *testing.T) {
 	s := install(t)
 	boom := errors.New("boom")
 	err := run(wsA, func(ctx context.Context, tx db.Tx) error {
-		if err := MarkDirty(ctx, tx, Mark{Scopes: []Scope{ScopeWorkspace}}); err != nil {
+		if err := MarkDirty(ctx, tx, Mark{Reason: "t", Scopes: []Scope{ScopeWorkspace}}); err != nil {
 			return err
 		}
 		return boom
@@ -90,7 +92,7 @@ func TestBumpFailureAbortsTheCommit(t *testing.T) {
 	s := install(t)
 	s.bumpErr = authzepoch.ErrOutOfOrder
 	err := run(wsA, func(ctx context.Context, tx db.Tx) error {
-		return MarkDirty(ctx, tx, Mark{Scopes: []Scope{ScopeWorkspace}})
+		return MarkDirty(ctx, tx, Mark{Reason: "t", Scopes: []Scope{ScopeWorkspace}})
 	})
 	if !errors.Is(err, authzepoch.ErrOutOfOrder) || len(s.evs) != 0 {
 		t.Errorf("err %v events %d: a failed bump aborts the commit and emits nothing", err, len(s.evs))
@@ -101,9 +103,27 @@ func TestSealedBeforeTheHookFailsClosed(t *testing.T) {
 	s := install(t)
 	s.seal = true
 	err := run(wsA, func(ctx context.Context, tx db.Tx) error {
-		return MarkDirty(ctx, tx, Mark{Scopes: []Scope{ScopeWorkspace}})
+		return MarkDirty(ctx, tx, Mark{Reason: "t", Scopes: []Scope{ScopeWorkspace}})
 	})
 	if !errors.Is(err, ErrSealedFirst) || len(s.bumps) != 0 {
 		t.Errorf("err %v bumps %d", err, len(s.bumps))
+	}
+}
+
+func TestUsersOnlyMarkNeverEmitsNullScopes(t *testing.T) {
+	s := install(t)
+	_ = run(wsA, func(ctx context.Context, tx db.Tx) error {
+		return MarkDirty(ctx, tx, Mark{Reason: "t", Users: []uuid.UUID{u1}})
+	})
+	p := s.evs[0].Payload.(Payload)
+	raw, _ := json.Marshal(p)
+	if len(p.Scopes) != 1 || p.Scopes[0] != ScopeUser || s.bumps[0].Roles || !strings.Contains(string(raw), `"scopes":["user"]`) {
+		t.Errorf("payload %s bump %+v", raw, s.bumps[0])
+	}
+	if _, err := json.Marshal(event(wsA, "t", nil, nil).Payload); err != nil {
+		t.Fatal(err)
+	}
+	if raw, _ := json.Marshal(event(wsA, "t", nil, nil).Payload); strings.Contains(string(raw), "null") {
+		t.Errorf("scopes must never be null: %s", raw)
 	}
 }

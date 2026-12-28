@@ -43,9 +43,12 @@ func (d *dirty) flush(ctx context.Context, tx db.Tx) error {
 	return nil
 }
 
+// event: the change_log row (entity type "authz", channel sys) is read by every sys subscriber of the workspace and its payload carries user_ids (member
+// ids, at most 100). The catalogue says sys carries config and authz invalidations and keeps customer connections to ws, issue, inbox and user rows; whether
+// guests may read sys is not stated (open point, platform SSE not built yet). F26 sync must treat an unknown change_log entity type as ignorable.
 func event(ws uuid.UUID, reason string, scopes []Scope, users []uuid.UUID) events.Event {
-	if reason == "" {
-		reason = "access_changed"
+	if scopes == nil {
+		scopes = []Scope{}
 	}
 	p := Payload{V: 1, Reason: reason, Scopes: scopes}
 	if len(users) <= MaxUserIDs {

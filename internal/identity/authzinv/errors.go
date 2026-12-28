@@ -13,6 +13,8 @@ var (
 	ErrSealedFirst = errors.New("authzinv: the transaction was sealed before the invalidation hook; call authzinv.Begin earlier")
 	// ErrNoTxContext: no transaction context or a transaction that cannot host a commit hook.
 	ErrNoTxContext = errors.New("authzinv: no transaction context (run inside db.WithTx)")
+	// ErrBadReason: Reason is empty, longer than MaxReasonLen or outside [a-z0-9._:-].
+	ErrBadReason = errors.New("authzinv: reason must be 1-64 characters of [a-z0-9._:-]")
 	// ErrNoDropper: the consumer needs a cache dropper; without one it would ack events and drop nothing.
 	ErrNoDropper = errors.New("authzinv: consumer needs a CacheDropper")
 )

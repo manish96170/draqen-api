@@ -46,6 +46,9 @@ func (d *dirty) add(m Mark) error {
 // commit, none on rollback. Marks kept by a rolled back savepoint stay (a wider invalidation is harmless). It returns ErrNoTxContext for a transaction
 // that cannot host a commit hook (nothing would ever bump) and ErrTooLate once the hook has run.
 func MarkDirty(ctx context.Context, tx db.Tx, m Mark) error {
+	if !validReason(m.Reason) {
+		return ErrBadReason
+	}
 	if len(m.Scopes) == 0 && len(m.Users) == 0 {
 		return ErrNothingDirty
 	}
@@ -56,6 +59,9 @@ func MarkDirty(ctx context.Context, tx db.Tx, m Mark) error {
 	}
 	if slices.Contains(m.Users, uuid.Nil) {
 		return ErrBadScope
+	}
+	if len(m.Scopes) == 0 {
+		m.Scopes = []Scope{ScopeUser}
 	}
 	d, err := get(ctx, tx)
 	if err != nil {
@@ -80,6 +86,9 @@ func (d *dirty) snapshot() (reason string, scopes []Scope, users []uuid.UUID) {
 	return d.reason, scopes, users
 }
 
+// F02-06 (member lifecycle, owners) and F02-08 (invitation accept) callers emit their own events in the same transaction, so they must call Begin
+// first: the hook then runs before the events unit seals.
+//
 // Begin registers the commit hook now. Call it first in a transaction that may emit other events before it marks anything dirty: the hook must run
 // before the events unit seals the transaction, and hooks run in registration order. An unmarked transaction does nothing at commit.
 func Begin(ctx context.Context, tx db.Tx) error {

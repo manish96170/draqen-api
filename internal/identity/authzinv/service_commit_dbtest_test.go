@@ -26,7 +26,7 @@ func TestManyMutationsOneBumpOneEventOnTheRealStore(t *testing.T) {
 		t.Fatalf("roles epoch %d, member epoch %d, events %d, sys rows %d: want 1 each", e, m, ev, sys)
 	}
 	if err := r.tx(wsA, func(ctx context.Context, tx db.Tx) error {
-		return mark(ctx, tx, 3, authzinv.Mark{Scopes: []authzinv.Scope{authzinv.ScopeWorkspace}})
+		return mark(ctx, tx, 3, authzinv.Mark{Reason: "t", Scopes: []authzinv.Scope{authzinv.ScopeWorkspace}})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestRollbackLeavesNoBumpAndNoEvent(t *testing.T) {
 	r := newRig(t)
 	boom := errors.New("boom")
 	err := r.tx(wsA, func(ctx context.Context, tx db.Tx) error {
-		if err := mark(ctx, tx, 5, authzinv.Mark{Scopes: []authzinv.Scope{authzinv.ScopeWorkspace}}); err != nil {
+		if err := mark(ctx, tx, 5, authzinv.Mark{Reason: "t", Scopes: []authzinv.Scope{authzinv.ScopeWorkspace}}); err != nil {
 			return err
 		}
 		return boom
@@ -56,7 +56,7 @@ func TestTenantsAreIsolated(t *testing.T) {
 	r := newRig(t)
 	for _, ws := range []uuid.UUID{wsA, wsA, wsB} {
 		if err := r.tx(ws, func(ctx context.Context, tx db.Tx) error {
-			return mark(ctx, tx, 4, authzinv.Mark{Scopes: []authzinv.Scope{authzinv.ScopeWorkspace}})
+			return mark(ctx, tx, 4, authzinv.Mark{Reason: "t", Scopes: []authzinv.Scope{authzinv.ScopeWorkspace}})
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -79,7 +79,7 @@ func TestConcurrentTransactionsOnOneWorkspace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			errs <- r.tx(wsA, func(ctx context.Context, tx db.Tx) error {
-				return mark(ctx, tx, 3, authzinv.Mark{Scopes: []authzinv.Scope{authzinv.ScopeWorkspace, authzinv.ScopeUser}, Users: []uuid.UUID{u2, u1}})
+				return mark(ctx, tx, 3, authzinv.Mark{Reason: "t", Scopes: []authzinv.Scope{authzinv.ScopeWorkspace, authzinv.ScopeUser}, Users: []uuid.UUID{u2, u1}})
 			})
 		}()
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/manish96170/draqen-api/internal/platform/events"
 )
 
@@ -40,7 +42,7 @@ func (c *Consumer) Handle(ctx context.Context, env events.Envelope) error {
 		return nil
 	}
 	var p Payload
-	if err := json.Unmarshal(env.Payload, &p); err != nil || env.WorkspaceID.String() == "00000000-0000-0000-0000-000000000000" {
+	if err := json.Unmarshal(env.Payload, &p); err != nil || env.WorkspaceID == uuid.Nil {
 		return fmt.Errorf("%w: authz.invalidated payload", events.ErrPermanent)
 	}
 	if len(p.UserIDs) == 0 {
