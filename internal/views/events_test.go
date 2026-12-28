@@ -84,7 +84,7 @@ func TestMinimalViewPayloads(t *testing.T) {
 	}
 }
 
-func TestRemovedAudiences(t *testing.T) {
+func TestPriorAudiencesToRevoke(t *testing.T) {
 	teamA, teamB := uuid.New(), uuid.New()
 	for _, tc := range []struct {
 		before, after View
@@ -94,15 +94,18 @@ func TestRemovedAudiences(t *testing.T) {
 	}{
 		{viewWithScope(ScopePersonal, uuid.Nil), viewWithScope(ScopeTeam, teamA), 0, uuid.Nil, false},
 		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopeWorkspace, uuid.Nil), 0, uuid.Nil, false},
+		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopeTeam, teamA), 0, uuid.Nil, false},
 		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopeTeam, teamB), 1, teamA, false},
 		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopePersonal, uuid.Nil), 1, teamA, false},
 		{viewWithScope(ScopeWorkspace, uuid.Nil), viewWithScope(ScopeTeam, teamA), 1, uuid.Nil, true},
+		{viewWithScope(ScopeWorkspace, uuid.Nil), viewWithScope(ScopePersonal, uuid.Nil), 1, uuid.Nil, true},
+		{viewWithScope(ScopeWorkspace, uuid.Nil), viewWithScope(ScopeWorkspace, uuid.Nil), 0, uuid.Nil, false},
 	} {
-		got := RemovedAudiences(tc.before, tc.after)
+		got := PriorAudiencesToRevoke(tc.before, tc.after)
 		if len(got) != tc.want {
 			t.Fatalf("%s->%s: %v", tc.before.Scope, tc.after.Scope, got)
 		}
-		if tc.want == 1 && (got[0].Internal != tc.internal || !tc.internal && got[0].TeamIDs[0] != tc.team) {
+		if tc.want == 1 && (got[0].Audience.Internal != tc.internal || !tc.internal && got[0].Audience.TeamIDs[0] != tc.team || len(got[0].ExcludeUserIDs) != 1 || got[0].ExcludeUserIDs[0] != tc.before.OwnerID) {
 			t.Fatalf("audience: %+v", got[0])
 		}
 	}

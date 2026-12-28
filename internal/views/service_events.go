@@ -36,26 +36,33 @@ func versionRestored(v View, versionID int) events.Event {
 	return viewEvent(EventVersionRestored, v, map[string]any{"v": 1, "view_id": v.ID, "version_id": versionID}, "update", auditLog(EventVersionRestored))
 }
 
-// RemovedAudiences returns prior recipients who lose access after a scope
-// change. It intentionally does not emit an event: PARTIAL - the catalogue
+type PriorAudience struct {
+	Audience       events.Audience
+	ExcludeUserIDs []uuid.UUID
+}
+
+// PriorAudiencesToRevoke returns an over-approximation of prior recipients
+// after a scope change. The owner is always excluded because they retain
+// access; a future emitter must also subtract new-audience membership at emit
+// time. It intentionally does not emit an event: PARTIAL - the catalogue
 // needs lane A docs sync to add `view.revoked` with payload `{view_id}`, prior
 // audience, and ChangeSpec action `remove` before former recipients can be
 // removed from realtime state. Read-time visible-set enforcement remains the
 // access-control boundary while that catalogue row is unavailable.
-func RemovedAudiences(before, after View) []events.Audience {
+func PriorAudiencesToRevoke(before, after View) []PriorAudience {
 	switch before.Scope {
 	case ScopePersonal:
-		return nil // a personal owner remains in every supported widened scope
+		return nil
 	case ScopeTeam:
 		if after.Scope == ScopeWorkspace || after.Scope == ScopeTeam && after.TeamID == before.TeamID {
 			return nil
 		}
-		return []events.Audience{viewAudience(before)}
+		return []PriorAudience{{Audience: viewAudience(before), ExcludeUserIDs: []uuid.UUID{before.OwnerID}}}
 	case ScopeWorkspace:
 		if after.Scope == ScopeWorkspace {
 			return nil
 		}
-		return []events.Audience{viewAudience(before)}
+		return []PriorAudience{{Audience: viewAudience(before), ExcludeUserIDs: []uuid.UUID{before.OwnerID}}}
 	}
 	return nil
 }
