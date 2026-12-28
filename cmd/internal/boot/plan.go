@@ -14,6 +14,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/platform/obs"
 	"github.com/manish96170/draqen-api/internal/platform/queue"
 	"github.com/manish96170/draqen-api/internal/platform/tenancy"
+	"github.com/manish96170/draqen-api/internal/platform/transports"
 )
 
 // ErrRelayPublisher: a worker or scheduler in QUEUE_MODE=sqs has no publisher for the outbox relay. The SQS queue has no fenced publish
@@ -81,7 +82,13 @@ func NewPlan(in Inputs, p bootstrap.Profile) (*Plan, error) {
 	if err := pl.configure(raw); err != nil {
 		return nil, err
 	}
-	pl.mods = append([]bootstrap.Module{PlatformRoutes{Release: st.Release, GitSHA: st.GitSHA}}, append(platform.Modules(), in.Modules...)...)
+	get := func(k string) string { v, _ := raw(k); return strings.TrimSpace(v) }
+	tc, err := transports.FromEnv(get)
+	if err != nil {
+		return nil, &SafeError{Class: "config", Msg: err.Error(), Cause: err}
+	}
+	tr := transports.Advertise(tc, transports.URLs{Push: get("PUSH_URL"), Collab: get("COLLAB_URL")})
+	pl.mods = append([]bootstrap.Module{PlatformRoutes{Release: st.Release, GitSHA: st.GitSHA, Stage: st.Stage, BuiltAt: get("BUILT_AT"), MinUIVersion: get("MIN_UI_VERSION"), Transports: tr}}, append(platform.Modules(), in.Modules...)...)
 	return pl, nil
 }
 

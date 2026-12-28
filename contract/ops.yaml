@@ -1,5 +1,41 @@
-# Placeholder. Owner feature: F27. Paste the OpenAPI 3.1 fragment from the feature doc section 4.
-# Merged into contract/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit openapi.yaml by hand.
+# Owner feature: F27 (F27-I11). Source: features/F27-infra-deploy-observability.md section 4.1, adapted (see PASTE-LOG/ops.md).
+# Merged into contract/out/openapi.yaml by tools/contract/merge (F28 8.2). Do not edit the merged output by hand.
+# Paths are relative to the /v1 server declared once by _base.yaml. Liveness (getHealth) and getVersion stay in platform.yaml (F00).
 openapi: 3.1.0
-info: {title: draqen ops (placeholder), version: 0.0.0}
-paths: {}
+info: {title: Draqen operational endpoints, version: 1.0.0, description: Readiness probe (F27 section 4.1)}
+servers:
+- {url: /v1}
+tags:
+- {name: ops}
+paths:
+  /health/ready:
+    get:
+      operationId: getHealthReady
+      tags: [ops]
+      summary: Readiness. One database round trip within 2 s. k8s readinessProbe, canary smoke test, uptime probes.
+      x-auth: public
+      x-module: platform
+      x-permissions: [none]
+      x-entitlement: null
+      x-cost: {base: 0}
+      x-idempotent: false
+      security: []
+      responses:
+        '200':
+          description: Database reachable
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HealthReady'}
+        '503':
+          description: Database not reachable (code `service_unavailable`)
+          content:
+            application/problem+json:
+              schema: {$ref: 'common.yaml#/components/schemas/Problem'}
+components:
+  schemas:
+    HealthReady:
+      type: object
+      required: [status, db_mode]
+      properties:
+        status: {type: string, enum: [ok]}
+        db_mode: {type: string, enum: [rds, rds-proxy, neon, pg]}

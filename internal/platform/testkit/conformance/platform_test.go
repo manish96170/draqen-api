@@ -39,8 +39,9 @@ func platformServer(t *testing.T) (*testkit.Server, serverDoer) {
 		}
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
-		"getHealth":  ok(map[string]string{"status": "ok", "version": "test"}),
-		"getVersion": ok(map[string]string{"version": "test", "api_version": "v1", "git_sha": "abc"}),
+		"getHealth":      ok(map[string]string{"status": "ok", "version": "test"}),
+		"getVersion":     ok(map[string]string{"version": "test", "api_version": "v1", "git_sha": "abc"}),
+		"getHealthReady": ok(map[string]string{"status": "ok", "db_mode": "pg"}),
 	}})
 	u, err := url.Parse(s.URL)
 	if err != nil {
@@ -81,8 +82,8 @@ func TestEveryFragmentLoads(t *testing.T) {
 			if doc.Extensions["x-draqen-stability"] == "designed" {
 				return // designed: in the contract, no handler yet; the routes generator emits no route for it
 			}
-			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "rules.yaml" && base != "issue-views-display.yaml" && base != "views-search-registry.yaml" && base != "views-search-filters.yaml" && base != "workflow-visibility.yaml" && base != "workflow-lifecycle.yaml" && base != "fields-defs.yaml" && base != "fields-matrix.yaml" && base != "planning-cycles.yaml" && base != "planning-versions.yaml" {
-				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; rules.yaml runs in internal/rules/http, issue-views-display.yaml in internal/issueviews, views-search-registry.yaml and views-search-filters.yaml in internal/filter, workflow-visibility.yaml and workflow-lifecycle.yaml in internal/workflow/http, fields-defs.yaml and fields-matrix.yaml in internal/fields/http, planning-cycles.yaml in internal/cycles, planning-versions.yaml in internal/releases)", base, n)
+			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "ops.yaml" && base != "rules.yaml" && base != "issue-views-display.yaml" && base != "views-search-registry.yaml" && base != "views-search-filters.yaml" && base != "workflow-visibility.yaml" && base != "workflow-lifecycle.yaml" && base != "fields-defs.yaml" && base != "fields-matrix.yaml" && base != "planning-cycles.yaml" && base != "planning-versions.yaml" {
+				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; ops.yaml runs through the boot plan test in cmd/internal/boot; rules.yaml runs in internal/rules/http, issue-views-display.yaml in internal/issueviews, views-search-registry.yaml and views-search-filters.yaml in internal/filter, workflow-visibility.yaml and workflow-lifecycle.yaml in internal/workflow/http, fields-defs.yaml and fields-matrix.yaml in internal/fields/http, planning-cycles.yaml in internal/cycles, planning-versions.yaml in internal/releases)", base, n)
 			}
 		})
 	}
