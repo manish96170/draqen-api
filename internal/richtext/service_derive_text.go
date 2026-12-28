@@ -73,6 +73,8 @@ func encode(b *bytes.Buffer, v any) {
 		b.WriteString(strconv.FormatBool(x))
 	case int64:
 		b.WriteString(strconv.FormatInt(x, 10))
+	case float64: // canonical numbers are integers (attribute ranges), re-read by json.Unmarshal
+		b.WriteString(strconv.FormatInt(int64(x), 10))
 	case json.Number:
 		b.WriteString(x.String())
 	case string:

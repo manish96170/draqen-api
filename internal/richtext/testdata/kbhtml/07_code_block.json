@@ -1,0 +1,1 @@
+{"schema":1,"doc":{"type":"doc","content":[{"type":"codeBlock","attrs":{"language":"c++"},"content":[{"type":"text","text":"if (a < b && c > d) { \"x\" }"}]}]}}
