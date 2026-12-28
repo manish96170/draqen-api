@@ -22,6 +22,12 @@ export function cliOverrides(get: (key: string) => unknown): Cli {
     const v = str(k);
     if (v !== undefined) overrides[k] = v;
   }
+  const features: Raw = {};
+  for (const k of ['collab', 'push']) {
+    const v = str(`features.${k}`);
+    if (v !== undefined) features[k] = v;
+  }
+  if (Object.keys(features).length) overrides.features = features;
   const sec = str('secondaryRegions');
   if (sec !== undefined) overrides.secondaryRegions = sec === '' ? [] : sec.split(',');
   return { select: env ?? stage, overrides };
@@ -42,7 +48,7 @@ export function loadEnvironments(root: string, env: Env): Environments {
 export function selectConfigs(map: Environments, cli: Cli): DraqenConfig[] {
   const name = cli.select ?? map.default;
   if (name === 'all') {
-    if (Object.keys(cli.overrides).length) throw new ConfigError('-c', ['accountId, primaryRegion, stackLayout and secondaryRegions cannot be combined with env=all']);
+    if (Object.keys(cli.overrides).length) throw new ConfigError('-c', ['accountId, primaryRegion, stackLayout, secondaryRegions and features.* cannot be combined with env=all']);
     return map.configs;
   }
   const found = map.configs.find((c) => c.name === name);

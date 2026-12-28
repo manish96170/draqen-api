@@ -15,7 +15,7 @@ export function mergeConfig(...layers: Raw[]): Raw {
   for (const layer of layers) {
     for (const [k, v] of Object.entries(layer)) {
       if (v === undefined) continue;
-      out[k] = k === 'tags' && isObject(v) && isObject(out[k]) ? { ...(out[k] as Raw), ...v } : v;
+      out[k] = (k === 'tags' || k === 'features') && isObject(v) && isObject(out[k]) ? { ...(out[k] as Raw), ...v } : v;
     }
   }
   return out;
