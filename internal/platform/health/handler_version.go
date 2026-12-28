@@ -4,11 +4,13 @@ package health
 
 import (
 	"context"
-	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"net/http"
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 	"github.com/manish96170/draqen-api/internal/platform/db"
 	"github.com/manish96170/draqen-api/internal/platform/router"
 	"github.com/manish96170/draqen-api/internal/platform/transports"
@@ -22,6 +24,9 @@ type Info struct {
 
 // schemaTTL bounds how often getVersion asks the database for the schema version (the response is cacheable for 30 s anyway).
 const schemaTTL = 30 * time.Second
+
+// schemaFailTTL is the negative cache of a failed probe.
+const schemaFailTTL = 2 * time.Second
 
 type versionBody struct {
 	Version       string                `json:"version"`
@@ -42,27 +47,38 @@ func Version(in Info, p db.Prober, now func() time.Time) router.Handler {
 	if now == nil {
 		now = clock.System().Now
 	}
-	var mu sync.Mutex
-	var cached *int64
-	var at time.Time
+	var (
+		mu     sync.Mutex
+		cached *int64
+		until  time.Time
+		sf     singleflight.Group
+	)
 	schema := func(ctx context.Context) *int64 {
 		if p == nil {
 			return nil
 		}
 		mu.Lock()
-		defer mu.Unlock()
-		if !at.IsZero() && now().Sub(at) < schemaTTL {
-			return cached
+		if now().Before(until) {
+			c := cached
+			mu.Unlock()
+			return c
 		}
-		cached = nil
-		pctx, cancel := context.WithTimeout(ctx, ReadyTimeout)
-		defer cancel()
-		if st := p.Probe(pctx); st.Reachable {
-			v := SchemaVersion(st)
-			cached = &v
-		}
-		at = now()
-		return cached
+		mu.Unlock()
+		v, _, _ := sf.Do("schema", func() (any, error) {
+			pctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), ReadyTimeout)
+			defer cancel()
+			var out *int64
+			ttl := schemaFailTTL // a failed probe is retried soon
+			if st := p.Probe(pctx); st.Reachable && pctx.Err() == nil {
+				n := SchemaVersion(st)
+				out, ttl = &n, schemaTTL
+			}
+			mu.Lock()
+			cached, until = out, now().Add(ttl)
+			mu.Unlock()
+			return out, nil
+		})
+		return v.(*int64)
 	}
 	return func(ctx context.Context, _ *router.Request) (*router.Response, error) {
 		b := versionBody{Version: in.Release, APIVersion: in.APIVersion, GitSHA: in.GitSHA, BuiltAt: in.BuiltAt, Commit: in.GitSHA,

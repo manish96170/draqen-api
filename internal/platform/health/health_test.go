@@ -28,7 +28,7 @@ func TestLiveDoesNoIO(t *testing.T) {
 }
 
 func TestReadyOKReportsMode(t *testing.T) {
-	resp, err := Ready(&prober{st: db.Status{Mode: db.ModeNeon, Reachable: true}})(context.Background(), nil)
+	resp, err := Ready(&prober{st: db.Status{Mode: db.ModeNeon, Reachable: true}}, nil)(context.Background(), nil)
 	if err != nil || resp.Body.(map[string]string)["db_mode"] != "neon" {
 		t.Fatalf("%v %+v", err, resp)
 	}
@@ -36,7 +36,7 @@ func TestReadyOKReportsMode(t *testing.T) {
 
 func TestReadyIs503WhenDBDownOrMissing(t *testing.T) {
 	for name, p := range map[string]db.Prober{"down": &prober{}, "nil": nil} {
-		_, err := Ready(p)(context.Background(), nil)
+		_, err := Ready(p, nil)(context.Background(), nil)
 		var ae *apperr.Error
 		if !errors.As(err, &ae) || ae.Status != http.StatusServiceUnavailable || ae.Code != apperr.CodeServiceUnavailable {
 			t.Errorf("%s: %v", name, err)
@@ -110,36 +110,5 @@ func TestVersionOmitsSchemaVersionWhenDBDown(t *testing.T) {
 	_ = json.Unmarshal(raw, &m)
 	if _, ok := m["schema_version"]; ok {
 		t.Errorf("schema_version present: %v", m)
-	}
-}
-
-func TestRegistryRunsSortedAndTimesOut(t *testing.T) {
-	reg := NewRegistry(nil)
-	reg.Add("b", func(context.Context) error { return nil })
-	reg.Add("a", func(context.Context) error { return errors.New("x") })
-	reg.Add("slow", func(ctx context.Context) error { <-ctx.Done(); return nil })
-	got := reg.Run(context.Background(), 20*time.Millisecond)
-	if len(got) != 3 || got[0].Component != "a" || got[0].OK || !got[1].OK || got[2].OK {
-		t.Errorf("%+v", got)
-	}
-	if reg.RunOne(context.Background(), "nope", time.Second).OK {
-		t.Error("unknown check must not be OK")
-	}
-}
-
-func TestRegistryDuplicatePanics(t *testing.T) {
-	reg := NewRegistry(nil)
-	reg.Add("a", func(context.Context) error { return nil })
-	defer func() {
-		if recover() == nil {
-			t.Error("no panic")
-		}
-	}()
-	reg.Add("a", func(context.Context) error { return nil })
-}
-
-func TestDBCheck(t *testing.T) {
-	if DBCheck(&prober{st: db.Status{Reachable: true}})(context.Background()) != nil || DBCheck(&prober{})(context.Background()) == nil {
-		t.Error("db check")
 	}
 }

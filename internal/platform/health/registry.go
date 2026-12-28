@@ -2,10 +2,12 @@ package health
 
 import (
 	"context"
-	"github.com/manish96170/draqen-api/internal/platform/clock"
+	"errors"
 	"sort"
 	"sync"
 	"time"
+
+	"github.com/manish96170/draqen-api/internal/platform/clock"
 )
 
 // Check probes one component. It returns an error when the component is not usable; the error text is never sent to a client.
@@ -77,6 +79,22 @@ func (r *Registry) runOne(ctx context.Context, name string, timeout time.Duratio
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := r.now()
-	err := c(cctx)
-	return Result{Component: name, OK: err == nil && cctx.Err() == nil, LatencyMS: r.now().Sub(start).Milliseconds()}
+	done := make(chan error, 1) // buffered: a check that outlives the timeout never blocks or leaks on send
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- errPanic
+			}
+		}()
+		done <- c(cctx)
+	}()
+	ok := false
+	select {
+	case err := <-done:
+		ok = err == nil && cctx.Err() == nil
+	case <-cctx.Done():
+	}
+	return Result{Component: name, OK: ok, LatencyMS: r.now().Sub(start).Milliseconds()}
 }
+
+var errPanic = errors.New("health: check panicked")

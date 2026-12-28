@@ -30,7 +30,7 @@ func (r PlatformRoutes) Register(app *bootstrap.App) error {
 		prober = app.DB.Prober()
 	}
 	app.Router.Handle("getHealth", health.Live(r.Release))
-	app.Router.Handle("getHealthReady", health.Ready(prober))
+	app.Router.Handle("getHealthReady", health.Ready(prober, nil))
 	app.Router.Handle("getVersion", health.Version(health.Info{Release: r.Release, GitSHA: r.GitSHA, BuiltAt: r.BuiltAt,
 		MinUIVersion: r.MinUIVersion, Stage: r.Stage, APIVersion: APIVersion, Transports: r.Transports}, prober, nil))
 	return nil

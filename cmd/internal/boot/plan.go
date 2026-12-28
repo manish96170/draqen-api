@@ -87,6 +87,9 @@ func NewPlan(in Inputs, p bootstrap.Profile) (*Plan, error) {
 	if err != nil {
 		return nil, &SafeError{Class: "config", Msg: err.Error(), Cause: err}
 	}
+	if err := checkPlatformEnv(get("BUILT_AT"), get("MIN_UI_VERSION"), get("PUSH_URL"), get("COLLAB_URL")); err != nil {
+		return nil, &SafeError{Class: "config", Msg: err.Error(), Cause: err}
+	}
 	tr := transports.Advertise(tc, transports.URLs{Push: get("PUSH_URL"), Collab: get("COLLAB_URL")})
 	pl.mods = append([]bootstrap.Module{PlatformRoutes{Release: st.Release, GitSHA: st.GitSHA, Stage: st.Stage, BuiltAt: get("BUILT_AT"), MinUIVersion: get("MIN_UI_VERSION"), Transports: tr}}, append(platform.Modules(), in.Modules...)...)
 	return pl, nil
