@@ -17,7 +17,15 @@ func (s *Service) SeedSystem(ctx context.Context, a reqctx.Actor, team uuid.UUID
 	for _, key := range keys {
 		vs = append(vs, View{ID: s.newID(), WorkspaceID: a.WorkspaceID, OwnerID: a.UserID, TeamID: team, Entity: filter.EntityIssue, Scope: ScopeTeam, Name: key, SortKey: key, Filter: seedFilter(team, key), Display: map[string]any{}, Version: 1, LastVersionNo: 1, IsSystem: true, SystemKey: key})
 	}
-	return s.store.Seed(ctx, trusted, vs)
+	if err := s.store.Seed(ctx, trusted, vs); err != nil {
+		return err
+	}
+	for _, v := range vs {
+		if err := s.emitAfterCommit(ctx, created(v)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func seedFilter(team uuid.UUID, key string) filter.AST {

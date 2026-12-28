@@ -60,6 +60,29 @@ type UpdateInput struct {
 }
 type PageRequest struct{ First int }
 
+// Emitted is handed to the committed outbox after a Store mutation succeeds.
+// Private views are explicitly owner-scoped so an adapter cannot widen them.
+type Emitted struct {
+	Type      string
+	View      View
+	Changed   []string
+	VersionID int
+	Private   bool
+	Audit     *Audit
+}
+
+type Audit struct {
+	Action, Level, Outcome string
+	Category               string
+}
+
+// Emitter persists a post-commit event and its optional audit record. The
+// Store owns the commit boundary in this partial service, so callers must not
+// invoke it before a successful Store result.
+type Emitter interface {
+	Emit(context.Context, Emitted) error
+}
+
 // Store is the persistence boundary. Every query includes workspace_id. Create and Restore atomically enforce their respective
 // scope limit, and Update performs WHERE workspace_id=$1 AND id=$2 AND version=$3. It also enforces live, case-insensitive
 // uniqueness on (owner_id, scope, team_id, name). A false updated result means stale.

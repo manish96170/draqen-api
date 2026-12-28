@@ -21,5 +21,8 @@ func (s *Service) Delete(ctx context.Context, a reqctx.Actor, id uuid.UUID) erro
 	if v.IsSystem {
 		return systemImmutable()
 	}
-	return s.store.Delete(ctx, a, id)
+	if err := s.store.Delete(ctx, a, id); err != nil {
+		return err
+	}
+	return s.emitAfterCommit(ctx, deleted(v))
 }

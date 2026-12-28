@@ -66,5 +66,8 @@ func (s *Service) RestoreVersion(ctx context.Context, a reqctx.Actor, id uuid.UU
 		}
 		return View{}, apperr.Conflict(current)
 	}
+	if err := s.emitAfterCommit(ctx, versionRestored(out, x.Number)); err != nil {
+		return View{}, err
+	}
 	return out, nil
 }

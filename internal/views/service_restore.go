@@ -21,5 +21,12 @@ func (s *Service) Restore(ctx context.Context, a reqctx.Actor, id uuid.UUID) (Vi
 	if v.IsSystem {
 		return View{}, systemImmutable()
 	}
-	return s.store.Restore(ctx, a, id, limitFor(v.Scope))
+	out, err := s.store.Restore(ctx, a, id, limitFor(v.Scope))
+	if err != nil {
+		return View{}, err
+	}
+	if err := s.emitAfterCommit(ctx, restored(out)); err != nil {
+		return View{}, err
+	}
+	return out, nil
 }
