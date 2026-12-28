@@ -76,3 +76,8 @@ func (PgStore) GetVersion(ctx context.Context, q db.Querier, ws, article uuid.UU
 	}
 	return v, err
 }
+
+func (PgStore) InsertRestored(ctx context.Context, q db.Querier, ws, from, id uuid.UUID, author, category *uuid.UUID, audience kb.Audience, body Body) error {
+	_, err := q.Exec(ctx, sqlInsertRestored, ws, from, id, string(body.JSON), body.Text, category, string(audience), author)
+	return err
+}

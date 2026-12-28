@@ -33,6 +33,7 @@ type API interface {
 	ListVersions(ctx context.Context, actor reqctx.Actor, q VersionsQuery) (VersionPage, error)
 	GetVersion(ctx context.Context, actor reqctx.Actor, q VersionQuery) (Version, error)
 	DiffVersions(ctx context.Context, actor reqctx.Actor, q DiffQuery) (DiffResult, error)
+	RestoreVersion(ctx context.Context, actor reqctx.Actor, in RestoreVersionInput) (Article, error)
 }
 
 var _ API = (*Service)(nil)

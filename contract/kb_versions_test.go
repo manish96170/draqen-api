@@ -75,3 +75,33 @@ func TestKbDiffHasTheAdditiveSummaryFlag(t *testing.T) {
 		}
 	}
 }
+
+func TestRestoreKbVersionRequiresAPositiveExpectedVersion(t *testing.T) {
+	var op map[string]any
+	for _, o := range kbOps(t, "kb.yaml", 44) {
+		if o.id == "restoreKbVersion" {
+			op = o.op
+		}
+	}
+	if op == nil {
+		t.Fatal("restoreKbVersion is missing")
+	}
+	body, _ := op["requestBody"].(map[string]any)
+	if body["required"] != true {
+		t.Error("the restore request body is required")
+	}
+	schema := body["content"].(map[string]any)["application/json"].(map[string]any)["schema"].(map[string]any)
+	if req, _ := schema["required"].([]any); len(req) != 1 || req[0] != "expected_version" {
+		t.Errorf("required = %v, want [expected_version]", req)
+	}
+	ev, _ := schema["properties"].(map[string]any)["expected_version"].(map[string]any)
+	if ev["type"] != "integer" || ev["minimum"] != 1 {
+		t.Errorf("expected_version = %v, want integer with minimum 1", ev)
+	}
+	d, _ := op["description"].(string)
+	for _, w := range []string{"never publishes", "no-op", "kb.version_body_invalid"} {
+		if !strings.Contains(d, w) {
+			t.Errorf("description lacks %q", w)
+		}
+	}
+}

@@ -18,4 +18,11 @@ const (
 
 	sqlVersionOne = `SELECT ` + versionCols + `, v.body_json, coalesce(v.body_text, '') FROM kb_article_versions v
   WHERE v.workspace_id = $1 AND v.article_id = $2 AND v.version_no = $3`
+
+	sqlInsertRestored = `INSERT INTO kb_article_versions (id, workspace_id, article_id, version_no, state, title, summary, body_json, body_text, category_id,
+  audience, author_id, machine_translated, source_version_id, reviewed_human)
+SELECT $3::uuid, s.workspace_id, s.article_id,
+  (SELECT max(v.version_no) FROM kb_article_versions v WHERE v.workspace_id = s.workspace_id AND v.article_id = s.article_id) + 1,
+  'draft', s.title, s.summary, $4::jsonb, $5::text, $6::uuid, $7::text, $8::uuid, s.machine_translated, s.source_version_id, false
+FROM kb_article_versions s WHERE s.workspace_id = $1 AND s.id = $2`
 )
