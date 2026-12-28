@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { featuresInput, featuresProblems, resolveFeatures } from './features';
 
 export const STAGES = ['dev', 'staging', 'prod'] as const;
 export const STACK_LAYOUTS = ['split', 'single'] as const;
@@ -80,6 +81,7 @@ export const configSchema = z
     // Directory (relative to the repository root, no ..) with the built migrate function: the arm64 `bootstrap` binary, db/migrations and deploy/sql.
     // Env var DRAQEN_MIGRATE_ASSET_DIR fills it when unset. Needed whenever the migrate stack exists (dbAccess rds and rds-proxy).
     migrateAssetDir: z.string().min(1).max(200).regex(/^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$))[A-Za-z0-9._\/-]+$/, 'must be a relative path without .. (for example bin/migrate)').optional(),
+    ...featuresInput,
     natAmi: z.string().regex(/^ami-[0-9a-f]{8}(?:[0-9a-f]{9})?$/, 'must be an AMI id such as ami-0123456789abcdef0').optional(),
   })
   .superRefine((c, ctx) => {
@@ -95,6 +97,7 @@ export const configSchema = z
     if (c.forceVpc && !(c.dbAccess === 'neon' && mode !== 'none')) {
       ctx.addIssue({ code: 'custom', path: ['forceVpc'], message: 'forceVpc applies only to dbAccess neon with a VPC networkMode' });
     }
+    for (const p of featuresProblems(c)) ctx.addIssue({ code: 'custom', ...p });
     for (const k of Object.keys(c.tags)) {
       if (!TAG_KEY_RE.test(k)) ctx.addIssue({ code: 'custom', path: ['tags', k], message: 'tag key is invalid, or uses the reserved prefix aws: or dq: (any case)' });
     }
@@ -106,8 +109,9 @@ export const configSchema = z
       if (dup) ctx.addIssue({ code: 'custom', path: ['secondaryRegions', i], message: `duplicate region ${r}` });
     });
   })
-  .transform((c) => ({
+  .transform(({ pushTransport: _alias, ...c }) => ({
     ...c,
+    features: resolveFeatures({ features: c.features, pushTransport: _alias }),
     kmsMode: c.kmsMode ?? (c.stage === 'prod' ? ('cmk' as const) : ('aws-managed' as const)),
     networkMode: c.networkMode ?? (c.dbAccess === 'neon' ? ('none' as const) : ('vpc-nat-instance' as const)),
   }));
