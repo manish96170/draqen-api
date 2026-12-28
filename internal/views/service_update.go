@@ -8,6 +8,7 @@ import (
 	"github.com/manish96170/draqen-api/internal/filter"
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -36,7 +37,8 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 	if err != nil {
 		return View{}, err
 	}
-	out, wrote, err := s.store.Update(ctx, a, v, ver, in.ExpectedVersion)
+	event := updated(v, changedFields(before, v), versionNumber(ver), auditForUpdate(before, v))
+	out, wrote, err := s.store.Update(ctx, a, v, ver, in.ExpectedVersion, event)
 	if err != nil {
 		return View{}, err
 	}
@@ -46,9 +48,6 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 			return View{}, getErr
 		}
 		return View{}, apperr.Conflict(current)
-	}
-	if err := s.emitAfterCommit(ctx, updated(out, changedFields(before, out), versionNumber(ver), auditForUpdate(before, out))); err != nil {
-		return View{}, err
 	}
 	return out, nil
 }
@@ -80,7 +79,7 @@ func versionNumber(v *Version) int {
 	return v.Number
 }
 
-func auditForUpdate(View, View) *Audit { return auditLog(EventUpdated) }
+func auditForUpdate(View, View) *events.AuditRow { return auditLog(EventUpdated) }
 
 func (s *Service) updatedView(ctx context.Context, a reqctx.Actor, v View, in UpdateInput) (View, *Version, error) {
 	changed := false

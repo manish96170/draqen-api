@@ -21,21 +21,13 @@ type Service struct {
 	authz authz.Authorizer
 	store Store
 	newID func() uuid.UUID
-	emit  Emitter
 }
 
-func New(a authz.Authorizer, s Store, newID func() uuid.UUID, emitters ...Emitter) (*Service, error) {
-	if a == nil || s == nil || newID == nil || len(emitters) > 1 {
+func New(a authz.Authorizer, s Store, newID func() uuid.UUID) (*Service, error) {
+	if a == nil || s == nil || newID == nil {
 		return nil, ErrBadDeps
 	}
-	e := Emitter(noopEmitter{})
-	if len(emitters) == 1 {
-		if emitters[0] == nil {
-			return nil, ErrBadDeps
-		}
-		e = emitters[0]
-	}
-	return &Service{authz: a, store: s, newID: newID, emit: e}, nil
+	return &Service{authz: a, store: s, newID: newID}, nil
 }
 
 func versioned(v View, a reqctx.Actor) Version {

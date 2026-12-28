@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/filter"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 )
@@ -23,7 +24,7 @@ func (s *atomicStore) Get(_ context.Context, _ reqctx.Actor, _ uuid.UUID, _ bool
 	defer s.mu.Unlock()
 	return s.v, nil
 }
-func (s *atomicStore) Update(_ context.Context, _ reqctx.Actor, v View, _ *Version, expected int) (View, bool, error) {
+func (s *atomicStore) Update(_ context.Context, _ reqctx.Actor, v View, _ *Version, expected int, _ events.Event) (View, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.v.Version != expected {
@@ -32,7 +33,7 @@ func (s *atomicStore) Update(_ context.Context, _ reqctx.Actor, v View, _ *Versi
 	s.v = v
 	return v, true, nil
 }
-func (s *atomicStore) Restore(_ context.Context, _ reqctx.Actor, _ uuid.UUID, limit int) (View, error) {
+func (s *atomicStore) Restore(_ context.Context, _ reqctx.Actor, _ uuid.UUID, limit int, _ events.Event) (View, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.restoreLimit = limit

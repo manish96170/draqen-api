@@ -55,7 +55,7 @@ func (s *Service) RestoreVersion(ctx context.Context, a reqctx.Actor, id uuid.UU
 	v.Version++
 	v.LastVersionNo++
 	x := versioned(v, a)
-	out, updated, err := s.store.Update(ctx, a, v, &x, expected)
+	out, updated, err := s.store.Update(ctx, a, v, &x, expected, versionRestored(v, x.Number))
 	if err != nil {
 		return View{}, err
 	}
@@ -65,9 +65,6 @@ func (s *Service) RestoreVersion(ctx context.Context, a reqctx.Actor, id uuid.UU
 			return View{}, getErr
 		}
 		return View{}, apperr.Conflict(current)
-	}
-	if err := s.emitAfterCommit(ctx, versionRestored(out, x.Number)); err != nil {
-		return View{}, err
 	}
 	return out, nil
 }

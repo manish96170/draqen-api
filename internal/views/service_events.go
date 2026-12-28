@@ -1,6 +1,10 @@
 package views
 
-import "context"
+import (
+	"github.com/google/uuid"
+
+	"github.com/manish96170/draqen-api/internal/platform/events"
+)
 
 const (
 	EventCreated         = "view.created"
@@ -9,48 +13,70 @@ const (
 	EventRestored        = "view.restored"
 	EventVersionRestored = "view.version_restored"
 	RateCostCRUD         = 1
+	entityView           = "View"
 )
 
-type noopEmitter struct{}
-
-func (noopEmitter) Emit(context.Context, Emitted) error { return nil }
-
-func created(v View) Emitted { return viewEvent(EventCreated, v, nil, 0, auditForCreate(v)) }
-
-func updated(v View, changed []string, versionID int, audit *Audit) Emitted {
-	return viewEvent(EventUpdated, v, changed, versionID, audit)
+func created(v View) events.Event {
+	return viewEvent(EventCreated, v, map[string]any{"v": 1, "view": viewBody(v, true)}, "create", auditForCreate(v))
 }
 
-func deleted(v View) Emitted { return viewEvent(EventDeleted, v, nil, 0, auditForDelete(v)) }
-
-func restored(v View) Emitted { return viewEvent(EventRestored, v, nil, 0, auditLog(EventRestored)) }
-
-func versionRestored(v View, versionID int) Emitted {
-	return viewEvent(EventVersionRestored, v, nil, versionID, auditLog(EventVersionRestored))
+func updated(v View, changed []string, versionID int, audit *events.AuditRow) events.Event {
+	return viewEvent(EventUpdated, v, map[string]any{"v": 1, "view": viewBody(v, true), "changed": changed, "version_id": versionID}, "update", audit)
 }
 
-func viewEvent(typ string, v View, changed []string, versionID int, audit *Audit) Emitted {
-	return Emitted{Type: typ, View: v, Changed: append([]string(nil), changed...), VersionID: versionID, Private: v.Scope == ScopePersonal, Audit: audit}
+func deleted(v View) events.Event {
+	return viewEvent(EventDeleted, v, map[string]any{"v": 1, "view_id": v.ID}, "remove", auditForDelete(v))
 }
 
-func auditForCreate(v View) *Audit {
+func restored(v View) events.Event {
+	return viewEvent(EventRestored, v, map[string]any{"v": 1, "view": viewBody(v, false)}, "create", auditLog(EventRestored))
+}
+
+func versionRestored(v View, versionID int) events.Event {
+	return viewEvent(EventVersionRestored, v, map[string]any{"v": 1, "view_id": v.ID, "version_id": versionID}, "update", auditLog(EventVersionRestored))
+}
+
+func viewEvent(typ string, v View, body map[string]any, action string, audit *events.AuditRow) events.Event {
+	ver := v.Version
+	return events.Event{Type: typ, Entity: events.EntityRef{Type: entityView, ID: v.ID, Version: &ver}, Scope: events.Scope{TeamID: v.TeamID}, Audience: viewAudience(v), Payload: body,
+		IdempotencyKey: events.IKVersion(v.ID, v.Version), Audit: audit, Change: &events.ChangeSpec{EntityType: entityView, Action: action, Channels: []string{"ws"}}}
+}
+
+func viewBody(v View, detail bool) map[string]any {
+	body := map[string]any{"id": v.ID, "name": v.Name, "entity_type": v.Entity, "scope": v.Scope, "owner_id": v.OwnerID, "version": v.Version}
+	if v.TeamID != [16]byte{} {
+		body["team_id"] = v.TeamID
+	}
+	if detail {
+		body["filter"] = v.Filter
+		body["display"] = v.Display
+	}
+	return body
+}
+
+func viewAudience(v View) events.Audience {
+	switch v.Scope {
+	case ScopePersonal:
+		return events.Audience{UserIDs: []uuid.UUID{v.OwnerID}}
+	case ScopeTeam:
+		return events.Audience{TeamIDs: []uuid.UUID{v.TeamID}}
+	default:
+		return events.Audience{Internal: true}
+	}
+}
+
+func auditForCreate(v View) *events.AuditRow {
 	if v.Scope == ScopePersonal {
 		return nil
 	}
 	return auditLog(EventCreated)
 }
-
-func auditForDelete(v View) *Audit {
+func auditForDelete(v View) *events.AuditRow {
 	if v.Scope == ScopePersonal {
 		return nil
 	}
 	return auditLog(EventDeleted)
 }
-
-func auditLog(action string) *Audit {
-	return &Audit{Action: action, Level: "log", Outcome: "success", Category: "data"}
-}
-
-func (s *Service) emitAfterCommit(ctx context.Context, event Emitted) error {
-	return s.emit.Emit(ctx, event)
+func auditLog(action string) *events.AuditRow {
+	return &events.AuditRow{Action: action, Level: "log", Outcome: "success", Details: map[string]any{"category": "data"}}
 }

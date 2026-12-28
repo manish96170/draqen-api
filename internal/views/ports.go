@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/filter"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -60,42 +61,21 @@ type UpdateInput struct {
 }
 type PageRequest struct{ First int }
 
-// Emitted is handed to the committed outbox after a Store mutation succeeds.
-// Private views are explicitly owner-scoped so an adapter cannot widen them.
-type Emitted struct {
-	Type      string
-	View      View
-	Changed   []string
-	VersionID int
-	Private   bool
-	Audit     *Audit
-}
-
-type Audit struct {
-	Action, Level, Outcome string
-	Category               string
-}
-
-// Emitter persists a post-commit event and its optional audit record. The
-// Store owns the commit boundary in this partial service, so callers must not
-// invoke it before a successful Store result.
-type Emitter interface {
-	Emit(context.Context, Emitted) error
-}
-
 // Store is the persistence boundary. Every query includes workspace_id. Create and Restore atomically enforce their respective
 // scope limit, and Update performs WHERE workspace_id=$1 AND id=$2 AND version=$3. It also enforces live, case-insensitive
-// uniqueness on (owner_id, scope, team_id, name). A false updated result means stale.
+// uniqueness on (owner_id, scope, team_id, name). Each write receives an event
+// that it must stage through events.From(tx).Emit in the SAME transaction as
+// the data mutation. A false updated result means stale and stages nothing.
 type Store interface {
-	Create(context.Context, reqctx.Actor, View, Version, int) (View, error)
+	Create(context.Context, reqctx.Actor, View, Version, int, events.Event) (View, error)
 	Get(context.Context, reqctx.Actor, uuid.UUID, bool) (View, error)
 	Visible(context.Context, reqctx.Actor, PageRequest) ([]View, error)
-	Update(context.Context, reqctx.Actor, View, *Version, int) (View, bool, error)
-	Delete(context.Context, reqctx.Actor, uuid.UUID) error
-	Restore(context.Context, reqctx.Actor, uuid.UUID, int) (View, error)
+	Update(context.Context, reqctx.Actor, View, *Version, int, events.Event) (View, bool, error)
+	Delete(context.Context, reqctx.Actor, uuid.UUID, events.Event) error
+	Restore(context.Context, reqctx.Actor, uuid.UUID, int, events.Event) (View, error)
 	Versions(context.Context, reqctx.Actor, uuid.UUID, PageRequest) ([]Version, error)
 	Version(context.Context, reqctx.Actor, uuid.UUID, int) (Version, error)
-	Seed(context.Context, reqctx.Actor, []View) error
+	Seed(context.Context, reqctx.Actor, []View, []events.Event) error
 }
 
 type API interface {
