@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"reflect"
 
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
@@ -53,7 +54,7 @@ type Performed struct {
 }
 
 func NewPerformed(ctx context.Context, key QueryKey, policy LogQueryPolicy, ws uuid.UUID, query string, types []string, results, tookMS int, capped, quick bool, engine string) (Performed, error) {
-	if key == nil || policy == nil || ws == uuid.Nil {
+	if isNil(key) || isNil(policy) || ws == uuid.Nil {
 		return Performed{}, ErrEventDependency
 	}
 	k, err := key.DeriveKey(searchHashPurpose)
@@ -80,13 +81,25 @@ func NewPerformed(ctx context.Context, key QueryKey, policy LogQueryPolicy, ws u
 
 // RecordPerformed performs the catalogued 1-in-10 sampled, batched analytics write.
 func RecordPerformed(ctx context.Context, out Analytics, e Performed) error {
-	if out == nil {
+	if isNil(out) {
 		return ErrEventDependency
 	}
 	if !sampled(e.QueryHash) {
 		return nil
 	}
 	return out.RecordSearch(ctx, e)
+}
+
+func isNil(v any) bool {
+	if v == nil {
+		return true
+	}
+	r := reflect.ValueOf(v)
+	switch r.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+		return r.IsNil()
+	}
+	return false
 }
 
 func sampled(hash string) bool {

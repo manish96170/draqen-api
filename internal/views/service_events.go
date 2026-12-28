@@ -36,14 +36,28 @@ func versionRestored(v View, versionID int) events.Event {
 	return viewEvent(EventVersionRestored, v, map[string]any{"v": 1, "view_id": v.ID, "version_id": versionID}, "update", auditLog(EventVersionRestored))
 }
 
-// revoked uses the catalogued view.updated name because no view.revoked event exists.
-// It addresses only the former audience and carries no view content.
-func revoked(before, after View) events.Event {
-	e := viewEvent(EventUpdated, after, map[string]any{"v": 1, "view_id": after.ID, "revoked": true}, "remove", nil)
-	e.Audience, e.Scope = viewAudience(before), events.Scope{TeamID: before.TeamID}
-	e.IdempotencyKey += ":revoke"
-	e.Change = nil
-	return e
+// RemovedAudiences returns prior recipients who lose access after a scope
+// change. It intentionally does not emit an event: PARTIAL - the catalogue
+// needs lane A docs sync to add `view.revoked` with payload `{view_id}`, prior
+// audience, and ChangeSpec action `remove` before former recipients can be
+// removed from realtime state. Read-time visible-set enforcement remains the
+// access-control boundary while that catalogue row is unavailable.
+func RemovedAudiences(before, after View) []events.Audience {
+	switch before.Scope {
+	case ScopePersonal:
+		return nil // a personal owner remains in every supported widened scope
+	case ScopeTeam:
+		if after.Scope == ScopeWorkspace || after.Scope == ScopeTeam && after.TeamID == before.TeamID {
+			return nil
+		}
+		return []events.Audience{viewAudience(before)}
+	case ScopeWorkspace:
+		if after.Scope == ScopeWorkspace {
+			return nil
+		}
+		return []events.Audience{viewAudience(before)}
+	}
+	return nil
 }
 
 func viewEvent(typ string, v View, body map[string]any, action string, audit *events.AuditRow) events.Event {

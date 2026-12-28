@@ -18,6 +18,18 @@ type logPolicy bool
 
 func (p logPolicy) SearchLogQueries(context.Context, uuid.UUID) (bool, error) { return bool(p), nil }
 
+type nilKey struct{}
+
+func (*nilKey) DeriveKey(string) ([]byte, error) { return nil, nil }
+
+type nilPolicy struct{}
+
+func (*nilPolicy) SearchLogQueries(context.Context, uuid.UUID) (bool, error) { return false, nil }
+
+type nilAnalytics struct{}
+
+func (*nilAnalytics) RecordSearch(context.Context, Performed) error { return nil }
+
 func TestPerformedUsesTenantScopedKeyedHashAndTrustedPolicy(t *testing.T) {
 	key, ws := fixedKey("01234567890123456789012345678901"), uuid.New()
 	e, err := NewPerformed(context.Background(), key, logPolicy(false), ws, "private words", []string{"issue"}, 0, 12, false, true, "pg")
@@ -54,6 +66,22 @@ func TestPerformedRejectsMissingDependenciesAndShortKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := RecordPerformed(context.Background(), nil, Performed{}); !errors.Is(err, ErrEventDependency) {
+		t.Fatal(err)
+	}
+}
+
+func TestPerformedRejectsTypedNilDependencies(t *testing.T) {
+	ws := uuid.New()
+	var key *nilKey
+	var policy *nilPolicy
+	var analytics *nilAnalytics
+	if _, err := NewPerformed(context.Background(), key, logPolicy(false), ws, "q", nil, 0, 0, false, false, "pg"); !errors.Is(err, ErrEventDependency) {
+		t.Fatal(err)
+	}
+	if _, err := NewPerformed(context.Background(), fixedKey("01234567890123456789012345678901"), policy, ws, "q", nil, 0, 0, false, false, "pg"); !errors.Is(err, ErrEventDependency) {
+		t.Fatal(err)
+	}
+	if err := RecordPerformed(context.Background(), analytics, Performed{}); !errors.Is(err, ErrEventDependency) {
 		t.Fatal(err)
 	}
 }

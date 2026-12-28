@@ -84,20 +84,26 @@ func TestMinimalViewPayloads(t *testing.T) {
 	}
 }
 
-func TestRevocationUsesFormerAudienceForEveryNarrowing(t *testing.T) {
-	for _, scopes := range [][2]Scope{{ScopeTeam, ScopePersonal}, {ScopeWorkspace, ScopeTeam}} {
-		before, after := eventView(scopes[0]), eventView(scopes[1])
-		before.TeamID = uuid.New()
-		e := revoked(before, after)
-		body := e.Payload.(map[string]any)
-		if !body["revoked"].(bool) || body["view_id"] != after.ID || e.Change != nil {
-			t.Fatalf("event: %+v", e)
+func TestRemovedAudiences(t *testing.T) {
+	teamA, teamB := uuid.New(), uuid.New()
+	for _, tc := range []struct {
+		before, after View
+		want          int
+		team          uuid.UUID
+		internal      bool
+	}{
+		{viewWithScope(ScopePersonal, uuid.Nil), viewWithScope(ScopeTeam, teamA), 0, uuid.Nil, false},
+		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopeWorkspace, uuid.Nil), 0, uuid.Nil, false},
+		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopeTeam, teamB), 1, teamA, false},
+		{viewWithScope(ScopeTeam, teamA), viewWithScope(ScopePersonal, uuid.Nil), 1, teamA, false},
+		{viewWithScope(ScopeWorkspace, uuid.Nil), viewWithScope(ScopeTeam, teamA), 1, uuid.Nil, true},
+	} {
+		got := RemovedAudiences(tc.before, tc.after)
+		if len(got) != tc.want {
+			t.Fatalf("%s->%s: %v", tc.before.Scope, tc.after.Scope, got)
 		}
-		if scopes[0] == ScopeTeam && (len(e.Audience.TeamIDs) != 1 || e.Audience.TeamIDs[0] != before.TeamID) {
-			t.Fatalf("team audience: %+v", e.Audience)
-		}
-		if scopes[0] == ScopeWorkspace && !e.Audience.Internal {
-			t.Fatalf("workspace audience: %+v", e.Audience)
+		if tc.want == 1 && (got[0].Internal != tc.internal || !tc.internal && got[0].TeamIDs[0] != tc.team) {
+			t.Fatalf("audience: %+v", got[0])
 		}
 	}
 }
@@ -121,4 +127,10 @@ func TestStoreReceivesEventOnlyWithCommittedMutation(t *testing.T) {
 
 func eventView(scope Scope) View {
 	return View{ID: uuid.New(), WorkspaceID: uuid.New(), OwnerID: uuid.New(), Entity: filter.EntityIssue, Scope: scope, Name: "mine", Filter: filter.AST{"title": map[string]any{"contains": "mine"}}, Display: map[string]any{}, Version: 1}
+}
+
+func viewWithScope(scope Scope, team uuid.UUID) View {
+	v := eventView(scope)
+	v.TeamID = team
+	return v
 }

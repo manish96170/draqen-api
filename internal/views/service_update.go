@@ -48,9 +48,6 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 		if err = emit.Emit(ctx, updated(out, changedFields(before, out), versionNumber(ver), auditForUpdate(before, out))); err != nil {
 			return err
 		}
-		if narrows(before, out) {
-			return emit.Emit(ctx, revoked(before, out))
-		}
 		return nil
 	})
 	if err != nil {
@@ -64,10 +61,6 @@ func (s *Service) Update(ctx context.Context, a reqctx.Actor, in UpdateInput) (V
 		return View{}, apperr.Conflict(current)
 	}
 	return out, nil
-}
-
-func narrows(before, after View) bool {
-	return before.Scope != after.Scope && after.Scope != ScopeWorkspace
 }
 
 func changedFields(before, after View) []string {
