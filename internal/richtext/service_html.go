@@ -15,6 +15,7 @@ type policy struct {
 	labels   bool // resolver labels for mentions and issue links
 }
 
+// mailto is deliberately allowed in kb_public (RULE-39): it is not script-capable and the scheme set is closed.
 var policies = map[HTMLProfile]policy{
 	HTMLKBPublic:   {schemes: set("http", "https", "mailto")},
 	HTMLKBCustomer: {schemes: set("http", "https", "mailto", "tel"), relative: true},

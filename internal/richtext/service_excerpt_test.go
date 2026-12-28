@@ -63,13 +63,13 @@ func TestExcerptCutsAtRuneAndKeepsMarks(t *testing.T) {
 	}
 }
 
-func TestExcerptKeepsListWhole(t *testing.T) {
+func TestExcerptBoundsFirstList(t *testing.T) {
 	list := `{"type":"bulletList","content":[{"type":"listItem","content":[` + para(txt(strings.Repeat("x", 500))) + `]}]}`
 	got, err := Excerpt(kbDoc(list, para(txt("after"))), ExcerptOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := textOfDoc(t, got); s != strings.Repeat("x", 500) {
+	if s := textOfDoc(t, got); s != strings.Repeat("x", 300)+"\u2026" {
 		t.Fatalf("%.30q", s)
 	}
 	got, _ = Excerpt(kbDoc(para(txt("short")), list), ExcerptOptions{})

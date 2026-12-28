@@ -36,7 +36,9 @@ func (w *htmlWriter) block(n map[string]any, depth int) error {
 	case "horizontalRule":
 		w.b.WriteString("<hr>")
 	case "image":
-		w.blockImage(n)
+		if img := w.image(n); img != "" {
+			w.b.WriteString("<p>" + img + "</p>")
+		}
 	case "blockquote":
 		w.b.WriteString("<blockquote>")
 		err := w.blocks(kidsOf(n), depth+1)
@@ -61,10 +63,12 @@ func (w *htmlWriter) heading(n map[string]any) {
 	id := w.slug.next(textOf(n))
 	attrs := ""
 	if !w.o.NoHeadingIDs {
-		attrs = ` id="` + escHTML(id) + `"`
+		attrs = idAttr(id)
 	}
 	w.wrap(tag, attrs, n)
 }
+
+func idAttr(id string) string { return ` id="` + escHTML(id) + `"` }
 
 func (w *htmlWriter) codeBlock(n map[string]any) {
 	cls := ""
@@ -72,12 +76,6 @@ func (w *htmlWriter) codeBlock(n map[string]any) {
 		cls = ` class="language-` + escHTML(lang) + `"`
 	}
 	w.b.WriteString("<pre><code" + cls + ">" + escHTML(textOfKids(n)) + "</code></pre>")
-}
-
-func (w *htmlWriter) blockImage(n map[string]any) {
-	if img := w.image(n); img != "" {
-		w.b.WriteString("<p>" + img + "</p>")
-	}
 }
 
 func (w *htmlWriter) list(n map[string]any, typ string, depth int) error {

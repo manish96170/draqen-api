@@ -3,8 +3,6 @@ package richtext
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
-	"unicode/utf8"
 )
 
 const (
@@ -74,7 +72,7 @@ func sectionOf(root map[string]any, blocks []map[string]any, anchor string) ([]m
 
 func cutBlocks(blocks []map[string]any, maxBlocks, maxChars int) []map[string]any {
 	var out []map[string]any
-	used := 0
+	bud := &clipBudget{left: maxChars}
 	for _, b := range blocks {
 		if len(out) == maxBlocks {
 			break
@@ -83,55 +81,24 @@ func cutBlocks(blocks []map[string]any, maxBlocks, maxChars int) []map[string]an
 			out = append(out, b)
 			continue
 		}
-		n := utf8.RuneCountInString(textOf(b))
-		if used+n <= maxChars {
-			out = append(out, b)
-			used += n
-			continue
-		}
-		if cut, ok := truncateBlock(b, maxChars-used); ok && maxChars-used > 0 {
-			out = append(out, cut)
-		} else if len(out) == 0 {
-			out = append(out, b)
-		}
-		break
-	}
-	return out
-}
-
-// truncateBlock cuts a paragraph or heading made only of text nodes to budget runes plus an ellipsis.
-func truncateBlock(b map[string]any, budget int) (map[string]any, bool) {
-	if b["type"] != "paragraph" && b["type"] != "heading" {
-		return nil, false
-	}
-	kids := kidsOf(b)
-	var out []any
-	for _, k := range kids {
-		if k["type"] != "text" {
-			return nil, false
-		}
-		s, _ := k["text"].(string)
-		if budget <= 0 {
+		if bud.left <= 0 {
 			break
 		}
-		r := []rune(s)
-		if len(r) > budget {
-			s, budget = strings.TrimRight(string(r[:budget]), " \t\n")+ellipsis, 0
-		} else {
-			budget -= len(r)
+		trial := *bud
+		cut, _ := clip(b, &trial)
+		textual := b["type"] == "paragraph" || b["type"] == "heading"
+		if trial.cut && len(out) > 0 && !textual {
+			break
 		}
-		c := map[string]any{}
-		for key, v := range k {
-			c[key] = v
+		if cut != nil {
+			out = append(out, cut)
 		}
-		c["text"] = s
-		out = append(out, c)
+		*bud = trial
+		if bud.cut {
+			break
+		}
 	}
-	res := map[string]any{"type": b["type"], "content": out}
-	if a, ok := b["attrs"]; ok {
-		res["attrs"] = a
-	}
-	return res, len(out) > 0
+	return out
 }
 
 func packDoc(blocks []map[string]any) (Doc, error) {
