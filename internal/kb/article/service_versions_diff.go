@@ -3,6 +3,7 @@
 package article
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -45,7 +46,7 @@ func diffOf(a, b Version) (DiffResult, error) {
 	case errors.Is(err, richtext.ErrDiffTooLarge):
 		return DiffResult{}, DiffTooLarge()
 	case err != nil:
-		return DiffResult{}, fmt.Errorf("%w: %v", ErrVersionBody, err)
+		return DiffResult{}, fmt.Errorf("%w: %w", ErrVersionBody, err)
 	}
 	return DiffResult{From: a.VersionNo, To: b.VersionNo, TitleChanged: a.Title != b.Title, SummaryChanged: !sameText(a.Summary, b.Summary),
 		Changes: toKbDiff(d)}, nil
@@ -53,8 +54,14 @@ func diffOf(a, b Version) (DiffResult, error) {
 
 func docOf(v Version) richtext.Doc {
 	var d richtext.Doc
-	if v.Body != nil && json.Unmarshal(v.Body.JSON, &d) != nil {
+	if v.Body == nil || len(bytes.TrimSpace(v.Body.JSON)) == 0 {
+		return richtext.Doc{Schema: 1}
+	}
+	if json.Unmarshal(v.Body.JSON, &d) != nil {
 		return richtext.Doc{Schema: -1}
+	}
+	if d.Schema == 0 && len(d.Doc) == 0 {
+		d.Schema = 1 // a stored '{}' is the empty document, like a zero-length body
 	}
 	return d
 }

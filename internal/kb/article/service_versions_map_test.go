@@ -108,3 +108,16 @@ func TestDiffSameVersionHasNoChangesAndReadsOnce(t *testing.T) {
 		t.Fatalf("%+v %v reads=%d", out, err, r.st.reads)
 	}
 }
+
+func TestStoredEmptyBodiesAreTheEmptyDocument(t *testing.T) {
+	r := newVRig(t, map[string]bool{AtomReview: true}, 0)
+	key := [2]uuid.UUID{r.ws, r.art}
+	for name, b := range map[string]*Body{"braces": {JSON: json.RawMessage(`{}`)}, "zero length": {JSON: nil}, "nil body": nil,
+		"null doc": {JSON: json.RawMessage(`{"schema":1,"doc":null}`)}} {
+		r.st.versions[key] = []Version{{VersionNo: 1, Title: "T", Body: b}, {VersionNo: 2, Title: "T", Body: body(para("a"))}}
+		out, err := r.svc.DiffVersions(context.Background(), r.other(), DiffQuery{ID: r.art, From: 1, To: 2})
+		if err != nil || len(out.Changes) != 1 || out.Changes[0].Op != "added" {
+			t.Errorf("%s: %+v %v", name, out, err)
+		}
+	}
+}

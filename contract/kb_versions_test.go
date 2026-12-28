@@ -5,35 +5,61 @@ import (
 	"testing"
 )
 
+func versionOps(t *testing.T) map[string]map[string]any {
+	t.Helper()
+	paths, _ := load(t, "kb.yaml")["paths"].(map[string]any)
+	out := map[string]map[string]any{}
+	for _, item := range paths {
+		for _, m := range httpMethods {
+			if op, ok := item.(map[string]any)[m].(map[string]any); ok {
+				if id, _ := op["operationId"].(string); strings.HasSuffix(id, "KbVersions") || id == "getKbVersion" {
+					out[id] = op
+				}
+			}
+		}
+	}
+	return out
+}
+
 func TestKbVersionReadsNameTheirAnswers(t *testing.T) {
 	want := map[string][]string{
 		"listKbVersions": {"kb.publish or kb.read alone is not enough", "at most 100"},
 		"getKbVersion":   {"404"},
 		"diffKbVersions": {"kb.diff_too_large", "removed plus added"},
 	}
-	seen := 0
-	for _, o := range kbOps(t, "kb.yaml", 44) {
-		for _, w := range want[o.id] {
-			seen++
-			if d, _ := o.op["description"].(string); !strings.Contains(d, w) {
-				t.Errorf("%s: description lacks %q", o.id, w)
+	ops := versionOps(t)
+	for id, subs := range want {
+		op, ok := ops[id]
+		if !ok {
+			t.Errorf("%s is missing", id)
+			continue
+		}
+		d, _ := op["description"].(string)
+		for _, w := range subs {
+			if !strings.Contains(d, w) {
+				t.Errorf("%s: description lacks %q", id, w)
 			}
 		}
-		if o.id == "diffKbVersions" {
-			if _, ok := o.op["responses"].(map[string]any)["422"]; !ok {
-				t.Error("diffKbVersions must declare 422")
-			}
-			for _, p := range o.op["parameters"].([]any) {
-				if m, _ := p.(map[string]any); m["name"] == "from" || m["name"] == "to" {
-					if s := m["schema"].(map[string]any); s["minimum"] != 1 {
-						t.Errorf("%v minimum = %v", m["name"], s["minimum"])
-					}
-				}
+		resp, _ := op["responses"].(map[string]any)
+		for _, code := range []string{"400", "404"} {
+			if _, ok := resp[code]; !ok {
+				t.Errorf("%s must declare %s", id, code)
 			}
 		}
 	}
-	if seen != 5 {
-		t.Fatalf("checked %d descriptions, want 5", seen)
+	diff := ops["diffKbVersions"]
+	if _, ok := diff["responses"].(map[string]any)["422"]; !ok {
+		t.Error("diffKbVersions must declare 422")
+	}
+	if c, _ := diff["x-cost"].(map[string]any); c["base"] != 5 {
+		t.Errorf("diffKbVersions x-cost = %v, want base 5", c)
+	}
+	for _, p := range diff["parameters"].([]any) {
+		if m, _ := p.(map[string]any); m["name"] == "from" || m["name"] == "to" {
+			if sc := m["schema"].(map[string]any); sc["minimum"] != 1 {
+				t.Errorf("%v minimum = %v", m["name"], sc["minimum"])
+			}
+		}
 	}
 }
 

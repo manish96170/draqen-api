@@ -519,6 +519,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbVersionList'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
@@ -545,6 +546,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbVersion'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
@@ -596,7 +598,7 @@ paths:
       x-permissions: [kb.author, kb.review]
       x-permissions-mode: any
       x-entitlement: kb
-      x-cost: {base: 1}
+      x-cost: {base: 5}
       parameters:
       - name: from
         in: query
@@ -612,6 +614,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbDiff'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
