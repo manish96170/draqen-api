@@ -96,7 +96,7 @@ func isNil(v any) bool {
 	}
 	r := reflect.ValueOf(v)
 	switch r.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Ptr, reflect.Slice:
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
 		return r.IsNil()
 	}
 	return false
