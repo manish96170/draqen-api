@@ -24,5 +24,5 @@ const (
 SELECT $3::uuid, s.workspace_id, s.article_id,
   (SELECT max(v.version_no) FROM kb_article_versions v WHERE v.workspace_id = s.workspace_id AND v.article_id = s.article_id) + 1,
   'draft', s.title, s.summary, $4::jsonb, $5::text, $6::uuid, $7::text, $8::uuid, s.machine_translated, s.source_version_id, false
-FROM kb_article_versions s WHERE s.workspace_id = $1 AND s.id = $2`
+FROM kb_article_versions s WHERE s.workspace_id = $1 AND s.id = $2 AND s.article_id = $9::uuid`
 )

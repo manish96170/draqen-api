@@ -98,6 +98,9 @@ func TestRestoreKbVersionRequiresAPositiveExpectedVersion(t *testing.T) {
 	if ev["type"] != "integer" || ev["minimum"] != 1 {
 		t.Errorf("expected_version = %v, want integer with minimum 1", ev)
 	}
+	if _, ok := op["responses"].(map[string]any)["400"]; !ok {
+		t.Error("restoreKbVersion must declare 400")
+	}
 	d, _ := op["description"].(string)
 	for _, w := range []string{"never publishes", "no-op", "kb.version_body_invalid"} {
 		if !strings.Contains(d, w) {

@@ -32,6 +32,13 @@ func (g grants) Can(_ context.Context, a reqctx.Actor, atom string, sc authz.Sco
 	return authz.Decision{Allow: ok}, nil
 }
 
+func (g grants) Require(ctx context.Context, a reqctx.Actor, atom string, sc authz.Scope, _ bool) error {
+	if d, _ := g.Can(ctx, a, atom, sc); !d.Allow {
+		return forbidden()
+	}
+	return nil
+}
+
 // vstore is an in-memory VersionStore, keyed like the SQL: workspace, article, number.
 type vstore struct {
 	Store
@@ -46,6 +53,22 @@ func (s *vstore) LiveArticle(_ context.Context, _ db.Querier, ws, id uuid.UUID) 
 	if !ok {
 		return Article{}, kb.NotFound("article")
 	}
+	return a, nil
+}
+
+func (s *vstore) PeekArticle(_ context.Context, _ db.Querier, ws, id uuid.UUID) (Peek, error) {
+	if _, ok := s.articles[[2]uuid.UUID{ws, id}]; !ok {
+		return Peek{}, kb.NotFound("article")
+	}
+	return Peek{Language: "en"}, nil
+}
+
+func (s *vstore) GetForUpdate(_ context.Context, _ db.Querier, ws, id uuid.UUID) (Article, error) {
+	a, ok := s.articles[[2]uuid.UUID{ws, id}]
+	if !ok {
+		return Article{}, kb.NotFound("article")
+	}
+	a.WorkspaceID, a.Version, a.Language = ws, 1, "en"
 	return a, nil
 }
 

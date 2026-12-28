@@ -43,6 +43,9 @@ func (s *Service) RestoreVersion(ctx context.Context, actor reqctx.Actor, in Res
 		}})
 }
 
+// restoreVersion note on the machine-translation flags: kb_articles.is_machine_translated_draft is only read into Article (no list filter or
+// reader gates on it) and only cleared by a publish, so restore leaves it alone. The publish gate reads the DRAFT row: the new row copies
+// machine_translated and starts with reviewed_human false, so a restored machine translation needs a human review again (RULE-6).
 func (s *Service) restoreVersion(ctx context.Context, tx db.Tx, actor reqctx.Actor, ws uuid.UUID, a Article, no int) (Article, error) {
 	src, err := s.store.GetVersion(ctx, tx, ws, a.ID, no)
 	if err != nil {
@@ -61,7 +64,7 @@ func (s *Service) restoreVersion(ctx context.Context, tx db.Tx, actor reqctx.Act
 		}
 	}
 	id := s.newID()
-	if err = s.store.InsertRestored(ctx, tx, ws, src.ID, id, authorOf(actor), a.CategoryID, a.Audience, body); err != nil {
+	if err = s.store.InsertRestored(ctx, tx, ws, a.ID, src.ID, id, authorOf(actor), a.CategoryID, a.Audience, body); err != nil {
 		return a, err
 	}
 	if err = s.store.SetDraft(ctx, tx, ws, a.ID, id); err != nil {

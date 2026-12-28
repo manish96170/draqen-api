@@ -20,6 +20,6 @@ type VersionStore interface {
 	// GetVersion reads one version with its body; VersionNotFound when the article has no such number.
 	GetVersion(ctx context.Context, q db.Querier, ws, article uuid.UUID, no int) (Version, error)
 	// InsertRestored writes a new draft row (version_no = max + 1) with the title, summary, machine flag and source pointer of version
-	// `from`, the given (normalised) body, the category and audience of the article head and the actor as author. The review state is empty.
-	InsertRestored(ctx context.Context, q db.Querier, ws, from, id uuid.UUID, author, category *uuid.UUID, audience kb.Audience, body Body) error
+	// `from` (which must belong to the article: else VersionNotFound), the given (normalised) body, the category and audience of the article head and the actor as author. The review state is empty.
+	InsertRestored(ctx context.Context, q db.Querier, ws, article, from, id uuid.UUID, author, category *uuid.UUID, audience kb.Audience, body Body) error
 }

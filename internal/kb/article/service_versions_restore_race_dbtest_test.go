@@ -124,7 +124,7 @@ func TestRestoreVersusDeleteLeavesNothingBehindADeletedArticle(t *testing.T) {
 	default:
 		t.Fatalf("restore vs delete: %v", errs)
 	}
-	if _, err := r.restoreV(internal(ws), a.ID, 1, 99); code(err) != "not_found" && errs[1] == nil {
-		t.Fatalf("a restore of a deleted article: %v", err)
+	if errs[1] == nil && code(errs[0]) != "not_found" {
+		t.Fatalf("a restore that lost to the delete must be 404, got %v", errs[0])
 	}
 }

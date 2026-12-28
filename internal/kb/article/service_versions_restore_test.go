@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/kb"
+	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
 func TestRestoreVersionNeedsAPositiveExpectedVersionAndNumber(t *testing.T) {
@@ -56,5 +57,45 @@ func TestRestoreEventsAreTheCatalogueNamesOnly(t *testing.T) {
 	evs = restoreEvents(back, same, vid, 3)
 	if len(evs) != 2 || evs[1].typ != "kb_article.status_changed" || !evs[1].internal || evs[1].extra["from"] != "in_review" || evs[1].extra["to"] != "draft" {
 		t.Fatalf("a restore from review: %+v", evs)
+	}
+}
+
+func TestRestoreVersionAuthzAnd404s(t *testing.T) {
+	ctx := context.Background()
+	in := func(r *vrig, no int) RestoreVersionInput {
+		return RestoreVersionInput{ID: r.art, VersionNo: no, ExpectedVersion: 1}
+	}
+	for name, c := range map[string]struct {
+		atoms map[string]bool
+		own   bool
+		want  int
+	}{
+		"author who is not the owner": {map[string]bool{AtomAuthor: true}, false, 403},
+		"publish only":                {map[string]bool{AtomPublish: true}, true, 403},
+		"reviewer only":               {map[string]bool{AtomReview: true}, true, 403},
+		"read only":                   {map[string]bool{AtomRead: true, AtomReadInternal: true}, true, 403},
+	} {
+		r := newVRig(t, c.atoms, 3)
+		actor := r.other()
+		if c.own {
+			actor = r.owner
+		}
+		if _, err := r.svc.RestoreVersion(ctx, actor, in(r, 2)); statusOf(t, err) != c.want {
+			t.Errorf("%s: %v, want %d", name, err, c.want)
+		}
+	}
+	r := newVRig(t, map[string]bool{AtomAuthor: true}, 2)
+	second := uuid.New()
+	r.st.articles[[2]uuid.UUID{r.ws, second}] = liveArticle(second, nil)
+	r.st.versions[[2]uuid.UUID{r.ws, second}] = []Version{{ID: uuid.New(), VersionNo: 7, Title: "x", Body: body()}}
+	if _, err := r.svc.RestoreVersion(ctx, r.owner, in(r, 7)); statusOf(t, err) != 404 {
+		t.Errorf("a number of another article: %v", err)
+	}
+	if _, err := r.svc.RestoreVersion(ctx, r.owner, RestoreVersionInput{ID: uuid.New(), VersionNo: 1, ExpectedVersion: 1}); statusOf(t, err) != 404 {
+		t.Errorf("a missing article: %v", err)
+	}
+	foreign := reqctx.Actor{WorkspaceID: uuid.New(), UserID: r.owner.UserID, ActorID: r.owner.UserID, MemberType: "internal"}
+	if _, err := r.svc.RestoreVersion(ctx, foreign, in(r, 1)); statusOf(t, err) != 404 {
+		t.Errorf("another workspace: %v", err)
 	}
 }

@@ -66,7 +66,7 @@ func TestRestoreOfTheWorkingDraftIsANoOp(t *testing.T) {
 	}
 	again, err := r.restoreV(internal(ws), a.ID, 3, b.Version)
 	if err != nil || again.Version != b.Version || r.versionsOf(t, ws, a.ID) != 3 {
-		t.Fatalf("a retry of the same restore must not write: %v %+v", err, again)
+		t.Fatalf("restoring the new working draft (version 3), as a client retry would, must not write: %v %+v", err, again)
 	}
 }
 
