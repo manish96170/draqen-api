@@ -33,3 +33,22 @@ func TestHealthAndVersionAreServedThroughTheRouter(t *testing.T) {
 		}
 	}
 }
+
+func TestReadyIs503WhenTheDatabaseIsUnreachable(t *testing.T) {
+	p, err := NewPlan(fake("DB_APP_DSN", bootest.DSN, "QUEUE_MODE", "postgres"), db.ProfileAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := p.Build(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = app.Close(context.Background()) })
+	mux := http.NewServeMux()
+	app.Router.Mount(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/health/ready", nil))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Errorf("ready: %d %s", rec.Code, rec.Body)
+	}
+}

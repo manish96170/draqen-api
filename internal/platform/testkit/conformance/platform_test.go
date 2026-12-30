@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/manish96170/draqen-api/internal/gen"
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/health"
 	"github.com/manish96170/draqen-api/internal/platform/router"
 	"github.com/manish96170/draqen-api/internal/platform/testkit"
 	"github.com/manish96170/draqen-api/internal/platform/testkit/conformance"
@@ -23,6 +25,22 @@ type serverDoer struct{ base *url.URL }
 func (d serverDoer) Do(req *http.Request) (*http.Response, error) {
 	req.URL.Scheme, req.URL.Host = d.base.Scheme, d.base.Host
 	return http.DefaultTransport.RoundTrip(req)
+}
+
+type readyProber struct{}
+
+func (readyProber) Probe(context.Context) db.Status {
+	return db.Status{Mode: db.ModePG, Reachable: true}
+}
+
+// ops.yaml runs through the real router chain with the real readiness handler (reachable database): the 200 body is validated against the schema.
+func TestOpsContractAgainstRouter(t *testing.T) {
+	doc, err := conformance.Load(filepath.Join(contractDir, "ops.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, d := platformServer(t)
+	conformance.Run(t, doc, d, conformance.Options{Headers: conformance.RequestIDOnly})
 }
 
 func platformServer(t *testing.T) (*testkit.Server, serverDoer) {
@@ -39,8 +57,9 @@ func platformServer(t *testing.T) (*testkit.Server, serverDoer) {
 		}
 	}
 	s := testkit.NewServer(t, testkit.ServerOptions{Routes: routes, Handlers: map[string]router.Handler{
-		"getHealth":  ok(map[string]string{"status": "ok", "version": "test"}),
-		"getVersion": ok(map[string]string{"version": "test", "api_version": "v1", "git_sha": "abc"}),
+		"getHealth":      ok(map[string]string{"status": "ok", "version": "test"}),
+		"getVersion":     ok(map[string]string{"version": "test", "api_version": "v1", "git_sha": "abc"}),
+		"getHealthReady": health.Ready(readyProber{}, nil),
 	}})
 	u, err := url.Parse(s.URL)
 	if err != nil {
@@ -81,8 +100,8 @@ func TestEveryFragmentLoads(t *testing.T) {
 			if doc.Extensions["x-draqen-stability"] == "designed" {
 				return // designed: in the contract, no handler yet; the routes generator emits no route for it
 			}
-			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "rules.yaml" && base != "issue-views-display.yaml" && base != "views-search-registry.yaml" && base != "views-search-filters.yaml" && base != "workflow-visibility.yaml" && base != "workflow-lifecycle.yaml" && base != "fields-defs.yaml" && base != "fields-matrix.yaml" && base != "planning-cycles.yaml" && base != "planning-versions.yaml" {
-				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; rules.yaml runs in internal/rules/http, issue-views-display.yaml in internal/issueviews, views-search-registry.yaml and views-search-filters.yaml in internal/filter, workflow-visibility.yaml and workflow-lifecycle.yaml in internal/workflow/http, fields-defs.yaml and fields-matrix.yaml in internal/fields/http, planning-cycles.yaml in internal/cycles, planning-versions.yaml in internal/releases)", base, n)
+			if n := conformance.Operations(doc); n > 0 && base != "platform.yaml" && base != "ops.yaml" && base != "rules.yaml" && base != "issue-views-display.yaml" && base != "views-search-registry.yaml" && base != "views-search-filters.yaml" && base != "workflow-visibility.yaml" && base != "workflow-lifecycle.yaml" && base != "fields-defs.yaml" && base != "fields-matrix.yaml" && base != "planning-cycles.yaml" && base != "planning-versions.yaml" {
+				t.Errorf("%s has %d operations: add its conformance run (needs the module handlers; ops.yaml runs in TestOpsContractAgainstRouter; rules.yaml runs in internal/rules/http, issue-views-display.yaml in internal/issueviews, views-search-registry.yaml and views-search-filters.yaml in internal/filter, workflow-visibility.yaml and workflow-lifecycle.yaml in internal/workflow/http, fields-defs.yaml and fields-matrix.yaml in internal/fields/http, planning-cycles.yaml in internal/cycles, planning-versions.yaml in internal/releases)", base, n)
 			}
 		})
 	}

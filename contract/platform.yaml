@@ -59,3 +59,16 @@ components:
         git_sha: { type: string }
         built_at: { type: string, format: date-time }
         min_compatible_release: { type: string }
+        commit: { type: string, description: "Same value as git_sha (F27 4.1 name)" }
+        schema_version: { type: integer, format: int64, description: "Highest applied migration version; absent when the database is unreachable" }
+        min_ui_version: { type: string }
+        stage: { type: string, enum: [local, dev, staging, prod, test] }
+        transports:
+          type: object
+          description: Which socket transports this deployment has (F27 6.11). Clients open a socket only for a value other than none.
+          required: [push, collab]
+          properties:
+            push: { type: string, enum: [none, ws, sse], default: none }
+            collab: { type: string, enum: [none, apigw, container], default: none }
+            push_url: { type: string }
+            collab_url: { type: string }
