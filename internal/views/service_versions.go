@@ -5,6 +5,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/platform/apperr"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -55,7 +57,15 @@ func (s *Service) RestoreVersion(ctx context.Context, a reqctx.Actor, id uuid.UU
 	v.Version++
 	v.LastVersionNo++
 	x := versioned(v, a)
-	out, updated, err := s.store.Update(ctx, a, v, &x, expected)
+	var out View
+	var updated bool
+	err = s.tx.InTx(ctx, a, func(ctx context.Context, tx db.Tx, emit events.Emitter) error {
+		out, updated, err = s.store.Update(ctx, tx, a, v, &x, expected)
+		if err != nil || !updated {
+			return err
+		}
+		return emit.Emit(ctx, versionRestored(out, x.Number))
+	})
 	if err != nil {
 		return View{}, err
 	}

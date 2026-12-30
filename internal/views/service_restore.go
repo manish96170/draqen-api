@@ -4,6 +4,8 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -21,5 +23,13 @@ func (s *Service) Restore(ctx context.Context, a reqctx.Actor, id uuid.UUID) (Vi
 	if v.IsSystem {
 		return View{}, systemImmutable()
 	}
-	return s.store.Restore(ctx, a, id, limitFor(v.Scope))
+	var out View
+	err = s.tx.InTx(ctx, a, func(ctx context.Context, tx db.Tx, emit events.Emitter) error {
+		out, err = s.store.Restore(ctx, tx, a, id, limitFor(v.Scope))
+		if err != nil {
+			return err
+		}
+		return emit.Emit(ctx, restored(out))
+	})
+	return out, err
 }

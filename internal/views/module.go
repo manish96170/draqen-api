@@ -21,13 +21,18 @@ type Service struct {
 	authz authz.Authorizer
 	store Store
 	newID func() uuid.UUID
+	tx    TxRunner
 }
 
-func New(a authz.Authorizer, s Store, newID func() uuid.UUID) (*Service, error) {
-	if a == nil || s == nil || newID == nil {
+func New(a authz.Authorizer, s Store, newID func() uuid.UUID, runners ...TxRunner) (*Service, error) {
+	if a == nil || s == nil || newID == nil || len(runners) > 1 || len(runners) == 1 && runners[0] == nil {
 		return nil, ErrBadDeps
 	}
-	return &Service{authz: a, store: s, newID: newID}, nil
+	var tx TxRunner = unavailableTx{}
+	if len(runners) == 1 {
+		tx = runners[0]
+	}
+	return &Service{authz: a, store: s, newID: newID, tx: tx}, nil
 }
 
 func versioned(v View, a reqctx.Actor) Version {

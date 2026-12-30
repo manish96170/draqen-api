@@ -4,6 +4,8 @@ import (
 	"context"
 	"github.com/google/uuid"
 	"github.com/manish96170/draqen-api/internal/platform/authz"
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -21,5 +23,10 @@ func (s *Service) Delete(ctx context.Context, a reqctx.Actor, id uuid.UUID) erro
 	if v.IsSystem {
 		return systemImmutable()
 	}
-	return s.store.Delete(ctx, a, id)
+	return s.tx.InTx(ctx, a, func(ctx context.Context, tx db.Tx, emit events.Emitter) error {
+		if err := s.store.Delete(ctx, tx, a, id); err != nil {
+			return err
+		}
+		return emit.Emit(ctx, deleted(v))
+	})
 }
