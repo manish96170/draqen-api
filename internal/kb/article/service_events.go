@@ -19,6 +19,8 @@ const (
 	evStatusChanged = "kb_article.status_changed"
 	evPublished     = "kb_article.published"
 	evScheduled     = "kb_article.publish_scheduled"
+
+	evVersionRestored = "kb_article.version_restored"
 )
 
 // EntityType is the change_log and outbox entity type of an article.

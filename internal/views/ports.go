@@ -7,6 +7,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/manish96170/draqen-api/internal/filter"
+	"github.com/manish96170/draqen-api/internal/platform/db"
+	"github.com/manish96170/draqen-api/internal/platform/events"
 	"github.com/manish96170/draqen-api/internal/platform/reqctx"
 )
 
@@ -60,19 +62,24 @@ type UpdateInput struct {
 }
 type PageRequest struct{ First int }
 
+type TxRunner interface {
+	InTx(context.Context, reqctx.Actor, func(context.Context, db.Tx, events.Emitter) error) error
+}
+
 // Store is the persistence boundary. Every query includes workspace_id. Create and Restore atomically enforce their respective
 // scope limit, and Update performs WHERE workspace_id=$1 AND id=$2 AND version=$3. It also enforces live, case-insensitive
-// uniqueness on (owner_id, scope, team_id, name). A false updated result means stale.
+// uniqueness on (owner_id, scope, team_id, name). The service stages events on
+// the TxRunner's event unit in the same transaction as these writes.
 type Store interface {
-	Create(context.Context, reqctx.Actor, View, Version, int) (View, error)
+	Create(context.Context, db.Tx, reqctx.Actor, View, Version, int) (View, error)
 	Get(context.Context, reqctx.Actor, uuid.UUID, bool) (View, error)
 	Visible(context.Context, reqctx.Actor, PageRequest) ([]View, error)
-	Update(context.Context, reqctx.Actor, View, *Version, int) (View, bool, error)
-	Delete(context.Context, reqctx.Actor, uuid.UUID) error
-	Restore(context.Context, reqctx.Actor, uuid.UUID, int) (View, error)
+	Update(context.Context, db.Tx, reqctx.Actor, View, *Version, int) (View, bool, error)
+	Delete(context.Context, db.Tx, reqctx.Actor, uuid.UUID) error
+	Restore(context.Context, db.Tx, reqctx.Actor, uuid.UUID, int) (View, error)
 	Versions(context.Context, reqctx.Actor, uuid.UUID, PageRequest) ([]Version, error)
 	Version(context.Context, reqctx.Actor, uuid.UUID, int) (Version, error)
-	Seed(context.Context, reqctx.Actor, []View) error
+	Seed(context.Context, db.Tx, reqctx.Actor, []View) error
 }
 
 type API interface {

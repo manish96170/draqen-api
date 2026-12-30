@@ -505,7 +505,7 @@ paths:
     get:
       tags: [kb-articles]
       operationId: listKbVersions
-      description: 'Permission: kb.author or kb.review.'
+      description: 'Permission: kb.author (own_only: on this article) or kb.review; kb.publish or kb.read alone is not enough. Rows carry no body (getKbVersion returns it). first defaults to 20, at most 100 (400 validation_failed above). 404 is the answer for an article that is missing, deleted, of another workspace or not visible to the caller (same as getKbArticle view=draft). A cursor of another article or actor is 400 cursor_invalid.'
       x-permissions: [kb.author, kb.review]
       x-permissions-mode: any
       x-entitlement: kb
@@ -519,6 +519,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbVersionList'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
@@ -534,7 +535,7 @@ paths:
     get:
       tags: [kb-articles]
       operationId: getKbVersion
-      description: 'Permission: kb.author or kb.review.'
+      description: 'Permission: kb.author (own_only: on this article) or kb.review. 404 for an article that is not visible to the caller (see listKbVersions) and for a version_no the article does not have.'
       x-permissions: [kb.author, kb.review]
       x-permissions-mode: any
       x-entitlement: kb
@@ -545,6 +546,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbVersion'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
@@ -561,24 +563,28 @@ paths:
       tags: [kb-articles]
       operationId: restoreKbVersion
       summary: Copies the version into a new working draft (never publishes).
+      description: 'Permission: kb.author (own_only: on this article). expected_version is required and positive (RULE-11); a stale one is 409 with the current article for a caller who may read it. The content (title, summary, body) of the version becomes a NEW working draft (version_no is the highest number plus one); its category and audience are those of the article, not of the old version. The old working draft stays as a frozen draft version. Restoring the working draft itself is a no-op: 200 with the article as it is, no new version, no event. It never publishes and never changes the published version or the site. An article in review goes back to draft; a pending schedule is kept. 403 without kb.author on this article (kb.publish alone is not enough). 404 for an article that is missing, deleted or of another workspace, and for a version number the article does not have. 400 validation_failed when expected_version is missing or below 1, or version_no is below 1. 422 kb.version_body_invalid when the stored body no longer passes the document rules.'
       x-permissions: [kb.author]
       x-entitlement: kb
       x-cost: {base: 5}
       parameters:
       - {$ref: common.yaml#/components/parameters/IdempotencyKey}
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [expected_version]
               properties:
-                expected_version: {type: integer}
+                expected_version: {type: integer, minimum: 1}
       responses:
         '200':
           description: New draft
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbArticleWrite'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
@@ -592,30 +598,32 @@ paths:
     get:
       tags: [kb-articles]
       operationId: diffKbVersions
-      description: 'Permission: kb.author or kb.review.'
+      description: 'Permission: kb.author (own_only: on this article) or kb.review. from and to are version numbers of THIS article (404 when either does not exist on it); from == to is allowed and has no changes. changes lists the top-level blocks in document order: added (index in to), removed (index in from), changed (index in to); a moved block is removed plus added. 422 validation_failed kb.diff_too_large when the two versions exceed the diff budget (5000 blocks, 4 million comparison steps).'
       x-permissions: [kb.author, kb.review]
       x-permissions-mode: any
       x-entitlement: kb
-      x-cost: {base: 1}
+      x-cost: {base: 5}
       parameters:
       - name: from
         in: query
         required: true
-        schema: {type: integer}
+        schema: {type: integer, minimum: 1}
       - name: to
         in: query
         required: true
-        schema: {type: integer}
+        schema: {type: integer, minimum: 1}
       responses:
         '200':
           description: Block-level diff
           content:
             application/json:
               schema: {$ref: '#/components/schemas/KbDiff'}
+        '400': {$ref: common.yaml#/components/responses/ValidationFailed}
         '401': {$ref: common.yaml#/components/responses/Unauthorized}
         '402': {$ref: common.yaml#/components/responses/EntitlementRequired}
         '403': {$ref: common.yaml#/components/responses/Forbidden}
         '404': {$ref: common.yaml#/components/responses/NotFound}
+        '422': {$ref: common.yaml#/components/responses/ValidationFailed}
         '429': {$ref: common.yaml#/components/responses/RateLimited}
   /kb/articles/{id}/audience-scopes:
     parameters:
@@ -1756,6 +1764,7 @@ components:
         from: {type: integer}
         to: {type: integer}
         title_changed: {type: boolean}
+        summary_changed: {type: boolean}
         changes:
           type: array
           items:
